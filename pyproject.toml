@@ -1,0 +1,15 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "taketurn"
+version = "0.0.1"
+description = "Programmatic interaction, observation, and instrumentation for running applications."
+requires-python = ">=3.11"
+readme = "README.md"
+license = "MIT"
+
+[project.urls]
+Homepage = "https://github.com/FavurDev/taketurn"
+Repository = "https://github.com/FavurDev/taketurn"
