@@ -1,0 +1,192 @@
+# TTIC v1 — TakeTurn Instrumentation Contract v1
+
+## 1. Non-Conformance Statement & Architectural Role
+
+TTIC is MCP-shaped for TakeTurn interoperability, but is NOT a conforming MCP server.
+TTIC method names and result shapes are aligned with the Model Context Protocol
+(tools/list, tools/call, resources/list, resources/read) so TakeTurn can normalize
+them into its InstrumentProvider interface without translation friction. TTIC claims
+no arbitrary MCP-client interoperability: a generic MCP client must not expect to
+connect to a TTIC endpoint, and a TTIC application must not expect to interoperate
+with an arbitrary MCP server. Tool and resource names are application-defined;
+TakeTurn assigns no universal semantics.
+
+## 2. Transport & Lifecycle — PROVISIONAL
+
+> **PROVISIONAL:** This transport section is provisional pending the Phase 4 browser
+> spike (evaluating HTTPS/WSS, mixed-content, CSP connect-src). No browser
+> integration commitment is made here.
+
+TakeTurn hosts a loopback WebSocket listener on 127.0.0.1 (and ::1) on a random
+free port. The instrumented application connects outward to that endpoint
+(application-to-TakeTurn direction). Lifecycle: connect, register
+(taketurn/register), exchange (tools/resources calls), disconnect, reconnect.
+JSON-RPC 2.0 text frames. Token required before capability access; origin validated.
+
+## 3. Registration Handshake — taketurn/register
+
+Request (JSON-RPC 2.0):
+
+```json
+{"jsonrpc": "2.0", "id": 1, "method": "taketurn/register", "params": {"protocolVersion": 1, "token": "SECRET", "sessionId": "sess-123", "application": {"name": "demo-app", "version": "1.0.0", "language": "python"}}}
+```
+
+- protocolVersion (integer, value 1): TTIC major version.
+- token (string): per-session credential minted by TakeTurn.
+- sessionId (string): session identity the connection binds to.
+- application (descriptor object): required fields name (string), version (string);
+  optional fields language, capabilities, extra metadata.
+
+Success response — result with status "registered", protocolVersion, server capabilities:
+
+```json
+{"jsonrpc": "2.0", "id": 1, "result": {"status": "registered", "protocolVersion": 1, "capabilities": {"tools": true, "resources": true}}}
+```
+
+Failure response — JSON-RPC error envelope, code -32000 (registration/auth) or
+-32001 (session conflict):
+
+```json
+{"jsonrpc": "2.0", "id": 1, "error": {"code": -32000, "message": "registration rejected: invalid token", "data": {"reason": "invalid token"}}}
+```
+
+## 4. Tool Operations — tools/list and tools/call
+
+tools/list request:
+
+```json
+{"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}}
+```
+
+tools/list response — list of tools with name, description, JSON Schema inputSchema:
+
+```json
+{"jsonrpc": "2.0", "id": 2, "result": {"tools": [{"name": "get_state", "description": "Return test state", "inputSchema": {"type": "object", "properties": {}}}]}}}
+```
+
+tools/call request — takes name and arguments:
+
+```json
+{"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "get_state", "arguments": {}}}
+```
+
+tools/call response — returns content and structuredContent:
+
+```json
+{"jsonrpc": "2.0", "id": 3, "result": {"content": [{"type": "text", "text": "ok"}], "structuredContent": {"state": "ready"}, "isError": false}}
+```
+
+## 5. Resource Operations — resources/list and resources/read (optional)
+
+resources/list request:
+
+```json
+{"jsonrpc": "2.0", "id": 4, "method": "resources/list", "params": {}}
+```
+
+resources/list response:
+
+```json
+{"jsonrpc": "2.0", "id": 4, "result": {"resources": [{"uri": "app://config", "name": "config", "description": "App config", "mimeType": "application/json"}]}}
+```
+
+resources/read request:
+
+```json
+{"jsonrpc": "2.0", "id": 5, "method": "resources/read", "params": {"uri": "app://config"}}
+```
+
+resources/read response:
+
+```json
+{"jsonrpc": "2.0", "id": 5, "result": {"content": [{"type": "text", "text": "{}"}], "structuredContent": {}}}
+```
+
+## 6. Error-Shape Specification (Closing ADR-007)
+
+Decision: TTIC adopts a hybrid error model. Standard JSON-RPC 2.0 error envelopes
+`{"jsonrpc":"2.0","id":...,"error":{"code":...,"message":...,"data":...}}` are
+strictly reserved for protocol, framing, transport, registration, and parse
+failures. Application-level tool execution failures are returned inside successful
+JSON-RPC result envelopes using MCP-aligned result shapes
+`{"jsonrpc":"2.0","id":...,"result":{"isError":true,"content":[...],"structuredContent":{...}}}`.
+
+Rationale: this cleanly separates protocol/network failures from domain execution
+outcomes, aligns 1:1 with Model Context Protocol tools/call response semantics,
+and allows InstrumentManager to normalize results across MCP and TTIC without
+translation friction.
+
+Code table:
+
+| Code | Meaning |
+|---|---|
+| -32700 | parse error |
+| -32600 | invalid request |
+| -32601 | method not found |
+| -32000 | registration/auth failure |
+| -32001 | session conflict |
+| -32002 | oversized message |
+
+Application tool failure example with isError:true:
+
+```json
+{"jsonrpc": "2.0", "id": 3, "result": {"isError": true, "content": [{"type": "text", "text": "tool failed"}], "structuredContent": {"reason": "bad state"}}}
+```
+
+## 7. Version Negotiation & Rejection Rules
+
+TTIC v1 uses major-version matching. The client sends protocolVersion integer;
+the listener accepts major version 1. An unsupported major version yields an
+actionable rejection naming the supported version. Unsupported major version
+response: JSON-RPC error noting supported version 1 (supports version 1):
+
+```json
+{"jsonrpc": "2.0", "id": 1, "error": {"code": -32600, "message": "unsupported major version 2; supported version: 1", "data": {"supported": 1}}}
+```
+
+## 8. Protocol Bounds & Concurrency Policy
+
+- max_message_bytes = 1048576 (1 MiB). Messages larger are rejected.
+- call timeout: 5 seconds default (5s call timeout); every call is time-bounded.
+- connection timeout: 10 seconds (10s connection timeout) waiting for the
+  outbound application connection.
+- connection limit: max 4 connections per listener (connection limit 4).
+- Reconnect policy with competing-instance disambiguation: a legitimate reconnect
+  presenting the same sessionId and token (competing-instance check) within limits
+  is tolerated; pending calls from the replaced connection are invalidated; a
+  second competing instance presenting another active session's credentials is
+  rejected with session conflict (-32001).
+
+## 9. Extensibility & Unknown-Field Preservation
+
+Forward-compatibility rule: parsers must preserve unrecognized JSON fields.
+Unknown fields are retained verbatim in normalized models (extra preservation)
+so minor revisions do not require parser churn. Validators must not reject
+messages solely for carrying unknown fields.
+
+## 10. Failure-Mode Response Table
+
+| # | Failure mode | Specified response |
+|---|---|---|
+| 1 | invalid token | JSON-RPC error -32000 registration rejected; no capability access; response sent, connection may stay open |
+| 2 | wrong session identity (wrong session) | JSON-RPC error -32001 session conflict; response sent, no capability access |
+| 3 | rejected origin | JSON-RPC error -32000 origin rejected; connection refused; response recorded |
+| 4 | unsupported major version | JSON-RPC error -32600 unsupported major version; supported version: 1 named; response sent |
+| 5 | oversized message | JSON-RPC error -32002 oversized message exceeding 1048576 bytes; response sent without buffering unbounded data |
+| 6 | malformed JSON | JSON-RPC error -32700 parse error; socket stays open; response with null id |
+| 7 | unknown request ID | JSON-RPC error -32600 unknown request ID; affected call fails only; response sent |
+| 8 | duplicate response | JSON-RPC error -32600 duplicate response; first request unaffected; response sent |
+
+## 11. Worked Example Placeholders (Task 5)
+
+> Placeholder for Task 5: worked example — taketurn/register request.
+> Placeholder for Task 5: worked example — taketurn/register success response.
+> Placeholder for Task 5: worked example — taketurn/register failure response.
+> Placeholder for Task 5: worked example — tools/list request.
+> Placeholder for Task 5: worked example — tools/list response.
+> Placeholder for Task 5: worked example — tools/call request.
+> Placeholder for Task 5: worked example — tools/call response with structuredContent.
+> Placeholder for Task 5: worked example — resources/list request and response.
+> Placeholder for Task 5: worked example — resources/read request and response.
+> Placeholder for Task 5: worked example — application tool failure (isError result).
+> Placeholder for Task 5: worked example — one example per failure-mode response.
