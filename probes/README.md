@@ -78,7 +78,7 @@ not importable packages. Nothing under `src/` references `probes/`.
 
 ## MCP Probes
 
-### probes/mcp/fixture_server.py — Status: PENDING
+### probes/mcp/fixture_server.py — Status: LANDED
 
 Launch Mode A — current revision (2026-07-28):
 
@@ -93,6 +93,7 @@ Launch Mode A — current revision (2026-07-28):
 Launch Mode B — older revision fallback:
 
 - Run command: `poetry run python probes/mcp/fixture_server.py --revision 2024-11-05 --transport stdio`
+  (alternate transport: `poetry run python probes/mcp/fixture_server.py --revision 2024-11-05 --transport streamable-http --port 8001`)
 - Prerequisites: Poetry env with the pinned `mcp` SDK installed (Task 2).
 - Expected observable output:
   `FIXTURE_SERVER: Listening on loopback (revision=2024-11-05, legacy initialize mode)`
