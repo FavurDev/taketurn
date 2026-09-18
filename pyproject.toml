@@ -16,4 +16,5 @@ Repository = "https://github.com/FavurDev/taketurn"
 [tool.poetry.group.dev.dependencies]
 # Task 2: official mcp SDK exact pin (ADR-006, no range specifiers)
 mcp = "2.2.0"
+pytest = "^9.1.1"
 
