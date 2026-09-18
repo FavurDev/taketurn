@@ -31,6 +31,8 @@ not importable packages. Nothing under `src/` references `probes/`.
 - Local loopback networking enabled (127.0.0.1) for the MCP fixture server.
 - A benign target fixture window (e.g. Notepad or a Tk window per ADR-012)
   open for the Windows interaction probes.
+- Verify DPI scaling is active before running the DPI probe (check Windows
+  Settings > System > Display > Scale to confirm the scale factor).
 
 ## Windows Probes
 
@@ -46,7 +48,7 @@ not importable packages. Nothing under `src/` references `probes/`.
 - What it proves: M1 verification case 1 — window enumeration works and window
   identity is stably bound by process identity (PID), not volatile titles.
 
-### probes/windows/bounds_and_dpi.py — Status: PENDING
+### probes/windows/bounds_and_dpi.py — Status: LANDED
 
 - Run command: `poetry run python probes/windows/bounds_and_dpi.py`
 - Prerequisites: Active Windows 11 desktop; benign fixture window open;
