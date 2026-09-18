@@ -97,14 +97,85 @@ def test_coverage_boundary_sprint_2_pending():
     # Arrange
     text = _read_doc()
     # Act
-    ops = ["tools/list", "tools/call", "resources/list", "resources/read"]
+    sec4_idx = text.find("## 4. Sprint-2 Pending Coverage Boundary")
+    sec5_idx = text.find("## 5. Four-Operation Support Matrix")
+    section4 = text[sec4_idx:] if sec4_idx != -1 else text
+    later = text[sec5_idx:] if sec5_idx != -1 else ""
     # Assert
-    for op in ops:
-        assert op in text, f"missing operation {op}"
-    assert "PENDING" in text
-    assert "Sprint 2" in text
-    assert "Streamable HTTP" in text
-    assert "stdio" in text
+    assert sec4_idx != -1, "Section 4 historical boundary missing"
+    assert "PENDING" in section4, "Section 4 must retain historical PENDING markers"
+    for op in ["tools/list", "tools/call", "resources/list", "resources/read"]:
+        assert op in section4, f"missing operation {op} in Section 4"
+    assert sec5_idx != -1, "Sections 5-8 must exist and supersede Section 4"
+    assert "supersede" in later.lower(), "Section 5 must state supersession of Section 4"
+    assert "PENDING" not in later, "Sections 5-8 must contain zero PENDING markers"
+
+
+def test_four_operations_matrix_pass():
+    # Arrange
+    text = _read_doc()
+    # Act
+    sec5_idx = text.find("## 5. Four-Operation Support Matrix")
+    section5 = text[sec5_idx:] if sec5_idx != -1 else ""
+    # Assert
+    assert "## 5. Four-Operation Support Matrix" in text
+    for op in ["tools/list", "tools/call", "resources/list", "resources/read"]:
+        assert op in section5, f"missing operation {op} in Section 5"
+    assert "OPERATION_TOOLS_LIST: PASS" in text
+    assert "OPERATION_TOOLS_CALL: PASS" in text
+    assert "OPERATION_RESOURCES_LIST: PASS" in text
+    assert "OPERATION_RESOURCES_READ: PASS" in text
+    assert "STRUCTURED_CONTENT_PRESERVATION: PASS" in text
+    assert "TEXT_CONTENT_TYPE_PRESERVED: PASS" in text
+    assert "OPERATIONS_VERDICT: PASS" in text
+
+
+def test_transport_parity_proven_equivalent():
+    # Arrange
+    text = _read_doc()
+    # Act
+    sec6_idx = text.find("## 6. Transport Parity & Protocol Transport Findings")
+    section6 = text[sec6_idx:] if sec6_idx != -1 else ""
+    # Assert
+    assert "## 6. Transport Parity & Protocol Transport Findings" in text
+    assert "Stdio Subprocess (stdio)" in section6
+    assert "Streamable HTTP" in section6
+    assert "TRANSPORT_PARITY_STDIO: PASS" in text
+    assert "TRANSPORT_PARITY_STREAMABLE_HTTP: PASS" in text
+    assert "TRANSPORT_PARITY_VERDICT: PASS" in text
+    assert "LEGACY_SSE_REQUIRED: FALSE" in text
+
+
+def test_capability_surfacing_and_auth_findings():
+    # Arrange
+    text = _read_doc()
+    # Act
+    sec7_idx = text.find("## 7. Capability Surfacing, Authentication, and Extension Findings")
+    section7 = text[sec7_idx:] if sec7_idx != -1 else ""
+    # Assert
+    assert "## 7. Capability Surfacing, Authentication, and Extension Findings" in text
+    assert "-32601" in section7
+    assert "TASKS_EXTENSION_STATUS: NOT_IMPLEMENTED" in text
+    assert "AUTH_HEADER_CONFIGURATION: SUPPORTED" in text
+    assert "CREDENTIAL_REDACTION_VERIFIED: PASS" in text
+    assert "live-probe-bearer-token-abc123" not in text
+
+
+def test_evidence_citations_and_preservation_contract():
+    # Arrange
+    text = _read_doc()
+    # Act
+    has_section8 = "## 8. Evidence Traceability and Citation Registry" in text
+    # Assert
+    assert has_section8
+    assert "probe_operations.py" in text
+    assert "probe_transports.py" in text
+    assert "e68892c" in text
+    assert "f48513e" in text
+    assert "MITIGATED" in text
+    assert "Workaround A" in text
+    assert "FEASIBLE_WITH_CAVEATS" in text
+    assert "REQUIRED_FOR_BLOCKER_REGISTER" in text
 
 
 def test_clean_workspace_no_src_taketurn_created():
