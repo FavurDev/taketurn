@@ -1,5 +1,8 @@
 """Red-phase headless suite for the Linux focus/input/held-cleanup probe (Sprint 3 Task 3)."""
 
+# CHANGELOG:
+# - Phase 1 Sprint 3 (2026-09-18): created headless suite for Linux focus/input/held-cleanup probe.
+
 from __future__ import annotations
 
 import ast

@@ -1,5 +1,8 @@
 """Red-phase headless test suite for the Linux bounds/scaling probe."""
 
+# CHANGELOG:
+# - Phase 1 Sprint 3 (2026-09-18): created headless suite for Linux bounds/scaling probe.
+
 from __future__ import annotations
 
 import ast

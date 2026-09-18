@@ -1,5 +1,8 @@
 """Red-phase headless suite for the Linux enumeration/identity probe (Sprint 3 Task 1)."""
 
+# CHANGELOG:
+# - Phase 1 Sprint 3 (2026-09-18): created headless suite for Linux enumeration/identity probe.
+
 from __future__ import annotations
 
 import ast

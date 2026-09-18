@@ -1,5 +1,8 @@
 """Red-phase headless test suite for the Linux capture probe (Sprint 3 Task 4)."""
 
+# CHANGELOG:
+# - Phase 1 Sprint 3 (2026-09-18): created headless suite for Linux capture probe (X11/Wayland/Xvfb).
+
 from __future__ import annotations
 
 import ast

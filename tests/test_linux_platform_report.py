@@ -4,6 +4,9 @@ Verifies docs/discovery/linux-platform.md per blueprint Unit 2.
 Filesystem/git read-only; no GUI, no probe execution.
 """
 
+# CHANGELOG:
+# - Phase 1 Sprint 3 (2026-09-18): created headless suite verifying Linux platform report.
+
 from __future__ import annotations
 
 import subprocess
