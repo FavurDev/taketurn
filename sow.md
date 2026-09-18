@@ -317,92 +317,91 @@ Run Windows and Linux GUI suites, concurrency stress tests, seven-language TTIC 
 - [ ] Every successful and failed recorded run leaves an inspectable run package with manifest, monotonic timeline, concrete operations, observations, instrumentation records, and video or frame evidence when requested/available. (SG5, SOW-REQ-047)
 - [ ] Windows and Linux have explicit CI-backed v1 support and unsupported platform/backend functionality reports a typed capability error; macOS is not represented as supported. (SG5, SOW-REQ-048)
 - [ ] Persisted interactions record concrete executed operations only and contain no required high-level intent model. (SG2, SOW-REQ-049)
-
 ## Design Decisions
 
 ### [SOW-ADR-001] TakeTurn is exclusively a test-side external controller
 
-**Status:** Accepted  
-**Context:** Target applications may be browser, Unreal, Godot, native C++/Rust/C#, Java, or other runtimes that cannot or should not depend on a Python package.  
-**Decision:** TakeTurn is a standalone Python-side controller. Target applications must never be required to import, link, embed, or vendor TakeTurn. Optional instrumentation is exposed through an external protocol implemented natively by the target application or an existing plugin/server.  
-**Rationale:** This preserves language/runtime independence and keeps shipped applications free of TakeTurn/Python dependencies. The rejected alternative was an application SDK imported by generated apps; that would immediately exclude or complicate Unreal, Godot, native, and browser targets and would duplicate instrumentation bindings across languages.
+**Status**: Accepted
+**Context**: Target applications may be browser, Unreal, Godot, native C++/Rust/C#, Java, or other runtimes that cannot or should not depend on a Python package.
+**Decision**: TakeTurn is a standalone Python-side controller. Target applications must never be required to import, link, embed, or vendor TakeTurn. Optional instrumentation is exposed through an external protocol implemented natively by the target application or an existing plugin/server.
+**Rationale**: This preserves language/runtime independence and keeps shipped applications free of TakeTurn/Python dependencies. The rejected alternative was an application SDK imported by generated apps; that would immediately exclude or complicate Unreal, Godot, native, and browser targets and would duplicate instrumentation bindings across languages.
 
 ### [SOW-ADR-002] Support real MCP and a separate MCP-shaped TTIC provider
 
-**Status:** Accepted  
-**Context:** Existing applications and plugins may already expose MCP, while instrumented applications need a very small instrumentation endpoint that is easy to implement in any runtime.  
-**Decision:** Implement real MCP as a genuine TakeTurn client provider and implement TTIC separately as a JSON-RPC 2.0 WebSocket contract that borrows MCP tool/resource shapes but is not MCP. Normalize both behind one instrumentation API.  
-**Rationale:** Requiring every generated app to be a conforming MCP server adds unnecessary transport, capability, authentication, and versioning burden. A proprietary unrelated RPC would forfeit MCP's familiar discovery/schema model. The two-provider approach obtains interoperability without making simple apps implement the full standard.
+**Status**: Accepted
+**Context**: Existing applications and plugins may already expose MCP, while instrumented applications need a very small instrumentation endpoint that is easy to implement in any runtime.
+**Decision**: Implement real MCP as a genuine TakeTurn client provider and implement TTIC separately as a JSON-RPC 2.0 WebSocket contract that borrows MCP tool/resource shapes but is not MCP. Normalize both behind one instrumentation API.
+**Rationale**: Requiring every generated app to be a conforming MCP server adds unnecessary transport, capability, authentication, and versioning burden. A proprietary unrelated RPC would forfeit MCP's familiar discovery/schema model. The two-provider approach obtains interoperability without making simple apps implement the full standard.
 
 ### [SOW-ADR-003] Prefer latest-MCP-only compatibility for v1
 
-**Status:** Accepted  
-**Context:** TakeTurn is new and has no compatibility obligations, while MCP has evolved through multiple transport/session models.  
-**Decision:** Pin one current MCP revision and official SDK during discovery, preferring MCP 2026-07-28. Support only the instrumentation-relevant subset needed by TakeTurn and do not intentionally implement legacy HTTP+SSE/session-era compatibility unless a required real-world integration proves this decision untenable.  
-**Rationale:** Backward compatibility would increase code, tests, ambiguous behaviors, and support burden before TakeTurn has users. The rejected alternative was broad negotiation across historical MCP revisions; that optimizes for hypothetical integrations at the expense of simplicity and reliability.
+**Status**: Accepted
+**Context**: TakeTurn is new and has no compatibility obligations, while MCP has evolved through multiple transport/session models.
+**Decision**: Pin one current MCP revision and official SDK during discovery, preferring MCP 2026-07-28. Support only the instrumentation-relevant subset needed by TakeTurn and do not intentionally implement legacy HTTP+SSE/session-era compatibility unless a required real-world integration proves this decision untenable.
+**Rationale**: Backward compatibility would increase code, tests, ambiguous behaviors, and support burden before TakeTurn has users. The rejected alternative was broad negotiation across historical MCP revisions; that optimizes for hypothetical integrations at the expense of simplicity and reliability.
 
 ### [SOW-ADR-004] TTIC uses an outbound WebSocket and MCP-aligned JSON-RPC shapes
 
-**Status:** Accepted  
-**Context:** Browser applications cannot normally host local HTTP servers, while most languages/runtimes can initiate WebSocket connections.  
-**Decision:** TakeTurn hosts a loopback WebSocket listener and the instrumented application connects outward. TTIC uses JSON-RPC 2.0 request/response envelopes and MCP-aligned `tools/list`, `tools/call`, optional resource operations, JSON Schema `inputSchema`, and structured result concepts.  
-**Rationale:** Outbound WebSocket works across browsers and native applications and keeps TakeTurn responsible for listener lifecycle. The rejected alternatives were requiring every target to host a server and requiring stdio, both of which fit some applications poorly. Discovery may adjust browser security details without changing this architectural direction.
+**Status**: Accepted
+**Context**: Browser applications cannot normally host local HTTP servers, while most languages/runtimes can initiate WebSocket connections.
+**Decision**: TakeTurn hosts a loopback WebSocket listener and the instrumented application connects outward. TTIC uses JSON-RPC 2.0 request/response envelopes and MCP-aligned `tools/list`, `tools/call`, optional resource operations, JSON Schema `inputSchema`, and structured result concepts.
+**Rationale**: Outbound WebSocket works across browsers and native applications and keeps TakeTurn responsible for listener lifecycle. The rejected alternatives were requiring every target to host a server and requiring stdio, both of which fit some applications poorly. Discovery may adjust browser security details without changing this architectural direction.
 
 ### [SOW-ADR-005] Interaction sequences are internal typed operations, not a DSL
 
-**Status:** Accepted  
-**Context:** callers already understand tool schemas and Python, and a new macro language would add authoring, parsing, validation, and training burden.  
-**Decision:** Record normal TakeTurn/operations into typed internal sequence models; expose start/end/persist/replay concepts through normal APIs/tools. Persist those operations as versioned structured data, but never require users or callers to author the serialization manually.  
-**Rationale:** This reuses existing tool knowledge and keeps the execution engine inspectable without creating another programming language. The rejected alternative was an AutoIt-like TakeTurn DSL.
+**Status**: Accepted
+**Context**: callers already understand tool schemas and Python, and a new macro language would add authoring, parsing, validation, and training burden.
+**Decision**: Record normal TakeTurn/operations into typed internal sequence models; expose start/end/persist/replay concepts through normal APIs/tools. Persist those operations as versioned structured data, but never require users or callers to author the serialization manually.
+**Rationale**: This reuses existing tool knowledge and keeps the execution engine inspectable without creating another programming language. The rejected alternative was an AutoIt-like TakeTurn DSL.
 
 ### [SOW-ADR-006] Public consumers and generated tests share exactly the same TakeTurn runtime
 
-**Status:** Accepted  
-**Context:** Live agent testing and committed regression tests must not disagree because they use different automation implementations.  
-**Decision:** Keep one authoritative TakeTurn runtime behind the public Python API; generated Python/pytest tests use that same API rather than embedding copied platform automation code. Generated tests may use explicit Python operations or persisted replay where appropriate.  
-**Rationale:** A single implementation minimizes drift and lets a live verified interaction become durable coverage. The rejected alternative was code-generating raw OS automation into each test, which would duplicate platform-specific code and diverge from the runtime used during development.
+**Status**: Accepted
+**Context**: Live agent testing and committed regression tests must not disagree because they use different automation implementations.
+**Decision**: Keep one authoritative TakeTurn runtime behind the public Python API; generated Python/pytest tests use that same API rather than embedding copied platform automation code. Generated tests may use explicit Python operations or persisted replay where appropriate.
+**Rationale**: A single implementation minimizes drift and lets a live verified interaction become durable coverage. The rejected alternative was code-generating raw OS automation into each test, which would duplicate platform-specific code and diverge from the runtime used during development.
 
 ### [SOW-ADR-007] Use one common before/after timing contract
 
-**Status:** Accepted  
-**Context:** tool calls need a simple way to express small deterministic delays without creating a macro DSL or leaking caller latency into runtime behavior.  
-**Decision:** Every executable TakeTurn operation supports optional non-negative `before_ms` and `after_ms` values with zero defaults. The runtime waits `before_ms`, executes/awaits the operation to completion, then waits `after_ms`. Long key/button holds may still use key-down/key-up or explicit duration APIs where semantically appropriate.  
-**Rationale:** A shared timing shape maps directly onto tool schemas and recorded operations. The rejected alternatives were wall-clock spacing between model calls and a separate wait-heavy textual macro format, both of which are less deterministic or harder to author.
+**Status**: Accepted
+**Context**: tool calls need a simple way to express small deterministic delays without creating a macro DSL or leaking caller latency into runtime behavior.
+**Decision**: Every executable TakeTurn operation supports optional non-negative `before_ms` and `after_ms` values with zero defaults. The runtime waits `before_ms`, executes/awaits the operation to completion, then waits `after_ms`. Long key/button holds may still use key-down/key-up or explicit duration APIs where semantically appropriate.
+**Rationale**: A shared timing shape maps directly onto tool schemas and recorded operations. The rejected alternatives were wall-clock spacing between model calls and a separate wait-heavy textual macro format, both of which are less deterministic or harder to author.
 
 ### [SOW-ADR-008] Concurrency and session isolation are core v1 architecture
 
-**Status:** Accepted  
-**Context:** Expected workflows may control a running game while simultaneously calling Blender, Unreal, Photoshop, or another MCP-enabled tool, and one target/session may fail or detach while the other remains active.  
-**Decision:** TakeTurn is designed around a central registry of multiple simultaneous sessions from v1. Every runtime operation routes through an explicit `session_id`; session-specific window/provider/input/run/cancellation state is never stored in mutable global singletons. Physical control of the same window serializes by default; independent targets may progress concurrently through an async-capable internal runtime with synchronous convenience wrappers.  
-**Rationale:** Retrofitting concurrency after globals and one-current-session assumptions are established would require invasive changes. The rejected alternative was sequential-only v1, which conflicts with the anticipated primary workflow.
+**Status**: Accepted
+**Context**: Expected workflows may control a running game while simultaneously calling Blender, Unreal, Photoshop, or another MCP-enabled tool, and one target/session may fail or detach while the other remains active.
+**Decision**: TakeTurn is designed around a central registry of multiple simultaneous sessions from v1. Every runtime operation routes through an explicit `session_id`; session-specific window/provider/input/run/cancellation state is never stored in mutable global singletons. Physical control of the same window serializes by default; independent targets may progress concurrently through an async-capable internal runtime with synchronous convenience wrappers.
+**Rationale**: Retrofitting concurrency after globals and one-current-session assumptions are established would require invasive changes. The rejected alternative was sequential-only v1, which conflicts with the anticipated primary workflow.
 
 ### [SOW-ADR-009] Failure evidence follows a Playwright-inspired retention model
 
-**Status:** Accepted  
-**Context:** Black-box interaction regressions are difficult to diagnose from an assertion message alone, especially for games and animated UIs.  
-**Decision:** TakeTurn records structured traces/results and explicit screenshot checkpoints, supports configurable `off`/`on_failure`/`always` retention for continuous interaction video where a reliable backend exists, and falls back to timestamped frames rather than failing solely because video is unavailable.  
-**Rationale:** This provides familiar, high-value diagnostics without making media capture a platform blocker. The rejected alternatives were mandatory video on every platform/run and assertion-only failures with no execution evidence.
+**Status**: Accepted
+**Context**: Black-box interaction regressions are difficult to diagnose from an assertion message alone, especially for games and animated UIs.
+**Decision**: TakeTurn records structured traces/results and explicit screenshot checkpoints, supports configurable `off`/`on_failure`/`always` retention for continuous interaction video where a reliable backend exists, and falls back to timestamped frames rather than failing solely because video is unavailable.
+**Rationale**: This provides familiar, high-value diagnostics without making media capture a platform blocker. The rejected alternatives were mandatory video on every platform/run and assertion-only failures with no execution evidence.
 
 ### [SOW-ADR-010] Explicit session IDs are the routing boundary
 
-**Status:** Accepted  
-**Context:** tool calls, concurrent application control, persistent run records, and externally attached MCP targets need an unambiguous target identifier that does not depend on Python object identity or implicit global state.  
-**Decision:** TakeTurn maintains a central session registry and returns stable opaque `session_id` values. Every runtime operation that acts on a target requires an explicit session ID. The registry exposes create/attach, list-active, get, and close/detach operations.  
-**Rationale:** Explicit IDs map directly to tool-call schemas, logs, persisted runs, and concurrent coordination. The rejected alternative was an `ApplicationSession` object as the primary routing API, which is convenient for hand-written Python but weaker for agent tooling and cross-run diagnostics.
+**Status**: Accepted
+**Context**: tool calls, concurrent application control, persistent run records, and externally attached MCP targets need an unambiguous target identifier that does not depend on Python object identity or implicit global state.
+**Decision**: TakeTurn maintains a central session registry and returns stable opaque `session_id` values. Every runtime operation that acts on a target requires an explicit session ID. The registry exposes create/attach, list-active, get, and close/detach operations.
+**Rationale**: Explicit IDs map directly to tool-call schemas, logs, persisted runs, and concurrent coordination. The rejected alternative was an `ApplicationSession` object as the primary routing API, which is convenient for hand-written Python but weaker for agent tooling and cross-run diagnostics.
 
 ### [SOW-ADR-011] Persistent state is rooted under one configurable directory
 
-**Status:** Accepted  
-**Context:** TakeTurn needs durable MCP connection definitions, session metadata, protocol/schema records, run packages, screenshots, and recordings without scattering state across directories or platform-specific defaults.  
-**Decision:** A caller-supplied `storage_root` is the authoritative root for TakeTurn-owned persistent data, including `connections/`, `sessions/`, and `runs/`. MCP connections are registered programmatically and persisted independently of active sessions.  
-**Rationale:** One root makes cleanup, CI collection, inspection by an caller, and project isolation straightforward. The rejected alternative was subsystem-specific hidden storage locations, which would complicate reproducibility and artifact discovery.
+**Status**: Accepted
+**Context**: TakeTurn needs durable MCP connection definitions, session metadata, protocol/schema records, run packages, screenshots, and recordings without scattering state across directories or platform-specific defaults.
+**Decision**: A caller-supplied `storage_root` is the authoritative root for TakeTurn-owned persistent data, including `connections/`, `sessions/`, and `runs/`. MCP connections are registered programmatically and persisted independently of active sessions.
+**Rationale**: One root makes cleanup, CI collection, inspection by an caller, and project isolation straightforward. The rejected alternative was subsystem-specific hidden storage locations, which would complicate reproducibility and artifact discovery.
 
 ### [SOW-ADR-012] Session cleanup never restarts or terminates the SUT
 
-**Status:** Accepted  
-**Context:** TakeTurn is an interaction/test controller, not a process supervisor, and valid interaction tests do not need a built-in SUT restart primitive.  
-**Decision:** v1 exposes no restart/kill testing capability. Closing or cancelling a session releases TakeTurn-owned input, sockets, tasks, recordings, and metadata but does not terminate the controlled application. External fixtures/harnesses remain responsible for SUT process lifecycle when needed.  
-**Rationale:** Removing process supervision simplifies lifecycle semantics and prevents destructive behavior against already-running Unreal, Photoshop, Blender, or other attached applications.
+**Status**: Accepted
+**Context**: TakeTurn is an interaction/test controller, not a process supervisor, and valid interaction tests do not need a built-in SUT restart primitive.
+**Decision**: v1 exposes no restart/kill testing capability. Closing or cancelling a session releases TakeTurn-owned input, sockets, tasks, recordings, and metadata but does not terminate the controlled application. External fixtures/harnesses remain responsible for SUT process lifecycle when needed.
+**Rationale**: Removing process supervision simplifies lifecycle semantics and prevents destructive behavior against already-running Unreal, Photoshop, Blender, or other attached applications.
 
 ## Risk Assessment
 
