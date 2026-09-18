@@ -13,3 +13,6 @@ license = "MIT"
 [project.urls]
 Homepage = "https://github.com/FavurDev/taketurn"
 Repository = "https://github.com/FavurDev/taketurn"
+[tool.poetry.group.dev.dependencies]
+mcp = "2.2.0"
+
