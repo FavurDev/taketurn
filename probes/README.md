@@ -90,6 +90,25 @@ not importable packages. Nothing under `src/` references `probes/`.
   SendInput injection reliability, pre-dispatch pointer bounds checking, and
   guaranteed release of held input on abrupt termination.
 
+### probes/windows/capture_accelerated.py — Status: LANDED
+
+- Run command: `poetry run python probes/windows/capture_accelerated.py`
+- Prerequisites: Active interactive Windows 11 desktop session; GPU with
+  Direct3D9 HAL support.
+- Expected observable output (verdict lines):
+  `FIXTURE_ACCELERATION: Direct3D9 HAL -> OK (device=D3DDEVTYPE_HAL, adapter=<adapter>, driver=<driver>)`
+  `CAPTURE_BACKEND: BitBlt -> OK (pattern verified, M1 VC5 match)` (or `BLACK_FRAME_REJECTED` / `CONTENT_MISMATCH` / `NEGATIVE_RESULT (...)` as first-class negative results)
+  `CAPTURE_BACKEND: PrintWindow_PW_RENDERFULLCONTENT -> OK (pattern verified, M1 VC5 match)` (or negative result as above)
+  `CAPTURE_BACKEND: Windows.Graphics.Capture -> NEGATIVE_RESULT (ENVIRONMENT_LIMITED_CTYPES_ONLY, M1 VC5 negative result recorded)`
+  `WORKING_BACKEND: <backend>` (or `WORKING_BACKEND: NONE (All probed backends rejected or unsupported)`)
+  `CAPTURE_LATENCY_MS: min=<min> ms, median=<median> ms, max=<max> ms (sample=<n>)` (when a working backend exists)
+  `EXECUTION_MODALITY: <interactive | detached>`
+  `ENVIRONMENT_CAVEAT: <caveat>`
+  `VERDICT: ALL_AXES_PASSED` (or `VERDICT: NEGATIVE_RESULT_RECORDED`)
+- What it proves: M1 task 8 / verification case 5 — whether Win32 capture
+  backends can capture a genuinely hardware-accelerated Direct3D surface,
+  with measured per-capture cost in ms and black/stale-frame rejection.
+
 ### probes/windows/elevated_target.py — Status: LANDED
 
 - Run command: `poetry run python probes/windows/elevated_target.py`
