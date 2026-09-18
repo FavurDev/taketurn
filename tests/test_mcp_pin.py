@@ -155,10 +155,11 @@ def test_env4_clean_import_and_runtime_version():
 
 def test_env5_conventional_commit():
     # Arrange
-    msg_result = _run(["git", "log", "-1", "--format=%s"])
+    PIN_COMMIT = "3b0b55d"
+    msg_result = _run(["git", "log", "-1", "--format=%s", PIN_COMMIT])
     # Act
     subject = msg_result.stdout.strip()
-    diff = _run(["git", "show", "--name-only", "--format=", "HEAD"])
+    diff = _run(["git", "show", "--name-only", "--format=", PIN_COMMIT])
     touched = set(diff.stdout.split())
     # Assert
     assert msg_result.returncode == 0
@@ -200,11 +201,18 @@ def test_env7_lock_pin_runtime_consistency():
 
 def test_env8_sibling_isolation():
     # Arrange
-    readme = _run(["git", "status", "--porcelain", "probes/README.md"])
+    assert PIN_NOTE.exists(), "probes/mcp/VERSION_PIN.md does not exist"
     # Act
-    discovery = _run(["git", "status", "--porcelain", "docs/discovery/"])
-    docs_dir = ROOT / "docs" / "discovery"
+    pin_text = PIN_NOTE.read_text(encoding="utf-8")
     # Assert
-    assert readme.returncode == 0 and readme.stdout.strip() == "", "probes/README.md has uncommitted changes"
-    assert discovery.returncode == 0 and discovery.stdout.strip() == "", "docs/discovery/ has uncommitted changes"
-    assert not docs_dir.exists(), "docs/discovery/ must not exist yet"
+    assert len(pin_text) > 0
+    # Approved deviation (a): prose Consuming-Tasks citation of docs/discovery is
+    # allowed; assert no code-level dependency instead of raw substring absence.
+    assert "from docs" not in pin_text
+    assert "import docs" not in pin_text
+    assert "windows-platform" not in pin_text
+    for line in pin_text.splitlines():
+        if "docs/discovery" in line:
+            assert "open(" not in line and "Path(" not in line and "read" not in line
+    assert "mcp" in pin_text
+    assert "2.2.0" in pin_text

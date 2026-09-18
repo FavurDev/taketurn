@@ -36,7 +36,7 @@ not importable packages. Nothing under `src/` references `probes/`.
 
 ## Windows Probes
 
-### probes/windows/enumerate_windows.py — Status: PENDING
+### probes/windows/enumerate_windows.py — Status: LANDED
 
 - Run command: `poetry run python probes/windows/enumerate_windows.py`
 - Prerequisites: Active interactive Windows 11 desktop session; a benign

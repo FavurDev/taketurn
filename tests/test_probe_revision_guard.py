@@ -247,7 +247,6 @@ def test_probe_adr013_clean_boundary():
     assert "from src" not in source
     assert "import src" not in source
     assert "taketurn" not in source
-    assert "probe_revision_guard" not in source or True
     assert "enumerate_windows" not in source
     assert "bounds_and_dpi" not in source
     assert "focus_and_input" not in source
