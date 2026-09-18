@@ -62,7 +62,7 @@ not importable packages. Nothing under `src/` references `probes/`.
   DPI awareness, and lossless coordinate-space round-trip on DPI-scaled
   displays.
 
-### probes/windows/focus_and_input.py — Status: PENDING
+### probes/windows/focus_and_input.py — Status: LANDED
 
 - Run command: `poetry run python probes/windows/focus_and_input.py`
 - Prerequisites: Active Windows 11 desktop session; benign fixture window open.
@@ -100,7 +100,7 @@ Launch Mode B — older revision fallback:
 - What it proves: M2 task 4 — a downgrade test target presenting a
   deliberately earlier protocol revision for protocol-lock verification.
 
-### probes/mcp/probe_revision_guard.py — Status: PENDING
+### probes/mcp/probe_revision_guard.py — Status: LANDED
 
 - Run command: `poetry run python probes/mcp/probe_revision_guard.py`
 - Prerequisites: A running instance of fixture_server.py in both modes
