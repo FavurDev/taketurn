@@ -226,7 +226,21 @@ def build_tools_call_request(request_id: int | str, name: str, arguments: dict) 
 def build_failure_mode_payload(
     mode: str, config: ClientConfig, request_id: int | str
 ) -> str | bytes | dict:
-    """Build the failure-mode payload for the given mode."""
+    """Build the failure-mode payload for the given mode.
+
+    Args:
+        mode: Failure-mode key (invalid_token, wrong_session,
+            unsupported_version, malformed_json, unknown_request_id,
+            duplicate_response, oversized_message).
+        config: Client connection and execution parameters.
+        request_id: JSON-RPC id stamped on the derived request.
+
+    Returns:
+        Serialized JSON frame, raw malformed bytes, or dict payload.
+
+    Raises:
+        ArgumentValidationError: Unknown failure-mode key.
+    """
     if mode == "invalid_token":
         req = build_register_request(
             request_id,
@@ -280,7 +294,14 @@ def build_failure_mode_payload(
 
 
 def parse_response(raw_message: str | bytes) -> ParsedResponse:
-    """Parse one raw JSON-RPC frame into the hybrid error model."""
+    """Parse one raw JSON-RPC frame into the hybrid error model.
+
+    Args:
+        raw_message: Raw frame bytes or text from the transport.
+
+    Returns:
+        ParsedResponse separating protocol errors from isError results.
+    """
     if isinstance(raw_message, (bytes, bytearray)):
         try:
             raw_message = bytes(raw_message).decode("utf-8")
@@ -337,7 +358,17 @@ def parse_response(raw_message: str | bytes) -> ParsedResponse:
 def classify_verdict(
     case_name: str, method: str, parsed: ParsedResponse, expected_status: str
 ) -> Verdict:
-    """Classify a parsed response into a PASS/FAIL verdict."""
+    """Classify a parsed response into a PASS/FAIL verdict.
+
+    Args:
+        case_name: Verification case label for the verdict line.
+        method: TTIC method under test.
+        parsed: Parsed hybrid-error-model response.
+        expected_status: Expected outcome key or happy_path.
+
+    Returns:
+        Verdict with observed token and PASS/FAIL status.
+    """
     if expected_status == "happy_path":
         if not parsed.is_protocol_error and not parsed.is_tool_error:
             return Verdict(
@@ -362,7 +393,14 @@ def classify_verdict(
 
 
 def emit_verdict(verdict: Verdict) -> None:
-    """Print one fixed-schema verdict line to stdout."""
+    """Print one fixed-schema verdict line to stdout.
+
+    Args:
+        verdict: Verdict dataclass to render.
+
+    Returns:
+        None; writes one VERDICT line with flush.
+    """
     print(
         f"VERDICT: case={verdict.case} method={verdict.method} observed={verdict.observed} status={verdict.status}",
         flush=True,
@@ -378,7 +416,15 @@ async def _send_receive(
 
 
 async def run_client(config: ClientConfig, transport: Any | None = None) -> int:
-    """Execute the client workflow and return an exit code."""
+    """Execute the client workflow and return an exit code.
+
+    Args:
+        config: Client connection and execution parameters.
+        transport: Injected transport double; live socket when None.
+
+    Returns:
+        Process exit code (0 success, 1 verification failure).
+    """
     owned = False
     if transport is None:
         import websockets  # lazy: unit tests with injected transport never need it
