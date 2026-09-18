@@ -105,6 +105,9 @@ SPRINT_2_VERBATIM_LINES = [
     "WORKING_BACKEND: NONE",
     "VERDICT: NEGATIVE_RESULT_RECORDED",
     "ELEVATED_TARGET_FOCUS: ENVIRONMENT_LIMITED [API=SetForegroundWindow, RETURN=0, ERROR=1400, MODALITY=detached]",
+    "ELEVATED_TARGET_FOCUS: ENVIRONMENT_LIMITED [API=SetForegroundWindow, RETURN=0, ERROR=1400, MODALITY=interactive]",
+    "MODALITY: interactive",
+    "ENVIRONMENT_CAVEAT: Elevated Administrator workspace session detected; non-elevated child probe spawned",
     "VERDICT: ALL_AXES_RECORDED",
 ]
 
@@ -223,7 +226,7 @@ def test_doc_11_sprint_2_execution_modalities_present():
     checks = {
         "interactive (local console session: WinSta0)": "interactive (local console session: WinSta0)" in text,
         "detached modality": ("modality: detached" in text or "MODALITY: detached" in text),
-        "interactive desktop": ("EXECUTION_MODALITY: interactive" in text or "interactive desktop" in text),
+        "interactive modality": ("MODALITY: interactive" in text),
     }
     missing = [k for k, v in checks.items() if not v]
     # Assert

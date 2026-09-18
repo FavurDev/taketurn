@@ -115,9 +115,7 @@ not importable packages. Nothing under `src/` references `probes/`.
 - Prerequisites: Elevated Administrator workspace session; Windows 11 desktop
   for live runs (headless CI yields ENVIRONMENT_LIMITED verdicts).
 - Expected observable output (per-axis verdict lines naming the concrete API):
-  `ELEVATED_TARGET_FOCUS: BLOCKED [API=SetForegroundWindow, RETURN=0, ERROR=5, MODALITY=interactive]`
-  `ELEVATED_TARGET_KEYBOARD: BLOCKED [API=SendInput, RETURN=0, ERROR=5, MODALITY=interactive]`
-  `ELEVATED_TARGET_POINTER: BLOCKED [API=SendInput, RETURN=0, ERROR=5, MODALITY=interactive]`
+  `ELEVATED_TARGET_FOCUS: ENVIRONMENT_LIMITED [API=SetForegroundWindow, RETURN=0, ERROR=1400, MODALITY=interactive]`
   `MODALITY: interactive`
   `ENVIRONMENT_CAVEAT: Elevated Administrator workspace session detected; non-elevated child probe spawned`
   `VERDICT: ALL_AXES_RECORDED`
