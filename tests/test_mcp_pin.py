@@ -1,5 +1,8 @@
 """Red-phase verification suite for the mcp SDK exact-pin task (TEST-ENV-1..8)."""
 
+# CHANGELOG:
+# - Phase 1 Sprint 1: repaired ordering-sensitive assertions per sprint review remediation (commit 99b4833).
+
 from __future__ import annotations
 
 import re

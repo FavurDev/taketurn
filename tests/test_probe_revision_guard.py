@@ -5,6 +5,9 @@ spec_from_file_location. Headless, no real subprocesses: stdio_client
 and ClientSession are mocked per the blueprint.
 """
 
+# CHANGELOG:
+# - Phase 1 Sprint 1: repaired ordering-sensitive assertions per sprint review remediation (commit 99b4833).
+
 from __future__ import annotations
 
 import importlib.util

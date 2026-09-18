@@ -1,5 +1,8 @@
 """Test suite for the bounds/coordinate/DPI/multi-monitor probe (TEST-T4-01..12)."""
 
+# CHANGELOG:
+# - Phase 1 Sprint 1: created headless verification suite for the bounds/DPI probe.
+
 from __future__ import annotations
 
 import ast

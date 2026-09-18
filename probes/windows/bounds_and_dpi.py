@@ -5,6 +5,9 @@ client->screen->client round-trip, queries DPI, and enumerates monitors.
 Stdlib only per ADR-013.
 """
 
+# CHANGELOG:
+# - Phase 1 Sprint 1: created bounds/coordinate/DPI/multi-monitor probe with recorded verdicts.
+
 import ctypes
 import ctypes.wintypes
 import sys

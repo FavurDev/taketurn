@@ -4,6 +4,9 @@ Verifies docs/discovery/mcp-2026-07-28.md per the Task 9 blueprint.
 Headless, deterministic: pure filesystem/string inspection only.
 """
 
+# CHANGELOG:
+# - Phase 1 Sprint 1: created verification suite for the MCP support-matrix document.
+
 from __future__ import annotations
 
 from pathlib import Path

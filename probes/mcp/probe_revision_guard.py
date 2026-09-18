@@ -8,6 +8,9 @@ workarounds, and prints the definitive verdict per the README contract.
 Standalone per ADR-013: imports only stdlib and the pinned mcp SDK.
 """
 
+# CHANGELOG:
+# - Phase 1 Sprint 1: created MCP revision-guard probe with definitive verdict.
+
 from __future__ import annotations
 
 import argparse

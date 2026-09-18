@@ -6,6 +6,9 @@ verifies identity stability across a SetWindowTextW title change, verifies
 restart distinction, and prints README-contract verdict lines.
 """
 
+# CHANGELOG:
+# - Phase 1 Sprint 1: created enumeration/identity probe with recorded verdicts.
+
 import ctypes
 import subprocess
 import sys

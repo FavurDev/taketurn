@@ -1,5 +1,8 @@
 """Red-phase headless suite for the Windows enumeration/identity probe (Task 3)."""
 
+# CHANGELOG:
+# - Phase 1 Sprint 1: created headless verification suite for the enumeration/identity probe.
+
 from __future__ import annotations
 
 import ast

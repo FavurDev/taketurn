@@ -1,5 +1,8 @@
 """Green-phase suite for the Windows focus/input probe (Task 5 fix round)."""
 
+# CHANGELOG:
+# - Phase 1 Sprint 1: created headless verification suite for the focus/input probe.
+
 from __future__ import annotations
 
 import ctypes

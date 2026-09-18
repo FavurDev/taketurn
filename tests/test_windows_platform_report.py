@@ -4,6 +4,9 @@ Verifies docs/discovery/windows-platform.md per blueprint TDD Test Structure.
 Filesystem/git read-only; no GUI, no probe execution.
 """
 
+# CHANGELOG:
+# - Phase 1 Sprint 1: created verification suite for the Windows platform report.
+
 from __future__ import annotations
 
 import subprocess

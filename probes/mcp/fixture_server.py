@@ -8,6 +8,9 @@ strictly to 127.0.0.1. Exposes one tool (echo_tool) and one resource
 Standalone per ADR-013: imports only stdlib and the pinned mcp SDK.
 """
 
+# CHANGELOG:
+# - Phase 1 Sprint 1: created dual-mode loopback MCP fixture server for protocol-lock verification.
+
 from __future__ import annotations
 
 import argparse

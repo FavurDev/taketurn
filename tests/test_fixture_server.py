@@ -6,6 +6,9 @@ FileNotFoundError/ModuleNotFoundError until the green phase lands.
 Headless, loopback-only, no wall-clock timing dependencies.
 """
 
+# CHANGELOG:
+# - Phase 1 Sprint 1: created headless verification suite for the MCP fixture server.
+
 from __future__ import annotations
 
 import importlib.util

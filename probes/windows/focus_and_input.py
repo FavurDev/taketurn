@@ -5,6 +5,9 @@ bounds rejection; abrupt-exit held-input cleanup via worker subprocess.
 Stdlib + ctypes only per ADR-013. No imports from src/ or other probes.
 """
 
+# CHANGELOG:
+# - Phase 1 Sprint 1: created focus/input/held-cleanup probe with recorded verdicts.
+
 from __future__ import annotations
 
 import ctypes
