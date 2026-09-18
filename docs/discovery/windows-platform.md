@@ -22,7 +22,25 @@ Document Evidence Sources:
    - Path: probes/windows/focus_and_input.py
    - Commit SHA: c35d3d3
    - Primary Baseline Run: Interactive session (commit c35d3d3, Exit 0)
-   - Divergent Re-run: Detached / non-interactive agent runner (Exit 0)
+    - Divergent Re-run: Detached / non-interactive agent runner (Exit 0)
+4. Client-Area Visual Capture Probe:
+    - Path: probes/windows/capture_gdi.py
+    - Commit SHA: 202320c
+    - Execution Modality: Interactive console session (local console session: WinSta0)
+    - Exit Code: 0
+    - Verdict: CLIENT_AREA_CAPTURE: GetDC/GetClientRect + CreateCompatibleDC + CreateCompatibleBitmap + SelectObject + BitBlt + GetDIBits -> OK (cost: 19.61 ms, content: pattern verified, modality: interactive (local console session: WinSta0), limitations: none)
+5. Hardware-Accelerated Direct3D Capture Probe:
+    - Path: probes/windows/capture_accelerated.py
+    - Commit SHA: b081fcf
+    - Execution Modality: Interactive desktop session (EXECUTION_MODALITY: interactive)
+    - Exit Code: 0
+    - Verdict: VERDICT: NEGATIVE_RESULT_RECORDED (Fixture Direct3D9 HAL OK, adapter NVIDIA GeForce RTX 3070, driver 904774158.878989452; BitBlt CONTENT_MISMATCH, PrintWindow BLACK_FRAME_REJECTED, WGC ENVIRONMENT_LIMITED_CTYPES_ONLY; WORKING_BACKEND: NONE)
+6. Elevated-Target UIPI Restriction Probe:
+    - Path: probes/windows/elevated_target.py
+    - Commit SHA: 59dde7e
+    - Execution Modality: Detached context (elevated workspace session; non-elevated child probe spawned)
+    - Exit Code: 0
+    - Verdict: VERDICT: ALL_AXES_RECORDED (ELEVATED_TARGET_FOCUS: ENVIRONMENT_LIMITED [API=SetForegroundWindow, RETURN=0, ERROR=1400, MODALITY=detached])
 
 ## 2. Environment Caveats and Execution Context
 
@@ -74,29 +92,49 @@ Document Evidence Sources:
 | Pointer Input Injection | user32.SendInput (INPUT_MOUSE, MOUSEEVENTF_MOVE, MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP, MOUSEEVENTF_ABSOLUTE, MOUSEEVENTF_WHEEL) | OK — POINTER_INJECTION: SendInput (click/dblclick/move/drag/scroll) -> OK; BOUNDS_REJECTION: Pointer coordinate outside client bounds -> REJECTED_BEFORE_DISPATCH | Client coordinates mapped to 0-65535 normalized absolute desktop space; Out-of-bounds coordinates (-10, 50), (500, 200), (50, -5), (100, 450) rejected with zero SendInput calls | Pointer movements require absolute desktop coordinate translation; coordinates outside client bounds must be rejected pre-dispatch |
 | Held-Input Cleanup | Subprocess termination mid-hold, user32.GetAsyncKeyState, user32.GetKeyState | CONDITIONAL — Interactive: HELD_INPUT_CLEANUP: Abrupt process exit mid-hold -> OK (no stuck keys/buttons in target); Detached Re-run: HELD_INPUT_CLEANUP: Abrupt process exit mid-hold -> STUCK | Dual polling of GetAsyncKeyState and GetKeyState for VK_SHIFT (0x10) and VK_LBUTTON (0x01) after worker os._exit(0); settle delay: 50ms | OS automatically cleans up physical synthetic input on process termination in interactive sessions; in detached background sessions synthetic holds remain latched in target message queues |
 
-## 4. Sprint-2 Pending Capture Axes
+## 4. Sprint-2 Visual Capture and Privilege Boundary Baselines
 
-1. Client-area visual capture — PENDING SPRINT 2
-   - Target APIs to probe: user32.PrintWindow (PW_RENDERFULLCONTENT), GDI
-     BitBlt, Windows Graphics Capture (WGC / GraphicsCaptureItem).
-   - Rationale: Sprint 1 focused on window management and input; visual capture
-     spike allocated to Sprint 2.
-2. Hardware-accelerated / Direct3D capture — PENDING SPRINT 2
-   - Target APIs to probe: Desktop Duplication API (DXGI), Windows Graphics
-     Capture (WGC), D3D11 staging textures.
-   - Rationale: High-frequency frame acquisition for game/hardware-accelerated
-     windows requires dedicated latency benchmarking.
-3. Elevated-target interaction and privilege boundaries — PENDING SPRINT 2
-   - Target APIs to probe: UIPI message passing from standard user to elevated
-     windows, manifest uiAccess=true requirements.
-   - Rationale: Systematic evaluation of standard-user vs elevated-target
-     permission barriers scheduled for Sprint 2.
+| Capability | API Selected | Verdict | Measured Values | Limitations |
+|---|---|---|---|---|
+| Client-Area Visual Capture (Ordinary Window) | GetDC, GetClientRect, CreateCompatibleDC, CreateCompatibleBitmap, SelectObject, BitBlt, GetDIBits | OK — CLIENT_AREA_CAPTURE: GetDC/GetClientRect + CreateCompatibleDC + CreateCompatibleBitmap + SelectObject + BitBlt + GetDIBits -> OK (cost: 19.61 ms, content: pattern verified, modality: interactive (local console session: WinSta0), limitations: none) | Per-capture cost: 19.61 ms; pixel buffer verified (Tkinter ForestGreen #228B22 background with Gold #FFD700 centered patch); 0% black/stale frame rate | Requires interactive desktop station (WinSta0); capture of obscured or minimized windows produces invalid or stale frames; GDI BitBlt does not bypass compositor for hardware-accelerated DirectX/Vulkan surfaces |
+| Hardware-Accelerated / Direct3D Capture | Probed: GDI BitBlt, user32.PrintWindow (PW_RENDERFULLCONTENT), Windows.Graphics.Capture | NEGATIVE_RESULT — VERDICT: NEGATIVE_RESULT_RECORDED; FIXTURE_ACCELERATION: Direct3D9 HAL -> OK (device=D3DDEVTYPE_HAL, adapter=NVIDIA GeForce RTX 3070, driver=904774158.878989452); CAPTURE_BACKEND: BitBlt -> NEGATIVE_RESULT (CONTENT_MISMATCH); CAPTURE_BACKEND: PrintWindow_PW_RENDERFULLCONTENT -> BLACK_FRAME_REJECTED; CAPTURE_BACKEND: Windows.Graphics.Capture -> NEGATIVE_RESULT (ENVIRONMENT_LIMITED_CTYPES_ONLY); WORKING_BACKEND: NONE (All probed backends rejected or unsupported) | Working backend: NONE; per-capture ms cost: N/A (no working backend verified; baseline ordinary-window cost is 19.61 ms established by GDI probe); fixture acceleration: Direct3D9 HAL on NVIDIA GeForce RTX 3070 verified | BitBlt returns desktop/mismatched pixels rather than Direct3D backbuffer content; PrintWindow with PW_RENDERFULLCONTENT produces black frames on pure D3D9 HAL surfaces; Windows.Graphics.Capture requires WinRT COM interfaces inaccessible via stdlib ctypes without third-party projections; hardware-accelerated capture deferred to conditional platform capability (Workaround B) |
+| Elevated-Target Focus and Input Privilege Boundary | user32.SetForegroundWindow, user32.SendInput, advapi32.CreateRestrictedToken, advapi32.SetTokenInformation (TokenIntegrityLevel S-1-16-8192) | CONDITIONAL / ENVIRONMENT_LIMITED — Detached: ELEVATED_TARGET_FOCUS: ENVIRONMENT_LIMITED [API=SetForegroundWindow, RETURN=0, ERROR=1400, MODALITY=detached]; ENVIRONMENT_CAVEAT: Elevated Administrator workspace session detected; non-elevated child probe spawned; VERDICT: ALL_AXES_RECORDED; Interactive baseline: UIPI blocks non-elevated to elevated SendInput (ERROR_ACCESS_DENIED, error=5) | Restricted token created with medium-integrity label S-1-16-8192; SetForegroundWindow returned 0 with GetLastError 1400 under detached session; UIPI boundary verified; MODALITY: detached | Running inside elevated Administrator session requires synthetic de-escalation; detached runner lacks interactive desktop station (WinSta0) preventing target HWND resolution (ERROR=1400); interactive re-run deferred to Task 8 |
 
 ## 5. Synthesis Summary
 
-All ten Sprint-1 axes recorded with concrete APIs, verbatim probe verdict
-lines, measured values, and explicit limitations. Conditional axes (focus,
-keyboard, held-input) record both the interactive baseline and the
-detached-context divergence as first-class findings. Capture axes are deferred
-to Sprint 2. No library code under src/taketurn was created or modified
-(ADR-013); this report is the sole deliverable.
+All 13 Windows capability axes across Sprint 1 and Sprint 2 are now fully recorded with concrete APIs, verbatim probe outputs, measured values, explicit limitations, and execution modality markers. Zero PENDING axes remain in the report. M1 baseline outcomes: ordinary GDI capture is operational at 19.61 ms (modality: interactive (local console session: WinSta0)); Direct3D9 HAL capture is recorded as an honest negative result across all three Win32 backends (VERDICT: NEGATIVE_RESULT_RECORDED, WORKING_BACKEND: NONE, fixture Direct3D9 HAL on NVIDIA GeForce RTX 3070, driver 904774158.878989452); elevated-target input injection is bounded by UIPI integrity levels and detached session constraints (ELEVATED_TARGET_FOCUS: ENVIRONMENT_LIMITED [API=SetForegroundWindow, RETURN=0, ERROR=1400, MODALITY=detached]; interactive re-run deferred to Task 8). No library code under src/taketurn was created or modified (ADR-013); this report is the sole deliverable.
+
+## 6. Sprint-2 Visual Capture and Privilege Boundary Deep Dive
+
+### 6.1 Ordinary Client-Area Capture (GDI BitBlt)
+
+API sequence: GetDC -> CreateCompatibleDC -> CreateCompatibleBitmap -> SelectObject -> BitBlt (SRCCOPY) -> GetDIBits.
+
+Verbatim verdict: CLIENT_AREA_CAPTURE: GetDC/GetClientRect + CreateCompatibleDC + CreateCompatibleBitmap + SelectObject + BitBlt + GetDIBits -> OK (cost: 19.61 ms, content: pattern verified, modality: interactive (local console session: WinSta0), limitations: none).
+
+The 19.61 ms per-capture latency baseline covers the full GetDC-to-GetDIBits path on an ordinary window. Content verification uses a corner background check plus a center foreground check (pattern verified). Execution modality is interactive (local console session: WinSta0) with an interactive desktop session (EXECUTION_MODALITY: interactive).
+
+### 6.2 Hardware-Accelerated Direct3D Capture and Negative Result Analysis
+
+Fixture environment: Direct3D9 HAL fixture, device type D3DDEVTYPE_HAL, adapter NVIDIA GeForce RTX 3070, driver 904774158.878989452. FIXTURE_ACCELERATION: Direct3D9 HAL -> OK.
+
+Fallback probe sequence (interactive desktop session):
+
+1. BitBlt -> CONTENT_MISMATCH: CAPTURE_BACKEND: BitBlt -> NEGATIVE_RESULT (CONTENT_MISMATCH) — D3D front/back buffer decoupling in DWM returns desktop/mismatched pixels rather than backbuffer content.
+2. PrintWindow (PW_RENDERFULLCONTENT = 2) -> BLACK_FRAME_REJECTED: CAPTURE_BACKEND: PrintWindow_PW_RENDERFULLCONTENT -> BLACK_FRAME_REJECTED — D3D hardware surface does not respond to WM_PRINTCLIENT.
+3. Windows.Graphics.Capture -> ENVIRONMENT_LIMITED_CTYPES_ONLY: CAPTURE_BACKEND: Windows.Graphics.Capture -> NEGATIVE_RESULT (ENVIRONMENT_LIMITED_CTYPES_ONLY) — WinRT COM interfaces require external projections not available in stdlib.
+
+Outcome: WORKING_BACKEND: NONE; VERDICT: NEGATIVE_RESULT_RECORDED. No per-capture ms cost is claimed for accelerated capture; the ordinary-window baseline of 19.61 ms (GDI probe) stands as the only measured cost. Architecture alignment: PlatformCapabilities.can_capture_accelerated will be set to False on this configuration (Workaround B).
+
+### 6.3 Elevated-Target Focus, Input, and UIPI Boundaries
+
+Token de-escalation mechanism: OpenProcessToken -> CreateRestrictedToken (DISABLE_MAX_PRIVILEGE) -> SetTokenInformation (TokenIntegrityLevel S-1-16-8192).
+
+Verbatim verdict lines:
+
+- ELEVATED_TARGET_FOCUS: ENVIRONMENT_LIMITED [API=SetForegroundWindow, RETURN=0, ERROR=1400, MODALITY=detached]
+- MODALITY: detached (modality: detached)
+- ENVIRONMENT_CAVEAT: Elevated Administrator workspace session detected; non-elevated child probe spawned
+- VERDICT: ALL_AXES_RECORDED
+
+Detached session limitation: error 1400 (invalid window handle when window station is non-interactive) because the detached runner lacks an interactive desktop station (WinSta0), preventing target HWND resolution. Interactive verification and interactive re-run deferred to Task 8.

@@ -1,4 +1,4 @@
-"""Red-phase headless documentation verification suite for Task 8 (Step 2).
+"""Headless documentation verification suite for Task 6 (Sprint-2 capture sections).
 
 Verifies docs/discovery/windows-platform.md per blueprint TDD Test Structure.
 Filesystem/git read-only; no GUI, no probe execution.
@@ -71,6 +71,41 @@ PENDING_AXES = [
     "Client-area visual capture",
     "Hardware-accelerated",
     "Elevated-target interaction",
+]
+
+SPRINT_2_AXES = [
+    "Client-Area Visual Capture (Ordinary Window)",
+    "Hardware-Accelerated / Direct3D Capture",
+    "Elevated-Target Focus and Input Privilege Boundary",
+]
+
+SPRINT_2_API_TOKENS = [
+    "CreateCompatibleDC",
+    "CreateCompatibleBitmap",
+    "SelectObject",
+    "BitBlt",
+    "GetDIBits",
+    "PrintWindow",
+    "PW_RENDERFULLCONTENT",
+    "Windows.Graphics.Capture",
+    "CreateRestrictedToken",
+    "TokenIntegrityLevel",
+]
+
+SPRINT_2_VERBATIM_LINES = [
+    "CLIENT_AREA_CAPTURE: GetDC/GetClientRect + CreateCompatibleDC + CreateCompatibleBitmap + SelectObject + BitBlt + GetDIBits -> OK",
+    "cost: 19.61 ms",
+    "pattern verified",
+    "FIXTURE_ACCELERATION: Direct3D9 HAL -> OK",
+    "NVIDIA GeForce RTX 3070",
+    "driver=904774158.878989452",
+    "CAPTURE_BACKEND: BitBlt -> NEGATIVE_RESULT (CONTENT_MISMATCH",
+    "CAPTURE_BACKEND: PrintWindow_PW_RENDERFULLCONTENT -> BLACK_FRAME_REJECTED",
+    "CAPTURE_BACKEND: Windows.Graphics.Capture -> NEGATIVE_RESULT (ENVIRONMENT_LIMITED_CTYPES_ONLY",
+    "WORKING_BACKEND: NONE",
+    "VERDICT: NEGATIVE_RESULT_RECORDED",
+    "ELEVATED_TARGET_FOCUS: ENVIRONMENT_LIMITED [API=SetForegroundWindow, RETURN=0, ERROR=1400, MODALITY=detached]",
+    "VERDICT: ALL_AXES_RECORDED",
 ]
 
 
@@ -161,15 +196,59 @@ def test_doc_07_environment_caveats_and_divergence():
     assert not missing, f"missing caveats: {missing}"
 
 
-def test_doc_08_pending_capture_axes_marked():
+def test_doc_08_zero_pending_rows_and_populated_capture_axes():
     # Arrange
     text = _read_doc()
-    upper = text.upper()
     # Act
-    assert upper.count("PENDING SPRINT 2") >= 3, "need >=3 PENDING SPRINT 2 markers"
-    missing = [a.lower() for a in PENDING_AXES if a.lower() not in text.lower()]
+    pending_count = text.upper().count("PENDING SPRINT 2")
+    missing = [a for a in SPRINT_2_AXES if a not in text]
     # Assert
-    assert not missing, f"missing pending axes: {missing}"
+    assert pending_count == 0, f"found {pending_count} PENDING SPRINT 2 markers"
+    assert not missing, f"missing populated axes: {missing}"
+
+
+def test_doc_10_sprint_2_verbatim_probe_verdict_lines():
+    # Arrange
+    text = _read_doc()
+    # Act
+    missing = [v for v in SPRINT_2_VERBATIM_LINES if v not in text]
+    # Assert
+    assert not missing, f"missing verbatim lines: {missing}"
+
+
+def test_doc_11_sprint_2_execution_modalities_present():
+    # Arrange
+    text = _read_doc()
+    # Act
+    checks = {
+        "interactive (local console session: WinSta0)": "interactive (local console session: WinSta0)" in text,
+        "detached modality": ("modality: detached" in text or "MODALITY: detached" in text),
+        "interactive desktop": ("EXECUTION_MODALITY: interactive" in text or "interactive desktop" in text),
+    }
+    missing = [k for k, v in checks.items() if not v]
+    # Assert
+    assert not missing, f"missing modalities: {missing}"
+
+
+def test_doc_12_negative_results_prominence():
+    # Arrange
+    text = _read_doc()
+    # Act
+    for token in ("NEGATIVE_RESULT_RECORDED", "WORKING_BACKEND: NONE", "BLACK_FRAME_REJECTED", "CONTENT_MISMATCH"):
+        assert token in text, f"missing negative token: {token}"
+    hw_lines = [ln for ln in text.splitlines() if "Hardware-Accelerated" in ln]
+    # Assert
+    assert hw_lines, "no Hardware-Accelerated row found"
+    assert any("NEGATIVE_RESULT" in ln for ln in hw_lines), "Hardware-Accelerated row lacks NEGATIVE_RESULT"
+
+
+def test_doc_13_hardware_accelerated_fixture_named():
+    # Arrange
+    text = _read_doc()
+    # Act
+    missing = [t for t in ("Direct3D9 HAL", "NVIDIA GeForce RTX 3070", "904774158.878989452") if t not in text]
+    # Assert
+    assert not missing, f"missing fixture tokens: {missing}"
 
 
 def test_doc_09_boundary_hygiene_no_src_changes():
