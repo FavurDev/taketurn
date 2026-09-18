@@ -6,6 +6,7 @@ Filesystem read-only; no GUI, no network, no external services.
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -109,13 +110,21 @@ def test_doc_06_version_rejection_actionable():
 def test_doc_07_bounds_and_limits_specified():
     # Arrange
     text = _read_doc()
+    lowered = text.lower()
     # Act
     checks = {
         "1048576": "1048576" in text,
-        "1 MiB": ("1 mib" in text.lower()),
-        "5s call timeout": ("5" in text and "timeout" in text.lower()),
-        "connection limit 4": ("4" in text and "connection" in text.lower()),
-        "competing-instance": ("competing" in text.lower()),
+        "1 MiB": "1 mib" in lowered,
+        "5s call timeout": (
+            "5 seconds" in lowered or "5s call timeout" in lowered or "timeout: 5s" in lowered
+        ),
+        "connection limit 4": (
+            "4 connections" in lowered
+            or "max 4 connections" in lowered
+            or "connection limit 4" in lowered
+            or "connection limit: 4" in lowered
+        ),
+        "competing-instance": "competing" in lowered,
     }
     missing = [k for k, v in checks.items() if not v]
     # Assert
@@ -130,22 +139,55 @@ def test_doc_08_unknown_fields_preserved():
     assert "unknown" in lowered and "preserv" in lowered, "unknown-field preservation missing"
 
 
+EXPECTED_MODE_RESPONSES = {
+    "invalid token": ["-32000", "registration rejected"],
+    "wrong session": ["-32001", "session conflict"],
+    "rejected origin": ["-32000", "origin rejected"],
+    "unsupported major version": ["-32600", "supported version: 1"],
+    "oversized message": ["-32002", "1048576"],
+    "malformed json": ["-32700", "parse error"],
+    "unknown request id": ["-32600", "unknown request id"],
+    "duplicate response": ["-32600", "duplicate response"],
+}
+
+
 def test_doc_09_all_eight_failure_modes_present():
     # Arrange
     text = _read_doc()
-    lowered = text.lower()
-    # Act
-    missing = [m for m in FAILURE_MODES if m.lower() not in lowered]
-    # Assert
-    assert not missing, f"missing failure modes: {missing}"
-    assert "response" in lowered, "failure modes lack specified responses"
+    marker = "## 10. Failure-Mode Response Table"
+    assert marker in text, "missing §10 table section"
+    section = text[text.find(marker):]
+    nxt = section.find("## 11.")
+    if nxt >= 0:
+        section = section[:nxt]
+    rows = [ln for ln in section.splitlines() if ln.strip().startswith("|")]
+    parsed = []
+    for ln in rows[2:]:
+        cells = [c.strip() for c in ln.strip().strip("|").split("|")]
+        if len(cells) >= 3:
+            parsed.append((cells[1], cells[2]))
+    # Act + Assert
+    for mode_name, expected_tokens in EXPECTED_MODE_RESPONSES.items():
+        match = next((r for f, r in parsed if mode_name in f.lower()), None)
+        assert match is not None, f"Failure mode '{mode_name}' not found in §10 table rows"
+        for token in expected_tokens:
+            assert token in match.lower(), (
+                f"Row for '{mode_name}' missing expected response token '{token}'"
+            )
 
 
-def test_doc_10_task_5_example_placeholders():
+def test_doc_10_task_5_placeholders_updated():
     # Arrange
     text = _read_doc()
+    marker = "## 11."
+    assert marker in text, "missing §11 section"
+    section = text[text.find(marker):]
+    lowered_section = section.lower()
     # Act
-    assert "placeholder" in text.lower() and "task 5" in text.lower(), "Task 5 placeholders missing"
+    blocks = re.findall(r"```json\s*(.*?)\s*```", section, re.DOTALL)
+    # Assert
+    assert "placeholder for task 5" not in lowered_section, "§11 still contains Task 5 placeholders"
+    assert len(blocks) >= 13, f"§11 must contain worked examples, found {len(blocks)} json blocks"
 
 
 def test_doc_11_adr_013_boundary_clean():

@@ -177,16 +177,128 @@ messages solely for carrying unknown fields.
 | 7 | unknown request ID | JSON-RPC error -32600 unknown request ID; affected call fails only; response sent |
 | 8 | duplicate response | JSON-RPC error -32600 duplicate response; first request unaffected; response sent |
 
-## 11. Worked Example Placeholders (Task 5)
+## 11. Worked Examples
 
-> Placeholder for Task 5: worked example — taketurn/register request.
-> Placeholder for Task 5: worked example — taketurn/register success response.
-> Placeholder for Task 5: worked example — taketurn/register failure response.
-> Placeholder for Task 5: worked example — tools/list request.
-> Placeholder for Task 5: worked example — tools/list response.
-> Placeholder for Task 5: worked example — tools/call request.
-> Placeholder for Task 5: worked example — tools/call response with structuredContent.
-> Placeholder for Task 5: worked example — resources/list request and response.
-> Placeholder for Task 5: worked example — resources/read request and response.
-> Placeholder for Task 5: worked example — application tool failure (isError result).
-> Placeholder for Task 5: worked example — one example per failure-mode response.
+### 11.1 Registration Handshake Examples
+
+Register request:
+
+```json
+{"jsonrpc": "2.0", "id": 1, "method": "taketurn/register", "params": {"protocolVersion": 1, "token": "ttic-test-token-12345", "sessionId": "sess-001", "application": {"name": "test-engine", "version": "1.0.0", "language": "python"}}}
+```
+
+Register success response:
+
+```json
+{"jsonrpc": "2.0", "id": 1, "result": {"status": "registered", "protocolVersion": 1, "capabilities": {"tools": true, "resources": true}}}
+```
+
+Register failure response:
+
+```json
+{"jsonrpc": "2.0", "id": 1, "error": {"code": -32000, "message": "registration rejected: invalid token", "data": {"reason": "token_mismatch"}}}
+```
+
+### 11.2 Tool Operations Examples
+
+tools/list request:
+
+```json
+{"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}}
+```
+
+tools/list response:
+
+```json
+{"jsonrpc": "2.0", "id": 2, "result": {"tools": [{"name": "query_state", "description": "Query runtime state", "inputSchema": {"type": "object", "properties": {"key": {"type": "string"}}}}, {"name": "reset_scene", "description": "Reset scene", "inputSchema": {"type": "object"}}]}}
+```
+
+tools/call request:
+
+```json
+{"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "query_state", "arguments": {"key": "player_pos"}}}
+```
+
+tools/call success response with structuredContent:
+
+```json
+{"jsonrpc": "2.0", "id": 3, "result": {"content": [{"type": "text", "text": "query success"}], "structuredContent": {"player_pos": [100.0, 200.0, 0.0]}, "isError": false}}
+```
+
+Application tool failure with isError true:
+
+```json
+{"jsonrpc": "2.0", "id": 4, "result": {"content": [{"type": "text", "text": "target entity not found"}], "structuredContent": {"error_code": "ENTITY_NOT_FOUND"}, "isError": true}}
+```
+
+### 11.3 Resource Operations Examples
+
+resources/list request:
+
+```json
+{"jsonrpc": "2.0", "id": 5, "method": "resources/list", "params": {}}
+```
+
+resources/list response:
+
+```json
+{"jsonrpc": "2.0", "id": 5, "result": {"resources": [{"uri": "app://state/config", "name": "game_config", "description": "Active configuration", "mimeType": "application/json"}]}}
+```
+
+resources/read request:
+
+```json
+{"jsonrpc": "2.0", "id": 6, "method": "resources/read", "params": {"uri": "app://state/config"}}
+```
+
+resources/read response:
+
+```json
+{"jsonrpc": "2.0", "id": 6, "result": {"content": [{"type": "text", "text": "{\"difficulty\": \"hard\"}"}], "structuredContent": {"difficulty": "hard"}}}
+```
+
+### 11.4 Version Rejection Example
+
+Unsupported major version rejection naming supported version 1:
+
+```json
+{"jsonrpc": "2.0", "id": 1, "error": {"code": -32600, "message": "unsupported major version 2; supported version: 1", "data": {"supported": 1}}}
+```
+
+### 11.5 Error Envelope Examples by Failure Code
+
+Parse error (-32700):
+
+```json
+{"jsonrpc": "2.0", "id": null, "error": {"code": -32700, "message": "Parse error", "data": {"details": "unexpected token"}}}
+```
+
+Invalid request (-32600):
+
+```json
+{"jsonrpc": "2.0", "id": null, "error": {"code": -32600, "message": "Invalid Request", "data": {"details": "missing jsonrpc version"}}}
+```
+
+Method not found (-32601):
+
+```json
+{"jsonrpc": "2.0", "id": 10, "error": {"code": -32601, "message": "Method not found", "data": {"method": "unknown/operation"}}}
+```
+
+Registration/auth failure (-32000):
+
+```json
+{"jsonrpc": "2.0", "id": 11, "error": {"code": -32000, "message": "Registration rejected: token invalid", "data": {"token": "provided_invalid"}}}
+```
+
+Session conflict (-32001):
+
+```json
+{"jsonrpc": "2.0", "id": 12, "error": {"code": -32001, "message": "Session conflict: credentials already bound", "data": {"sessionId": "sess-001"}}}
+```
+
+Oversized message (-32002):
+
+```json
+{"jsonrpc": "2.0", "id": null, "error": {"code": -32002, "message": "Oversized message: payload exceeds 1048576 bytes", "data": {"max_bytes": 1048576}}}
+```

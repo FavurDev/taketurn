@@ -145,7 +145,7 @@ not importable packages. Nothing under `src/` references `probes/`.
 
 - Run command: `poetry run python probes/linux/focus_and_input.py`
 - Prerequisites: Native Linux host with an active interactive desktop session
-  (X11 via `DISPLAY=:0` or Wayland via `WAYLAND_DISPLAY`); stdlib + ctypes only.
+  (X11 via `DISPLAY=:0` or Wayland via `WAYLAND_DISPLAY=wayland-0`); stdlib + ctypes only.
 - Expected observable output (fixed-schema verdict lines):
   `SESSION_DETECTION: type=<x11|wayland|headless> detail=<env detail>`
   `FOCUS_MANAGEMENT: session=<session> backend=XSetInputFocus verdict=<verdict> limitations=<msg> env=<marker>`
@@ -174,7 +174,7 @@ not importable packages. Nothing under `src/` references `probes/`.
 
 - Run command: `poetry run python probes/linux/bounds_and_scaling.py`
 - Prerequisites: Native Linux desktop session (X11 via `DISPLAY=:0` with
-  optional `python-xlib` installed, or Wayland via `WAYLAND_DISPLAY`);
+  optional `python-xlib` installed, or Wayland via `WAYLAND_DISPLAY=wayland-0`);
   stdlib only otherwise.
 - Expected observable output (per-axis verdict lines naming the concrete API):
   `SESSION_DETECTION: EnvironmentVariables -> OK (session=<X11|WAYLAND|HEADLESS>)`
@@ -275,3 +275,39 @@ Launch Mode B — older revision fallback:
   stdio and Streamable HTTP produces equivalent results, unadvertised
   capability surfacing is recorded definitively, Tasks extension absence is
   confirmed, bearer credentials never leak, and legacy SSE is not required.
+
+## TTIC Probes
+
+### probes/ttic/listener_sketch.py — Status: LANDED
+
+- Run command: `poetry run python probes/ttic/listener_sketch.py`
+- Prerequisites: Poetry env with the `websockets` library installed; loopback
+  networking on 127.0.0.1; no fixture window needed (in-process dispatch core
+  is headless; the runner binds a random free port).
+- Expected observable output (transcript verdict lines):
+  `TRANSCRIPT: case=REGISTER_SUCCESS method=taketurn/register response=<payload> verdict=PASS`
+  `TRANSCRIPT: case=INVALID_TOKEN method=taketurn/register response=<payload> verdict=PASS`
+  `TRANSCRIPT: case=VERSION_REJECTION method=taketurn/register response=<payload> verdict=PASS`
+  `TRANSCRIPT: case=OVERSIZED_MESSAGE method=UNKNOWN response=<payload> verdict=PASS`
+  plus the startup banner `TTIC_LISTENER: Listening on ws://127.0.0.1:<port> (session=sess-123)`.
+- What it proves: M3 verification cases 2-5 backing — token/session/version
+  rejection codes (-32000/-32001/-32600), 1 MiB bound (-32002), parse
+  resilience (-32700), hybrid error model (protocol error envelope vs
+  isError:true result envelope), and 5 s call-timeout enforcement.
+
+### probes/ttic/client_sketch.py — Status: LANDED
+
+- Run command: `poetry run python probes/ttic/client_sketch.py --host 127.0.0.1 --port 8765`
+  (failure modes: `poetry run python probes/ttic/client_sketch.py --mode invalid_token`)
+- Prerequisites: Poetry env with the `websockets` library installed; the
+  listener sketch (`probes/ttic/listener_sketch.py`) running on loopback
+  127.0.0.1; no fixture window needed (unit tests run headless with an
+  injected mock transport, no live sockets).
+- Expected observable output (fixed-schema verdict lines):
+  `VERDICT: case=<case> method=<method> observed=<response_summary> status=<PASS|FAIL>`
+  e.g. `VERDICT: case=happy_path_register method=taketurn/register observed=SUCCESS status=PASS`.
+- What it proves: M3 task 11 client sketch backing verification cases 2-6 —
+  outbound registration handshake, tools/list and tools/call with
+  structuredContent, hybrid error model (protocol error envelope vs
+  isError:true result), and the 7 failure-mode payloads with fail-fast
+  CLI validation (exit code 2) before any connection attempt.
