@@ -129,6 +129,18 @@ not importable packages. Nothing under `src/` references `probes/`.
 
 ## Linux Probes
 
+### probes/linux/capture.py — Status: LANDED
+
+- Run command: `poetry run python probes/linux/capture.py`
+- Prerequisites: Native Linux host with an active X11 (DISPLAY=:0) or Wayland (WAYLAND_DISPLAY=wayland-0) desktop session; Xvfb installed for headless runs; stdlib + ctypes only.
+- Expected observable output (fixed-schema verdict lines):
+  `CAPTURE_VERDICT: axis=client_area_capture session=x11 api=XGetImage verdict=<verdict> cost=<ms>ms content=<status> limitations=<msg> env=<marker>`
+  `CAPTURE_VERDICT: axis=client_area_capture session=wayland api=xdg-desktop-portal verdict=<OK|BLOCKED|UNSUPPORTED> cost=<ms>ms content=<status> limitations=<msg> env=<marker>`
+  `CAPTURE_VERDICT: axis=client_area_capture session=headless api=Xvfb verdict=<OK|UNSUPPORTED|ENVIRONMENT_LIMITED> cost=<ms>ms content=<status> limitations=<msg> env=<marker>`
+  On non-Linux hosts: `CAPTURE_VERDICT: axis=client_area_capture session=none api=linux_capture_probe verdict=ENVIRONMENT_LIMITED cost=0.00ms content=untested limitations=non-linux platform env=re-run on Linux with X11 or Wayland` (exit 0).
+  Re-run instructions: X11 via `DISPLAY=:0 python probes/linux/capture.py`, Wayland via `WAYLAND_DISPLAY=wayland-0 python probes/linux/capture.py`, headless via `xvfb-run -a python probes/linux/capture.py`.
+- What it proves: M1 capture under Linux — X11 via XGetImage/XComposite, Wayland via xdg-desktop-portal ScreenCapture and wlr-screencopy (BLOCKED vs UNSUPPORTED taxonomy), headless via Xvfb presence-vs-active distinction, with ms cost and black/stale-frame rejection.
+
 ### probes/linux/focus_and_input.py — Status: LANDED
 
 - Run command: `poetry run python probes/linux/focus_and_input.py`
@@ -147,8 +159,6 @@ not importable packages. Nothing under `src/` references `probes/`.
 - What it proves: M1 verification cases 3 & 4 under Linux — held-input release
   on abrupt worker exit (RELEASED/STUCK) and pre-dispatch pointer bounds
   rejection with zero platform calls.
-
-## Linux Probes
 
 ### probes/linux/enumerate_windows.py — Status: LANDED
 
