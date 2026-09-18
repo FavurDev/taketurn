@@ -311,3 +311,29 @@ Launch Mode B — older revision fallback:
   structuredContent, hybrid error model (protocol error envelope vs
   isError:true result), and the 7 failure-mode payloads with fail-fast
   CLI validation (exit code 2) before any connection attempt.
+## TTIC Probes & M3 Verification Cases
+
+Re-run each M3 verification case via the listener + client sketches, or via the pytest suite (test_ttic_v1_verification_cases).
+
+Listener (run in one terminal):
+
+- `poetry run python probes/ttic/listener_sketch.py --token SECRET --session-id sess-123`
+
+Client re-run commands per M3 verification case (run against the listener above):
+
+- Listener with explicit host/port: `poetry run python probes/ttic/listener_sketch.py --host 127.0.0.1 --port 8765 --token SECRET --session-id sess-123`
+- Client with explicit host/port: `poetry run python probes/ttic/client_sketch.py --host 127.0.0.1 --port 8765 --mode happy_path`
+- Expected output: `VERDICT: case=happy_path_register method=taketurn/register observed=SUCCESS status=PASS`
+- happy_path: `poetry run python probes/ttic/client_sketch.py --mode happy_path`
+- invalid_token: `poetry run python probes/ttic/client_sketch.py --mode invalid_token`
+- wrong_session: `poetry run python probes/ttic/client_sketch.py --mode wrong_session`
+- unsupported_version: `poetry run python probes/ttic/client_sketch.py --mode unsupported_version`
+- malformed_json: `poetry run python probes/ttic/client_sketch.py --mode malformed_json`
+- unknown_request_id: `poetry run python probes/ttic/client_sketch.py --mode unknown_request_id`
+- duplicate_response: `poetry run python probes/ttic/client_sketch.py --mode duplicate_response`
+- oversized_message: `poetry run python probes/ttic/client_sketch.py --mode oversized_message`
+
+Full verification suite:
+
+- `poetry run pytest tests/test_ttic_v1_verification_cases.py -v`
+- `pytest tests/test_ttic_v1_verification_cases.py`
