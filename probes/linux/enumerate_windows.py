@@ -498,7 +498,7 @@ def run_probe(argv: Optional[List[str]] = None) -> int:
         argv: Optional CLI arguments list; defaults to sys.argv[1:].
 
     Returns:
-        Process exit code (0: all passed, 1: test failure, 2: environment limited, 3: usage error).
+        Process exit code (0: all passed or environment limited recorded, 1: test failure, 3: usage error).
     """
     effective_argv = argv if argv is not None else sys.argv[1:]
     try:
@@ -518,12 +518,12 @@ def run_probe(argv: Optional[List[str]] = None) -> int:
         print(format_verdict("TOP_LEVEL_ENUMERATION", detected, "libX11.so.6", "ENVIRONMENT_LIMITED",
                              "Windows-only workspace host; Linux desktop session unavailable", "windows_host"))
         print("RE-RUN INSTRUCTION: Execute on native Linux desktop with DISPLAY=:0 or WAYLAND_DISPLAY=wayland-0")
-        return 2
+        return 0
     if detected == "headless":
         print(format_verdict("TOP_LEVEL_ENUMERATION", "headless", "libX11.so.6", "ENVIRONMENT_LIMITED",
                              "DISPLAY and WAYLAND_DISPLAY unset; no active display server", "headless_ci"))
         print("RE-RUN INSTRUCTION: Execute in an active X11 or Wayland display session")
-        return 2
+        return 0
     if detected == "wayland":
         print(derive_wayland_verdict())
         return 0

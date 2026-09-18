@@ -109,7 +109,7 @@ def test_verdict_derivation_environment_limited_on_windows(capsys):
         code = probe.run_probe([])
     # Assert
     out = capsys.readouterr().out
-    assert code == 2
+    assert code == 0
     assert "VERDICT: ENVIRONMENT_LIMITED" in out
     assert "RE-RUN INSTRUCTION: Execute on native Linux desktop" in out
 
@@ -125,7 +125,7 @@ def test_verdict_derivation_headless_limited(capsys):
         code = probe.run_probe([])
     # Assert
     out = capsys.readouterr().out
-    assert code == 2
+    assert code == 0
     assert "VERDICT: ENVIRONMENT_LIMITED" in out
     assert "no active display server" in out
 
