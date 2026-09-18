@@ -62,6 +62,20 @@ not importable packages. Nothing under `src/` references `probes/`.
   DPI awareness, and lossless coordinate-space round-trip on DPI-scaled
   displays.
 
+### probes/windows/capture_gdi.py — Status: LANDED
+
+- Run command: `poetry run python probes/windows/capture_gdi.py`
+- Prerequisites: Active interactive Windows 11 desktop session; Tkinter
+  available in the Poetry env (stdlib); no fixture window needed (the probe
+  creates its own 300x200 Tk fixture titled TakeTurn_GDI_Capture_Fixture).
+- Expected observable output (per-axis verdict line naming the concrete API):
+  `CLIENT_AREA_CAPTURE: GetDC/GetClientRect + CreateCompatibleDC + CreateCompatibleBitmap + SelectObject + BitBlt + GetDIBits -> OK (cost: <ms> ms, content: pattern verified, modality: interactive (local console session: WinSta0), limitations: none)`
+  On black/stale frames: `... -> FAIL (cost: <ms> ms, content: ObservationError: black frame detected, ...)` or `... stale or mismatched frame detected ...`.
+- What it proves: M1 task 7 — client-area BitBlt capture of a known
+  ForestGreen/Gold fixture pattern with per-capture ms cost, black/stale
+  frame rejection (ObservationError mirror), and interactive vs detached
+  execution modality recorded on every verdict.
+
 ### probes/windows/focus_and_input.py — Status: LANDED
 
 - Run command: `poetry run python probes/windows/focus_and_input.py`
@@ -75,6 +89,26 @@ not importable packages. Nothing under `src/` references `probes/`.
 - What it proves: M1 verification cases 3 & 4 — focus retry policy,
   SendInput injection reliability, pre-dispatch pointer bounds checking, and
   guaranteed release of held input on abrupt termination.
+
+### probes/windows/elevated_target.py — Status: LANDED
+
+- Run command: `poetry run python probes/windows/elevated_target.py`
+- Prerequisites: Elevated Administrator workspace session; Windows 11 desktop
+  for live runs (headless CI yields ENVIRONMENT_LIMITED verdicts).
+- Expected observable output (per-axis verdict lines naming the concrete API):
+  `ELEVATED_TARGET_FOCUS: BLOCKED [API=SetForegroundWindow, RETURN=0, ERROR=5, MODALITY=interactive]`
+  `ELEVATED_TARGET_KEYBOARD: BLOCKED [API=SendInput, RETURN=0, ERROR=5, MODALITY=interactive]`
+  `ELEVATED_TARGET_POINTER: BLOCKED [API=SendInput, RETURN=0, ERROR=5, MODALITY=interactive]`
+  `MODALITY: interactive`
+  `ENVIRONMENT_CAVEAT: Elevated Administrator workspace session detected; non-elevated child probe spawned`
+  `VERDICT: ALL_AXES_RECORDED`
+- What it proves: M1 task 9 — UIPI/integrity-level restriction across the
+  non-elevated-to-elevated boundary via token de-escalation
+  (OpenProcessToken/GetTokenInformation TokenElevation, CreateRestrictedToken
+  DISABLE_MAX_PRIVILEGE + medium-integrity label S-1-16-8192,
+  CreateProcessAsUserW with subprocess fallback); restrictions recorded as
+  capability limits, every verdict carrying execution modality and the
+  elevated-workspace caveat.
 
 ## MCP Probes
 
@@ -113,3 +147,25 @@ Launch Mode B — older revision fallback:
 - What it proves: M2 verification cases 1 & 2 — whether the SDK exposes the
   negotiated revision and whether silent legacy fallback is detectable,
   giving the definitive verdict for ADR-006.
+
+### probes/mcp/probe_operations.py — Status: LANDED
+
+- Run command: `poetry run python probes/mcp/probe_operations.py`
+- Prerequisites: Poetry env with the pinned `mcp` SDK 2.2.0 installed; the
+  probe launches `probes/mcp/fixture_server.py` itself as a stdio subprocess
+  (`--revision 2026-07-28 --transport stdio`), no manual server start needed.
+- Expected observable output:
+  `OPERATION_TOOLS_LIST: PASS`
+  `OPERATION_TOOLS_CALL: PASS`
+  `OPERATION_RESOURCES_LIST: PASS`
+  `OPERATION_RESOURCES_READ: PASS`
+  `STRUCTURED_CONTENT_PRESERVATION: PASS`
+  `TEXT_CONTENT_TYPE_PRESERVED: PASS`
+  `OPERATIONS_VERDICT: PASS`
+  `EVIDENCE_TRAIL:` (with `sdk_version=` plus raw `tools_list=`,
+  `tools_call=`, `resources_list=`, `resources_read=`, and
+  `structured_content=` payloads for Task 5 / Task 7 consumption)
+- What it proves: M2 verification cases 3 and 5 — the four foundational MCP
+  client operations succeed against the current-revision fixture, and
+  `structuredContent` (`{echo, timestamp, length}`) is preserved intact with
+  text content blocks left uncoerced.
