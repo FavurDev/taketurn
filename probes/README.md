@@ -188,3 +188,29 @@ Launch Mode B — older revision fallback:
   client operations succeed against the current-revision fixture, and
   `structuredContent` (`{echo, timestamp, length}`) is preserved intact with
   text content blocks left uncoerced.
+
+### probes/mcp/probe_transports.py — Status: LANDED
+
+- Run command: `poetry run python probes/mcp/probe_transports.py`
+- Prerequisites: Poetry env with the pinned `mcp` SDK 2.2.0 installed; the
+  probe launches `probes/mcp/fixture_server.py` itself as subprocesses
+  (stdio child plus Streamable HTTP on a free 127.0.0.1 port), no manual
+  server start needed.
+- Expected observable output:
+  `TRANSPORT_PARITY_STDIO: PASS`
+  `TRANSPORT_PARITY_STREAMABLE_HTTP: PASS`
+  `TRANSPORT_PARITY_VERDICT: PASS`
+  `CAPABILITY_SURFACING_UNADVERTISED: <error class or empty result>`
+  `TASKS_EXTENSION_STATUS: NOT_IMPLEMENTED`
+  `AUTH_HEADER_CONFIGURATION: SUPPORTED`
+  `CREDENTIAL_REDACTION_VERIFIED: PASS`
+  `LEGACY_SSE_REQUIRED: FALSE`
+  `TRANSPORTS_PROBE_VERDICT: PASS`
+  `ENVIRONMENT_CAVEATS: platform=Windows 11 AMD64, host=127.0.0.1, mode=subprocess`
+  `EVIDENCE_TRAIL:` (with `sdk_version=`, `stdio_result=`,
+  `http_result=`, `parity_matched=`, `unsupported_capability=`,
+  `tasks_status=`, and redacted `auth_config=` payloads for Task 7 consumption)
+- What it proves: M2 verification cases 4 and 6 — the same tools/call over
+  stdio and Streamable HTTP produces equivalent results, unadvertised
+  capability surfacing is recorded definitively, Tasks extension absence is
+  confirmed, bearer credentials never leak, and legacy SSE is not required.

@@ -154,10 +154,10 @@ def _fixture_args(fixture_script_path: str) -> StdioServerParameters:
     """Build stdio subprocess parameters for the loopback server.
 
     Args:
-        fixture_script_path: Filesystem path to fixture_server.py.
+        fixture_script_path: Filesystem path to the loopback server script.
 
     Returns:
-        StdioServerParameters launching the fixture with the current
+        StdioServerParameters launching the loopback script with the current
         revision over stdio.
     """
     return StdioServerParameters(
@@ -482,7 +482,7 @@ async def run_operations_probe(fixture_script_path: str) -> OperationsEvidenceRe
     """Orchestrate subprocess launch, four operations, and verification.
 
     Args:
-        fixture_script_path: Filesystem path to fixture_server.py.
+        fixture_script_path: Filesystem path to the loopback server script.
 
     Returns:
         Aggregated OperationsEvidenceRecord with overall_verdict PASS
