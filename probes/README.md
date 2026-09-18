@@ -127,6 +127,59 @@ not importable packages. Nothing under `src/` references `probes/`.
   capability limits, every verdict carrying execution modality and the
   elevated-workspace caveat.
 
+## Linux Probes
+
+### probes/linux/focus_and_input.py — Status: LANDED
+
+- Run command: `poetry run python probes/linux/focus_and_input.py`
+- Prerequisites: Native Linux host with an active interactive desktop session
+  (X11 via `DISPLAY=:0` or Wayland via `WAYLAND_DISPLAY`); stdlib + ctypes only.
+- Expected observable output (fixed-schema verdict lines):
+  `SESSION_DETECTION: type=<x11|wayland|headless> detail=<env detail>`
+  `FOCUS_MANAGEMENT: session=<session> backend=XSetInputFocus verdict=<verdict> limitations=<msg> env=<marker>`
+  `KEYBOARD_INJECTION: session=<session> backend=XTestFakeKeyEvent verdict=<verdict> limitations=<msg> env=<marker>`
+  `POINTER_INJECTION: session=<session> backend=XTestFakeButtonEvent verdict=<verdict> limitations=<msg> env=<marker>`
+  `BOUNDS_REJECTION: session=<session> backend=XGetWindowAttributes verdict=<verdict> limitations=<msg> env=<marker>`
+  `HELD_INPUT_CLEANUP: session=<session> backend=XQueryKeymap verdict=<verdict> limitations=<msg> env=<marker>`
+  On non-Linux/headless hosts: `ENVIRONMENT_CAVEAT`, 5 `ENVIRONMENT_LIMITED` lines,
+  `RE_RUN_INSTRUCTION: Execute under native Linux with active display: DISPLAY=:0 poetry run python probes/linux/focus_and_input.py`,
+  `VERDICT: ENVIRONMENT_LIMITED` (exit 0).
+- What it proves: M1 verification cases 3 & 4 under Linux — held-input release
+  on abrupt worker exit (RELEASED/STUCK) and pre-dispatch pointer bounds
+  rejection with zero platform calls.
+
+## Linux Probes
+
+### probes/linux/enumerate_windows.py — Status: LANDED
+
+- Run command: `poetry run python probes/linux/enumerate_windows.py`
+- Prerequisites: Native Linux host with an active X11 (DISPLAY=:0) or Wayland (WAYLAND_DISPLAY=wayland-0) desktop session; on Windows/headless hosts the probe emits ENVIRONMENT_LIMITED with a re-run instruction.
+- Expected observable output (6-field verdict lines):
+  `AXIS: TOP_LEVEL_ENUMERATION | SESSION: x11 | API: libX11.so.6 / _NET_CLIENT_LIST | VERDICT: OK | LIMITATIONS: none | ENV: native_linux`
+  `AXIS: IDENTITY_STABILITY | SESSION: x11 | API: libX11.so.6 / _NET_WM_PID | VERDICT: OK | LIMITATIONS: none | ENV: native_linux`
+  Under Wayland: `AXIS: TOP_LEVEL_ENUMERATION | SESSION: wayland | API: wayland-client / ext-foreign-toplevel-list-v1 | VERDICT: BLOCKED | LIMITATIONS: Wayland client isolation: foreign-toplevel protocol restricted to privileged shell/compositor components | ENV: native_linux`
+- What it proves: M1 tasks 10 and 11 / verification case 6 — X11 top-level enumeration via libX11.so.6, PID-bound identity stability across title change, and definite Wayland BLOCKED verdict naming compositor isolation.
+
+### probes/linux/bounds_and_scaling.py — Status: LANDED
+
+- Run command: `poetry run python probes/linux/bounds_and_scaling.py`
+- Prerequisites: Native Linux desktop session (X11 via `DISPLAY=:0` with
+  optional `python-xlib` installed, or Wayland via `WAYLAND_DISPLAY`);
+  stdlib only otherwise.
+- Expected observable output (per-axis verdict lines naming the concrete API):
+  `SESSION_DETECTION: EnvironmentVariables -> OK (session=<X11|WAYLAND|HEADLESS>)`
+  `BOUNDS: Xlib.XGetGeometry / _NET_FRAME_EXTENTS -> OK (client=<w>x<h>, window=<ww>x<wh>, decoration delta: dx=<dx>, dy=<dy>)`
+  `COORDINATE_ROUNDTRIP: Client-to-screen-to-client via TranslateCoordinates -> OK (delta 0 px, tolerance 0 px)`
+  `SCALING_FACTOR: X11 Xft.dpi -> OK (DPI=<val>, scale=<factor>x)`
+  `MULTI_MONITOR: X11 XRandR -> OK (monitors=<count>)`
+  plus the `=== COORDINATE_CONVERSION_FINDINGS ===` block.
+  On Wayland: `UNSUPPORTED` verdicts naming the compositor restriction.
+  On headless/Windows: `ENVIRONMENT_LIMITED` verdicts with re-run instruction
+  (`DISPLAY=:0 poetry run python probes/linux/bounds_and_scaling.py`).
+- What it proves: M1 verification case 2 — client vs window bounds delta,
+  scaling/DPI, and lossless coordinate-space round-trip (0 px tolerance)
+  under X11, with definite Wayland/headless verdicts.
+
 ## MCP Probes
 
 ### probes/mcp/fixture_server.py — Status: LANDED
