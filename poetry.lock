@@ -1787,4 +1787,4 @@ ttic = ["jsonschema", "websockets"]
 [metadata]
 lock-version = "2.1"
 python-versions = "^3.13"
-content-hash = "01e2e77e0d97370551cbf9139823af6a24d627a0c97421a3ed036579d6d08321"
+content-hash = "fec35c6b2a448f872f20bab907d2cce329e7102c896f0f4d5d308a8849581625"
