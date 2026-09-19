@@ -1,0 +1,86 @@
+"""TakeTurn public facade and composition root (Milestone M1)."""
+
+from __future__ import annotations
+
+from importlib.metadata import PackageNotFoundError
+from importlib.metadata import version as _pkg_version
+from pathlib import Path
+
+from taketurn.artifacts import StorageManager
+from taketurn.config import RuntimeConfig
+from taketurn.errors import (
+    SchemaVersionError,
+    StorageContainmentError,
+    StorageEntryNotFoundError,
+    StorageRootError,
+    TakeTurnError,
+)
+from taketurn.models import (
+    ConnectionDefinition,
+    ConnectionId,
+    OperationTiming,
+    SecretToken,
+    SessionId,
+    SessionRecord,
+    SessionStatus,
+)
+
+try:
+    __version__ = _pkg_version("taketurn")
+except (PackageNotFoundError, ValueError):
+    __version__ = "0.1.0"
+
+
+class TakeTurn:
+    """Public facade and composition root for Milestone M1."""
+
+    def __init__(self, storage_root: Path | str, config: RuntimeConfig | None = None) -> None:
+        """Initialize the TakeTurn facade, validating storage root and creating layout.
+
+        Args:
+            storage_root: Candidate storage root as Path or str.
+            config: Optional pre-built RuntimeConfig used directly when provided.
+
+        Raises:
+            ValueError: If config is not a RuntimeConfig or storage_root is not Path/str.
+            StorageRootError: If the storage root is invalid.
+        """
+        if config is not None:
+            if not isinstance(config, RuntimeConfig):
+                raise ValueError("config must be a RuntimeConfig instance")
+            self._config = config
+        else:
+            if not isinstance(storage_root, (str, Path)):
+                raise ValueError("storage_root must be a Path or str")
+            root = storage_root if isinstance(storage_root, Path) else Path(storage_root)
+            self._config = RuntimeConfig(storage_root=root)
+        self._storage = StorageManager(self._config)
+
+    @property
+    def config(self) -> RuntimeConfig:
+        """Return the immutable RuntimeConfig associated with this facade.
+
+        Returns:
+            The frozen RuntimeConfig held by this facade.
+        """
+        return self._config
+
+
+__all__: list[str] = [
+    "TakeTurn",
+    "__version__",
+    "RuntimeConfig",
+    "StorageManager",
+    "TakeTurnError",
+    "StorageRootError",
+    "StorageContainmentError",
+    "StorageEntryNotFoundError",
+    "SchemaVersionError",
+    "SessionId",
+    "ConnectionId",
+    "SecretToken",
+    "SessionStatus",
+    "OperationTiming",
+    "ConnectionDefinition",
+    "SessionRecord",
+]
