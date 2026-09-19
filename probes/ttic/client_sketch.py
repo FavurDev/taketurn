@@ -524,7 +524,6 @@ async def run_client(config: ClientConfig, transport: Any | None = None) -> int:
             await transport.close()
         except Exception:
             pass
-    _ = owned
 
 
 def main() -> None:

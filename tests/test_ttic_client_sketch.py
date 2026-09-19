@@ -306,6 +306,26 @@ def test_full_client_headless_workflow(capsys):
     assert out.count("status=PASS") == 3
 
 
+def test_readme_ttic_client_cli_and_output_consistency():
+    """TEST-1: README TTIC client section documents all MODES and VERDICT output."""
+    # Arrange
+    probe = load_probe()
+    readme_text = (ROOT / "probes" / "README.md").read_text(encoding="utf-8")
+    # Act
+    start = readme_text.index("### probes/ttic/client_sketch.py")
+    rest = readme_text[start:]
+    nxt = rest.find("\n## ", 1)
+    section = rest[:nxt] if nxt != -1 else rest
+    # Assert
+    for mode in probe.MODES:
+        assert mode in section, f"mode {mode!r} missing from README client section"
+    assert "VERDICT: case=" in section
+    assert "status=<PASS|FAIL>" in section or "status=PASS" in section
+    # TRANSCRIPT output belongs to listener_sketch.py, not client_sketch.py:
+    assert "TRANSCRIPT" in section, "TRANSCRIPT attribution note missing from client section"
+    assert "listener_sketch.py" in section
+
+
 def test_adr013_boundary_statement_enforcement():
     """TEST-9: ADR-013 AST boundary check."""
     # Arrange

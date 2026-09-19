@@ -299,6 +299,7 @@ Launch Mode B — older revision fallback:
 
 - Run command: `poetry run python probes/ttic/client_sketch.py --host 127.0.0.1 --port 8765`
   (failure modes: `poetry run python probes/ttic/client_sketch.py --mode invalid_token`)
+- Client run modes (`--mode` choices): `happy_path`, `invalid_token`, `wrong_session`, `unsupported_version`, `malformed_json`, `unknown_request_id`, `duplicate_response`, `oversized_message`
 - Prerequisites: Poetry env with the `websockets` library installed; the
   listener sketch (`probes/ttic/listener_sketch.py`) running on loopback
   127.0.0.1; no fixture window needed (unit tests run headless with an
@@ -306,6 +307,7 @@ Launch Mode B — older revision fallback:
 - Expected observable output (fixed-schema verdict lines):
   `VERDICT: case=<case> method=<method> observed=<response_summary> status=<PASS|FAIL>`
   e.g. `VERDICT: case=happy_path_register method=taketurn/register observed=SUCCESS status=PASS`.
+  Note: `TRANSCRIPT:` lines are emitted exclusively by listener_sketch.py, not by client_sketch.py.
 - What it proves: M3 task 11 client sketch backing verification cases 2-6 —
   outbound registration handshake, tools/list and tools/call with
   structuredContent, hybrid error model (protocol error envelope vs
