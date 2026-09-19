@@ -29,7 +29,7 @@ class ClientConfig:
     app_version: str = "1.0.0"
     app_language: str = "python"
     mode: str = "happy_path"
-    tool_name: str = "get_state"
+    tool_name: str = "echo_tool"
     tool_args: dict = field(default_factory=dict)
     timeout: float = 5.0
 
@@ -112,7 +112,7 @@ def parse_arguments(args: list[str]) -> ClientConfig:
     parser.add_argument("--app-version", default="1.0.0")
     parser.add_argument("--app-language", default="python")
     parser.add_argument("--mode", choices=MODES, default="happy_path")
-    parser.add_argument("--tool-name", default="get_state")
+    parser.add_argument("--tool-name", default="echo_tool")
     parser.add_argument("--tool-args", default="{}")
     parser.add_argument("--timeout", type=float, default=5.0)
     try:
@@ -275,8 +275,10 @@ def build_failure_mode_payload(
     if mode == "malformed_json":
         return '{"jsonrpc": "2.0", "id": 1, "method": "taketurn/register", "params": '
     if mode == "unknown_request_id":
-        req = build_tools_call_request(999999, config.tool_name, config.tool_args)
-        return json.dumps(req)
+        # Response frame bearing an id the listener never issued: the
+        # listener rejects it as "duplicate response or invalid request"
+        # (-32600), which is what EXPECTED_CODES requires for this mode.
+        return '{"jsonrpc": "2.0", "id": 999999, "result": {"status": "registered"}}'
     if mode == "duplicate_response":
         return '{"jsonrpc": "2.0", "id": 1, "result": {"status": "registered"}}'
     if mode == "oversized_message":
