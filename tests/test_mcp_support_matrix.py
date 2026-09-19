@@ -181,7 +181,7 @@ def test_evidence_citations_and_preservation_contract():
 def test_clean_workspace_no_src_taketurn_created():
     # Arrange
     # Authoritative layout: docs/phase-2-architecture.md Structure & Components.
-    PHASE2_ALLOWED = {"__init__.py", "py.typed", "errors.py", "models.py", "_logging.py"}
+    PHASE2_ALLOWED = {"__init__.py", "py.typed", "errors.py", "models.py", "_logging.py", "config.py"}
     base = SRC_DIR
     # Act
     files = sorted(

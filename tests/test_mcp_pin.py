@@ -174,7 +174,7 @@ def test_env5_conventional_commit():
 def test_env6_no_library_code_boundary():
     # Arrange
     # Authoritative layout: docs/phase-2-architecture.md Structure & Components.
-    PHASE2_ALLOWED = {"__init__.py", "py.typed", "errors.py", "models.py", "_logging.py"}
+    PHASE2_ALLOWED = {"__init__.py", "py.typed", "errors.py", "models.py", "_logging.py", "config.py"}
     result = _run(["git", "status", "--porcelain", "src/taketurn/"])
     # Act
     output = result.stdout.strip()

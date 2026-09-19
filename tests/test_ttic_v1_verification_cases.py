@@ -314,7 +314,7 @@ def test_probes_readme_contains_m3_verification_run_commands():
 def test_adr013_boundary_and_probe_isolation():
     # Arrange
     # Authoritative layout: docs/phase-2-architecture.md Structure & Components.
-    PHASE2_ALLOWED = {"__init__.py", "py.typed", "errors.py", "models.py", "_logging.py"}
+    PHASE2_ALLOWED = {"__init__.py", "py.typed", "errors.py", "models.py", "_logging.py", "config.py"}
     src = ROOT / "src" / "taketurn"
     py_files = [p for p in src.rglob("*.py") if "__pycache__" not in p.parts] if src.exists() else []
     non_init = [p for p in py_files if p.name not in PHASE2_ALLOWED]
