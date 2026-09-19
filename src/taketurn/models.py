@@ -258,9 +258,7 @@ class CloseReport:
         released_raw = payload.get("released", [])
         if not isinstance(released_raw, list):
             raise ValueError("released must be a list")
-        released: tuple[str, ...] = tuple(
-            r for r in released_raw if isinstance(r, str)
-        )
+        released: tuple[str, ...] = tuple(r for r in released_raw if isinstance(r, str))
         if len(released) != len(released_raw):
             raise ValueError("released must be a list of strings")
         warnings_raw = payload.get("warnings", [])

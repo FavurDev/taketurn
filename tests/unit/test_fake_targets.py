@@ -76,10 +76,17 @@ def test_fake_target_release_counter_liveness_and_execute_continue() -> None:
         await target.release()
         count_after_second = target.release_count
         post_release_exec = await target.execute("noop", {"key": "value"})
-        return count_after_first, alive_after_first, count_after_second, post_release_exec
+        return (
+            count_after_first,
+            alive_after_first,
+            count_after_second,
+            post_release_exec,
+        )
 
     # Act
-    count_after_first, alive_after_first, count_after_second, post_release_exec = asyncio.run(_run())
+    count_after_first, alive_after_first, count_after_second, post_release_exec = (
+        asyncio.run(_run())
+    )
     # Assert
     assert count_after_first == 1
     assert alive_after_first is True
