@@ -4,6 +4,9 @@ Sole boundary between application logic and Loguru. Provides session_id
 binding, central secret redaction, and library-safe import-time discipline.
 """
 
+# CHANGELOG:
+# - Phase 2 Sprint 1: Created project-owned Loguru seam with session_id binding and central redaction.
+
 from __future__ import annotations
 
 import re

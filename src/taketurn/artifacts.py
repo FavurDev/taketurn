@@ -6,6 +6,10 @@ All paths are containment-checked after symlink resolution; writes are atomic
 via a same-directory temp file plus ``os.replace``.
 """
 
+# CHANGELOG:
+# - Phase 2 Sprint 1: Created StorageManager with post-symlink containment, atomic writes,
+#   and the frozen connections/sessions/runs/layout.json directory contract.
+
 from __future__ import annotations
 
 import json

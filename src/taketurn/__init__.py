@@ -1,5 +1,8 @@
 """TakeTurn public facade and composition root (Milestone M1)."""
 
+# CHANGELOG:
+# - Phase 2 Sprint 1: Assembled TakeTurn facade shell wiring RuntimeConfig and StorageManager.
+
 from __future__ import annotations
 
 from importlib.metadata import PackageNotFoundError

@@ -3,6 +3,9 @@
 Leaf-adjacent module: imports stdlib plus taketurn.errors and taketurn.models only.
 """
 
+# CHANGELOG:
+# - Phase 2 Sprint 1: Created frozen RuntimeConfig with storage_root resolution and validation.
+
 from __future__ import annotations
 
 import uuid
