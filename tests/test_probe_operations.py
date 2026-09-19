@@ -47,6 +47,7 @@ def load_probe():
 
 def _make_stdio_ctx():
     """Build a fake stdio_client context manager yielding dummy streams."""
+
     @asynccontextmanager
     async def _ctx(_params):
         yield (object(), object())
@@ -99,14 +100,20 @@ def _run_probe_fn(probe, session: FakeSession, fn_name: str, *args):
                 return run_async(lambda: getattr(probe, fn_name)(*args))
         except (AttributeError, ModuleNotFoundError):
             pass
-        with mock.patch.object(probe, "ClientSession", return_value=session, create=True):
+        with mock.patch.object(
+            probe, "ClientSession", return_value=session, create=True
+        ):
             return run_async(lambda: getattr(probe, fn_name)(*args))
 
 
 def _echo_call_result(msg: str) -> types.CallToolResult:
     # Arrange helper: canned CallToolResult matching fixture_server shapes.
     return types.CallToolResult(
-        structuredContent={"echo": msg, "timestamp": "2026-09-18T08:00:00Z", "length": len(msg)},
+        structuredContent={
+            "echo": msg,
+            "timestamp": "2026-09-18T08:00:00Z",
+            "length": len(msg),
+        },
         content=[types.TextContent(type="text", text=f"Echo: {msg}")],
     )
 
@@ -115,14 +122,23 @@ def test_probe_tools_list_returns_descriptors():
     # Arrange
     probe = load_probe()
     tools_result = types.ListToolsResult(
-        tools=[types.Tool(name="echo_tool", description="Echoes input", inputSchema={"type": "object"})]
+        tools=[
+            types.Tool(
+                name="echo_tool",
+                description="Echoes input",
+                inputSchema={"type": "object"},
+            )
+        ]
     )
     session = FakeSession(tools_result=tools_result)
     # Act
     obs, tools = _run_probe_fn(probe, session, "probe_tools_list", session)
     # Assert
     assert obs.status == "PASS"
-    assert any(t["name"] == "echo_tool" if isinstance(t, dict) else t.name == "echo_tool" for t in obs.raw_response)
+    assert any(
+        t["name"] == "echo_tool" if isinstance(t, dict) else t.name == "echo_tool"
+        for t in obs.raw_response
+    )
     assert len(tools) >= 1
 
 
@@ -132,7 +148,9 @@ def test_probe_tools_call_executes_echo_tool():
     msg = "Hello TakeTurn Protocol"
     session = FakeSession(call_result=_echo_call_result(msg))
     # Act
-    obs, call_result = _run_probe_fn(probe, session, "probe_tools_call", session, "echo_tool", {"message": msg})
+    obs, call_result = _run_probe_fn(
+        probe, session, "probe_tools_call", session, "echo_tool", {"message": msg}
+    )
     # Assert
     assert obs.status == "PASS"
     assert call_result.structuredContent["echo"] == msg
@@ -143,28 +161,47 @@ def test_probe_resources_list_returns_descriptors():
     # Arrange
     probe = load_probe()
     res_result = types.ListResourcesResult(
-        resources=[types.Resource(uri="fixture://info", name="Fixture Server Info", mimeType="application/json")]
+        resources=[
+            types.Resource(
+                uri="fixture://info",
+                name="Fixture Server Info",
+                mimeType="application/json",
+            )
+        ]
     )
     session = FakeSession(resources_result=res_result)
     # Act
     obs, resources = _run_probe_fn(probe, session, "probe_resources_list", session)
     # Assert
     assert obs.status == "PASS"
-    assert any("fixture://info" in str(r.get("uri", r) if isinstance(r, dict) else r.uri) for r in obs.raw_response)
+    assert any(
+        "fixture://info" in str(r.get("uri", r) if isinstance(r, dict) else r.uri)
+        for r in obs.raw_response
+    )
 
 
 def test_probe_resources_read_returns_contents():
     # Arrange
     probe = load_probe()
-    payload = {"server": "taketurn-mcp-fixture-server", "target_revision": "2026-07-28", "status": "ready"}
+    payload = {
+        "server": "taketurn-mcp-fixture-server",
+        "target_revision": "2026-07-28",
+        "status": "ready",
+    }
     read_result = types.ReadResourceResult(
         contents=[
-            types.TextResourceContents(uri="fixture://info", mimeType="application/json", text=json.dumps(payload))
+            types.TextResourceContents(
+                uri="fixture://info",
+                mimeType="application/json",
+                text=json.dumps(payload),
+            )
         ]
     )
     session = FakeSession(read_result=read_result)
     # Act
-    obs, result = _run_probe_fn(probe, session, "probe_resources_read", session, "fixture://info")
+    obs, result = _run_probe_fn(
+        probe, session, "probe_resources_read", session, "fixture://info"
+    )
     # Assert
     assert obs.status == "PASS"
     raw = json.dumps(obs.raw_response)
@@ -196,7 +233,11 @@ def test_text_content_blocks_not_coerced_to_json():
     probe = load_probe()
     tricky = '{"not": "parsed"}'
     call_result = types.CallToolResult(
-        structuredContent={"echo": tricky, "timestamp": "2026-09-18T12:00:00Z", "length": len(tricky)},
+        structuredContent={
+            "echo": tricky,
+            "timestamp": "2026-09-18T12:00:00Z",
+            "length": len(tricky),
+        },
         content=[
             types.TextContent(type="text", text=f"Echo: {tricky}"),
             types.TextContent(type="text", text="Timestamp: 2026-09-18T12:00:00Z"),
@@ -239,12 +280,20 @@ def test_probe_verdict_record_and_exit_zero():
     msg = "Hello TakeTurn Protocol"
     session = FakeSession(
         tools_result=types.ListToolsResult(
-            tools=[types.Tool(name="echo_tool", description="d", inputSchema={"type": "object"})]
+            tools=[
+                types.Tool(
+                    name="echo_tool", description="d", inputSchema={"type": "object"}
+                )
+            ]
         ),
         call_result=_echo_call_result(msg),
         resources_result=types.ListResourcesResult(
             resources=[
-                types.Resource(uri="fixture://info", name="Fixture Server Info", mimeType="application/json")
+                types.Resource(
+                    uri="fixture://info",
+                    name="Fixture Server Info",
+                    mimeType="application/json",
+                )
             ]
         ),
         read_result=types.ReadResourceResult(
@@ -253,7 +302,10 @@ def test_probe_verdict_record_and_exit_zero():
                     uri="fixture://info",
                     mimeType="application/json",
                     text=json.dumps(
-                        {"server": "taketurn-mcp-fixture-server", "target_revision": "2026-07-28"}
+                        {
+                            "server": "taketurn-mcp-fixture-server",
+                            "target_revision": "2026-07-28",
+                        }
                     ),
                 )
             ]
@@ -261,8 +313,12 @@ def test_probe_verdict_record_and_exit_zero():
     )
     # Act
     with mock.patch("mcp.client.stdio.stdio_client", _make_stdio_ctx()):
-        with mock.patch.object(probe, "ClientSession", return_value=session, create=True):
-            evidence = run_async(lambda: probe.run_operations_probe("fake/path/fixture_server.py"))
+        with mock.patch.object(
+            probe, "ClientSession", return_value=session, create=True
+        ):
+            evidence = run_async(
+                lambda: probe.run_operations_probe("fake/path/fixture_server.py")
+            )
     output = probe.format_probe_output(evidence)
     # Assert
     assert evidence.overall_verdict == "PASS"
@@ -296,6 +352,15 @@ def test_probe_adr013_clean_boundary():
     for mod in imports:
         top = mod.split(".")[0]
         assert top in (
-            "argparse", "asyncio", "anyio", "ast", "dataclasses", "datetime", "json",
-            "mcp", "pathlib", "sys", "typing",
+            "argparse",
+            "asyncio",
+            "anyio",
+            "ast",
+            "dataclasses",
+            "datetime",
+            "json",
+            "mcp",
+            "pathlib",
+            "sys",
+            "typing",
         ), f"forbidden import: {mod}"

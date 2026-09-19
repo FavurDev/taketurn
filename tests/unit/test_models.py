@@ -362,16 +362,16 @@ def test_models_import_surface_is_leaf() -> None:
             and node.module is not None
             and node.module.startswith("taketurn")
         ):
-            assert node.module == "taketurn.errors", (
-                f"models.py imports from {node.module}"
-            )
+            assert (
+                node.module == "taketurn.errors"
+            ), f"models.py imports from {node.module}"
             names = [a.name for a in node.names]
             assert names == ["SchemaVersionError"], f"unexpected names {names}"
         if isinstance(node, ast.Import):
             for alias in node.names:
-                assert not alias.name.startswith("taketurn"), (
-                    f"models.py imports {alias.name}"
-                )
+                assert not alias.name.startswith(
+                    "taketurn"
+                ), f"models.py imports {alias.name}"
     text = source_path.read_text(encoding="utf-8")
     assert "pydantic" not in text
     assert "marshmallow" not in text

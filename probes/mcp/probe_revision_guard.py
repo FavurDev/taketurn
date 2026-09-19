@@ -51,7 +51,9 @@ class Escalation(str, Enum):
 class RevisionObservation:
     """Outcome of the current-revision inspection."""
 
-    def __init__(self, status: str, version: str | None = None, evidence: str = "") -> None:
+    def __init__(
+        self, status: str, version: str | None = None, evidence: str = ""
+    ) -> None:
         self.status = status
         self.version = version
         self.evidence = evidence
@@ -95,9 +97,21 @@ class EvidenceRecord:
         sdk_version: str = "",
         notes: list[str] | None = None,
     ) -> None:
-        self.current = current if current is not None else RevisionObservation(status="NOT_EXPOSED")
-        self.older = older if older is not None else DowngradeObservation(status="COULD_NOT_DETERMINE")
-        self.workaround_a = workaround_a if workaround_a is not None else WorkaroundResult(status="NOT_VIABLE")
+        self.current = (
+            current
+            if current is not None
+            else RevisionObservation(status="NOT_EXPOSED")
+        )
+        self.older = (
+            older
+            if older is not None
+            else DowngradeObservation(status="COULD_NOT_DETERMINE")
+        )
+        self.workaround_a = (
+            workaround_a
+            if workaround_a is not None
+            else WorkaroundResult(status="NOT_VIABLE")
+        )
         self.workaround_b = (
             workaround_b
             if workaround_b is not None
@@ -407,7 +421,9 @@ def derive_verdict(
     del workaround_b
     if current_obs == "OBSERVED" and older_obs == "DETECTED":
         return Verdict.FEASIBLE, Escalation.NONE
-    if (current_obs == "OBSERVED" or workaround_a == "VIABLE") and older_obs == "DETECTED":
+    if (
+        current_obs == "OBSERVED" or workaround_a == "VIABLE"
+    ) and older_obs == "DETECTED":
         return Verdict.FEASIBLE_WITH_CAVEATS, Escalation.REQUIRED_FOR_BLOCKER_REGISTER
     if older_obs in ("UNDETECTED", "COULD_NOT_DETERMINE"):
         if workaround_a == "VIABLE":
@@ -423,7 +439,9 @@ def make_test_evidence_feasible_with_caveats() -> EvidenceRecord:
     """Build a standard FEASIBLE_WITH_CAVEATS evidence object for tests."""
     record = EvidenceRecord(
         current=RevisionObservation(
-            status="NOT_EXPOSED", version=None, evidence="revision not on public surface"
+            status="NOT_EXPOSED",
+            version=None,
+            evidence="revision not on public surface",
         ),
         older=DowngradeObservation(
             status="DETECTED",
@@ -438,8 +456,10 @@ def make_test_evidence_feasible_with_caveats() -> EvidenceRecord:
         sdk_version="2.2.0",
     )
     record.verdict, record.escalation = derive_verdict(
-        record.current.status, record.older.status,
-        record.workaround_a.status, record.workaround_b.status,
+        record.current.status,
+        record.older.status,
+        record.workaround_a.status,
+        record.workaround_b.status,
     )
     return record
 

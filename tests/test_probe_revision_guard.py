@@ -51,12 +51,16 @@ def load_probe():
 def _patch_targets(probe):
     """Return (stdio_path, session_paths) patch targets for the probe."""
     stdio_path = "mcp.client.stdio.stdio_client"
-    session_paths = [f"{probe.__name__}.ClientSession", "mcp.client.session.ClientSession"]
+    session_paths = [
+        f"{probe.__name__}.ClientSession",
+        "mcp.client.session.ClientSession",
+    ]
     return stdio_path, session_paths
 
 
 def _make_stdio_ctx(exc: BaseException | None = None):
     """Build a fake stdio_client context manager (optionally raising)."""
+
     @asynccontextmanager
     async def _ctx(_params):
         if exc is not None:
@@ -96,8 +100,14 @@ class _FakeSession:
         raise AttributeError(name)
 
 
-def _run_with_mocks(probe, fn_name: str, version: Any = None, present: bool = True,
-                    exc: BaseException | None = None, *args):
+def _run_with_mocks(
+    probe,
+    fn_name: str,
+    version: Any = None,
+    present: bool = True,
+    exc: BaseException | None = None,
+    *args,
+):
     """Patch stdio_client + ClientSession, then drive probe coroutine."""
     stdio_path, session_paths = _patch_targets(probe)
     session = _FakeSession(version, present)
@@ -108,7 +118,9 @@ def _run_with_mocks(probe, fn_name: str, version: Any = None, present: bool = Tr
                     return run_async(lambda: getattr(probe, fn_name)(*args))
             except (AttributeError, ModuleNotFoundError):
                 continue
-        with mock.patch.object(probe, "ClientSession", return_value=session, create=True):
+        with mock.patch.object(
+            probe, "ClientSession", return_value=session, create=True
+        ):
             return run_async(lambda: getattr(probe, fn_name)(*args))
 
 
@@ -122,7 +134,9 @@ def test_probe_inspect_current_revision_observed():
     # Arrange
     probe = load_probe()
     # Act
-    obs = _run_with_mocks(probe, "inspect_current_revision", CURRENT_REVISION, True, None, "dummy")
+    obs = _run_with_mocks(
+        probe, "inspect_current_revision", CURRENT_REVISION, True, None, "dummy"
+    )
     # Assert
     assert obs.status == "OBSERVED"
     assert obs.version == CURRENT_REVISION
@@ -153,7 +167,9 @@ def test_probe_inspect_older_revision_detected_version_string():
     # Arrange
     probe = load_probe()
     # Act
-    obs = _run_with_mocks(probe, "inspect_older_revision", OLDER_REVISION, True, None, "dummy")
+    obs = _run_with_mocks(
+        probe, "inspect_older_revision", OLDER_REVISION, True, None, "dummy"
+    )
     # Assert
     assert obs.status == "DETECTED"
     assert obs.version == OLDER_REVISION
@@ -163,7 +179,9 @@ def test_probe_inspect_older_revision_undetected():
     # Arrange
     probe = load_probe()
     # Act
-    obs = _run_with_mocks(probe, "inspect_older_revision", CURRENT_REVISION, True, None, "dummy")
+    obs = _run_with_mocks(
+        probe, "inspect_older_revision", CURRENT_REVISION, True, None, "dummy"
+    )
     # Assert
     assert obs.status == "UNDETECTED"
     assert obs.reason == "silent_fallback"
@@ -173,8 +191,14 @@ def test_probe_inspect_older_revision_could_not_determine():
     # Arrange
     probe = load_probe()
     # Act
-    obs = _run_with_mocks(probe, "inspect_older_revision", None, True,
-                          BrokenPipeError("Premature EOF"), "dummy")
+    obs = _run_with_mocks(
+        probe,
+        "inspect_older_revision",
+        None,
+        True,
+        BrokenPipeError("Premature EOF"),
+        "dummy",
+    )
     # Assert
     assert obs.status == "COULD_NOT_DETERMINE"
     assert obs.reason == "premature_eof"
@@ -195,8 +219,9 @@ def test_probe_verdict_derivation_feasible():
     # Arrange
     probe = load_probe()
     # Act
-    verdict, escalation = probe.derive_verdict("OBSERVED", "DETECTED", "VIABLE",
-                                               "VIABLE_WITH_OPERATIONAL_RISK")
+    verdict, escalation = probe.derive_verdict(
+        "OBSERVED", "DETECTED", "VIABLE", "VIABLE_WITH_OPERATIONAL_RISK"
+    )
     # Assert
     assert verdict == probe.Verdict.FEASIBLE
     assert escalation == probe.Escalation.NONE
@@ -206,8 +231,9 @@ def test_probe_verdict_derivation_feasible_with_caveats():
     # Arrange
     probe = load_probe()
     # Act
-    verdict, escalation = probe.derive_verdict("NOT_EXPOSED", "DETECTED", "VIABLE",
-                                               "VIABLE_WITH_OPERATIONAL_RISK")
+    verdict, escalation = probe.derive_verdict(
+        "NOT_EXPOSED", "DETECTED", "VIABLE", "VIABLE_WITH_OPERATIONAL_RISK"
+    )
     # Assert
     assert verdict == probe.Verdict.FEASIBLE_WITH_CAVEATS
     assert escalation == probe.Escalation.REQUIRED_FOR_BLOCKER_REGISTER
@@ -217,8 +243,9 @@ def test_probe_verdict_derivation_infeasible():
     # Arrange
     probe = load_probe()
     # Act
-    verdict, escalation = probe.derive_verdict("NOT_EXPOSED", "UNDETECTED", "NOT_VIABLE",
-                                               "VIABLE_WITH_OPERATIONAL_RISK")
+    verdict, escalation = probe.derive_verdict(
+        "NOT_EXPOSED", "UNDETECTED", "NOT_VIABLE", "VIABLE_WITH_OPERATIONAL_RISK"
+    )
     # Assert
     assert verdict == probe.Verdict.INFEASIBLE
     assert escalation == probe.Escalation.REQUIRED_FOR_BLOCKER_REGISTER
@@ -231,12 +258,21 @@ def test_probe_stdout_contract_formatting():
     # Act
     output = probe.format_probe_output(evidence)
     # Assert
-    assert re.search(r"^MCP_CONNECT_CURRENT: Negotiated revision 2026-07-28 -> (OBSERVED|NOT_EXPOSED)",
-                     output, re.M)
-    assert re.search(r"^MCP_CONNECT_OLDER: Downgrade against 2024-11-05 -> (DETECTED|UNDETECTED|COULD_NOT_DETERMINE)",
-                     output, re.M)
-    assert re.search(r"^REVISION_GUARD_VERDICT: (FEASIBLE|FEASIBLE_WITH_CAVEATS|INFEASIBLE)",
-                     output, re.M)
+    assert re.search(
+        r"^MCP_CONNECT_CURRENT: Negotiated revision 2026-07-28 -> (OBSERVED|NOT_EXPOSED)",
+        output,
+        re.M,
+    )
+    assert re.search(
+        r"^MCP_CONNECT_OLDER: Downgrade against 2024-11-05 -> (DETECTED|UNDETECTED|COULD_NOT_DETERMINE)",
+        output,
+        re.M,
+    )
+    assert re.search(
+        r"^REVISION_GUARD_VERDICT: (FEASIBLE|FEASIBLE_WITH_CAVEATS|INFEASIBLE)",
+        output,
+        re.M,
+    )
     assert re.search(r"^ESCALATION: (NONE|REQUIRED_FOR_BLOCKER_REGISTER)", output, re.M)
 
 

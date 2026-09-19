@@ -449,12 +449,10 @@ async def run_client(config: ClientConfig, transport: Any | None = None) -> int:
     Returns:
         Process exit code (0 success, 1 verification failure).
     """
-    owned = False
     if transport is None:
         import websockets  # lazy: unit tests with injected transport never need it
 
         ws = await websockets.connect(f"ws://{config.host}:{config.port}")
-        owned = True
 
         class _WsTransport:
             def __init__(self, ws: Any) -> None:

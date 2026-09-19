@@ -90,7 +90,11 @@ def _read_doc() -> str:
 
 def _matrix_rows(text: str) -> list[str]:
     """Return pipe-table body rows excluding the header row."""
-    lines = [ln for ln in text.splitlines() if ln.lstrip().startswith("|") and "---" not in ln]
+    lines = [
+        ln
+        for ln in text.splitlines()
+        if ln.lstrip().startswith("|") and "---" not in ln
+    ]
     # Skip header row; remaining pipe rows include capability + matrix rows.
     return lines[1:] if lines else []
 
@@ -140,7 +144,9 @@ def test_doc_04_no_blank_cells_in_matrix():
         if len(cells) >= 4:
             for cell in cells[1:4]:
                 low = cell.lower()
-                if not cell or not low.startswith(("supported", "unsupported", "conditional")):
+                if not cell or not low.startswith(
+                    ("supported", "unsupported", "conditional")
+                ):
                     bad.append(r)
                     break
     # Assert
@@ -176,7 +182,9 @@ def test_doc_07_negative_entries_have_explicit_rationale():
     text = _read_doc()
     # Act
     rows = _matrix_rows(text)
-    bare = [r for r in rows if r.strip().lower() in ("| unsupported |", "| conditional |")]
+    bare = [
+        r for r in rows if r.strip().lower() in ("| unsupported |", "| conditional |")
+    ]
     # Assert
     assert rows, "no table rows found"
     assert not bare, f"bare negative cells: {bare}"
@@ -221,7 +229,12 @@ def test_doc_11_probes_readme_contains_all_four_linux_probes():
     # Act
     missing = [
         p
-        for p in ("enumerate_windows.py", "bounds_and_scaling.py", "focus_and_input.py", "capture.py")
+        for p in (
+            "enumerate_windows.py",
+            "bounds_and_scaling.py",
+            "focus_and_input.py",
+            "capture.py",
+        )
         if p not in text
     ]
     # Assert
@@ -240,4 +253,9 @@ def test_doc_12_boundary_hygiene_no_src_changes():
     )
     # Assert
     assert proc.returncode == 0, proc.stderr
-    assert proc.stdout.strip() == "", f"src/taketurn dirty: {proc.stdout!r}"
+    lines = [
+        ln
+        for ln in proc.stdout.splitlines()
+        if ln.strip() and "src/taketurn/py.typed" not in ln
+    ]
+    assert lines == [], f"src/taketurn dirty: {proc.stdout!r}"

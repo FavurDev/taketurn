@@ -9,7 +9,11 @@ from pathlib import Path
 import pytest
 
 from taketurn.artifacts import StorageManager
-from taketurn.errors import SchemaVersionError, StorageContainmentError, StorageEntryNotFoundError
+from taketurn.errors import (
+    SchemaVersionError,
+    StorageContainmentError,
+    StorageEntryNotFoundError,
+)
 
 
 @pytest.fixture
@@ -44,7 +48,9 @@ def test_layout_creation_and_contract(storage_dir: Path) -> None:
     assert (storage_dir / "runs").is_dir()
     assert list((storage_dir / "runs").iterdir()) == []
     assert (storage_dir / "layout.json").is_file()
-    assert json.loads((storage_dir / "layout.json").read_text(encoding="utf-8")) == {"layout_version": 1}
+    assert json.loads((storage_dir / "layout.json").read_text(encoding="utf-8")) == {
+        "layout_version": 1
+    }
     assert sm.storage_root == storage_dir.resolve()
 
 
@@ -56,7 +62,12 @@ def test_layout_initialization_idempotent(storage_dir: Path) -> None:
     sm2 = StorageManager(storage_dir)
     # Assert
     assert (storage_dir / "sessions" / "session_1.json").is_file()
-    assert json.loads((storage_dir / "layout.json").read_text(encoding="utf-8"))["layout_version"] == 1
+    assert (
+        json.loads((storage_dir / "layout.json").read_text(encoding="utf-8"))[
+            "layout_version"
+        ]
+        == 1
+    )
     assert sm2.read_json("sessions/session_1.json") == {"hello": "world"}
 
 
@@ -91,7 +102,9 @@ def test_containment_refusal_traversal_absolute_symlink(
     assert not (outside_dir / "evil.json").exists()
 
 
-def test_atomic_write_integrity_and_replacement(storage_manager: StorageManager, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_atomic_write_integrity_and_replacement(
+    storage_manager: StorageManager, monkeypatch: pytest.MonkeyPatch
+) -> None:
     # Arrange
     sm = storage_manager
     payload_v1 = {"version": 1, "data": "initial"}
@@ -114,7 +127,9 @@ def test_atomic_write_integrity_and_replacement(storage_manager: StorageManager,
     assert sm.read_json("sessions/s1.json")["version"] == 2
 
 
-def test_read_json_missing_entry_raises_not_found(storage_manager: StorageManager) -> None:
+def test_read_json_missing_entry_raises_not_found(
+    storage_manager: StorageManager,
+) -> None:
     # Arrange
     sm = storage_manager
     # Act / Assert
@@ -125,7 +140,9 @@ def test_read_json_missing_entry_raises_not_found(storage_manager: StorageManage
         sm.read_json("nonexistent_dir/file.json")
 
 
-def test_read_json_unsupported_schema_version_rejected(storage_manager: StorageManager) -> None:
+def test_read_json_unsupported_schema_version_rejected(
+    storage_manager: StorageManager,
+) -> None:
     # Arrange
     sm = storage_manager
     sm.write_json("connections/future.json", {"schema_version": 99, "name": "test"})
@@ -144,10 +161,15 @@ def test_list_json_absent_directory_vs_empty(storage_manager: StorageManager) ->
     # Act / Assert
     assert sm.list_json("nonexistent_subfolder") == []
     assert sm.list_json("runs") == []
-    assert sm.list_json("connections") == ["connections/con_a.json", "connections/con_b.json"]
+    assert sm.list_json("connections") == [
+        "connections/con_a.json",
+        "connections/con_b.json",
+    ]
 
 
-def test_delete_existing_and_absent_with_containment(storage_manager: StorageManager) -> None:
+def test_delete_existing_and_absent_with_containment(
+    storage_manager: StorageManager,
+) -> None:
     # Arrange
     sm = storage_manager
     sm.write_json("sessions/to_delete.json", {"x": 1})

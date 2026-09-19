@@ -131,7 +131,9 @@ def detect_session_type(env_vars: dict[str, str] | None = None) -> str:
     return SessionType.HEADLESS  # type: ignore[return-value]
 
 
-def measure_x11_bounds(window_id: int | None, display_name: str | None = None) -> dict[str, typing.Any]:
+def measure_x11_bounds(
+    window_id: int | None, display_name: str | None = None
+) -> dict[str, typing.Any]:
     """Measure client-area and window-area bounds under X11.
 
     Args:
@@ -166,8 +168,10 @@ def measure_x11_bounds(window_id: int | None, display_name: str | None = None) -
             left, right, top, bottom = (int(v) for v in extents)
             client_rect = GeometryRect(geom.x, geom.y, geom.width, geom.height)
             window_rect = GeometryRect(
-                geom.x - left, geom.y - top,
-                geom.width + left + right, geom.height + top + bottom,
+                geom.x - left,
+                geom.y - top,
+                geom.width + left + right,
+                geom.height + top + bottom,
             )
             dx = left + right
             dy = top + bottom
@@ -183,14 +187,24 @@ def measure_x11_bounds(window_id: int | None, display_name: str | None = None) -
             f"decoration delta: dx={dx}, dy={dy})"
         )
         return {
-            "status": "OK", "client": client_rect, "window": window_rect,
-            "decoration_dx": dx, "decoration_dy": dy, "verdict": verdict,
+            "status": "OK",
+            "client": client_rect,
+            "window": window_rect,
+            "decoration_dx": dx,
+            "decoration_dy": dy,
+            "verdict": verdict,
         }
     except Exception as err:
-        return {"status": "FAIL", "error": str(err), "verdict": f"BOUNDS: Xlib -> FAIL ({err})"}
+        return {
+            "status": "FAIL",
+            "error": str(err),
+            "verdict": f"BOUNDS: Xlib -> FAIL ({err})",
+        }
 
 
-def convert_coordinates(client_point: CoordinatePoint, client_origin: CoordinatePoint) -> CoordinatePoint:
+def convert_coordinates(
+    client_point: CoordinatePoint, client_origin: CoordinatePoint
+) -> CoordinatePoint:
     """Convert client-relative coordinates to absolute screen coordinates.
 
     Args:
@@ -200,10 +214,14 @@ def convert_coordinates(client_point: CoordinatePoint, client_origin: Coordinate
     Returns:
         Screen-space point.
     """
-    return CoordinatePoint(client_point.x + client_origin.x, client_point.y + client_origin.y)
+    return CoordinatePoint(
+        client_point.x + client_origin.x, client_point.y + client_origin.y
+    )
 
 
-def invert_coordinates(screen_point: CoordinatePoint, client_origin: CoordinatePoint) -> CoordinatePoint:
+def invert_coordinates(
+    screen_point: CoordinatePoint, client_origin: CoordinatePoint
+) -> CoordinatePoint:
     """Invert absolute screen coordinates back to client-relative coordinates.
 
     Args:
@@ -213,7 +231,9 @@ def invert_coordinates(screen_point: CoordinatePoint, client_origin: CoordinateP
     Returns:
         Client-space point.
     """
-    return CoordinatePoint(screen_point.x - client_origin.x, screen_point.y - client_origin.y)
+    return CoordinatePoint(
+        screen_point.x - client_origin.x, screen_point.y - client_origin.y
+    )
 
 
 def calculate_roundtrip(
@@ -247,13 +267,19 @@ def calculate_roundtrip(
         )
         status = "FAIL"
     return {
-        "client_point": client_point, "screen_point": screen_point,
-        "recovered_point": recovered_point, "total_delta": total_delta,
-        "tolerance_px": tolerance_px, "status": status, "verdict": verdict,
+        "client_point": client_point,
+        "screen_point": screen_point,
+        "recovered_point": recovered_point,
+        "total_delta": total_delta,
+        "tolerance_px": tolerance_px,
+        "status": status,
+        "verdict": verdict,
     }
 
 
-def query_scaling_and_dpi(session_type: str, dpy: typing.Any = None) -> dict[str, typing.Any]:
+def query_scaling_and_dpi(
+    session_type: str, dpy: typing.Any = None
+) -> dict[str, typing.Any]:
     """Query DPI value and calculate scaling factor.
 
     Args:
@@ -268,12 +294,27 @@ def query_scaling_and_dpi(session_type: str, dpy: typing.Any = None) -> dict[str
         dpi_value = 96
         scale_factor = dpi_value / 96.0
         verdict = f"SCALING_FACTOR: X11 Xft.dpi -> OK (DPI={dpi_value}, scale={scale_factor:.2f}x, unscaled default)"
-        return {"dpi_value": dpi_value, "scale_factor": scale_factor, "status": "OK", "verdict": verdict}
+        return {
+            "dpi_value": dpi_value,
+            "scale_factor": scale_factor,
+            "status": "OK",
+            "verdict": verdict,
+        }
     if session_type == SessionType.WAYLAND:
         verdict = "SCALING_FACTOR: Wayland/wl_output -> UNSUPPORTED (Wayland client-side global DPI hidden by compositor design)"
-        return {"dpi_value": None, "scale_factor": None, "status": "UNSUPPORTED", "verdict": verdict}
+        return {
+            "dpi_value": None,
+            "scale_factor": None,
+            "status": "UNSUPPORTED",
+            "verdict": verdict,
+        }
     verdict = "SCALING_FACTOR: Headless/Windows -> ENVIRONMENT_LIMITED (No Linux display server active, re-run under X11/Wayland)"
-    return {"dpi_value": None, "scale_factor": None, "status": "ENVIRONMENT_LIMITED", "verdict": verdict}
+    return {
+        "dpi_value": None,
+        "scale_factor": None,
+        "status": "ENVIRONMENT_LIMITED",
+        "verdict": verdict,
+    }
 
 
 def query_monitors(session_type: str, dpy: typing.Any = None) -> dict[str, typing.Any]:
@@ -291,13 +332,28 @@ def query_monitors(session_type: str, dpy: typing.Any = None) -> dict[str, typin
         monitors: list = []
         if len(monitors) == 0:
             verdict = "MULTI_MONITOR: X11 XRandR -> ENVIRONMENT_LIMITED (no monitors enumerated, count=0)"
-            return {"monitors": monitors, "count": 0, "status": "ENVIRONMENT_LIMITED", "verdict": verdict}
-        return {"monitors": monitors, "count": len(monitors), "status": "OK", "verdict": ""}
+            return {
+                "monitors": monitors,
+                "count": 0,
+                "status": "ENVIRONMENT_LIMITED",
+                "verdict": verdict,
+            }
+        return {
+            "monitors": monitors,
+            "count": len(monitors),
+            "status": "OK",
+            "verdict": "",
+        }
     if session_type == SessionType.WAYLAND:
         verdict = "MULTI_MONITOR: Wayland/compositor_protocol -> UNSUPPORTED (multi-monitor topology restricted without private protocol)"
         return {"monitors": [], "count": 0, "status": "UNSUPPORTED", "verdict": verdict}
     verdict = "MULTI_MONITOR: Headless/Windows -> ENVIRONMENT_LIMITED (no Linux display server active, re-run under X11/Wayland)"
-    return {"monitors": [], "count": 0, "status": "ENVIRONMENT_LIMITED", "verdict": verdict}
+    return {
+        "monitors": [],
+        "count": 0,
+        "status": "ENVIRONMENT_LIMITED",
+        "verdict": verdict,
+    }
 
 
 def render_findings(data: dict[str, typing.Any]) -> str:
@@ -349,37 +405,65 @@ def run_probe(argv: list[str] | None = None) -> int:
     session = detect_session_type(os.environ)
     print(f"SESSION_DETECTION: EnvironmentVariables -> OK (session={session})")
     if session == SessionType.HEADLESS:
-        print("BOUNDS: LinuxDesktop -> ENVIRONMENT_LIMITED (No DISPLAY or WAYLAND_DISPLAY detected; re-run in Linux desktop session)")
-        print("COORDINATE_ROUNDTRIP: LinuxDesktop -> ENVIRONMENT_LIMITED (No display connection for live roundtrip)")
-        print("SCALING_FACTOR: LinuxDesktop -> ENVIRONMENT_LIMITED (No display server active)")
-        print("MULTI_MONITOR: LinuxDesktop -> ENVIRONMENT_LIMITED (No display server active)")
         print(
-            render_findings({
-                "session_type": session, "dpi_value": "ENVIRONMENT_LIMITED",
-                "scale_factor": 0.0, "client": GeometryRect(0, 0, 0, 0),
-                "window": GeometryRect(0, 0, 0, 0), "dx": 0, "dy": 0,
-                "monitor_status": "ENVIRONMENT_LIMITED",
-            })
+            "BOUNDS: LinuxDesktop -> ENVIRONMENT_LIMITED (No DISPLAY or WAYLAND_DISPLAY detected; re-run in Linux desktop session)"
+        )
+        print(
+            "COORDINATE_ROUNDTRIP: LinuxDesktop -> ENVIRONMENT_LIMITED (No display connection for live roundtrip)"
+        )
+        print(
+            "SCALING_FACTOR: LinuxDesktop -> ENVIRONMENT_LIMITED (No display server active)"
+        )
+        print(
+            "MULTI_MONITOR: LinuxDesktop -> ENVIRONMENT_LIMITED (No display server active)"
+        )
+        print(
+            render_findings(
+                {
+                    "session_type": session,
+                    "dpi_value": "ENVIRONMENT_LIMITED",
+                    "scale_factor": 0.0,
+                    "client": GeometryRect(0, 0, 0, 0),
+                    "window": GeometryRect(0, 0, 0, 0),
+                    "dx": 0,
+                    "dy": 0,
+                    "monitor_status": "ENVIRONMENT_LIMITED",
+                }
+            )
         )
         return 0
     if session == SessionType.WAYLAND:
-        print("BOUNDS: Wayland/xdg_shell -> UNSUPPORTED (Compositor forbids cross-window bounds inspection; protocol restricted)")
-        print("COORDINATE_ROUNDTRIP: Wayland -> UNSUPPORTED (Global coordinate space hidden by Wayland security architecture)")
-        print("SCALING_FACTOR: Wayland/wl_output -> UNSUPPORTED (Global DPI inaccessible)")
+        print(
+            "BOUNDS: Wayland/xdg_shell -> UNSUPPORTED (Compositor forbids cross-window bounds inspection; protocol restricted)"
+        )
+        print(
+            "COORDINATE_ROUNDTRIP: Wayland -> UNSUPPORTED (Global coordinate space hidden by Wayland security architecture)"
+        )
+        print(
+            "SCALING_FACTOR: Wayland/wl_output -> UNSUPPORTED (Global DPI inaccessible)"
+        )
         print("MULTI_MONITOR: Wayland -> UNSUPPORTED (Topology private to compositor)")
         print(
-            render_findings({
-                "session_type": session, "dpi_value": "UNSUPPORTED",
-                "scale_factor": 0.0, "client": GeometryRect(0, 0, 0, 0),
-                "window": GeometryRect(0, 0, 0, 0), "dx": 0, "dy": 0,
-                "monitor_status": "UNSUPPORTED",
-            })
+            render_findings(
+                {
+                    "session_type": session,
+                    "dpi_value": "UNSUPPORTED",
+                    "scale_factor": 0.0,
+                    "client": GeometryRect(0, 0, 0, 0),
+                    "window": GeometryRect(0, 0, 0, 0),
+                    "dx": 0,
+                    "dy": 0,
+                    "monitor_status": "UNSUPPORTED",
+                }
+            )
         )
         return 0
     bounds_res = measure_x11_bounds(args.fixture_window_id)
     print(bounds_res["verdict"])
     if bounds_res.get("status") == "OK":
-        client_origin = CoordinatePoint(bounds_res["client"].left, bounds_res["client"].top)
+        client_origin = CoordinatePoint(
+            bounds_res["client"].left, bounds_res["client"].top
+        )
         client_test_pt = CoordinatePoint(args.point_x, args.point_y)
         rt_res = calculate_roundtrip(client_test_pt, client_origin)
         print(rt_res["verdict"])
@@ -388,7 +472,9 @@ def run_probe(argv: list[str] | None = None) -> int:
         dx = bounds_res["decoration_dx"]
         dy = bounds_res["decoration_dy"]
     else:
-        print(f"COORDINATE_ROUNDTRIP: Xlib.TranslateCoordinates -> ENVIRONMENT_LIMITED ({bounds_res.get('error')})")
+        print(
+            f"COORDINATE_ROUNDTRIP: Xlib.TranslateCoordinates -> ENVIRONMENT_LIMITED ({bounds_res.get('error')})"
+        )
         client_rect = GeometryRect(0, 0, 0, 0)
         window_rect = GeometryRect(0, 0, 0, 0)
         dx = 0
@@ -398,12 +484,18 @@ def run_probe(argv: list[str] | None = None) -> int:
     mon_res = query_monitors(SessionType.X11)
     print(mon_res["verdict"])
     print(
-        render_findings({
-            "session_type": session, "dpi_value": scale_res["dpi_value"],
-            "scale_factor": scale_res["scale_factor"], "client": client_rect,
-            "window": window_rect, "dx": dx, "dy": dy,
-            "monitor_status": mon_res["status"],
-        })
+        render_findings(
+            {
+                "session_type": session,
+                "dpi_value": scale_res["dpi_value"],
+                "scale_factor": scale_res["scale_factor"],
+                "client": client_rect,
+                "window": window_rect,
+                "dx": dx,
+                "dy": dy,
+                "monitor_status": mon_res["status"],
+            }
+        )
     )
     return 0
 

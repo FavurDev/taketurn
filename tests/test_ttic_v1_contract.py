@@ -46,7 +46,9 @@ def test_doc_02_mcp_non_conformance_statement():
     # Act
     lowered = text.lower()
     # Assert
-    assert "mcp-shaped" in lowered or "mcp shaped" in lowered, "missing MCP-shaped statement"
+    assert (
+        "mcp-shaped" in lowered or "mcp shaped" in lowered
+    ), "missing MCP-shaped statement"
     assert "not a conforming mcp server" in lowered, "missing non-conformance statement"
 
 
@@ -68,14 +70,20 @@ def test_doc_04_handshake_fields_complete():
     # Arrange
     text = _read_doc()
     # Act
-    section = text[text.lower().find("taketurn/register"):] if "taketurn/register" in text else ""
+    section = (
+        text[text.lower().find("taketurn/register") :]
+        if "taketurn/register" in text
+        else ""
+    )
     tokens = ["protocolVersion", "token", "sessionId", "application"]
     missing = [t for t in tokens if t not in section]
     lowered = section.lower()
     # Assert
     assert section, "taketurn/register section missing"
     assert not missing, f"missing handshake fields: {missing}"
-    assert "success" in lowered and "failure" in lowered, "handshake missing success/failure responses"
+    assert (
+        "success" in lowered and "failure" in lowered
+    ), "handshake missing success/failure responses"
 
 
 def test_doc_05_error_shape_closed_with_rationale():
@@ -91,8 +99,12 @@ def test_doc_05_error_shape_closed_with_rationale():
     assert "decision" in section.lower(), "error-shape decision missing"
     assert "TBD" not in upper_section, "error-shape section contains TBD"
     assert "TODO" not in upper_section, "error-shape section contains TODO"
-    assert "open question" not in section.lower(), "error-shape section contains open-question marker"
-    assert "open-question" not in section.lower(), "error-shape section contains open-question marker"
+    assert (
+        "open question" not in section.lower()
+    ), "error-shape section contains open-question marker"
+    assert (
+        "open-question" not in section.lower()
+    ), "error-shape section contains open-question marker"
 
 
 def test_doc_06_version_rejection_actionable():
@@ -101,7 +113,11 @@ def test_doc_06_version_rejection_actionable():
     lowered = text.lower()
     # Act
     has_reject = "unsupported major version" in lowered
-    names_supported = "supported version" in lowered or "supports version 1" in lowered or "supported: 1" in lowered
+    names_supported = (
+        "supported version" in lowered
+        or "supports version 1" in lowered
+        or "supported: 1" in lowered
+    )
     # Assert
     assert has_reject, "version rejection rule missing"
     assert names_supported, "actionable rejection must name the supported version"
@@ -116,7 +132,9 @@ def test_doc_07_bounds_and_limits_specified():
         "1048576": "1048576" in text,
         "1 MiB": "1 mib" in lowered,
         "5s call timeout": (
-            "5 seconds" in lowered or "5s call timeout" in lowered or "timeout: 5s" in lowered
+            "5 seconds" in lowered
+            or "5s call timeout" in lowered
+            or "timeout: 5s" in lowered
         ),
         "connection limit 4": (
             "4 connections" in lowered
@@ -136,7 +154,9 @@ def test_doc_08_unknown_fields_preserved():
     text = _read_doc()
     lowered = text.lower()
     # Act
-    assert "unknown" in lowered and "preserv" in lowered, "unknown-field preservation missing"
+    assert (
+        "unknown" in lowered and "preserv" in lowered
+    ), "unknown-field preservation missing"
 
 
 EXPECTED_MODE_RESPONSES = {
@@ -156,7 +176,7 @@ def test_doc_09_all_eight_failure_modes_present():
     text = _read_doc()
     marker = "## 10. Failure-Mode Response Table"
     assert marker in text, "missing §10 table section"
-    section = text[text.find(marker):]
+    section = text[text.find(marker) :]
     nxt = section.find("## 11.")
     if nxt >= 0:
         section = section[:nxt]
@@ -169,11 +189,13 @@ def test_doc_09_all_eight_failure_modes_present():
     # Act + Assert
     for mode_name, expected_tokens in EXPECTED_MODE_RESPONSES.items():
         match = next((r for f, r in parsed if mode_name in f.lower()), None)
-        assert match is not None, f"Failure mode '{mode_name}' not found in §10 table rows"
+        assert (
+            match is not None
+        ), f"Failure mode '{mode_name}' not found in §10 table rows"
         for token in expected_tokens:
-            assert token in match.lower(), (
-                f"Row for '{mode_name}' missing expected response token '{token}'"
-            )
+            assert (
+                token in match.lower()
+            ), f"Row for '{mode_name}' missing expected response token '{token}'"
 
 
 def test_doc_10_task_5_placeholders_updated():
@@ -181,24 +203,40 @@ def test_doc_10_task_5_placeholders_updated():
     text = _read_doc()
     marker = "## 11."
     assert marker in text, "missing §11 section"
-    section = text[text.find(marker):]
+    section = text[text.find(marker) :]
     lowered_section = section.lower()
     # Act
     blocks = re.findall(r"```json\s*(.*?)\s*```", section, re.DOTALL)
     # Assert
-    assert "placeholder for task 5" not in lowered_section, "§11 still contains Task 5 placeholders"
-    assert len(blocks) >= 13, f"§11 must contain worked examples, found {len(blocks)} json blocks"
+    assert (
+        "placeholder for task 5" not in lowered_section
+    ), "§11 still contains Task 5 placeholders"
+    assert (
+        len(blocks) >= 13
+    ), f"§11 must contain worked examples, found {len(blocks)} json blocks"
 
 
 def test_doc_11_adr_013_boundary_clean():
     # Arrange
     # Authoritative layout: docs/phase-2-architecture.md Structure & Components.
-    PHASE2_ALLOWED = {"__init__.py", "py.typed", "errors.py", "models.py", "_logging.py", "config.py", "artifacts.py"}
+    PHASE2_ALLOWED = {
+        "__init__.py",
+        "py.typed",
+        "errors.py",
+        "models.py",
+        "_logging.py",
+        "config.py",
+        "artifacts.py",
+    }
     src = SRC_DIR
     # Act
     assert src.is_dir(), f"missing src dir: {src}"
     files = sorted(
-        p.name for p in src.rglob("*") if p.is_file() and "__pycache__" not in p.parts and not p.name.endswith((".pyc", ".pyo"))
+        p.name
+        for p in src.rglob("*")
+        if p.is_file()
+        and "__pycache__" not in p.parts
+        and not p.name.endswith((".pyc", ".pyo"))
     )
     # Assert
     assert set(files) <= PHASE2_ALLOWED, f"ADR-013 boundary violated: {files}"

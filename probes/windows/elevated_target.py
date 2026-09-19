@@ -336,7 +336,9 @@ class ProcessIntegrityManager:
             pass
         try:
             try:
-                proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+                proc = subprocess.Popen(
+                    cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE
+                )
             except OSError:
                 # IMPLEMENTATION DECISION: fallback emits an ENVIRONMENT_LIMITED
                 # verdict via a child python -c process. Rationale: main()
@@ -517,7 +519,11 @@ class ElevatedTargetProbeRunner:
                 modality=modality,
             )
         _print_verdict_block(
-            [focus_v.to_verdict_line(), kb_v.to_verdict_line(), ptr_v.to_verdict_line()],
+            [
+                focus_v.to_verdict_line(),
+                kb_v.to_verdict_line(),
+                ptr_v.to_verdict_line(),
+            ],
             modality,
         )
         return 0

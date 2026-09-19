@@ -143,7 +143,9 @@ def test_resilience_oversized_message_rejected():
     # Arrange
     probe = load_probe()
     state = probe.ListenerState(
-        expected_token="SECRET", expected_session_id="sess-123", max_message_bytes=1048576
+        expected_token="SECRET",
+        expected_session_id="sess-123",
+        max_message_bytes=1048576,
     )
     oversized = b"A" * (1048576 + 1)
     # Act
@@ -177,7 +179,12 @@ def test_resilience_duplicate_response_error():
         expected_token="SECRET", expected_session_id="sess-123", registered=True
     )
     raw = _frame(
-        {"jsonrpc": "2.0", "id": 9, "result": {"ok": True}, "error": {"code": -32600, "message": "x"}}
+        {
+            "jsonrpc": "2.0",
+            "id": 9,
+            "result": {"ok": True},
+            "error": {"code": -32600, "message": "x"},
+        }
     )
     # Act
     result = probe.handle_frame(state, raw)

@@ -66,7 +66,9 @@ def test_current_revision_negotiation():
     fs = load_fixture_server()
     server = fs.create_fixture_server(CURRENT_REVISION)
     from mcp import Client
+
     client = Client(server, mode="auto")
+
     # Act
     async def _body() -> str:
         async with client:
@@ -82,7 +84,9 @@ def test_older_revision_presentation_legacy():
     fs = load_fixture_server()
     server = fs.create_fixture_server(OLDER_REVISION)
     from mcp import Client
+
     client = Client(server, mode="legacy")
+
     # Act
     async def _body() -> str:
         async with client:
@@ -98,6 +102,7 @@ def test_older_revision_mode_auto_empirical():
     fs = load_fixture_server()
     server = fs.create_fixture_server(OLDER_REVISION)
     from mcp import Client
+
     client = Client(server, mode="auto")
     # Act
     observed: dict = {}
@@ -113,9 +118,9 @@ def test_older_revision_mode_auto_empirical():
     # Assert
     if "error" in observed:
         codes = _mcp_error_codes(observed["error"])
-        assert -32022 in codes or codes == [-32601], (
-            f"expected era-lock -32022 (stdio) or in-process -32601, got {codes}"
-        )
+        assert -32022 in codes or codes == [
+            -32601
+        ], f"expected era-lock -32022 (stdio) or in-process -32601, got {codes}"
     else:
         assert observed["revision"] is not None
 
@@ -125,7 +130,9 @@ def test_tool_call_echo_structured_content():
     fs = load_fixture_server()
     server = fs.create_fixture_server(CURRENT_REVISION)
     from mcp import Client
+
     client = Client(server, mode="auto")
+
     # Act
     async def _body():
         async with client:
@@ -145,7 +152,9 @@ def test_tool_call_unknown():
     fs = load_fixture_server()
     server = fs.create_fixture_server(CURRENT_REVISION)
     from mcp import Client
+
     client = Client(server, mode="auto")
+
     # Act
     async def _body():
         async with client:
@@ -161,7 +170,9 @@ def test_resource_read_fixture_info():
     fs = load_fixture_server()
     server = fs.create_fixture_server(CURRENT_REVISION)
     from mcp import Client
+
     client = Client(server, mode="auto")
+
     # Act
     async def _body():
         async with client:

@@ -41,7 +41,9 @@ class ListenerState:
         self.call_timeout_seconds = call_timeout_seconds
         self.supported_version = supported_version
         self.max_connections = max_connections
-        self.active_application = active_application if active_application is not None else {}
+        self.active_application = (
+            active_application if active_application is not None else {}
+        )
         self.tools = tools if tools is not None else {}
         self.resources = resources if resources is not None else {}
         if not self.tools:
@@ -84,15 +86,23 @@ class FrameResult:
 
 
 def _err(code: int, message: str, rid: Any, data: Any = None) -> FrameResult:
-    payload: dict = {"jsonrpc": "2.0", "id": rid, "error": {"code": code, "message": message}}
+    payload: dict = {
+        "jsonrpc": "2.0",
+        "id": rid,
+        "error": {"code": code, "message": message},
+    }
     if data is not None:
         payload["error"]["data"] = data
-    return FrameResult(response=json.dumps(payload).encode("utf-8"), close_connection=False)
+    return FrameResult(
+        response=json.dumps(payload).encode("utf-8"), close_connection=False
+    )
 
 
 def _ok(rid: Any, result: dict) -> FrameResult:
     payload = {"jsonrpc": "2.0", "id": rid, "result": result}
-    return FrameResult(response=json.dumps(payload).encode("utf-8"), close_connection=False)
+    return FrameResult(
+        response=json.dumps(payload).encode("utf-8"), close_connection=False
+    )
 
 
 def handle_register(state: ListenerState, params: Any, rid: Any) -> FrameResult:
@@ -120,7 +130,10 @@ def handle_register(state: ListenerState, params: Any, rid: Any) -> FrameResult:
         )
     if params["token"] != state.expected_token:
         return _err(
-            -32000, "registration rejected: invalid token", rid, {"reason": "invalid token"}
+            -32000,
+            "registration rejected: invalid token",
+            rid,
+            {"reason": "invalid token"},
         )
     if params["sessionId"] != state.expected_session_id:
         return _err(
@@ -133,7 +146,11 @@ def handle_register(state: ListenerState, params: Any, rid: Any) -> FrameResult:
     state.active_application = params["application"]
     return _ok(
         rid,
-        {"status": "registered", "protocolVersion": 1, "capabilities": {"tools": True, "resources": True}},
+        {
+            "status": "registered",
+            "protocolVersion": 1,
+            "capabilities": {"tools": True, "resources": True},
+        },
     )
 
 
@@ -149,7 +166,11 @@ def handle_tools_list(state: ListenerState, params: Any, rid: Any) -> FrameResul
         FrameResult with the tools list result envelope.
     """
     tools = [
-        {"name": t["name"], "description": t.get("description", ""), "inputSchema": t.get("inputSchema", {})}
+        {
+            "name": t["name"],
+            "description": t.get("description", ""),
+            "inputSchema": t.get("inputSchema", {}),
+        }
         for t in state.tools.values()
     ]
     return _ok(rid, {"tools": tools})
@@ -166,7 +187,11 @@ def handle_tools_call(state: ListenerState, params: Any, rid: Any) -> FrameResul
     Returns:
         FrameResult with a result envelope (isError true/false) or a protocol error envelope.
     """
-    if not isinstance(params, dict) or "name" not in params or not isinstance(params.get("arguments"), dict):
+    if (
+        not isinstance(params, dict)
+        or "name" not in params
+        or not isinstance(params.get("arguments"), dict)
+    ):
         return _err(-32600, "invalid params for tools/call", rid)
     name = params["name"]
     args = params["arguments"]
@@ -176,14 +201,19 @@ def handle_tools_call(state: ListenerState, params: Any, rid: Any) -> FrameResul
         # No real sleeps: simulated duration exceeds injected timeout.
         simulated = state.call_timeout_seconds + 1.0
         if simulated > state.call_timeout_seconds:
-            return _err(-32000, f"tool call timed out after {state.call_timeout_seconds}s", rid)
+            return _err(
+                -32000, f"tool call timed out after {state.call_timeout_seconds}s", rid
+            )
     if name == "failing_tool":
         return _ok(
             rid,
             {
                 "isError": True,
                 "content": [{"type": "text", "text": "domain error"}],
-                "structuredContent": {"reason": "state error", "code": "TOOL_EXECUTION_FAILED"},
+                "structuredContent": {
+                    "reason": "state error",
+                    "code": "TOOL_EXECUTION_FAILED",
+                },
             },
         )
     if name == "echo_tool":
@@ -192,10 +222,21 @@ def handle_tools_call(state: ListenerState, params: Any, rid: Any) -> FrameResul
             {
                 "isError": False,
                 "content": [{"type": "text", "text": "ok"}],
-                "structuredContent": {"echo": args.get("message", "hello") if isinstance(args, dict) else "hello"},
+                "structuredContent": {
+                    "echo": args.get("message", "hello")
+                    if isinstance(args, dict)
+                    else "hello"
+                },
             },
         )
-    return _ok(rid, {"isError": False, "content": [{"type": "text", "text": "ok"}], "structuredContent": {}})
+    return _ok(
+        rid,
+        {
+            "isError": False,
+            "content": [{"type": "text", "text": "ok"}],
+            "structuredContent": {},
+        },
+    )
 
 
 def handle_resources_list(state: ListenerState, params: Any, rid: Any) -> FrameResult:
@@ -210,7 +251,12 @@ def handle_resources_list(state: ListenerState, params: Any, rid: Any) -> FrameR
         FrameResult with the resources list result envelope.
     """
     resources = [
-        {"uri": r["uri"], "name": r["name"], "description": r.get("description", ""), "mimeType": r.get("mimeType", "")}
+        {
+            "uri": r["uri"],
+            "name": r["name"],
+            "description": r.get("description", ""),
+            "mimeType": r.get("mimeType", ""),
+        }
         for r in state.resources.values()
     ]
     return _ok(rid, {"resources": resources})
@@ -254,7 +300,11 @@ def handle_frame(state: ListenerState, raw_frame: bytes) -> FrameResult:
     """
     try:
         if len(raw_frame) > state.max_message_bytes:
-            return _err(-32002, f"oversized message exceeding {state.max_message_bytes} bytes", None)
+            return _err(
+                -32002,
+                f"oversized message exceeding {state.max_message_bytes} bytes",
+                None,
+            )
         try:
             text = raw_frame.decode("utf-8")
             msg = json.loads(text)
@@ -262,7 +312,9 @@ def handle_frame(state: ListenerState, raw_frame: bytes) -> FrameResult:
             return _err(-32700, "parse error", None)
         if not isinstance(msg, dict) or msg.get("jsonrpc") != "2.0":
             rid = msg.get("id") if isinstance(msg, dict) and "id" in msg else None
-            return _err(-32600, "invalid request: missing or invalid jsonrpc 2.0 version", rid)
+            return _err(
+                -32600, "invalid request: missing or invalid jsonrpc 2.0 version", rid
+            )
         rid = msg.get("id")
         if ("result" in msg) or ("error" in msg):
             return _err(-32600, "duplicate response or invalid request", rid)
@@ -271,7 +323,11 @@ def handle_frame(state: ListenerState, raw_frame: bytes) -> FrameResult:
         if method == "taketurn/register":
             return handle_register(state, params, rid)
         if not state.registered:
-            return _err(-32000, "unauthorized: registration required before capability access", rid)
+            return _err(
+                -32000,
+                "unauthorized: registration required before capability access",
+                rid,
+            )
         if method == "tools/list":
             return handle_tools_list(state, params, rid)
         if method == "tools/call":
@@ -308,7 +364,12 @@ def format_transcript(case: str, method: str, result: FrameResult) -> str:
     return f"TRANSCRIPT: case={case} method={method} response={resp} verdict={verdict}"
 
 
-async def run_server(host: str = "127.0.0.1", port: int = 0, token: str = "SECRET", session_id: str = "sess-123") -> None:
+async def run_server(
+    host: str = "127.0.0.1",
+    port: int = 0,
+    token: str = "SECRET",
+    session_id: str = "sess-123",
+) -> None:
     """Host the loopback WebSocket server with per-frame exception guard.
 
     Args:
@@ -336,11 +397,19 @@ async def run_server(host: str = "127.0.0.1", port: int = 0, token: str = "SECRE
                 return
             async for message in ws:
                 try:
-                    frame = message.encode("utf-8") if isinstance(message, str) else bytes(message)
+                    frame = (
+                        message.encode("utf-8")
+                        if isinstance(message, str)
+                        else bytes(message)
+                    )
                     fr = handle_frame(state, frame)
                     if fr.response is not None:
                         raw = fr.response
-                        text = raw.decode("utf-8") if isinstance(raw, (bytes, bytearray)) else str(raw)
+                        text = (
+                            raw.decode("utf-8")
+                            if isinstance(raw, (bytes, bytearray))
+                            else str(raw)
+                        )
                         await ws.send(text)
                     if fr.close_connection:
                         await ws.close()
@@ -355,7 +424,10 @@ async def run_server(host: str = "127.0.0.1", port: int = 0, token: str = "SECRE
     # instead of the transport dropping the connection with close code 1009.
     async with websockets.serve(handler, host, port, max_size=4194304) as server:
         actual = server.sockets[0].getsockname()[1] if server.sockets else port
-        print(f"TTIC_LISTENER: Listening on ws://{host}:{actual} (session={session_id})", flush=True)
+        print(
+            f"TTIC_LISTENER: Listening on ws://{host}:{actual} (session={session_id})",
+            flush=True,
+        )
         await server.wait_closed()
 
 

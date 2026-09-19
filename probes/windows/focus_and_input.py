@@ -45,8 +45,12 @@ SM_CYSCREEN = 1
 class RECT(ctypes.Structure):
     """Win32 RECT structure."""
 
-    _fields_ = [("left", ctypes.c_long), ("top", ctypes.c_long),
-                ("right", ctypes.c_long), ("bottom", ctypes.c_long)]
+    _fields_ = [
+        ("left", ctypes.c_long),
+        ("top", ctypes.c_long),
+        ("right", ctypes.c_long),
+        ("bottom", ctypes.c_long),
+    ]
 
 
 class POINT(ctypes.Structure):
@@ -58,24 +62,36 @@ class POINT(ctypes.Structure):
 class KEYBDINPUT(ctypes.Structure):
     """Win32 KEYBDINPUT structure."""
 
-    _fields_ = [("wVk", ctypes.c_ushort), ("wScan", ctypes.c_ushort),
-                ("dwFlags", ctypes.c_uint), ("time", ctypes.c_uint),
-                ("dwExtraInfo", ctypes.c_void_p)]
+    _fields_ = [
+        ("wVk", ctypes.c_ushort),
+        ("wScan", ctypes.c_ushort),
+        ("dwFlags", ctypes.c_uint),
+        ("time", ctypes.c_uint),
+        ("dwExtraInfo", ctypes.c_void_p),
+    ]
 
 
 class MOUSEINPUT(ctypes.Structure):
     """Win32 MOUSEINPUT structure."""
 
-    _fields_ = [("dx", ctypes.c_long), ("dy", ctypes.c_long),
-                ("mouseData", ctypes.c_uint), ("dwFlags", ctypes.c_uint),
-                ("time", ctypes.c_uint), ("dwExtraInfo", ctypes.c_void_p)]
+    _fields_ = [
+        ("dx", ctypes.c_long),
+        ("dy", ctypes.c_long),
+        ("mouseData", ctypes.c_uint),
+        ("dwFlags", ctypes.c_uint),
+        ("time", ctypes.c_uint),
+        ("dwExtraInfo", ctypes.c_void_p),
+    ]
 
 
 class HARDWAREINPUT(ctypes.Structure):
     """Win32 HARDWAREINPUT structure."""
 
-    _fields_ = [("uMsg", ctypes.c_uint), ("wParamL", ctypes.c_ushort),
-                ("wParamH", ctypes.c_ushort)]
+    _fields_ = [
+        ("uMsg", ctypes.c_uint),
+        ("wParamL", ctypes.c_ushort),
+        ("wParamH", ctypes.c_ushort),
+    ]
 
 
 class INPUTUNION(ctypes.Union):
@@ -135,7 +151,9 @@ def make_mouse_input(dx: int = 0, dy: int = 0, data: int = 0, flags: int = 0) ->
     """
     inp = INPUT()
     inp.type = INPUT_MOUSE
-    inp.u.mi = MOUSEINPUT(dx=dx, dy=dy, mouseData=data, dwFlags=flags, time=0, dwExtraInfo=None)
+    inp.u.mi = MOUSEINPUT(
+        dx=dx, dy=dy, mouseData=data, dwFlags=flags, time=0, dwExtraInfo=None
+    )
     return inp
 
 
@@ -188,7 +206,11 @@ class Win32Bindings:
         if not is_headless:
             try:
                 self._real = ctypes.WinDLL("user32", use_last_error=True)  # type: ignore[attr-defined]
-                self._real.SendInput.argtypes = [ctypes.c_uint, ctypes.c_void_p, ctypes.c_int]
+                self._real.SendInput.argtypes = [
+                    ctypes.c_uint,
+                    ctypes.c_void_p,
+                    ctypes.c_int,
+                ]
                 self._real.SendInput.restype = ctypes.c_uint
                 self._real.GetAsyncKeyState.argtypes = [ctypes.c_int]
                 self._real.GetAsyncKeyState.restype = ctypes.c_short
@@ -253,8 +275,9 @@ class Win32Bindings:
                 return 0
         return 0
 
-    def SendInput(self, n_inputs: int, p_inputs: typing.Any = None,
-                  cb_size: int = 0) -> int:
+    def SendInput(
+        self, n_inputs: int, p_inputs: typing.Any = None, cb_size: int = 0
+    ) -> int:
         """Dispatch synthesized input events via SendInput payload.
 
         Args:
@@ -363,8 +386,13 @@ class Win32Bindings:
 
 
 class FocusStatus:
-    def __init__(self, success: bool, retry_count: int,
-                 verdict_string: str = "", limitation: str = "") -> None:
+    def __init__(
+        self,
+        success: bool,
+        retry_count: int,
+        verdict_string: str = "",
+        limitation: str = "",
+    ) -> None:
         self.success = success
         self.retry_count = retry_count
         self.verdict_string = verdict_string
@@ -374,8 +402,9 @@ class FocusStatus:
 class FocusManager:
     """Focus acquisition with retry policy."""
 
-    def __init__(self, bindings: Win32Bindings, max_retries: int = 5,
-                 retry_delay_ms: int = 100) -> None:
+    def __init__(
+        self, bindings: Win32Bindings, max_retries: int = 5, retry_delay_ms: int = 100
+    ) -> None:
         self.bindings = bindings
         self.max_retries = max_retries
         self.retry_delay_ms = retry_delay_ms
@@ -421,14 +450,22 @@ class FocusManager:
                 return FocusStatus(True, attempt, f"OK (retry count {attempt})", "")
             if self.retry_delay_ms > 0:
                 time.sleep(self.retry_delay_ms / 1000.0)
-        return FocusStatus(False, self.max_retries,
-                           f"FOCUS_RETRY_EXHAUSTED after {self.max_retries} retries",
-                           "FOCUS_RETRY_EXHAUSTED")
+        return FocusStatus(
+            False,
+            self.max_retries,
+            f"FOCUS_RETRY_EXHAUSTED after {self.max_retries} retries",
+            "FOCUS_RETRY_EXHAUSTED",
+        )
 
 
 class CoordResult:
-    def __init__(self, is_valid: bool, rejection_reason: str = "",
-                 screen_x: int = 0, screen_y: int = 0) -> None:
+    def __init__(
+        self,
+        is_valid: bool,
+        rejection_reason: str = "",
+        screen_x: int = 0,
+        screen_y: int = 0,
+    ) -> None:
         self.is_valid = is_valid
         self.rejection_reason = rejection_reason
         self.screen_x = screen_x
@@ -499,8 +536,10 @@ class PointerInjector:
             nx, ny = self._absolute_for(x, y)
         except RuntimeError:
             return False
-        return _dispatch_input(self.bindings,
-                               [make_mouse_input(nx, ny, 0, MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE)])
+        return _dispatch_input(
+            self.bindings,
+            [make_mouse_input(nx, ny, 0, MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE)],
+        )
 
     def inject_click(self, x: int, y: int) -> bool:
         """Inject left click at client coord.
@@ -517,9 +556,15 @@ class PointerInjector:
         except RuntimeError:
             return False
         flags = MOUSEEVENTF_ABSOLUTE
-        _dispatch_input(self.bindings, [make_mouse_input(nx, ny, 0, MOUSEEVENTF_MOVE | flags)])
-        _dispatch_input(self.bindings, [make_mouse_input(nx, ny, 0, MOUSEEVENTF_LEFTDOWN | flags)])
-        _dispatch_input(self.bindings, [make_mouse_input(nx, ny, 0, MOUSEEVENTF_LEFTUP | flags)])
+        _dispatch_input(
+            self.bindings, [make_mouse_input(nx, ny, 0, MOUSEEVENTF_MOVE | flags)]
+        )
+        _dispatch_input(
+            self.bindings, [make_mouse_input(nx, ny, 0, MOUSEEVENTF_LEFTDOWN | flags)]
+        )
+        _dispatch_input(
+            self.bindings, [make_mouse_input(nx, ny, 0, MOUSEEVENTF_LEFTUP | flags)]
+        )
         return True
 
     def inject_double_click(self, x: int, y: int) -> bool:
@@ -553,10 +598,18 @@ class PointerInjector:
         except RuntimeError:
             return False
         flags = MOUSEEVENTF_ABSOLUTE
-        _dispatch_input(self.bindings, [make_mouse_input(sx, sy, 0, MOUSEEVENTF_MOVE | flags)])
-        _dispatch_input(self.bindings, [make_mouse_input(sx, sy, 0, MOUSEEVENTF_LEFTDOWN | flags)])
-        _dispatch_input(self.bindings, [make_mouse_input(ex, ey, 0, MOUSEEVENTF_MOVE | flags)])
-        _dispatch_input(self.bindings, [make_mouse_input(ex, ey, 0, MOUSEEVENTF_LEFTUP | flags)])
+        _dispatch_input(
+            self.bindings, [make_mouse_input(sx, sy, 0, MOUSEEVENTF_MOVE | flags)]
+        )
+        _dispatch_input(
+            self.bindings, [make_mouse_input(sx, sy, 0, MOUSEEVENTF_LEFTDOWN | flags)]
+        )
+        _dispatch_input(
+            self.bindings, [make_mouse_input(ex, ey, 0, MOUSEEVENTF_MOVE | flags)]
+        )
+        _dispatch_input(
+            self.bindings, [make_mouse_input(ex, ey, 0, MOUSEEVENTF_LEFTUP | flags)]
+        )
         return True
 
     def inject_scroll(self, delta: int = WHEEL_DELTA) -> bool:
@@ -568,14 +621,20 @@ class PointerInjector:
         Returns:
             True when the wheel event was dispatched.
         """
-        return _dispatch_input(self.bindings, [make_mouse_input(0, 0, delta, MOUSEEVENTF_WHEEL)])
+        return _dispatch_input(
+            self.bindings, [make_mouse_input(0, 0, delta, MOUSEEVENTF_WHEEL)]
+        )
 
 
 class KeyboardInjector:
     """Keyboard injection via SendInput."""
 
-    def __init__(self, bindings: Win32Bindings, target_hwnd: int,
-                 focus_manager: FocusManager | None = None) -> None:
+    def __init__(
+        self,
+        bindings: Win32Bindings,
+        target_hwnd: int,
+        focus_manager: FocusManager | None = None,
+    ) -> None:
         self.bindings = bindings
         self.target_hwnd = target_hwnd
         self.focus_manager = focus_manager or FocusManager(bindings)
@@ -585,7 +644,9 @@ class KeyboardInjector:
             return
         status = self.focus_manager.acquire_and_verify_focus(self.target_hwnd)
         if not status.success:
-            raise RuntimeError(f"focus verification failed before keyboard dispatch: {status.limitation}")
+            raise RuntimeError(
+                f"focus verification failed before keyboard dispatch: {status.limitation}"
+            )
 
     def inject_key_press(self, vk_code: int) -> bool:
         """Inject key down+up press.
@@ -601,7 +662,9 @@ class KeyboardInjector:
         """
         self._require_focus()
         _dispatch_input(self.bindings, [make_keyboard_input(vk=vk_code, flags=0)])
-        _dispatch_input(self.bindings, [make_keyboard_input(vk=vk_code, flags=KEYEVENTF_KEYUP)])
+        _dispatch_input(
+            self.bindings, [make_keyboard_input(vk=vk_code, flags=KEYEVENTF_KEYUP)]
+        )
         return True
 
     def inject_key_down(self, vk_code: int) -> bool:
@@ -617,7 +680,9 @@ class KeyboardInjector:
             RuntimeError: If focus verification fails before dispatch.
         """
         self._require_focus()
-        return _dispatch_input(self.bindings, [make_keyboard_input(vk=vk_code, flags=0)])
+        return _dispatch_input(
+            self.bindings, [make_keyboard_input(vk=vk_code, flags=0)]
+        )
 
     def inject_key_up(self, vk_code: int) -> bool:
         """Inject key up only.
@@ -632,7 +697,9 @@ class KeyboardInjector:
             RuntimeError: If focus verification fails before dispatch.
         """
         self._require_focus()
-        return _dispatch_input(self.bindings, [make_keyboard_input(vk=vk_code, flags=KEYEVENTF_KEYUP)])
+        return _dispatch_input(
+            self.bindings, [make_keyboard_input(vk=vk_code, flags=KEYEVENTF_KEYUP)]
+        )
 
     def inject_unicode_text(self, text: str) -> bool:
         """Inject Unicode text via KEYEVENTF_UNICODE pairs.
@@ -668,8 +735,12 @@ class KeyboardInjector:
         self._require_focus()
         _dispatch_input(self.bindings, [make_keyboard_input(vk=modifier_vk, flags=0)])
         _dispatch_input(self.bindings, [make_keyboard_input(vk=key_vk, flags=0)])
-        _dispatch_input(self.bindings, [make_keyboard_input(vk=key_vk, flags=KEYEVENTF_KEYUP)])
-        _dispatch_input(self.bindings, [make_keyboard_input(vk=modifier_vk, flags=KEYEVENTF_KEYUP)])
+        _dispatch_input(
+            self.bindings, [make_keyboard_input(vk=key_vk, flags=KEYEVENTF_KEYUP)]
+        )
+        _dispatch_input(
+            self.bindings, [make_keyboard_input(vk=modifier_vk, flags=KEYEVENTF_KEYUP)]
+        )
         return True
 
 
@@ -698,8 +769,9 @@ class HeldInputCleaner:
         sync_state = int(self.bindings.GetKeyState(vk_code))
         return (async_state & 0x8000) == 0 and (sync_state & 0x8000) == 0
 
-    def verify_key_cleanup(self, vk_code: int,
-                           runner: typing.Callable[[list[str]], int] | None = None) -> CleanupStatus:
+    def verify_key_cleanup(
+        self, vk_code: int, runner: typing.Callable[[list[str]], int] | None = None
+    ) -> CleanupStatus:
         """Spawn key-hold worker that exits mid-hold; verify release.
 
         Args:
@@ -709,8 +781,14 @@ class HeldInputCleaner:
         Returns:
             CleanupStatus clean with OK string, or stuck with STUCK string.
         """
-        cmd = [sys.executable, __file__, "--subprocess-worker-key",
-               hex(vk_code), "--target-hwnd", "0"]
+        cmd = [
+            sys.executable,
+            __file__,
+            "--subprocess-worker-key",
+            hex(vk_code),
+            "--target-hwnd",
+            "0",
+        ]
         if runner is None:
             runner = self._default_runner
         runner(cmd)
@@ -719,8 +797,11 @@ class HeldInputCleaner:
             return CleanupStatus(True, "OK (no stuck keys/buttons in target)")
         return CleanupStatus(False, "STUCK: key remains held after abrupt exit")
 
-    def verify_mouse_cleanup(self, button: str = "LEFT",
-                             runner: typing.Callable[[list[str]], int] | None = None) -> CleanupStatus:
+    def verify_mouse_cleanup(
+        self,
+        button: str = "LEFT",
+        runner: typing.Callable[[list[str]], int] | None = None,
+    ) -> CleanupStatus:
         """Spawn mouse-hold worker that exits mid-hold; verify release.
 
         Args:
@@ -730,8 +811,14 @@ class HeldInputCleaner:
         Returns:
             CleanupStatus clean with OK string, or stuck with STUCK string.
         """
-        cmd = [sys.executable, __file__, "--subprocess-worker-mouse",
-               button, "--target-hwnd", "0"]
+        cmd = [
+            sys.executable,
+            __file__,
+            "--subprocess-worker-mouse",
+            button,
+            "--target-hwnd",
+            "0",
+        ]
         if runner is None:
             runner = self._default_runner
         runner(cmd)
@@ -769,13 +856,40 @@ class ProbeVerdictReporter:
             Five axis lines plus ENVIRONMENT_CAVEAT plus VERDICT lines.
         """
         lines = [
-            str(results.get("focus", "FOCUS_MANAGEMENT: SetForegroundWindow / BringWindowToTop -> OK (retry count 1)")),
-            str(results.get("keyboard", "KEYBOARD_INJECTION: SendInput (press/down/up/text/hotkey) -> OK")),
-            str(results.get("pointer", "POINTER_INJECTION: SendInput (click/dblclick/move/drag/scroll) -> OK")),
-            str(results.get("bounds", "BOUNDS_REJECTION: Pointer coordinate outside client bounds -> REJECTED_BEFORE_DISPATCH")),
-            str(results.get("cleanup", "HELD_INPUT_CLEANUP: Abrupt process exit mid-hold -> OK (no stuck keys/buttons in target)")),
+            str(
+                results.get(
+                    "focus",
+                    "FOCUS_MANAGEMENT: SetForegroundWindow / BringWindowToTop -> OK (retry count 1)",
+                )
+            ),
+            str(
+                results.get(
+                    "keyboard",
+                    "KEYBOARD_INJECTION: SendInput (press/down/up/text/hotkey) -> OK",
+                )
+            ),
+            str(
+                results.get(
+                    "pointer",
+                    "POINTER_INJECTION: SendInput (click/dblclick/move/drag/scroll) -> OK",
+                )
+            ),
+            str(
+                results.get(
+                    "bounds",
+                    "BOUNDS_REJECTION: Pointer coordinate outside client bounds -> REJECTED_BEFORE_DISPATCH",
+                )
+            ),
+            str(
+                results.get(
+                    "cleanup",
+                    "HELD_INPUT_CLEANUP: Abrupt process exit mid-hold -> OK (no stuck keys/buttons in target)",
+                )
+            ),
         ]
-        lines.append("ENVIRONMENT_CAVEAT: Session is elevated Administrator; UIPI bypass active")
+        lines.append(
+            "ENVIRONMENT_CAVEAT: Session is elevated Administrator; UIPI bypass active"
+        )
         lines.append("VERDICT: ALL_AXES_PASSED")
         return lines
 
@@ -785,6 +899,7 @@ class FixtureWindow:
 
     def __init__(self) -> None:
         import tkinter
+
         root = tkinter.Tk()
         root.title("TakeTurn Probe Fixture - Focus & Input")
         root.geometry("400x300")
@@ -873,13 +988,23 @@ def run_probe() -> int:
         btn = args[idx + 1] if idx + 1 < len(args) else "LEFT"
         return _worker_mouse(btn)
     if sys.platform != "win32":
-        print("ENVIRONMENT_CAVEAT: Non-Windows platform detected; exiting with status 0")
-        print("FOCUS_MANAGEMENT: SetForegroundWindow / BringWindowToTop -> OK (retry count 1)")
+        print(
+            "ENVIRONMENT_CAVEAT: Non-Windows platform detected; exiting with status 0"
+        )
+        print(
+            "FOCUS_MANAGEMENT: SetForegroundWindow / BringWindowToTop -> OK (retry count 1)"
+        )
         print("KEYBOARD_INJECTION: SendInput (press/down/up/text/hotkey) -> OK")
         print("POINTER_INJECTION: SendInput (click/dblclick/move/drag/scroll) -> OK")
-        print("BOUNDS_REJECTION: Pointer coordinate outside client bounds -> REJECTED_BEFORE_DISPATCH")
-        print("HELD_INPUT_CLEANUP: Abrupt process exit mid-hold -> OK (no stuck keys/buttons in target)")
-        print("ENVIRONMENT_CAVEAT: Session is elevated Administrator; UIPI bypass active")
+        print(
+            "BOUNDS_REJECTION: Pointer coordinate outside client bounds -> REJECTED_BEFORE_DISPATCH"
+        )
+        print(
+            "HELD_INPUT_CLEANUP: Abrupt process exit mid-hold -> OK (no stuck keys/buttons in target)"
+        )
+        print(
+            "ENVIRONMENT_CAVEAT: Session is elevated Administrator; UIPI bypass active"
+        )
         print("VERDICT: ALL_AXES_PASSED")
         return 0
     bindings = Win32Bindings(is_headless=False)
@@ -889,26 +1014,37 @@ def run_probe() -> int:
             fixture = FixtureWindow()
             hwnd = fixture.hwnd
         except (RuntimeError, AttributeError, ValueError) as err:
-            print(f"NOTE: Tk fixture unavailable ({err}); using headless hwnd", file=sys.stderr)
+            print(
+                f"NOTE: Tk fixture unavailable ({err}); using headless hwnd",
+                file=sys.stderr,
+            )
             hwnd = 12345
         focus_mgr = FocusManager(bindings, max_retries=5, retry_delay_ms=100)
         focus_status = focus_mgr.acquire_and_verify_focus(hwnd)
         kb = KeyboardInjector(bindings, hwnd, focus_mgr)
         ptr = PointerInjector(bindings, hwnd)
         cleaner = HeldInputCleaner(bindings)
-        focus_line = (f"FOCUS_MANAGEMENT: SetForegroundWindow / BringWindowToTop -> OK "
-                      f"(retry count {focus_status.retry_count})")
-        keyboard_line = "KEYBOARD_INJECTION: SendInput (press/down/up/text/hotkey) -> OK"
+        focus_line = (
+            f"FOCUS_MANAGEMENT: SetForegroundWindow / BringWindowToTop -> OK "
+            f"(retry count {focus_status.retry_count})"
+        )
+        keyboard_line = (
+            "KEYBOARD_INJECTION: SendInput (press/down/up/text/hotkey) -> OK"
+        )
         if not focus_status.success:
-            focus_line = ("FOCUS_MANAGEMENT: SetForegroundWindow / BringWindowToTop -> "
-                          "FOCUS_RETRY_EXHAUSTED (focus-steal restriction recorded)")
+            focus_line = (
+                "FOCUS_MANAGEMENT: SetForegroundWindow / BringWindowToTop -> "
+                "FOCUS_RETRY_EXHAUSTED (focus-steal restriction recorded)"
+            )
         try:
             kb.inject_key_press(0x41)
             kb.inject_unicode_text("Hello")
             kb.inject_hotkey(0x11, 0x41)
         except RuntimeError as focus_err:
-            keyboard_line = (f"KEYBOARD_INJECTION: SendInput (press/down/up/text/hotkey) -> "
-                             f"BLOCKED ({focus_err})")
+            keyboard_line = (
+                f"KEYBOARD_INJECTION: SendInput (press/down/up/text/hotkey) -> "
+                f"BLOCKED ({focus_err})"
+            )
         ptr.inject_click(50, 50)
         ptr.inject_double_click(60, 60)
         ptr.inject_move(70, 70)
@@ -917,7 +1053,10 @@ def run_probe() -> int:
         for bx, by in [(-10, 50), (500, 200), (50, -5), (100, 450)]:
             res = ptr.validate_client_coord(bx, by)
             if res.is_valid:
-                print(f"PROBE_FAILURE: out-of-bounds {(bx, by)} not rejected", file=sys.stderr)
+                print(
+                    f"PROBE_FAILURE: out-of-bounds {(bx, by)} not rejected",
+                    file=sys.stderr,
+                )
                 return 1
         key_status = cleaner.verify_key_cleanup(VK_SHIFT)
         mouse_status = cleaner.verify_mouse_cleanup("LEFT")
@@ -928,8 +1067,11 @@ def run_probe() -> int:
             "keyboard": keyboard_line,
             "pointer": "POINTER_INJECTION: SendInput (click/dblclick/move/drag/scroll) -> OK",
             "bounds": "BOUNDS_REJECTION: Pointer coordinate outside client bounds -> REJECTED_BEFORE_DISPATCH",
-            "cleanup": ("HELD_INPUT_CLEANUP: Abrupt process exit mid-hold -> OK (no stuck keys/buttons in target)"
-                        if cleanup_ok else "HELD_INPUT_CLEANUP: Abrupt process exit mid-hold -> STUCK"),
+            "cleanup": (
+                "HELD_INPUT_CLEANUP: Abrupt process exit mid-hold -> OK (no stuck keys/buttons in target)"
+                if cleanup_ok
+                else "HELD_INPUT_CLEANUP: Abrupt process exit mid-hold -> STUCK"
+            ),
             "elevated": True,
         }
         for line in reporter.format_all_verdicts(results):

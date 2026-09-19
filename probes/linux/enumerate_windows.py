@@ -124,18 +124,26 @@ def parse_arguments(argv: List[str]) -> ProbeConfig:
             only_visible = False
             index += 1
         elif arg in ("--help", "-h"):
-            print("Usage: enumerate_windows.py [--session x11|wayland|headless] [--timeout SECS] [--all] [--help]")
+            print(
+                "Usage: enumerate_windows.py [--session x11|wayland|headless] [--timeout SECS] [--all] [--help]"
+            )
             raise SystemExit(0)
         else:
             raise ValueError("Unrecognized argument: " + arg)
-    return ProbeConfig(session_override=session_override, timeout_seconds=timeout_seconds, only_visible=only_visible)
+    return ProbeConfig(
+        session_override=session_override,
+        timeout_seconds=timeout_seconds,
+        only_visible=only_visible,
+    )
 
 
 def _sanitize(value: str) -> str:
     return value.strip().replace("|", "/")
 
 
-def format_verdict(axis: str, session: str, api: str, verdict: str, limitations: str, env: str) -> str:
+def format_verdict(
+    axis: str, session: str, api: str, verdict: str, limitations: str, env: str
+) -> str:
     """Format single 6-field verdict schema line.
 
     Args:
@@ -150,9 +158,18 @@ def format_verdict(axis: str, session: str, api: str, verdict: str, limitations:
         Formatted string matching regex schema contract.
     """
     return (
-        "AXIS: " + _sanitize(axis) + " | SESSION: " + _sanitize(session) + " | API: " + _sanitize(api)
-        + " | VERDICT: " + _sanitize(verdict) + " | LIMITATIONS: " + _sanitize(limitations)
-        + " | ENV: " + _sanitize(env)
+        "AXIS: "
+        + _sanitize(axis)
+        + " | SESSION: "
+        + _sanitize(session)
+        + " | API: "
+        + _sanitize(api)
+        + " | VERDICT: "
+        + _sanitize(verdict)
+        + " | LIMITATIONS: "
+        + _sanitize(limitations)
+        + " | ENV: "
+        + _sanitize(env)
     )
 
 
@@ -194,7 +211,9 @@ def _load_x11() -> object:
     return ctypes.cdll.LoadLibrary("libX11.so.6")
 
 
-def enumerate_x11_windows(display_name: Optional[str] = None, only_visible: bool = True) -> List[WindowInfo]:
+def enumerate_x11_windows(
+    display_name: Optional[str] = None, only_visible: bool = True
+) -> List[WindowInfo]:
     """Enumerate top-level windows on an X11 display via ctypes libX11.
 
     Args:
@@ -226,10 +245,17 @@ def enumerate_x11_windows(display_name: Optional[str] = None, only_visible: bool
         x11.XInternAtom.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_int]
         x11.XInternAtom.restype = ctypes.c_ulong
         x11.XGetWindowProperty.argtypes = [
-            ctypes.c_void_p, ctypes.c_ulong, ctypes.c_ulong, ctypes.c_long, ctypes.c_long,
-            ctypes.c_int, ctypes.c_ulong,
-            ctypes.POINTER(ctypes.c_ulong), ctypes.POINTER(ctypes.c_int),
-            ctypes.POINTER(ctypes.c_ulong), ctypes.POINTER(ctypes.c_ulong),
+            ctypes.c_void_p,
+            ctypes.c_ulong,
+            ctypes.c_ulong,
+            ctypes.c_long,
+            ctypes.c_long,
+            ctypes.c_int,
+            ctypes.c_ulong,
+            ctypes.POINTER(ctypes.c_ulong),
+            ctypes.POINTER(ctypes.c_int),
+            ctypes.POINTER(ctypes.c_ulong),
+            ctypes.POINTER(ctypes.c_ulong),
             ctypes.POINTER(ctypes.POINTER(ctypes.c_ubyte)),
         ]
         x11.XGetWindowProperty.restype = ctypes.c_int
@@ -256,36 +282,60 @@ def enumerate_x11_windows(display_name: Optional[str] = None, only_visible: bool
                 if only_visible and x11.XGetWindowAttributes is not None:
                     # Best-effort visibility check; skip failures gracefully.
                     try:
+
                         class _Attr(ctypes.Structure):
-                            _fields_ = [("pad", ctypes.c_long * 24), ("map_state", ctypes.c_int)]
+                            _fields_ = [
+                                ("pad", ctypes.c_long * 24),
+                                ("map_state", ctypes.c_int),
+                            ]
 
                         attr = _Attr()
-                        x11.XGetWindowAttributes.argtypes = [ctypes.c_void_p, ctypes.c_ulong, ctypes.POINTER(_Attr)]
+                        x11.XGetWindowAttributes.argtypes = [
+                            ctypes.c_void_p,
+                            ctypes.c_ulong,
+                            ctypes.POINTER(_Attr),
+                        ]
                         x11.XGetWindowAttributes.restype = ctypes.c_int
-                        status = x11.XGetWindowAttributes(display, win_handle, ctypes.byref(attr))
+                        status = x11.XGetWindowAttributes(
+                            display, win_handle, ctypes.byref(attr)
+                        )
                         if status == 0 or int(attr.map_state) != 2:  # 2 == IsViewable
                             return None
                     except Exception:
                         pass
                 title = ""
                 try:
-                    title = _get_text_prop(display, x11, win_handle, atom_net_name, atom_utf8)
+                    title = _get_text_prop(
+                        display, x11, win_handle, atom_net_name, atom_utf8
+                    )
                     if not title:
-                        title = _get_text_prop(display, x11, win_handle, atom_wm_name, 0)
+                        title = _get_text_prop(
+                            display, x11, win_handle, atom_wm_name, 0
+                        )
                 except Exception:
                     title = title or ""
                 class_name = ""
                 try:
                     if x11.XGetClassHint is not None:
+
                         class _Hint(ctypes.Structure):
-                            _fields_ = [("res_name", ctypes.c_char_p), ("res_class", ctypes.c_char_p)]
+                            _fields_ = [
+                                ("res_name", ctypes.c_char_p),
+                                ("res_class", ctypes.c_char_p),
+                            ]
 
                         hint = _Hint()
-                        x11.XGetClassHint.argtypes = [ctypes.c_void_p, ctypes.c_ulong, ctypes.POINTER(_Hint)]
+                        x11.XGetClassHint.argtypes = [
+                            ctypes.c_void_p,
+                            ctypes.c_ulong,
+                            ctypes.POINTER(_Hint),
+                        ]
                         x11.XGetClassHint.restype = ctypes.c_int
                         if x11.XGetClassHint(display, win_handle, ctypes.byref(hint)):
                             if hint.res_class:
-                                class_name = hint.res_class.decode("utf-8", errors="replace")
+                                class_name = hint.res_class.decode(
+                                    "utf-8", errors="replace"
+                                )
                             if hint.res_name:
                                 x11.XFree(hint.res_name)
                             if hint.res_class:
@@ -298,8 +348,14 @@ def enumerate_x11_windows(display_name: Optional[str] = None, only_visible: bool
                 except Exception:
                     pid = -1
                 proc_name = get_process_name_by_pid(pid) if pid > 0 else "unknown"
-                return WindowInfo(handle=int(win_handle), title=title, class_name=class_name,
-                                  pid=pid, process_name=proc_name, is_visible=is_viewable)
+                return WindowInfo(
+                    handle=int(win_handle),
+                    title=title,
+                    class_name=class_name,
+                    pid=pid,
+                    process_name=proc_name,
+                    is_visible=is_viewable,
+                )
             except Exception:
                 return None
 
@@ -314,18 +370,26 @@ def enumerate_x11_windows(display_name: Optional[str] = None, only_visible: bool
             try:
                 if x11.XQueryTree is not None:
                     x11.XQueryTree.argtypes = [
-                        ctypes.c_void_p, ctypes.c_ulong,
-                        ctypes.POINTER(ctypes.c_ulong), ctypes.POINTER(ctypes.c_ulong),
-                        ctypes.POINTER(ctypes.POINTER(ctypes.c_ulong)), ctypes.POINTER(ctypes.c_uint),
+                        ctypes.c_void_p,
+                        ctypes.c_ulong,
+                        ctypes.POINTER(ctypes.c_ulong),
+                        ctypes.POINTER(ctypes.c_ulong),
+                        ctypes.POINTER(ctypes.POINTER(ctypes.c_ulong)),
+                        ctypes.POINTER(ctypes.c_uint),
                     ]
                     x11.XQueryTree.restype = ctypes.c_int
                     root_ret = ctypes.c_ulong(0)
                     parent_ret = ctypes.c_ulong(0)
                     children = ctypes.POINTER(ctypes.c_ulong)()
                     n_children = ctypes.c_uint(0)
-                    status = x11.XQueryTree(display, root, ctypes.byref(root_ret),
-                                            ctypes.byref(parent_ret), ctypes.byref(children),
-                                            ctypes.byref(n_children))
+                    status = x11.XQueryTree(
+                        display,
+                        root,
+                        ctypes.byref(root_ret),
+                        ctypes.byref(parent_ret),
+                        ctypes.byref(children),
+                        ctypes.byref(n_children),
+                    )
                     if status and children:
                         try:
                             for i in range(int(n_children.value)):
@@ -344,16 +408,28 @@ def enumerate_x11_windows(display_name: Optional[str] = None, only_visible: bool
             pass
 
 
-def _get_window_list_prop(display: object, x11: object, root: int, atom: int) -> List[int]:
+def _get_window_list_prop(
+    display: object, x11: object, root: int, atom: int
+) -> List[int]:
     actual_type = ctypes.c_ulong(0)
     actual_format = ctypes.c_int(0)
     n_items = ctypes.c_ulong(0)
     bytes_after = ctypes.c_ulong(0)
     prop = ctypes.POINTER(ctypes.c_ubyte)()
-    res = x11.XGetWindowProperty(display, root, atom, 0, 4096, 0, 0,
-                                 ctypes.byref(actual_type), ctypes.byref(actual_format),
-                                 ctypes.byref(n_items), ctypes.byref(bytes_after),
-                                 ctypes.byref(prop))
+    res = x11.XGetWindowProperty(
+        display,
+        root,
+        atom,
+        0,
+        4096,
+        0,
+        0,
+        ctypes.byref(actual_type),
+        ctypes.byref(actual_format),
+        ctypes.byref(n_items),
+        ctypes.byref(bytes_after),
+        ctypes.byref(prop),
+    )
     if res != 0 or not prop:
         return []
     try:
@@ -369,16 +445,28 @@ def _get_window_list_prop(display: object, x11: object, root: int, atom: int) ->
             pass
 
 
-def _get_text_prop(display: object, x11: object, win: int, atom: int, req_type: int) -> str:
+def _get_text_prop(
+    display: object, x11: object, win: int, atom: int, req_type: int
+) -> str:
     actual_type = ctypes.c_ulong(0)
     actual_format = ctypes.c_int(0)
     n_items = ctypes.c_ulong(0)
     bytes_after = ctypes.c_ulong(0)
     prop = ctypes.POINTER(ctypes.c_ubyte)()
-    res = x11.XGetWindowProperty(display, win, atom, 0, 4096, 0, req_type,
-                                 ctypes.byref(actual_type), ctypes.byref(actual_format),
-                                 ctypes.byref(n_items), ctypes.byref(bytes_after),
-                                 ctypes.byref(prop))
+    res = x11.XGetWindowProperty(
+        display,
+        win,
+        atom,
+        0,
+        4096,
+        0,
+        req_type,
+        ctypes.byref(actual_type),
+        ctypes.byref(actual_format),
+        ctypes.byref(n_items),
+        ctypes.byref(bytes_after),
+        ctypes.byref(prop),
+    )
     if res != 0 or not prop:
         return ""
     try:
@@ -400,10 +488,20 @@ def _get_pid_prop(display: object, x11: object, win: int, atom: int) -> int:
     n_items = ctypes.c_ulong(0)
     bytes_after = ctypes.c_ulong(0)
     prop = ctypes.POINTER(ctypes.c_ubyte)()
-    res = x11.XGetWindowProperty(display, win, atom, 0, 1, 0, 0,
-                                 ctypes.byref(actual_type), ctypes.byref(actual_format),
-                                 ctypes.byref(n_items), ctypes.byref(bytes_after),
-                                 ctypes.byref(prop))
+    res = x11.XGetWindowProperty(
+        display,
+        win,
+        atom,
+        0,
+        1,
+        0,
+        0,
+        ctypes.byref(actual_type),
+        ctypes.byref(actual_format),
+        ctypes.byref(n_items),
+        ctypes.byref(bytes_after),
+        ctypes.byref(prop),
+    )
     if res != 0 or not prop:
         return -1
     try:
@@ -434,7 +532,9 @@ def derive_wayland_verdict() -> str:
     )
 
 
-def verify_identity_stability(fixture_pid: int, initial_handle: int, new_title: str) -> Tuple[bool, str]:
+def verify_identity_stability(
+    fixture_pid: int, initial_handle: int, new_title: str
+) -> Tuple[bool, str]:
     """Verify that fixture window resolves by PID after title change and re-enumeration.
 
     Args:
@@ -446,7 +546,13 @@ def verify_identity_stability(fixture_pid: int, initial_handle: int, new_title: 
         Tuple of (success_boolean, detail_string).
     """
     if fixture_pid <= 0 or initial_handle <= 0:
-        return (False, "Invalid fixture parameters: pid=" + str(fixture_pid) + ", handle=" + str(initial_handle))
+        return (
+            False,
+            "Invalid fixture parameters: pid="
+            + str(fixture_pid)
+            + ", handle="
+            + str(initial_handle),
+        )
     try:
         x11 = _load_x11()
         display = None
@@ -456,9 +562,17 @@ def verify_identity_stability(fixture_pid: int, initial_handle: int, new_title: 
             display = x11.XOpenDisplay(None)
             if display:
                 try:
-                    x11.XStoreName.argtypes = [ctypes.c_void_p, ctypes.c_ulong, ctypes.c_char_p]
+                    x11.XStoreName.argtypes = [
+                        ctypes.c_void_p,
+                        ctypes.c_ulong,
+                        ctypes.c_char_p,
+                    ]
                     x11.XStoreName.restype = ctypes.c_int
-                    x11.XStoreName(display, initial_handle, new_title.encode("utf-8", errors="replace"))
+                    x11.XStoreName(
+                        display,
+                        initial_handle,
+                        new_title.encode("utf-8", errors="replace"),
+                    )
                     try:
                         x11.XFlush.argtypes = [ctypes.c_void_p]
                         x11.XFlush(display)
@@ -478,7 +592,13 @@ def verify_identity_stability(fixture_pid: int, initial_handle: int, new_title: 
     try:
         recheck = enumerate_x11_windows(only_visible=False)
     except Exception as exc:
-        return (False, "Failed to apply new title to window handle " + str(initial_handle) + ": " + str(exc))
+        return (
+            False,
+            "Failed to apply new title to window handle "
+            + str(initial_handle)
+            + ": "
+            + str(exc),
+        )
     matched = None
     for win in recheck:
         if win.handle == initial_handle:
@@ -487,8 +607,21 @@ def verify_identity_stability(fixture_pid: int, initial_handle: int, new_title: 
     if matched is None:
         return (False, "Window handle vanished after title change")
     if matched.pid == fixture_pid:
-        return (True, "PID " + str(fixture_pid) + " retained across title change (new title: " + matched.title + ")")
-    return (False, "PID mismatch after title change: expected " + str(fixture_pid) + ", found " + str(matched.pid))
+        return (
+            True,
+            "PID "
+            + str(fixture_pid)
+            + " retained across title change (new title: "
+            + matched.title
+            + ")",
+        )
+    return (
+        False,
+        "PID mismatch after title change: expected "
+        + str(fixture_pid)
+        + ", found "
+        + str(matched.pid),
+    )
 
 
 def run_probe(argv: Optional[List[str]] = None) -> int:
@@ -506,22 +639,54 @@ def run_probe(argv: Optional[List[str]] = None) -> int:
     except SystemExit as sys_exit:
         return int(sys_exit.code or 0)
     except ValueError as err:
-        err_verdict = format_verdict("ARGUMENT_VALIDATION", "unknown", "cli", "USAGE_ERROR", str(err), "any")
+        err_verdict = format_verdict(
+            "ARGUMENT_VALIDATION", "unknown", "cli", "USAGE_ERROR", str(err), "any"
+        )
         print(err_verdict, file=sys.stderr)
         return 3
-    detected = config.session_override if config.session_override is not None else detect_session_type()
+    detected = (
+        config.session_override
+        if config.session_override is not None
+        else detect_session_type()
+    )
     is_windows = sys.platform == "win32"
     print("=== TakeTurn Phase 1: Linux Window Enumeration & Stable Identity Probe ===")
-    print(format_verdict("SESSION_DETECTION", detected, "os.environ", "OK", "none",
-                         "windows_host" if is_windows else "native_linux"))
+    print(
+        format_verdict(
+            "SESSION_DETECTION",
+            detected,
+            "os.environ",
+            "OK",
+            "none",
+            "windows_host" if is_windows else "native_linux",
+        )
+    )
     if is_windows:
-        print(format_verdict("TOP_LEVEL_ENUMERATION", detected, "libX11.so.6", "ENVIRONMENT_LIMITED",
-                             "Windows-only workspace host; Linux desktop session unavailable", "windows_host"))
-        print("RE-RUN INSTRUCTION: Execute on native Linux desktop with DISPLAY=:0 or WAYLAND_DISPLAY=wayland-0")
+        print(
+            format_verdict(
+                "TOP_LEVEL_ENUMERATION",
+                detected,
+                "libX11.so.6",
+                "ENVIRONMENT_LIMITED",
+                "Windows-only workspace host; Linux desktop session unavailable",
+                "windows_host",
+            )
+        )
+        print(
+            "RE-RUN INSTRUCTION: Execute on native Linux desktop with DISPLAY=:0 or WAYLAND_DISPLAY=wayland-0"
+        )
         return 0
     if detected == "headless":
-        print(format_verdict("TOP_LEVEL_ENUMERATION", "headless", "libX11.so.6", "ENVIRONMENT_LIMITED",
-                             "DISPLAY and WAYLAND_DISPLAY unset; no active display server", "headless_ci"))
+        print(
+            format_verdict(
+                "TOP_LEVEL_ENUMERATION",
+                "headless",
+                "libX11.so.6",
+                "ENVIRONMENT_LIMITED",
+                "DISPLAY and WAYLAND_DISPLAY unset; no active display server",
+                "headless_ci",
+            )
+        )
         print("RE-RUN INSTRUCTION: Execute in an active X11 or Wayland display session")
         return 0
     if detected == "wayland":
@@ -531,24 +696,60 @@ def run_probe(argv: Optional[List[str]] = None) -> int:
         try:
             windows = enumerate_x11_windows(only_visible=config.only_visible)
             count = len(windows)
-            print(format_verdict("TOP_LEVEL_ENUMERATION", "x11", "libX11.so.6 / _NET_CLIENT_LIST", "OK", "none",
-                                 "native_linux"))
+            print(
+                format_verdict(
+                    "TOP_LEVEL_ENUMERATION",
+                    "x11",
+                    "libX11.so.6 / _NET_CLIENT_LIST",
+                    "OK",
+                    "none",
+                    "native_linux",
+                )
+            )
             print("DISCOVERED_WINDOWS_COUNT: " + str(count))
             if count > 0:
                 sample = windows[0]
                 if sample.pid > 0:
-                    stable, msg = verify_identity_stability(sample.pid, sample.handle,
-                                                            "TakeTurn_Test_Title_" + str(int(time.time() * 1000)))
+                    stable, msg = verify_identity_stability(
+                        sample.pid,
+                        sample.handle,
+                        "TakeTurn_Test_Title_" + str(int(time.time() * 1000)),
+                    )
                     if stable:
-                        print(format_verdict("IDENTITY_STABILITY", "x11", "libX11.so.6 / _NET_WM_PID", "OK", "none",
-                                             "native_linux"))
+                        print(
+                            format_verdict(
+                                "IDENTITY_STABILITY",
+                                "x11",
+                                "libX11.so.6 / _NET_WM_PID",
+                                "OK",
+                                "none",
+                                "native_linux",
+                            )
+                        )
                     else:
-                        print(format_verdict("IDENTITY_STABILITY", "x11", "libX11.so.6 / _NET_WM_PID", "FAIL", msg,
-                                             "native_linux"))
+                        print(
+                            format_verdict(
+                                "IDENTITY_STABILITY",
+                                "x11",
+                                "libX11.so.6 / _NET_WM_PID",
+                                "FAIL",
+                                msg,
+                                "native_linux",
+                            )
+                        )
                         return 1
             return 0
         except Exception as exc:
-            print(format_verdict("TOP_LEVEL_ENUMERATION", "x11", "libX11.so.6", "FAIL", str(exc), "native_linux"))
+            print(
+                format_verdict(
+                    "TOP_LEVEL_ENUMERATION",
+                    "x11",
+                    "libX11.so.6",
+                    "FAIL",
+                    str(exc),
+                    "native_linux",
+                )
+            )
             return 1
     return 0
 

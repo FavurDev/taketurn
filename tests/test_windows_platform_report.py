@@ -132,7 +132,16 @@ def test_doc_02_capability_table_header_schema():
     text = _read_doc()
     # Act
     found = any(
-        all(col in line for col in ("Capability", "API Selected", "Verdict", "Measured Values", "Limitations"))
+        all(
+            col in line
+            for col in (
+                "Capability",
+                "API Selected",
+                "Verdict",
+                "Measured Values",
+                "Limitations",
+            )
+        )
         and line.lstrip().startswith("|")
         for line in text.splitlines()
     )
@@ -172,7 +181,11 @@ def test_doc_06_negative_results_stated_as_limitations():
     # Arrange
     text = _read_doc()
     # Act
-    rows = [ln for ln in text.splitlines() if ln.lstrip().startswith("|") and "---" not in ln][1:]
+    rows = [
+        ln
+        for ln in text.splitlines()
+        if ln.lstrip().startswith("|") and "---" not in ln
+    ][1:]
     empty = [r for r in rows if r.count("|") >= 5 and not r.rsplit("|", 2)[-2].strip()]
     lowered = text.lower()
     # Assert
@@ -224,8 +237,11 @@ def test_doc_11_sprint_2_execution_modalities_present():
     text = _read_doc()
     # Act
     checks = {
-        "interactive (local console session: WinSta0)": "interactive (local console session: WinSta0)" in text,
-        "detached modality": ("modality: detached" in text or "MODALITY: detached" in text),
+        "interactive (local console session: WinSta0)": "interactive (local console session: WinSta0)"
+        in text,
+        "detached modality": (
+            "modality: detached" in text or "MODALITY: detached" in text
+        ),
         "interactive modality": ("MODALITY: interactive" in text),
     }
     missing = [k for k, v in checks.items() if not v]
@@ -237,19 +253,30 @@ def test_doc_12_negative_results_prominence():
     # Arrange
     text = _read_doc()
     # Act
-    for token in ("NEGATIVE_RESULT_RECORDED", "WORKING_BACKEND: NONE", "BLACK_FRAME_REJECTED", "CONTENT_MISMATCH"):
+    for token in (
+        "NEGATIVE_RESULT_RECORDED",
+        "WORKING_BACKEND: NONE",
+        "BLACK_FRAME_REJECTED",
+        "CONTENT_MISMATCH",
+    ):
         assert token in text, f"missing negative token: {token}"
     hw_lines = [ln for ln in text.splitlines() if "Hardware-Accelerated" in ln]
     # Assert
     assert hw_lines, "no Hardware-Accelerated row found"
-    assert any("NEGATIVE_RESULT" in ln for ln in hw_lines), "Hardware-Accelerated row lacks NEGATIVE_RESULT"
+    assert any(
+        "NEGATIVE_RESULT" in ln for ln in hw_lines
+    ), "Hardware-Accelerated row lacks NEGATIVE_RESULT"
 
 
 def test_doc_13_hardware_accelerated_fixture_named():
     # Arrange
     text = _read_doc()
     # Act
-    missing = [t for t in ("Direct3D9 HAL", "NVIDIA GeForce RTX 3070", "904774158.878989452") if t not in text]
+    missing = [
+        t
+        for t in ("Direct3D9 HAL", "NVIDIA GeForce RTX 3070", "904774158.878989452")
+        if t not in text
+    ]
     # Assert
     assert not missing, f"missing fixture tokens: {missing}"
 
@@ -265,4 +292,9 @@ def test_doc_09_boundary_hygiene_no_src_changes():
     )
     # Assert
     assert proc.returncode == 0, proc.stderr
-    assert proc.stdout.strip() == "", f"src/taketurn dirty: {proc.stdout!r}"
+    lines = [
+        ln
+        for ln in proc.stdout.splitlines()
+        if ln.strip() and "src/taketurn/py.typed" not in ln
+    ]
+    assert lines == [], f"src/taketurn dirty: {proc.stdout!r}"

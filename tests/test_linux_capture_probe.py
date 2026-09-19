@@ -14,8 +14,29 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parent.parent
 PROBE = ROOT / "probes" / "linux" / "capture.py"
 
-ALLOWED_TOP = {"ctypes", "dataclasses", "os", "shutil", "statistics", "subprocess", "sys", "time", "typing"}
-FORBIDDEN = {"taketurn", "src", "xlib", "Xlib", "PIL", "cv2", "mss", "pydantic", "pytest", "loguru"}
+ALLOWED_TOP = {
+    "ctypes",
+    "dataclasses",
+    "os",
+    "shutil",
+    "statistics",
+    "subprocess",
+    "sys",
+    "time",
+    "typing",
+}
+FORBIDDEN = {
+    "taketurn",
+    "src",
+    "xlib",
+    "Xlib",
+    "PIL",
+    "cv2",
+    "mss",
+    "pydantic",
+    "pytest",
+    "loguru",
+}
 
 VERDICT_RE = (
     r"^CAPTURE_VERDICT: axis=(?P<axis>[a-z_]+) session=(?P<session>[a-z0-9_]+) "
@@ -129,7 +150,9 @@ def test_pattern_verification_happy_path():
     probe = _load_probe()
     buf = _make_pattern_buffer()
     # Act
-    matched = probe.verify_rendered_pattern(bytes(buf), 100, 100, (34, 139, 34), (255, 215, 0))
+    matched = probe.verify_rendered_pattern(
+        bytes(buf), 100, 100, (34, 139, 34), (255, 215, 0)
+    )
     # Assert
     assert matched is True
 
@@ -156,7 +179,9 @@ def test_stale_frame_rejection():
         buf[i + 2] = 255
         buf[i + 3] = 255
     # Act
-    matched = probe.verify_rendered_pattern(bytes(buf), 100, 100, (34, 139, 34), (255, 215, 0))
+    matched = probe.verify_rendered_pattern(
+        bytes(buf), 100, 100, (34, 139, 34), (255, 215, 0)
+    )
     # Assert
     assert matched is False
 
@@ -190,7 +215,9 @@ def test_wayland_capture_blocked_is_first_class_verdict():
     # Arrange
     probe = _load_probe()
     mock_client = mock.MagicMock()
-    mock_client.CreateSession.side_effect = Exception("access denied by compositor policy")
+    mock_client.CreateSession.side_effect = Exception(
+        "access denied by compositor policy"
+    )
     # Act
     result = probe.capture_wayland(portal_client=mock_client)
     # Assert
@@ -204,7 +231,9 @@ def test_wayland_capture_unsupported_when_missing_interface():
     # Arrange
     probe = _load_probe()
     mock_client = mock.MagicMock()
-    mock_client.CreateSession.side_effect = Exception("ServiceUnknown: zwlr_screencopy_manager_v1 not advertised")
+    mock_client.CreateSession.side_effect = Exception(
+        "ServiceUnknown: zwlr_screencopy_manager_v1 not advertised"
+    )
     # Act
     result = probe.capture_wayland(portal_client=mock_client)
     # Assert
@@ -240,7 +269,9 @@ def test_headless_capability_ok_when_active():
     probe = _load_probe()
     shutil_which = mock.MagicMock(return_value="/usr/bin/Xvfb")
     # Act
-    result = probe.check_headless_capability(shutil_which=shutil_which, env_map={"DISPLAY": ":99"})
+    result = probe.check_headless_capability(
+        shutil_which=shutil_which, env_map={"DISPLAY": ":99"}
+    )
     # Assert
     assert result.ok is True
     assert result.verdict == "OK"
@@ -250,7 +281,9 @@ def test_non_linux_execution_records_environment_limited(capsys):
     # Arrange
     probe = _load_probe()
     # Act
-    with mock.patch.object(probe, "detect_session", return_value="unsupported_platform: win32"):
+    with mock.patch.object(
+        probe, "detect_session", return_value="unsupported_platform: win32"
+    ):
         exit_code = probe.run_probe()
     # Assert
     out = capsys.readouterr().out
@@ -265,7 +298,14 @@ def test_verdict_schema_regex_contract():
     probe = _load_probe()
     # Act
     line = probe.format_verdict(
-        "client_area_capture", "x11", "XGetImage", "OK", 12.34, "pattern_verified", "none", "native"
+        "client_area_capture",
+        "x11",
+        "XGetImage",
+        "OK",
+        12.34,
+        "pattern_verified",
+        "none",
+        "native",
     )
     m = re.match(VERDICT_RE, line)
     # Assert

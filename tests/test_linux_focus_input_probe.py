@@ -95,7 +95,9 @@ def test_session_detection_wayland_display():
     # Arrange
     probe = _load_probe()
     # Act
-    session, _ = probe.detect_session_type({"WAYLAND_DISPLAY": "wayland-0", "DISPLAY": "", "XDG_SESSION_TYPE": ""})
+    session, _ = probe.detect_session_type(
+        {"WAYLAND_DISPLAY": "wayland-0", "DISPLAY": "", "XDG_SESSION_TYPE": ""}
+    )
     # Assert
     assert session == "wayland"
 
@@ -104,7 +106,9 @@ def test_session_detection_display_x11():
     # Arrange
     probe = _load_probe()
     # Act
-    session, _ = probe.detect_session_type({"WAYLAND_DISPLAY": "", "DISPLAY": ":0", "XDG_SESSION_TYPE": ""})
+    session, _ = probe.detect_session_type(
+        {"WAYLAND_DISPLAY": "", "DISPLAY": ":0", "XDG_SESSION_TYPE": ""}
+    )
     # Assert
     assert session == "x11"
 
@@ -113,7 +117,9 @@ def test_session_detection_xdg_session_type():
     # Arrange
     probe = _load_probe()
     # Act
-    session, _ = probe.detect_session_type({"WAYLAND_DISPLAY": "", "DISPLAY": "", "XDG_SESSION_TYPE": "wayland"})
+    session, _ = probe.detect_session_type(
+        {"WAYLAND_DISPLAY": "", "DISPLAY": "", "XDG_SESSION_TYPE": "wayland"}
+    )
     # Assert
     assert session == "wayland"
 
@@ -122,7 +128,9 @@ def test_session_detection_headless():
     # Arrange
     probe = _load_probe()
     # Act
-    session, _ = probe.detect_session_type({"WAYLAND_DISPLAY": "", "DISPLAY": "", "XDG_SESSION_TYPE": ""})
+    session, _ = probe.detect_session_type(
+        {"WAYLAND_DISPLAY": "", "DISPLAY": "", "XDG_SESSION_TYPE": ""}
+    )
     # Assert
     assert session == "headless"
 
@@ -134,7 +142,12 @@ def test_verdict_derivation_mutually_exclusive_taxonomy():
     allowed = {"ALLOWED", "BLOCKED", "UNSUPPORTED", "ENVIRONMENT_LIMITED"}
     # Act / Assert
     for session in ("x11", "wayland", "headless"):
-        for axis in ("FOCUS_MANAGEMENT", "KEYBOARD_INJECTION", "POINTER_INJECTION", "BOUNDS_REJECTION"):
+        for axis in (
+            "FOCUS_MANAGEMENT",
+            "KEYBOARD_INJECTION",
+            "POINTER_INJECTION",
+            "BOUNDS_REJECTION",
+        ):
             for success in (True, False):
                 v = probe.derive_verdict(axis, session, success, "XSetInputFocus")
                 assert v["verdict"] in allowed
@@ -145,7 +158,9 @@ def test_wayland_definite_blocked_verdicts():
     probe = _load_probe()
     # Act / Assert
     for axis in ("FOCUS_MANAGEMENT", "KEYBOARD_INJECTION", "POINTER_INJECTION"):
-        v = probe.derive_verdict(axis, "wayland", False, "Wayland compositor security policy")
+        v = probe.derive_verdict(
+            axis, "wayland", False, "Wayland compositor security policy"
+        )
         assert v["verdict"] == "BLOCKED"
         assert "compositor" in v["limitations"].lower()
 

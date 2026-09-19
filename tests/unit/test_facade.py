@@ -32,7 +32,9 @@ def test_facade_constructs_and_creates_directory_contract(tmp_path: Path) -> Non
     assert facade is not None
 
 
-def test_facade_invalid_storage_root_file_raises_storage_root_error(tmp_path: Path) -> None:
+def test_facade_invalid_storage_root_file_raises_storage_root_error(
+    tmp_path: Path,
+) -> None:
     # Arrange
     from taketurn import TakeTurn
     from taketurn.errors import StorageRootError

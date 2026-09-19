@@ -103,7 +103,11 @@ def verify_rendered_pattern(
     def check_pixel_color(x: int, y: int, target: tuple) -> bool:
         idx = (y * width + x) * 4
         b, g, r = buffer[idx], buffer[idx + 1], buffer[idx + 2]
-        if abs(b - target[2]) > tolerance or abs(g - target[1]) > tolerance or abs(r - target[0]) > tolerance:
+        if (
+            abs(b - target[2]) > tolerance
+            or abs(g - target[1]) > tolerance
+            or abs(r - target[0]) > tolerance
+        ):
             return False
         return True
 
@@ -146,7 +150,11 @@ def capture_x11(window_id: int, x11_library: typing.Any = None) -> CaptureResult
             error="Host environment does not support X11 connection",
         )
     try:
-        lib = x11_library if not isinstance(x11_library, str) else _load_library(x11_library)
+        lib = (
+            x11_library
+            if not isinstance(x11_library, str)
+            else _load_library(x11_library)
+        )
         display = lib.XOpenDisplay(None)
     except Exception as err:
         return CaptureResult(
@@ -189,7 +197,11 @@ def capture_wayland(portal_client: typing.Any = None) -> CaptureResult:
         except Exception as err:
             msg = str(err)
             lowered = msg.lower()
-            if "serviceunknown" in lowered or "not advertised" in lowered or "not available" in lowered:
+            if (
+                "serviceunknown" in lowered
+                or "not advertised" in lowered
+                or "not available" in lowered
+            ):
                 return CaptureResult(
                     backend_name="Wayland (wlr-screencopy)",
                     ok=False,

@@ -90,10 +90,17 @@ def structural_validate_ttic_message(message: dict, schema: dict) -> tuple[bool,
                     return _fail("structural: bad protocolVersion")
                 if not isinstance(params.get("token"), str) or not params["token"]:
                     return _fail("structural: bad token")
-                if not isinstance(params.get("sessionId"), str) or not params["sessionId"]:
+                if (
+                    not isinstance(params.get("sessionId"), str)
+                    or not params["sessionId"]
+                ):
                     return _fail("structural: bad sessionId")
                 app = params.get("application")
-                if not isinstance(app, dict) or "name" not in app or "version" not in app:
+                if (
+                    not isinstance(app, dict)
+                    or "name" not in app
+                    or "version" not in app
+                ):
                     return _fail("structural: bad application descriptor")
                 return (True, "structural: valid register_request")
             elif method_name == "tools/list":
@@ -135,7 +142,11 @@ def structural_validate_ttic_message(message: dict, schema: dict) -> tuple[bool,
                 if not isinstance(result["tools"], list):
                     return _fail("structural: tools not list")
                 for t in result["tools"]:
-                    if not isinstance(t, dict) or "name" not in t or "inputSchema" not in t:
+                    if (
+                        not isinstance(t, dict)
+                        or "name" not in t
+                        or "inputSchema" not in t
+                    ):
                         return _fail("structural: bad tool definition")
                 return (True, "structural: valid tools_list_response")
             elif "resources" in result:
@@ -148,11 +159,16 @@ def structural_validate_ttic_message(message: dict, schema: dict) -> tuple[bool,
             elif "content" in result or "structuredContent" in result:
                 if "content" in result and not isinstance(result["content"], list):
                     return _fail("structural: bad content")
-                if "structuredContent" in result and not isinstance(result["structuredContent"], dict):
+                if "structuredContent" in result and not isinstance(
+                    result["structuredContent"], dict
+                ):
                     return _fail("structural: bad structuredContent")
                 if "isError" in result and not isinstance(result["isError"], bool):
                     return _fail("structural: bad isError")
-                return (True, "structural: valid tools_call_response or resources_read_response")
+                return (
+                    True,
+                    "structural: valid tools_call_response or resources_read_response",
+                )
             else:
                 return _fail("unknown result shape")
         # Branch C: errors
@@ -166,7 +182,11 @@ def structural_validate_ttic_message(message: dict, schema: dict) -> tuple[bool,
                 return _fail("structural: bad error message")
             if err["code"] not in ERROR_CODES:
                 return _fail(f"structural: unknown error code {err['code']}")
-            if "data" in err and isinstance(err["data"], dict) and "supported" in err["data"]:
+            if (
+                "data" in err
+                and isinstance(err["data"], dict)
+                and "supported" in err["data"]
+            ):
                 if err["code"] != -32600:
                     return _fail("structural: supported only valid on -32600")
                 if err["data"]["supported"] != 1:
@@ -215,7 +235,9 @@ def test_examples_json_parses_and_validates():
     examples_doc = _load_json(EXAMPLES_PATH)
     schema = _load_json(SCHEMA_PATH)
     # Act
-    results = {k: validate_ttic_message(v, schema) for k, v in examples_doc["examples"].items()}
+    results = {
+        k: validate_ttic_message(v, schema) for k, v in examples_doc["examples"].items()
+    }
     # Assert
     assert results, f"no examples found (policy={policy})"
     failures = {k: r for k, r in results.items() if not r[0]}
@@ -226,15 +248,19 @@ def test_markdown_examples_extracted_and_validated():
     # Arrange
     policy = "jsonschema" if JSONSCHEMA_AVAILABLE else "structural"
     text = DOC_PATH.read_text(encoding="utf-8")
-    section = text[text.find("## 11."):]
+    section = text[text.find("## 11.") :]
     blocks = re.findall(r"```json\s*(.*?)\s*```", section, re.DOTALL)
     schema = _load_json(SCHEMA_PATH)
     # Act
     parsed = [json.loads(b) for b in blocks]
     results = [validate_ttic_message(obj, schema) for obj in parsed]
     # Assert
-    assert len(blocks) >= 13, f"expected >=13 §11 blocks, got {len(blocks)} (policy={policy})"
-    assert all(ok for ok, _ in results), f"markdown examples failed (policy={policy}): {results}"
+    assert (
+        len(blocks) >= 13
+    ), f"expected >=13 §11 blocks, got {len(blocks)} (policy={policy})"
+    assert all(
+        ok for ok, _ in results
+    ), f"markdown examples failed (policy={policy}): {results}"
 
 
 def test_fallback_structural_validator_enforces_rules():
@@ -244,7 +270,9 @@ def test_fallback_structural_validator_enforces_rules():
     examples = examples_doc["examples"]
     # Act
     r1 = structural_validate_ttic_message(examples["register_request"], schema)
-    r2 = structural_validate_ttic_message(examples["tools_call_response_success"], schema)
+    r2 = structural_validate_ttic_message(
+        examples["tools_call_response_success"], schema
+    )
     r3 = structural_validate_ttic_message(examples["version_rejection_error"], schema)
     # Assert
     assert r1[0] and r2[0] and r3[0], f"structural fallback failed: {r1}, {r2}, {r3}"
@@ -258,17 +286,35 @@ def test_negative_invalid_examples_fail_validation():
         "missing_jsonrpc": {"id": 1, "method": "tools/list"},
         "missing_id": {"jsonrpc": "2.0", "method": "tools/list"},
         "bad_protocol_version": {
-            "jsonrpc": "2.0", "id": 1, "method": "taketurn/register",
-            "params": {"protocolVersion": 2, "token": "t", "sessionId": "s",
-                       "application": {"name": "n", "version": "v"}},
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "taketurn/register",
+            "params": {
+                "protocolVersion": 2,
+                "token": "t",
+                "sessionId": "s",
+                "application": {"name": "n", "version": "v"},
+            },
         },
         "missing_tool_arguments": {
-            "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "test_tool"},
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "tools/call",
+            "params": {"name": "test_tool"},
         },
-        "bad_error_code": {"jsonrpc": "2.0", "id": 1, "error": {"code": -99999, "message": "fail"}},
+        "bad_error_code": {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "error": {"code": -99999, "message": "fail"},
+        },
         "bad_version_rejection_data": {
-            "jsonrpc": "2.0", "id": 1.5,
-            "error": {"code": -32600, "message": "bad version", "data": {"supported": 2}},
+            "jsonrpc": "2.0",
+            "id": 1.5,
+            "error": {
+                "code": -32600,
+                "message": "bad version",
+                "data": {"supported": 2},
+            },
         },
     }
     # Act + Assert

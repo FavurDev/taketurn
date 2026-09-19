@@ -17,8 +17,16 @@ ROOT = Path(__file__).resolve().parent.parent
 PROBE = ROOT / "probes" / "linux" / "bounds_and_scaling.py"
 
 ALLOWED_TOP = {"sys", "os", "argparse", "re", "typing", "dataclasses", "math"}
-FORBIDDEN = {"taketurn", "src", "pytest", "loguru", "enumerate_windows",
-             "focus_and_input", "capture", "bounds_and_dpi"}
+FORBIDDEN = {
+    "taketurn",
+    "src",
+    "pytest",
+    "loguru",
+    "enumerate_windows",
+    "focus_and_input",
+    "capture",
+    "bounds_and_dpi",
+}
 
 
 def _load_probe():
@@ -69,13 +77,20 @@ class TestCoordinateRoundtrip:
         client_origin = probe.CoordinatePoint(100, 100)
         client_point = probe.CoordinatePoint(10, 20)
         # Act
-        with mock.patch.object(probe, "convert_coordinates",
-                               wraps=probe.convert_coordinates) as conv:
+        with mock.patch.object(
+            probe, "convert_coordinates", wraps=probe.convert_coordinates
+        ) as conv:
+
             def _distorted(cp, origin):
                 real = conv(cp, origin)
                 return probe.CoordinatePoint(real.x + 2, real.y)
-            with mock.patch.object(probe, "convert_coordinates", side_effect=_distorted):
-                result = probe.calculate_roundtrip(client_point, client_origin, tolerance_px=0)
+
+            with mock.patch.object(
+                probe, "convert_coordinates", side_effect=_distorted
+            ):
+                result = probe.calculate_roundtrip(
+                    client_point, client_origin, tolerance_px=0
+                )
         # Assert
         assert result["status"] == "FAIL"
         assert result["total_delta"] > 0
@@ -136,7 +151,9 @@ class TestVerdictDerivation:
         fake_display_mod = mock.MagicMock(Display=mock.MagicMock(return_value=fake_dpy))
         fake_xlib = mock.MagicMock()
         # Act
-        with mock.patch.dict("sys.modules", {"Xlib": fake_xlib, "Xlib.display": fake_display_mod}):
+        with mock.patch.dict(
+            "sys.modules", {"Xlib": fake_xlib, "Xlib.display": fake_display_mod}
+        ):
             res = probe.measure_x11_bounds(window_id=12345, display_name=":0")
         # Assert
         assert res["status"] == "OK"
@@ -175,8 +192,9 @@ class TestVerdictSchemaRegexContract:
             "SESSION_DETECTION: EnvironmentVariables -> OK (session=X11)",
             probe.query_scaling_and_dpi(probe.SessionType.WAYLAND)["verdict"],
             probe.query_monitors(probe.SessionType.HEADLESS)["verdict"],
-            probe.calculate_roundtrip(probe.CoordinatePoint(50, 50),
-                                      probe.CoordinatePoint(150, 220))["verdict"],
+            probe.calculate_roundtrip(
+                probe.CoordinatePoint(50, 50), probe.CoordinatePoint(150, 220)
+            )["verdict"],
         ]
         patterns = [
             r"^SESSION_DETECTION: \w+ -> OK \(session=\w+\)$",
@@ -188,15 +206,23 @@ class TestVerdictSchemaRegexContract:
         # Act: validate each emitted line against one of the patterns
         # Assert
         for line in lines:
-            assert any(re.match(p, line) for p in patterns), f"line failed contract: {line}"
+            assert any(
+                re.match(p, line) for p in patterns
+            ), f"line failed contract: {line}"
 
     def test_coordinate_conversion_findings_structure(self):
         # Arrange
         probe = _load_probe()
-        findings_data = {"session_type": "X11", "dpi_value": 96, "scale_factor": 1.0,
-                         "client": probe.GeometryRect(100, 100, 800, 600),
-                         "window": probe.GeometryRect(90, 70, 820, 640),
-                         "dx": 20, "dy": 40, "monitor_status": "OK"}
+        findings_data = {
+            "session_type": "X11",
+            "dpi_value": 96,
+            "scale_factor": 1.0,
+            "client": probe.GeometryRect(100, 100, 800, 600),
+            "window": probe.GeometryRect(90, 70, 820, 640),
+            "dx": 20,
+            "dy": 40,
+            "monitor_status": "OK",
+        }
         # Act
         block = probe.render_findings(findings_data)
         # Assert

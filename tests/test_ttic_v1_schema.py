@@ -46,7 +46,9 @@ def load_schema() -> dict:
 def get_def_validator(def_name: str):
     """Return a validator bound to schema $defs/def_name via $ref."""
     schema = load_schema()
-    assert Draft202012Validator is not None, "jsonschema Draft202012Validator unavailable"
+    assert (
+        Draft202012Validator is not None
+    ), "jsonschema Draft202012Validator unavailable"
     ref_schema = {"$ref": f"#/$defs/{def_name}", "$defs": schema.get("$defs", {})}
     # Merge root $schema dialect hint if present.
     if "$schema" in schema:
@@ -168,14 +170,26 @@ def test_07_register_response_success_and_failure():
     good_success = {
         "jsonrpc": "2.0",
         "id": 1,
-        "result": {"status": "registered", "protocolVersion": 1, "capabilities": {"tools": True}},
+        "result": {
+            "status": "registered",
+            "protocolVersion": 1,
+            "capabilities": {"tools": True},
+        },
     }
     good_failure = {
         "jsonrpc": "2.0",
         "id": 1,
-        "error": {"code": -32000, "message": "auth failed", "data": {"reason": "bad token"}},
+        "error": {
+            "code": -32000,
+            "message": "auth failed",
+            "data": {"reason": "bad token"},
+        },
     }
-    bad_failure = {"jsonrpc": "2.0", "id": 1, "error": {"code": -99999, "message": "bad code"}}
+    bad_failure = {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "error": {"code": -99999, "message": "bad code"},
+    }
     # Act
     err_s = list(success_val.iter_errors(good_success))
     err_f = list(failure_val.iter_errors(good_failure))
@@ -218,11 +232,26 @@ def test_09_error_envelopes_six_codes_enum():
     codes = list(SIX_CODES)
     # Act
     code_results = [
-        len(list(val.iter_errors({"jsonrpc": "2.0", "id": 1, "error": {"code": c, "message": "msg"}}))) == 0
+        len(
+            list(
+                val.iter_errors(
+                    {"jsonrpc": "2.0", "id": 1, "error": {"code": c, "message": "msg"}}
+                )
+            )
+        )
+        == 0
         for c in codes
     ]
     invalid_code_res = len(
-        list(val.iter_errors({"jsonrpc": "2.0", "id": 1, "error": {"code": -32003, "message": "invalid"}}))
+        list(
+            val.iter_errors(
+                {
+                    "jsonrpc": "2.0",
+                    "id": 1,
+                    "error": {"code": -32003, "message": "invalid"},
+                }
+            )
+        )
     )
     # Assert
     assert all(code_results) and invalid_code_res > 0
@@ -234,7 +263,11 @@ def test_10_version_rejection_actionable_supported_1():
     good_reject = {
         "jsonrpc": "2.0",
         "id": 1,
-        "error": {"code": -32600, "message": "unsupported major version", "data": {"supported": 1}},
+        "error": {
+            "code": -32600,
+            "message": "unsupported major version",
+            "data": {"supported": 1},
+        },
     }
     bad_reject = {
         "jsonrpc": "2.0",

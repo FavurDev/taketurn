@@ -97,7 +97,11 @@ class FakeSession:
 def _echo_call_result(msg: str) -> types.CallToolResult:
     # Arrange helper: canned CallToolResult matching fixture_server shapes.
     return types.CallToolResult(
-        structuredContent={"echo": msg, "timestamp": "2026-09-18T10:00:00Z", "length": len(msg)},
+        structuredContent={
+            "echo": msg,
+            "timestamp": "2026-09-18T10:00:00Z",
+            "length": len(msg),
+        },
         content=[types.TextContent(type="text", text=f"Echo: {msg}")],
     )
 
@@ -130,19 +134,29 @@ def test_transport_parity_stdio_and_streamable_http():
     http_session = FakeSession(call_result=canned)
     # Act
     with mock.patch("mcp.client.stdio.stdio_client", _make_stdio_ctx()):
-        with mock.patch.object(probe, "ClientSession", return_value=stdio_session, create=True):
+        with mock.patch.object(
+            probe, "ClientSession", return_value=stdio_session, create=True
+        ):
             stdio_obs, stdio_result = run_async(
                 lambda: probe.probe_stdio_transport("fake/path/fixture_server.py", msg)
             )
-    with mock.patch("mcp.client.streamable_http.streamablehttp_client", _make_http_ctx()):
-        with mock.patch.object(probe, "ClientSession", return_value=http_session, create=True):
+    with mock.patch(
+        "mcp.client.streamable_http.streamablehttp_client", _make_http_ctx()
+    ):
+        with mock.patch.object(
+            probe, "ClientSession", return_value=http_session, create=True
+        ):
             http_obs, http_result = run_async(
-                lambda: probe.probe_streamable_http_transport("http://127.0.0.1:9/mcp", msg, None)
+                lambda: probe.probe_streamable_http_transport(
+                    "http://127.0.0.1:9/mcp", msg, None
+                )
             )
     # Assert
     assert stdio_obs.status == "PASS"
     assert http_obs.status == "PASS"
-    assert stdio_result.structuredContent["echo"] == http_result.structuredContent["echo"]
+    assert (
+        stdio_result.structuredContent["echo"] == http_result.structuredContent["echo"]
+    )
     assert stdio_result.structuredContent["echo"] == msg
 
 
@@ -151,7 +165,9 @@ def test_unsupported_capability_surfacing_behavior_recorded():
     probe = load_probe()
     from mcp.shared.exceptions import McpError
 
-    err = McpError(types.ErrorData(code=-32601, message="Method not found: prompts/list"))
+    err = McpError(
+        types.ErrorData(code=-32601, message="Method not found: prompts/list")
+    )
     session = FakeSession(prompts_error=err)
     # Act
     obs = run_async(lambda: probe.probe_capability_surfacing(session))
@@ -190,7 +206,9 @@ def test_credential_redaction_token_absent_from_artifacts():
     leaked["stdio_result"] = {"leaked_header": f"Bearer {secret_token}"}
     leaked_output = output + f"\nleaked={secret_token}\n"
     # Assert (negative direction: verifier must catch the leak)
-    assert probe.verify_credential_redaction(leaked_output, leaked, secret_token) is False
+    assert (
+        probe.verify_credential_redaction(leaked_output, leaked, secret_token) is False
+    )
 
 
 def test_legacy_sse_confirmed_not_required():
@@ -269,7 +287,8 @@ def test_environment_caveats_recorded_with_verdicts():
     output = probe.format_probe_output(evidence)
     # Assert
     assert (
-        "ENVIRONMENT_CAVEATS: platform=Windows 11 AMD64, host=127.0.0.1, mode=subprocess" in output
+        "ENVIRONMENT_CAVEATS: platform=Windows 11 AMD64, host=127.0.0.1, mode=subprocess"
+        in output
     )
 
 

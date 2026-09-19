@@ -13,7 +13,18 @@ PROBE = ROOT / "probes" / "windows" / "capture_gdi.py"
 README = ROOT / "probes" / "README.md"
 
 ALLOWED_TOP = {"ctypes", "sys", "time", "tkinter", "typing", "dataclasses"}
-FORBIDDEN = {"taketurn", "src", "pywin32", "win32api", "pydantic", "pytest", "loguru", "mss", "PIL", "cv2"}
+FORBIDDEN = {
+    "taketurn",
+    "src",
+    "pywin32",
+    "win32api",
+    "pydantic",
+    "pytest",
+    "loguru",
+    "mss",
+    "PIL",
+    "cv2",
+}
 
 VERDICT_RE = (
     r"^CLIENT_AREA_CAPTURE: (?P<api>[^->]+) -> (?P<status>OK|FAIL) "
@@ -103,7 +114,9 @@ def test_gdi_04_stale_frame_rejected():
         buf[i + 2] = 255
         buf[i + 3] = 255
     # Act
-    result = probe.verify_rendered_pattern(bytes(buf), 100, 100, (34, 139, 34), (255, 215, 0))
+    result = probe.verify_rendered_pattern(
+        bytes(buf), 100, 100, (34, 139, 34), (255, 215, 0)
+    )
     # Assert
     assert result is False
 
@@ -162,8 +175,13 @@ def test_gdi_07_gdi_resource_cleanup_invariants():
     hwnd = 4242
     calls: dict[str, list] = {"DeleteObject": [], "DeleteDC": [], "ReleaseDC": []}
     probe.user32.GetClientRect = mock.MagicMock(
-        side_effect=lambda h, r: (setattr(r, "left", 0), setattr(r, "top", 0),
-                                  setattr(r, "right", 100), setattr(r, "bottom", 100), True)[-1],
+        side_effect=lambda h, r: (
+            setattr(r, "left", 0),
+            setattr(r, "top", 0),
+            setattr(r, "right", 100),
+            setattr(r, "bottom", 100),
+            True,
+        )[-1],
         create=True,
     )
     probe.user32.GetDC = mock.MagicMock(return_value=11, create=True)
@@ -171,11 +189,18 @@ def test_gdi_07_gdi_resource_cleanup_invariants():
     probe.gdi32.CreateCompatibleBitmap = mock.MagicMock(return_value=33, create=True)
     probe.gdi32.SelectObject = mock.MagicMock(return_value=44, create=True)
     probe.gdi32.BitBlt = mock.MagicMock(return_value=True, create=True)
-    probe.gdi32.GetDIBits = mock.MagicMock(side_effect=OSError("simulated GetDIBits failure"), create=True)
-    probe.gdi32.DeleteObject = mock.MagicMock(side_effect=lambda h: calls["DeleteObject"].append(h), create=True)
-    probe.gdi32.DeleteDC = mock.MagicMock(side_effect=lambda h: calls["DeleteDC"].append(h), create=True)
+    probe.gdi32.GetDIBits = mock.MagicMock(
+        side_effect=OSError("simulated GetDIBits failure"), create=True
+    )
+    probe.gdi32.DeleteObject = mock.MagicMock(
+        side_effect=lambda h: calls["DeleteObject"].append(h), create=True
+    )
+    probe.gdi32.DeleteDC = mock.MagicMock(
+        side_effect=lambda h: calls["DeleteDC"].append(h), create=True
+    )
     probe.user32.ReleaseDC = mock.MagicMock(
-        side_effect=lambda h, d: calls["ReleaseDC"].append((h, d)), create=True)
+        side_effect=lambda h, d: calls["ReleaseDC"].append((h, d)), create=True
+    )
     # Act
     try:
         probe.capture_window_client_area(hwnd)

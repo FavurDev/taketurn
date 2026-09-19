@@ -123,16 +123,25 @@ def test_register_request_shape():
     defs = load_schema_defs()
     # Act
     payload = probe.build_register_request(
-        request_id=1, token="TEST_TOKEN", session_id="sess-abc",
-        app_name="my-app", app_version="2.1.0", app_language="python",
+        request_id=1,
+        token="TEST_TOKEN",
+        session_id="sess-abc",
+        app_name="my-app",
+        app_version="2.1.0",
+        app_language="python",
         protocol_version=1,
     )
     # Assert
     assert payload == {
-        "jsonrpc": "2.0", "id": 1, "method": "taketurn/register",
-        "params": {"protocolVersion": 1, "token": "TEST_TOKEN",
-                   "sessionId": "sess-abc",
-                   "application": {"name": "my-app", "version": "2.1.0", "language": "python"}},
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "taketurn/register",
+        "params": {
+            "protocolVersion": 1,
+            "token": "TEST_TOKEN",
+            "sessionId": "sess-abc",
+            "application": {"name": "my-app", "version": "2.1.0", "language": "python"},
+        },
     }
     assert_structural_conformance(payload, "taketurn/register", defs)
 
@@ -156,10 +165,13 @@ def test_tools_call_request_shape():
     defs = load_schema_defs()
     # Act
     payload = probe.build_tools_call_request(
-        request_id=3, name="get_state", arguments={"verbosity": "high"})
+        request_id=3, name="get_state", arguments={"verbosity": "high"}
+    )
     # Assert
     assert payload == {
-        "jsonrpc": "2.0", "id": 3, "method": "tools/call",
+        "jsonrpc": "2.0",
+        "id": 3,
+        "method": "tools/call",
         "params": {"name": "get_state", "arguments": {"verbosity": "high"}},
     }
     assert_structural_conformance(payload, "tools/call", defs)
@@ -169,32 +181,67 @@ def test_hybrid_error_model_response_parsing():
     """TEST-4: hybrid error model response parsing."""
     # Arrange
     probe = load_probe()
-    env1 = json.dumps({"jsonrpc": "2.0", "id": 1, "error": {
-        "code": -32000, "message": "registration rejected: invalid token",
-        "data": {"reason": "invalid token"}}})
-    env2 = json.dumps({"jsonrpc": "2.0", "id": 3, "result": {
-        "content": [{"type": "text", "text": "state ready"}],
-        "structuredContent": {"state": "ready"}, "isError": False}})
-    env3 = json.dumps({"jsonrpc": "2.0", "id": 3, "result": {
-        "isError": True,
-        "content": [{"type": "text", "text": "tool failed"}],
-        "structuredContent": {"reason": "bad state"}}})
+    env1 = json.dumps(
+        {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "error": {
+                "code": -32000,
+                "message": "registration rejected: invalid token",
+                "data": {"reason": "invalid token"},
+            },
+        }
+    )
+    env2 = json.dumps(
+        {
+            "jsonrpc": "2.0",
+            "id": 3,
+            "result": {
+                "content": [{"type": "text", "text": "state ready"}],
+                "structuredContent": {"state": "ready"},
+                "isError": False,
+            },
+        }
+    )
+    env3 = json.dumps(
+        {
+            "jsonrpc": "2.0",
+            "id": 3,
+            "result": {
+                "isError": True,
+                "content": [{"type": "text", "text": "tool failed"}],
+                "structuredContent": {"reason": "bad state"},
+            },
+        }
+    )
     # Act
     p1 = probe.parse_response(env1)
     p2 = probe.parse_response(env2)
     p3 = probe.parse_response(env3)
     # Assert
-    assert p1.is_protocol_error is True and p1.error_code == -32000 and p1.is_tool_error is False
+    assert (
+        p1.is_protocol_error is True
+        and p1.error_code == -32000
+        and p1.is_tool_error is False
+    )
     assert p2.is_protocol_error is False and p2.is_tool_error is False
     assert p2.structured_content == {"state": "ready"}
     assert p3.is_protocol_error is False and p3.is_tool_error is True
     assert p3.structured_content == {"reason": "bad state"}
 
 
-@pytest.mark.parametrize("mode", [
-    "invalid_token", "wrong_session", "unsupported_version", "malformed_json",
-    "unknown_request_id", "duplicate_response", "oversized_message",
-])
+@pytest.mark.parametrize(
+    "mode",
+    [
+        "invalid_token",
+        "wrong_session",
+        "unsupported_version",
+        "malformed_json",
+        "unknown_request_id",
+        "duplicate_response",
+        "oversized_message",
+    ],
+)
 def test_failure_mode_payload_derivation(mode):
     """TEST-5: failure-mode payload derivation for all 7 modes."""
     # Arrange
@@ -204,16 +251,28 @@ def test_failure_mode_payload_derivation(mode):
     payload = probe.build_failure_mode_payload(mode, config, request_id=1)
     # Assert
     if mode == "invalid_token":
-        assert "INVALID_BAD_TOKEN" in json.dumps(payload) if isinstance(payload, dict) else "INVALID_BAD_TOKEN" in str(payload)
+        assert (
+            "INVALID_BAD_TOKEN" in json.dumps(payload)
+            if isinstance(payload, dict)
+            else "INVALID_BAD_TOKEN" in str(payload)
+        )
     elif mode == "wrong_session":
-        assert "foreign_session_999" in json.dumps(payload) if isinstance(payload, dict) else "foreign_session_999" in str(payload)
+        assert (
+            "foreign_session_999" in json.dumps(payload)
+            if isinstance(payload, dict)
+            else "foreign_session_999" in str(payload)
+        )
     elif mode == "unsupported_version":
-        text = json.dumps(payload) if isinstance(payload, (dict, list)) else str(payload)
+        text = (
+            json.dumps(payload) if isinstance(payload, (dict, list)) else str(payload)
+        )
         assert '"protocolVersion": 2' in text or '"protocolVersion":2' in text
     elif mode == "malformed_json":
         assert isinstance(payload, (str, bytes))
         with pytest.raises(json.JSONDecodeError):
-            json.loads(payload if isinstance(payload, str) else bytes(payload).decode("utf-8"))
+            json.loads(
+                payload if isinstance(payload, str) else bytes(payload).decode("utf-8")
+            )
     elif mode == "unknown_request_id":
         obj = json.loads(payload) if isinstance(payload, (str, bytes)) else payload
         assert obj["id"] == 999999
@@ -226,10 +285,17 @@ def test_failure_mode_payload_derivation(mode):
         assert size > 1048576
 
 
-@pytest.mark.parametrize("args", [
-    ["--port", "0"], ["--port", "70000"], ["--token", ""],
-    ["--session-id", ""], ["--tool-args", "{bad_json"], ["--mode", "nonexistent"],
-])
+@pytest.mark.parametrize(
+    "args",
+    [
+        ["--port", "0"],
+        ["--port", "70000"],
+        ["--token", ""],
+        ["--session-id", ""],
+        ["--tool-args", "{bad_json"],
+        ["--mode", "nonexistent"],
+    ],
+)
 def test_cli_argument_validation_fail_fast(args):
     """TEST-6: fail-fast CLI argument validation."""
     # Arrange
@@ -239,15 +305,18 @@ def test_cli_argument_validation_fail_fast(args):
         probe.parse_arguments(args)
 
 
-@pytest.mark.parametrize(("mode", "expected_code"), [
-    ("invalid_token", -32000),
-    ("wrong_session", -32001),
-    ("unsupported_version", -32600),
-    ("malformed_json", -32700),
-    ("unknown_request_id", -32600),
-    ("duplicate_response", -32600),
-    ("oversized_message", -32002),
-])
+@pytest.mark.parametrize(
+    ("mode", "expected_code"),
+    [
+        ("invalid_token", -32000),
+        ("wrong_session", -32001),
+        ("unsupported_version", -32600),
+        ("malformed_json", -32700),
+        ("unknown_request_id", -32600),
+        ("duplicate_response", -32600),
+        ("oversized_message", -32002),
+    ],
+)
 def test_failure_mode_verdict_transcript_regex_contract(capsys, mode, expected_code):
     """Failure-mode verdict lines must match VERDICT_RE (red phase)."""
     # Arrange
@@ -274,8 +343,9 @@ def test_verdict_transcript_regex_contract(capsys):
     """TEST-7: verdict transcript regex contract."""
     # Arrange
     probe = load_probe()
-    verdict = probe.Verdict(case="test_case", method="tools/call",
-                            observed="SUCCESS", status="PASS")
+    verdict = probe.Verdict(
+        case="test_case", method="tools/call", observed="SUCCESS", status="PASS"
+    )
     # Act
     probe.emit_verdict(verdict)
     out = capsys.readouterr().out.strip()
@@ -288,15 +358,43 @@ def test_full_client_headless_workflow(capsys):
     # Arrange
     probe = load_probe()
     canned = [
-        json.dumps({"jsonrpc": "2.0", "id": 1, "result": {
-            "status": "registered", "protocolVersion": 1,
-            "capabilities": {"tools": True}}}),
-        json.dumps({"jsonrpc": "2.0", "id": 2, "result": {
-            "tools": [{"name": "get_state", "description": "d",
-                       "inputSchema": {"type": "object"}}]}}),
-        json.dumps({"jsonrpc": "2.0", "id": 3, "result": {
-            "content": [{"type": "text", "text": "ok"}],
-            "structuredContent": {"state": "active"}, "isError": False}}),
+        json.dumps(
+            {
+                "jsonrpc": "2.0",
+                "id": 1,
+                "result": {
+                    "status": "registered",
+                    "protocolVersion": 1,
+                    "capabilities": {"tools": True},
+                },
+            }
+        ),
+        json.dumps(
+            {
+                "jsonrpc": "2.0",
+                "id": 2,
+                "result": {
+                    "tools": [
+                        {
+                            "name": "get_state",
+                            "description": "d",
+                            "inputSchema": {"type": "object"},
+                        }
+                    ]
+                },
+            }
+        ),
+        json.dumps(
+            {
+                "jsonrpc": "2.0",
+                "id": 3,
+                "result": {
+                    "content": [{"type": "text", "text": "ok"}],
+                    "structuredContent": {"state": "active"},
+                    "isError": False,
+                },
+            }
+        ),
     ]
     transport = MockTransportConnection(canned_responses=list(canned))
     config = _config(probe, mode="happy_path")
@@ -327,7 +425,9 @@ def test_readme_ttic_client_cli_and_output_consistency():
     assert "VERDICT: case=" in section
     assert "status=<PASS|FAIL>" in section or "status=PASS" in section
     # TRANSCRIPT output belongs to listener_sketch.py, not client_sketch.py:
-    assert "TRANSCRIPT" in section, "TRANSCRIPT attribution note missing from client section"
+    assert (
+        "TRANSCRIPT" in section
+    ), "TRANSCRIPT attribution note missing from client section"
     assert "listener_sketch.py" in section
 
 
@@ -344,8 +444,12 @@ def test_adr013_boundary_statement_enforcement():
             for alias in node.names:
                 assert "listener_sketch" not in alias.name
                 assert "probes" not in alias.name
-                assert alias.name != "taketurn" and not alias.name.startswith("taketurn.")
-                assert alias.name != "src.taketurn" and not alias.name.startswith("src.")
+                assert alias.name != "taketurn" and not alias.name.startswith(
+                    "taketurn."
+                )
+                assert alias.name != "src.taketurn" and not alias.name.startswith(
+                    "src."
+                )
         elif isinstance(node, ast.ImportFrom):
             mod = node.module or ""
             assert "listener_sketch" not in mod

@@ -34,7 +34,9 @@ except (PackageNotFoundError, ValueError):
 class TakeTurn:
     """Public facade and composition root for Milestone M1."""
 
-    def __init__(self, storage_root: Path | str, config: RuntimeConfig | None = None) -> None:
+    def __init__(
+        self, storage_root: Path | str, config: RuntimeConfig | None = None
+    ) -> None:
         """Initialize the TakeTurn facade, validating storage root and creating layout.
 
         Args:
@@ -52,7 +54,9 @@ class TakeTurn:
         else:
             if not isinstance(storage_root, (str, Path)):
                 raise ValueError("storage_root must be a Path or str")
-            root = storage_root if isinstance(storage_root, Path) else Path(storage_root)
+            root = (
+                storage_root if isinstance(storage_root, Path) else Path(storage_root)
+            )
             self._config = RuntimeConfig(storage_root=root)
         self._storage = StorageManager(self._config)
 

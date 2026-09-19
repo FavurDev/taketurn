@@ -33,7 +33,16 @@ REQUIRED_NAMES = [
     "run_probe",
 ]
 
-ALLOWED_ROOT_MODULES = {"ctypes", "sys", "os", "subprocess", "time", "typing", "dataclasses", "pathlib"}
+ALLOWED_ROOT_MODULES = {
+    "ctypes",
+    "sys",
+    "os",
+    "subprocess",
+    "time",
+    "typing",
+    "dataclasses",
+    "pathlib",
+}
 
 DISALLOWED_MODULES = {"taketurn", "src", "psutil", "pyautogui"}
 
@@ -47,7 +56,9 @@ def _load_probe():
     # Arrange helper: standalone script — load via spec_from_file_location.
     if not PROBE_PATH.exists():
         raise FileNotFoundError(f"probe not found: {PROBE_PATH}")
-    spec = importlib.util.spec_from_file_location("linux_enumerate_windows_probe", str(PROBE_PATH))
+    spec = importlib.util.spec_from_file_location(
+        "linux_enumerate_windows_probe", str(PROBE_PATH)
+    )
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
@@ -59,7 +70,9 @@ def test_session_detection_wayland_primary():
     # Arrange
     probe = _load_probe()
     # Act
-    result = probe.detect_session_type({"WAYLAND_DISPLAY": "wayland-0", "DISPLAY": ":0"})
+    result = probe.detect_session_type(
+        {"WAYLAND_DISPLAY": "wayland-0", "DISPLAY": ":0"}
+    )
     # Assert
     assert result == "wayland"
 
@@ -137,14 +150,23 @@ def test_verdict_derivation_x11_mock_success(capsys):
     # Arrange
     probe = _load_probe()
     wins = [
-        probe.WindowInfo(handle=1, title="t", class_name="c", pid=100, process_name="p", is_visible=True),
+        probe.WindowInfo(
+            handle=1,
+            title="t",
+            class_name="c",
+            pid=100,
+            process_name="p",
+            is_visible=True,
+        ),
     ]
     # Act
     with (
         mock.patch.object(probe.sys, "platform", "linux"),
         mock.patch.object(probe, "detect_session_type", return_value="x11"),
         mock.patch.object(probe, "enumerate_x11_windows", return_value=wins),
-        mock.patch.object(probe, "verify_identity_stability", return_value=(True, "PID 100 retained")),
+        mock.patch.object(
+            probe, "verify_identity_stability", return_value=(True, "PID 100 retained")
+        ),
     ):
         code = probe.run_probe([])
     # Assert
@@ -158,7 +180,14 @@ def test_verdict_derivation_identity_stability_retains_pid():
     # Arrange
     probe = _load_probe()
     wins = [
-        probe.WindowInfo(handle=7, title="new", class_name="c", pid=4242, process_name="p", is_visible=True),
+        probe.WindowInfo(
+            handle=7,
+            title="new",
+            class_name="c",
+            pid=4242,
+            process_name="p",
+            is_visible=True,
+        ),
     ]
     # Act
     with mock.patch.object(probe, "enumerate_x11_windows", return_value=wins):
@@ -167,7 +196,14 @@ def test_verdict_derivation_identity_stability_retains_pid():
     assert ok is True
     # Arrange (mismatch)
     wins_bad = [
-        probe.WindowInfo(handle=7, title="new", class_name="c", pid=9999, process_name="p", is_visible=True),
+        probe.WindowInfo(
+            handle=7,
+            title="new",
+            class_name="c",
+            pid=9999,
+            process_name="p",
+            is_visible=True,
+        ),
     ]
     # Act
     with mock.patch.object(probe, "enumerate_x11_windows", return_value=wins_bad):
@@ -224,10 +260,17 @@ def test_arg_validation_cli_exit_code(capsys):
 def test_verdict_format_regex_contract():
     # Arrange
     probe = _load_probe()
-    axes = ["SESSION_DETECTION", "TOP_LEVEL_ENUMERATION", "IDENTITY_STABILITY", "WAYLAND_RESTRICTION"]
+    axes = [
+        "SESSION_DETECTION",
+        "TOP_LEVEL_ENUMERATION",
+        "IDENTITY_STABILITY",
+        "WAYLAND_RESTRICTION",
+    ]
     # Act & Assert
     for axis in axes:
-        line = probe.format_verdict(axis, "x11", "libX11.so.6", "OK", "none", "native_linux")
+        line = probe.format_verdict(
+            axis, "x11", "libX11.so.6", "OK", "none", "native_linux"
+        )
         assert VERDICT_RE.match(line), f"line {line!r} does not match schema"
 
 
@@ -269,8 +312,12 @@ def test_probe_imports_strictly_stdlib_and_ctypes():
             if node.module:
                 roots.add(node.module.split(".")[0])
     # Assert
-    assert not (roots & DISALLOWED_MODULES), f"disallowed imports: {roots & DISALLOWED_MODULES}"
-    assert roots <= ALLOWED_ROOT_MODULES, f"non-stdlib imports: {roots - ALLOWED_ROOT_MODULES}"
+    assert not (
+        roots & DISALLOWED_MODULES
+    ), f"disallowed imports: {roots & DISALLOWED_MODULES}"
+    assert (
+        roots <= ALLOWED_ROOT_MODULES
+    ), f"non-stdlib imports: {roots - ALLOWED_ROOT_MODULES}"
 
 
 def test_probe_defines_required_signatures():
@@ -278,7 +325,9 @@ def test_probe_defines_required_signatures():
     source = _read_probe_source()
     tree = ast.parse(source, filename=str(PROBE_PATH))
     # Act
-    names = {n.name for n in ast.walk(tree) if isinstance(n, (ast.FunctionDef, ast.ClassDef))}
+    names = {
+        n.name for n in ast.walk(tree) if isinstance(n, (ast.FunctionDef, ast.ClassDef))
+    }
     # Assert
     for required in REQUIRED_NAMES:
         assert required in names, f"missing required: {required}"

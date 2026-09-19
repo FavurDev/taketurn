@@ -19,7 +19,9 @@ EXPECTED_COMMIT_MSG = "chore(deps): pin official mcp SDK as dev-dependency"
 
 def _run(args: list[str]) -> subprocess.CompletedProcess[str]:
     # Arrange helper: headless, non-interactive, bounded subprocess call.
-    return subprocess.run(args, capture_output=True, text=True, timeout=60, cwd=str(ROOT))
+    return subprocess.run(
+        args, capture_output=True, text=True, timeout=60, cwd=str(ROOT)
+    )
 
 
 def _pyproject_mcp_spec() -> str | None:
@@ -106,8 +108,12 @@ def test_env1_dev_dependency_and_lock():
     # Act
     lock_version = _lock_mcp_version()
     # Assert
-    assert spec is not None, "mcp not registered in dev-dependency group in pyproject.toml"
-    assert not spec.startswith("^") and not spec.startswith("~"), f"range specifier found: {spec!r}"
+    assert (
+        spec is not None
+    ), "mcp not registered in dev-dependency group in pyproject.toml"
+    assert not spec.startswith("^") and not spec.startswith(
+        "~"
+    ), f"range specifier found: {spec!r}"
     assert LOCK.exists(), "poetry.lock does not exist"
     assert lock_version is not None, "poetry.lock has no [[package]] name = mcp entry"
 
@@ -133,7 +139,9 @@ def test_env3_major_v2_line_or_flagged():
     # Assert
     assert version is not None, "no locked mcp version to inspect"
     if major != "2":
-        assert "FLAGGED: NON-v2.x" in note, f"non-v2.x version {version!r} not flagged in pin note"
+        assert (
+            "FLAGGED: NON-v2.x" in note
+        ), f"non-v2.x version {version!r} not flagged in pin note"
 
 
 def test_env4_clean_import_and_runtime_version():
@@ -145,15 +153,25 @@ def test_env4_clean_import_and_runtime_version():
     # equality assertion with poetry.lock at full strength. Alternatives: pin an older SDK
     # just for the attribute (misrepresents PyPI resolution); patch site-packages (not
     # reproducible/committable). Per blueprint Edge Case 2, the lock file is authoritative.
-    cmd = ["poetry", "run", "python", "-c", "import mcp, importlib.metadata as md; print(getattr(mcp, '__version__', None) or md.version('mcp'))"]
+    cmd = [
+        "poetry",
+        "run",
+        "python",
+        "-c",
+        "import mcp, importlib.metadata as md; print(getattr(mcp, '__version__', None) or md.version('mcp'))",
+    ]
     # Act
     result = _run(cmd)
     stdout = result.stdout.strip()
     # Assert
     assert result.returncode == 0, f"import failed: {result.stderr.strip()}"
-    assert stdout and "UNKNOWN" not in stdout, f"unexpected runtime version output: {stdout!r}"
+    assert (
+        stdout and "UNKNOWN" not in stdout
+    ), f"unexpected runtime version output: {stdout!r}"
     locked = _lock_mcp_version()
-    assert locked is not None and stdout == locked, f"runtime {stdout!r} != locked {locked!r}"
+    assert (
+        locked is not None and stdout == locked
+    ), f"runtime {stdout!r} != locked {locked!r}"
 
 
 def test_env5_conventional_commit():
@@ -174,7 +192,15 @@ def test_env5_conventional_commit():
 def test_env6_no_library_code_boundary():
     # Arrange
     # Authoritative layout: docs/phase-2-architecture.md Structure & Components.
-    PHASE2_ALLOWED = {"__init__.py", "py.typed", "errors.py", "models.py", "_logging.py", "config.py", "artifacts.py"}
+    PHASE2_ALLOWED = {
+        "__init__.py",
+        "py.typed",
+        "errors.py",
+        "models.py",
+        "_logging.py",
+        "config.py",
+        "artifacts.py",
+    }
     result = _run(["git", "status", "--porcelain", "src/taketurn/"])
     # Act
     output = result.stdout.strip()
@@ -186,9 +212,15 @@ def test_env6_no_library_code_boundary():
     names = [p.split("/")[-1] for p in files]
     # Assert
     assert result.returncode == 0
-    assert set(names) <= PHASE2_ALLOWED, f"unexpected files under src/taketurn/: {files}"
+    assert (
+        set(names) <= PHASE2_ALLOWED
+    ), f"unexpected files under src/taketurn/: {files}"
     assert "src/taketurn/__init__.py" in files
-    tracked = [ln for ln in output.splitlines() if ln.strip() and not any(a in ln for a in PHASE2_ALLOWED)]
+    tracked = [
+        ln
+        for ln in output.splitlines()
+        if ln.strip() and not any(a in ln for a in PHASE2_ALLOWED)
+    ]
     assert tracked == [], f"ADR-013 violation: {output!r}"
 
 
@@ -198,7 +230,13 @@ def test_env7_lock_pin_runtime_consistency():
     pinned = _pin_note_version()
     # Act
     import_result = _run(
-        ["poetry", "run", "python", "-c", "import mcp, importlib.metadata as md; print(getattr(mcp, '__version__', None) or md.version('mcp'))"]
+        [
+            "poetry",
+            "run",
+            "python",
+            "-c",
+            "import mcp, importlib.metadata as md; print(getattr(mcp, '__version__', None) or md.version('mcp'))",
+        ]
     )
     runtime = import_result.stdout.strip()
     # Assert

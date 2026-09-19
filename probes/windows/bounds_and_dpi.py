@@ -22,8 +22,12 @@ PROCESS_PER_MONITOR_DPI_AWARE = 2
 class RECT(ctypes.Structure):
     """Win32 RECT structure."""
 
-    _fields_ = [("left", ctypes.c_long), ("top", ctypes.c_long),
-                ("right", ctypes.c_long), ("bottom", ctypes.c_long)]
+    _fields_ = [
+        ("left", ctypes.c_long),
+        ("top", ctypes.c_long),
+        ("right", ctypes.c_long),
+        ("bottom", ctypes.c_long),
+    ]
 
 
 class POINT(ctypes.Structure):
@@ -35,9 +39,13 @@ class POINT(ctypes.Structure):
 class MONITORINFOEXW(ctypes.Structure):
     """Win32 MONITORINFOEXW structure."""
 
-    _fields_ = [("cbSize", ctypes.c_uint32), ("rcMonitor", RECT),
-                ("rcWork", RECT), ("dwFlags", ctypes.c_uint32),
-                ("szDevice", ctypes.c_wchar * 32)]
+    _fields_ = [
+        ("cbSize", ctypes.c_uint32),
+        ("rcMonitor", RECT),
+        ("rcWork", RECT),
+        ("dwFlags", ctypes.c_uint32),
+        ("szDevice", ctypes.c_wchar * 32),
+    ]
 
 
 def _bind(handle: typing.Any, name: str, argtypes: list, restype: typing.Any) -> None:
@@ -74,31 +82,83 @@ def _load_win32() -> tuple[typing.Any, typing.Any]:
     try:
         u32 = ctypes.WinDLL("user32", use_last_error=True)  # type: ignore[attr-defined]
     except Exception as err:  # non-Windows import path; fallback below
-        print(f"NOTE: WinDLL user32 failed ({err}); using windll fallback", file=sys.stderr)
-        u32 = ctypes.windll.user32 if hasattr(ctypes, "windll") else typing.cast(typing.Any, object())
+        print(
+            f"NOTE: WinDLL user32 failed ({err}); using windll fallback",
+            file=sys.stderr,
+        )
+        u32 = (
+            ctypes.windll.user32
+            if hasattr(ctypes, "windll")
+            else typing.cast(typing.Any, object())
+        )
     try:
         shc = ctypes.WinDLL("shcore", use_last_error=True)  # type: ignore[attr-defined]
     except Exception as err:  # shcore missing on older builds
-        print(f"NOTE: WinDLL shcore failed ({err}); using windll fallback", file=sys.stderr)
+        print(
+            f"NOTE: WinDLL shcore failed ({err}); using windll fallback",
+            file=sys.stderr,
+        )
         try:
             shc = ctypes.windll.shcore  # type: ignore[attr-defined]
         except Exception as err2:  # no shcore at all; use dummy handle
             print(f"NOTE: shcore unavailable ({err2}); using dummy", file=sys.stderr)
             shc = typing.cast(typing.Any, object())
-    _bind(u32, "GetClientRect", [ctypes.wintypes.HWND, ctypes.POINTER(RECT)], ctypes.wintypes.BOOL)
-    _bind(u32, "GetWindowRect", [ctypes.wintypes.HWND, ctypes.POINTER(RECT)], ctypes.wintypes.BOOL)
-    _bind(u32, "ClientToScreen", [ctypes.wintypes.HWND, ctypes.POINTER(POINT)], ctypes.wintypes.BOOL)
-    _bind(u32, "ScreenToClient", [ctypes.wintypes.HWND, ctypes.POINTER(POINT)], ctypes.wintypes.BOOL)
-    _bind(u32, "MapWindowPoints", [ctypes.wintypes.HWND, ctypes.wintypes.HWND,
-                                  ctypes.POINTER(POINT), ctypes.wintypes.UINT], ctypes.c_int)
+    _bind(
+        u32,
+        "GetClientRect",
+        [ctypes.wintypes.HWND, ctypes.POINTER(RECT)],
+        ctypes.wintypes.BOOL,
+    )
+    _bind(
+        u32,
+        "GetWindowRect",
+        [ctypes.wintypes.HWND, ctypes.POINTER(RECT)],
+        ctypes.wintypes.BOOL,
+    )
+    _bind(
+        u32,
+        "ClientToScreen",
+        [ctypes.wintypes.HWND, ctypes.POINTER(POINT)],
+        ctypes.wintypes.BOOL,
+    )
+    _bind(
+        u32,
+        "ScreenToClient",
+        [ctypes.wintypes.HWND, ctypes.POINTER(POINT)],
+        ctypes.wintypes.BOOL,
+    )
+    _bind(
+        u32,
+        "MapWindowPoints",
+        [
+            ctypes.wintypes.HWND,
+            ctypes.wintypes.HWND,
+            ctypes.POINTER(POINT),
+            ctypes.wintypes.UINT,
+        ],
+        ctypes.c_int,
+    )
     _bind(u32, "SetProcessDpiAwarenessContext", [ctypes.c_void_p], ctypes.wintypes.BOOL)
     _bind(u32, "GetDpiForWindow", [ctypes.wintypes.HWND], ctypes.wintypes.UINT)
     _bind(u32, "GetDpiForSystem", [], ctypes.wintypes.UINT)
-    _bind(u32, "EnumDisplayMonitors", [ctypes.c_void_p, ctypes.c_void_p,
-                                      ctypes.c_void_p, ctypes.c_void_p], ctypes.wintypes.BOOL)
-    _bind(u32, "GetMonitorInfoW", [ctypes.c_void_p, ctypes.POINTER(MONITORINFOEXW)],
-          ctypes.wintypes.BOOL)
-    _bind(u32, "GetAncestor", [ctypes.wintypes.HWND, ctypes.wintypes.UINT], ctypes.wintypes.HWND)
+    _bind(
+        u32,
+        "EnumDisplayMonitors",
+        [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p],
+        ctypes.wintypes.BOOL,
+    )
+    _bind(
+        u32,
+        "GetMonitorInfoW",
+        [ctypes.c_void_p, ctypes.POINTER(MONITORINFOEXW)],
+        ctypes.wintypes.BOOL,
+    )
+    _bind(
+        u32,
+        "GetAncestor",
+        [ctypes.wintypes.HWND, ctypes.wintypes.UINT],
+        ctypes.wintypes.HWND,
+    )
     _bind(u32, "SetProcessDPIAware", [], ctypes.wintypes.BOOL)
     _bind(shc, "SetProcessDpiAwareness", [ctypes.c_int], ctypes.c_long)
     return u32, shc
@@ -114,7 +174,9 @@ def init_dpi_awareness() -> str:
         Awareness mode description string.
     """
     try:
-        result = user32.SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2)
+        result = user32.SetProcessDpiAwarenessContext(
+            DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2
+        )
         if result:
             return "Per-Monitor v2 (SetProcessDpiAwarenessContext)"
         raise OSError("SetProcessDpiAwarenessContext returned False")
@@ -124,7 +186,9 @@ def init_dpi_awareness() -> str:
         shcore.SetProcessDpiAwareness(PROCESS_PER_MONITOR_DPI_AWARE)
         return "Per-Monitor v1 (shcore.SetProcessDpiAwareness)"
     except Exception as err:  # shcore missing; fall through to System aware
-        print(f"NOTE: Per-Monitor v1 unavailable ({err}); trying System", file=sys.stderr)
+        print(
+            f"NOTE: Per-Monitor v1 unavailable ({err}); trying System", file=sys.stderr
+        )
     try:
         user32.SetProcessDPIAware()
     except Exception as err:  # last resort failed; still return a mode string
@@ -209,10 +273,27 @@ def measure_bounds(hwnd: int) -> dict:
     dx = ww - cw
     dy = wh - ch
     verdict = f"BOUNDS: GetClientRect / GetWindowRect -> OK (decoration delta: dx={dx}, dy={dy})"
-    return {"client": (client_rect.left, client_rect.top, client_rect.right, client_rect.bottom),
-            "window": (window_rect.left, window_rect.top, window_rect.right, window_rect.bottom),
-            "client_w": cw, "client_h": ch, "window_w": ww, "window_h": wh,
-            "decoration_dx": dx, "decoration_dy": dy, "verdict": verdict}
+    return {
+        "client": (
+            client_rect.left,
+            client_rect.top,
+            client_rect.right,
+            client_rect.bottom,
+        ),
+        "window": (
+            window_rect.left,
+            window_rect.top,
+            window_rect.right,
+            window_rect.bottom,
+        ),
+        "client_w": cw,
+        "client_h": ch,
+        "window_w": ww,
+        "window_h": wh,
+        "decoration_dx": dx,
+        "decoration_dy": dy,
+        "verdict": verdict,
+    }
 
 
 def measure_roundtrip(hwnd: int, x: int = 50, y: int = 50) -> dict:
@@ -240,11 +321,21 @@ def measure_roundtrip(hwnd: int, x: int = 50, y: int = 50) -> dict:
     dx = abs(pt2.x - x)
     dy = abs(pt2.y - y)
     total = max(dx, dy)
-    verdict = ("COORDINATE_ROUNDTRIP: Client-to-screen-to-client via MapWindowPoints"
-               f" -> OK (delta {total} px, tolerance {tolerance_px} px)")
-    return {"screen_x": sx, "screen_y": sy, "recovered_x": pt2.x, "recovered_y": pt2.y,
-            "delta_x": dx, "delta_y": dy, "total_delta": total,
-            "tolerance_px": tolerance_px, "verdict": verdict}
+    verdict = (
+        "COORDINATE_ROUNDTRIP: Client-to-screen-to-client via MapWindowPoints"
+        f" -> OK (delta {total} px, tolerance {tolerance_px} px)"
+    )
+    return {
+        "screen_x": sx,
+        "screen_y": sy,
+        "recovered_x": pt2.x,
+        "recovered_y": pt2.y,
+        "delta_x": dx,
+        "delta_y": dy,
+        "total_delta": total,
+        "tolerance_px": tolerance_px,
+        "verdict": verdict,
+    }
 
 
 def measure_dpi(hwnd: int) -> dict:
@@ -260,7 +351,10 @@ def measure_dpi(hwnd: int) -> dict:
     try:
         dpi_value = int(user32.GetDpiForWindow(hwnd))
     except (AttributeError, OSError) as err:  # missing entry point or Win32 failure
-        print(f"NOTE: GetDpiForWindow failed ({err}); trying GetDpiForSystem", file=sys.stderr)
+        print(
+            f"NOTE: GetDpiForWindow failed ({err}); trying GetDpiForSystem",
+            file=sys.stderr,
+        )
         dpi_value = 0
     if not dpi_value:
         try:
@@ -271,7 +365,9 @@ def measure_dpi(hwnd: int) -> dict:
     if not dpi_value:
         dpi_value = 96
     scale = dpi_value / 96.0
-    verdict = f"DPI_AWARENESS: GetDpiForWindow -> OK (DPI={dpi_value}, scale={scale:.2f}x)"
+    verdict = (
+        f"DPI_AWARENESS: GetDpiForWindow -> OK (DPI={dpi_value}, scale={scale:.2f}x)"
+    )
     return {"dpi_value": dpi_value, "scale_factor": scale, "verdict": verdict}
 
 
@@ -283,8 +379,13 @@ def enumerate_monitors() -> list:
     """
     monitors: list = []
     try:
-        prototype = ctypes.WINFUNCTYPE(ctypes.wintypes.BOOL, ctypes.c_void_p,  # type: ignore[attr-defined]
-                                       ctypes.c_void_p, ctypes.POINTER(RECT), ctypes.c_void_p)
+        prototype = ctypes.WINFUNCTYPE(
+            ctypes.wintypes.BOOL,
+            ctypes.c_void_p,  # type: ignore[attr-defined]
+            ctypes.c_void_p,
+            ctypes.POINTER(RECT),
+            ctypes.c_void_p,
+        )
     except AttributeError:
         prototype = None
     if prototype is None:
@@ -299,12 +400,24 @@ def enumerate_monitors() -> list:
             print(f"NOTE: GetMonitorInfoW failed ({err})", file=sys.stderr)
             ok = False
         if ok:
-            monitors.append({"hMonitor": hmon,
-                             "rect": (info.rcMonitor.left, info.rcMonitor.top,
-                                      info.rcMonitor.right, info.rcMonitor.bottom),
-                             "work": (info.rcWork.left, info.rcWork.top,
-                                      info.rcWork.right, info.rcWork.bottom),
-                             "device": info.szDevice})
+            monitors.append(
+                {
+                    "hMonitor": hmon,
+                    "rect": (
+                        info.rcMonitor.left,
+                        info.rcMonitor.top,
+                        info.rcMonitor.right,
+                        info.rcMonitor.bottom,
+                    ),
+                    "work": (
+                        info.rcWork.left,
+                        info.rcWork.top,
+                        info.rcWork.right,
+                        info.rcWork.bottom,
+                    ),
+                    "device": info.szDevice,
+                }
+            )
         return 1
 
     cb = prototype(_cb)
@@ -324,17 +437,26 @@ def measure_monitors() -> dict:
     monitors = enumerate_monitors()
     if len(monitors) == 0:
         status = "ENVIRONMENT_LIMITED: no monitors enumerated"
-        verdict = ("MULTI_MONITOR: EnumDisplayMonitors -> OK "
-                   "(ENVIRONMENT_LIMITED: no monitors enumerated, count=0)")
+        verdict = (
+            "MULTI_MONITOR: EnumDisplayMonitors -> OK "
+            "(ENVIRONMENT_LIMITED: no monitors enumerated, count=0)"
+        )
     elif len(monitors) == 1:
         rect = monitors[0].get("rect", (0, 0, 0, 0))
         status = "ENVIRONMENT_LIMITED: single monitor"
-        verdict = ("MULTI_MONITOR: EnumDisplayMonitors -> OK "
-                   f"(ENVIRONMENT_LIMITED: single monitor, count=1, virtual_rect={rect})")
+        verdict = (
+            "MULTI_MONITOR: EnumDisplayMonitors -> OK "
+            f"(ENVIRONMENT_LIMITED: single monitor, count=1, virtual_rect={rect})"
+        )
     else:
         status = "OK"
         verdict = f"MULTI_MONITOR: EnumDisplayMonitors -> OK (monitors={len(monitors)})"
-    return {"monitors": monitors, "count": len(monitors), "status": status, "verdict": verdict}
+    return {
+        "monitors": monitors,
+        "count": len(monitors),
+        "status": status,
+        "verdict": verdict,
+    }
 
 
 def render_findings(data: dict) -> str:
@@ -391,10 +513,19 @@ def run_probe() -> int:
         print(rt["verdict"])
         print(dpi["verdict"])
         print(mon["verdict"])
-        print(render_findings({"dpi_value": dpi["dpi_value"], "scale_factor": dpi["scale_factor"],
-                               "client": bounds["client"], "window": bounds["window"],
-                               "dx": bounds["decoration_dx"], "dy": bounds["decoration_dy"],
-                               "monitor_status": mon["status"]}))
+        print(
+            render_findings(
+                {
+                    "dpi_value": dpi["dpi_value"],
+                    "scale_factor": dpi["scale_factor"],
+                    "client": bounds["client"],
+                    "window": bounds["window"],
+                    "dx": bounds["decoration_dx"],
+                    "dy": bounds["decoration_dy"],
+                    "monitor_status": mon["status"],
+                }
+            )
+        )
         return 0
     except Exception as err:
         print(f"PROBE_FAILURE: {err}", file=sys.stderr)

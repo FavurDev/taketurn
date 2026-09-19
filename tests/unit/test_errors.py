@@ -104,7 +104,9 @@ def test_schema_version_error_diagnostic_fields() -> None:
     payload_ver = 2
     supported_ver = 1
     # Act
-    err = SchemaVersionError(payload_version=payload_ver, supported_version=supported_ver)
+    err = SchemaVersionError(
+        payload_version=payload_ver, supported_version=supported_ver
+    )
     # Assert
     assert isinstance(err, TakeTurnError) is True
     assert err.code == "TT-073"
@@ -124,7 +126,9 @@ def test_m1_error_reachability_exhaustiveness() -> None:
     names = {
         name
         for name, cls in members
-        if issubclass(cls, TakeTurnError) and cls is not TakeTurnError and cls.__module__ == errors_module.__name__
+        if issubclass(cls, TakeTurnError)
+        and cls is not TakeTurnError
+        and cls.__module__ == errors_module.__name__
     }
     # Assert
     assert names == {
@@ -153,7 +157,11 @@ def test_errors_module_is_leaf_no_taketurn_imports() -> None:
     source = Path("src/taketurn/errors.py").read_text(encoding="utf-8")
     tree = ast.parse(source)
     # Act
-    imports = [node for node in ast.walk(tree) if isinstance(node, (ast.Import, ast.ImportFrom))]
+    imports = [
+        node
+        for node in ast.walk(tree)
+        if isinstance(node, (ast.Import, ast.ImportFrom))
+    ]
     # Assert
     assert len(imports) > 0
     for node in imports:

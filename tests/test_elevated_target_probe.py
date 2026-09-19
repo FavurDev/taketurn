@@ -30,12 +30,22 @@ def test_token_deescalation_and_child_spawn():
     # Arrange
     probe = _load_probe()
     mgr = probe.ProcessIntegrityManager()
-    with mock.patch.object(probe.Win32SecurityBindings, "is_process_elevated", return_value=True) as m_elev, mock.patch.object(
-        probe.Win32SecurityBindings, "create_restricted_process_token", return_value=0x1234
-    ) as m_tok, mock.patch("subprocess.Popen") as m_popen:
+    with (
+        mock.patch.object(
+            probe.Win32SecurityBindings, "is_process_elevated", return_value=True
+        ) as m_elev,
+        mock.patch.object(
+            probe.Win32SecurityBindings,
+            "create_restricted_process_token",
+            return_value=0x1234,
+        ) as m_tok,
+        mock.patch("subprocess.Popen") as m_popen,
+    ):
         m_popen.return_value.pid = 9999
         # Act
-        proc = mgr.spawn_non_elevated_probe(target_hwnd=0x4321, fixture_title="TakeTurn Elevated Target Fixture")
+        proc = mgr.spawn_non_elevated_probe(
+            target_hwnd=0x4321, fixture_title="TakeTurn Elevated Target Fixture"
+        )
         # Assert
         assert m_elev.call_count == 1
         assert m_tok.call_count == 1
@@ -46,11 +56,31 @@ def test_token_deescalation_and_child_spawn():
 def test_focus_verdict_blocked_and_allowed():
     # Arrange
     probe = _load_probe()
-    blocked_kwargs = dict(axis="focus", api_name="SetForegroundWindow", return_code=0, last_error=5, target_is_elevated=True, probe_is_elevated=False, modality="interactive")
-    allowed_kwargs = dict(axis="focus", api_name="SetForegroundWindow", return_code=1, last_error=0, target_is_elevated=True, probe_is_elevated=False, modality="interactive")
+    blocked_kwargs = dict(
+        axis="focus",
+        api_name="SetForegroundWindow",
+        return_code=0,
+        last_error=5,
+        target_is_elevated=True,
+        probe_is_elevated=False,
+        modality="interactive",
+    )
+    allowed_kwargs = dict(
+        axis="focus",
+        api_name="SetForegroundWindow",
+        return_code=1,
+        last_error=0,
+        target_is_elevated=True,
+        probe_is_elevated=False,
+        modality="interactive",
+    )
     # Act
-    verdict_blocked = probe.ElevatedTargetVerdictDeriver.derive_axis_verdict(**blocked_kwargs)
-    verdict_allowed = probe.ElevatedTargetVerdictDeriver.derive_axis_verdict(**allowed_kwargs)
+    verdict_blocked = probe.ElevatedTargetVerdictDeriver.derive_axis_verdict(
+        **blocked_kwargs
+    )
+    verdict_allowed = probe.ElevatedTargetVerdictDeriver.derive_axis_verdict(
+        **allowed_kwargs
+    )
     # Assert
     assert verdict_blocked.status == probe.VerdictStatus.BLOCKED
     assert "UIPI / focus steal restriction" in (verdict_blocked.capability_limit or "")
@@ -62,11 +92,29 @@ def test_keyboard_verdict_blocked_and_allowed():
     # Arrange
     probe = _load_probe()
     # Act
-    v_blocked = probe.ElevatedTargetVerdictDeriver.derive_axis_verdict(axis="keyboard", api_name="SendInput", return_code=0, last_error=5, target_is_elevated=True, probe_is_elevated=False, modality="interactive")
-    v_allowed = probe.ElevatedTargetVerdictDeriver.derive_axis_verdict(axis="keyboard", api_name="SendInput", return_code=2, last_error=0, target_is_elevated=True, probe_is_elevated=False, modality="interactive")
+    v_blocked = probe.ElevatedTargetVerdictDeriver.derive_axis_verdict(
+        axis="keyboard",
+        api_name="SendInput",
+        return_code=0,
+        last_error=5,
+        target_is_elevated=True,
+        probe_is_elevated=False,
+        modality="interactive",
+    )
+    v_allowed = probe.ElevatedTargetVerdictDeriver.derive_axis_verdict(
+        axis="keyboard",
+        api_name="SendInput",
+        return_code=2,
+        last_error=0,
+        target_is_elevated=True,
+        probe_is_elevated=False,
+        modality="interactive",
+    )
     # Assert
     assert v_blocked.status == probe.VerdictStatus.BLOCKED
-    assert "SendInput blocked across integrity level" in (v_blocked.capability_limit or "")
+    assert "SendInput blocked across integrity level" in (
+        v_blocked.capability_limit or ""
+    )
     assert v_allowed.status == probe.VerdictStatus.ALLOWED
 
 
@@ -74,11 +122,29 @@ def test_pointer_verdict_blocked_and_allowed():
     # Arrange
     probe = _load_probe()
     # Act
-    v_blocked = probe.ElevatedTargetVerdictDeriver.derive_axis_verdict(axis="pointer", api_name="SendInput", return_code=0, last_error=5, target_is_elevated=True, probe_is_elevated=False, modality="interactive")
-    v_allowed = probe.ElevatedTargetVerdictDeriver.derive_axis_verdict(axis="pointer", api_name="SendInput", return_code=1, last_error=0, target_is_elevated=True, probe_is_elevated=False, modality="interactive")
+    v_blocked = probe.ElevatedTargetVerdictDeriver.derive_axis_verdict(
+        axis="pointer",
+        api_name="SendInput",
+        return_code=0,
+        last_error=5,
+        target_is_elevated=True,
+        probe_is_elevated=False,
+        modality="interactive",
+    )
+    v_allowed = probe.ElevatedTargetVerdictDeriver.derive_axis_verdict(
+        axis="pointer",
+        api_name="SendInput",
+        return_code=1,
+        last_error=0,
+        target_is_elevated=True,
+        probe_is_elevated=False,
+        modality="interactive",
+    )
     # Assert
     assert v_blocked.status == probe.VerdictStatus.BLOCKED
-    assert "SendInput blocked across integrity level" in (v_blocked.capability_limit or "")
+    assert "SendInput blocked across integrity level" in (
+        v_blocked.capability_limit or ""
+    )
     assert v_allowed.status == probe.VerdictStatus.ALLOWED
 
 
@@ -88,12 +154,24 @@ def test_verdict_definiteness():
     axes = ("focus", "keyboard", "pointer")
     rcs = (0, 1, 2)
     errs = (0, 5, 126, 1400)
-    allowed = {probe.VerdictStatus.BLOCKED, probe.VerdictStatus.ALLOWED, probe.VerdictStatus.ENVIRONMENT_LIMITED}
+    allowed = {
+        probe.VerdictStatus.BLOCKED,
+        probe.VerdictStatus.ALLOWED,
+        probe.VerdictStatus.ENVIRONMENT_LIMITED,
+    }
     # Act / Assert
     for axis in axes:
         for rc in rcs:
             for err in errs:
-                verdict = probe.ElevatedTargetVerdictDeriver.derive_axis_verdict(axis=axis, api_name="SendInput", return_code=rc, last_error=err, target_is_elevated=True, probe_is_elevated=False, modality="interactive")
+                verdict = probe.ElevatedTargetVerdictDeriver.derive_axis_verdict(
+                    axis=axis,
+                    api_name="SendInput",
+                    return_code=rc,
+                    last_error=err,
+                    target_is_elevated=True,
+                    probe_is_elevated=False,
+                    modality="interactive",
+                )
                 assert verdict.status in allowed
 
 
@@ -101,7 +179,15 @@ def test_capability_limit_recording():
     # Arrange
     probe = _load_probe()
     # Act
-    verdict = probe.ElevatedTargetVerdictDeriver.derive_axis_verdict(axis="keyboard", api_name="SendInput", return_code=0, last_error=5, target_is_elevated=True, probe_is_elevated=False, modality="interactive")
+    verdict = probe.ElevatedTargetVerdictDeriver.derive_axis_verdict(
+        axis="keyboard",
+        api_name="SendInput",
+        return_code=0,
+        last_error=5,
+        target_is_elevated=True,
+        probe_is_elevated=False,
+        modality="interactive",
+    )
     # Assert
     assert verdict.capability_limit is not None
     assert "SendInput" in verdict.capability_limit
@@ -112,7 +198,16 @@ def test_capability_limit_recording():
 def test_verdict_format_and_modality():
     # Arrange
     probe = _load_probe()
-    verdict = probe.ElevatedTargetProbeVerdict(axis="focus", api_name="SetForegroundWindow", status=probe.VerdictStatus.BLOCKED, return_code=0, last_error=5, details="blocked", capability_limit="limit", modality="interactive")
+    verdict = probe.ElevatedTargetProbeVerdict(
+        axis="focus",
+        api_name="SetForegroundWindow",
+        status=probe.VerdictStatus.BLOCKED,
+        return_code=0,
+        last_error=5,
+        details="blocked",
+        capability_limit="limit",
+        modality="interactive",
+    )
     pattern = r"^ELEVATED_TARGET_(FOCUS|KEYBOARD|POINTER): (BLOCKED|ALLOWED|ENVIRONMENT_LIMITED) \[API=(SetForegroundWindow|SendInput), RETURN=\d+, ERROR=\d+, MODALITY=(interactive|detached)\]$"
     # Act
     line = verdict.to_verdict_line()
@@ -136,7 +231,14 @@ def test_adr013_probe_import_boundary():
             if node.module:
                 imports.add(node.module)
     # Assert
-    forbidden = [i for i in imports if "taketurn" in i or "src" in i.split(".") or "focus_and_input" in i or "probes" in i]
+    forbidden = [
+        i
+        for i in imports
+        if "taketurn" in i
+        or "src" in i.split(".")
+        or "focus_and_input" in i
+        or "probes" in i
+    ]
     assert forbidden == []
     allowed_roots = {"ctypes", "subprocess", "sys", "dataclasses", "enum", "os", "re"}
     for imp in imports:
@@ -160,10 +262,26 @@ def test_edge_cases_and_environment_limitations():
     # Arrange
     probe = _load_probe()
     # Act
-    v_missing = probe.ElevatedTargetVerdictDeriver.derive_axis_verdict(axis="focus", api_name="SetForegroundWindow", return_code=0, last_error=1400, target_is_elevated=True, probe_is_elevated=False, modality="detached")
+    v_missing = probe.ElevatedTargetVerdictDeriver.derive_axis_verdict(
+        axis="focus",
+        api_name="SetForegroundWindow",
+        return_code=0,
+        last_error=1400,
+        target_is_elevated=True,
+        probe_is_elevated=False,
+        modality="detached",
+    )
     with mock.patch.object(sys, "platform", "linux"):
         v_platform = probe.resolve_platform_verdict()
-    v_deesc = probe.ElevatedTargetVerdictDeriver.derive_axis_verdict(axis="keyboard", api_name="SendInput", return_code=0, last_error=1314, target_is_elevated=True, probe_is_elevated=False, modality="interactive")
+    v_deesc = probe.ElevatedTargetVerdictDeriver.derive_axis_verdict(
+        axis="keyboard",
+        api_name="SendInput",
+        return_code=0,
+        last_error=1314,
+        target_is_elevated=True,
+        probe_is_elevated=False,
+        modality="interactive",
+    )
     # Assert
     assert v_missing.status == probe.VerdictStatus.ENVIRONMENT_LIMITED
     assert "TARGET_WINDOW_NOT_FOUND" in (v_missing.details or "")
