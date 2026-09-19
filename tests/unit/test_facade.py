@@ -91,6 +91,11 @@ def test_facade_all_export_consistency() -> None:
         "OperationTiming",
         "ConnectionDefinition",
         "SessionRecord",
+        "SessionSummary",
+        "CloseReport",
+        "CleanupWarning",
+        "ResourceKind",
+        "SessionTarget",
     }
     # Act
     actual_exports = set(taketurn.__all__)

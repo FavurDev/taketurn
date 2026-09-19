@@ -200,6 +200,7 @@ def test_env6_no_library_code_boundary():
         "_logging.py",
         "config.py",
         "artifacts.py",
+        "session.py",
     }
     result = _run(["git", "status", "--porcelain", "src/taketurn/"])
     # Act

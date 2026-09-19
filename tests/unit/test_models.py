@@ -345,6 +345,8 @@ def test_session_record_m1_persisted_subset_only() -> None:
         "schema_version",
         "closed_at",
         "token",
+        "capabilities",
+        "cancel_scope_id",
         "extra",
     }
 

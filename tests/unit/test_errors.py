@@ -136,11 +136,11 @@ def test_m1_error_reachability_exhaustiveness() -> None:
         "StorageContainmentError",
         "StorageEntryNotFoundError",
         "SchemaVersionError",
+        "SessionTargetError",
     }
     for unreachable in (
         "SessionNotFoundError",
         "SessionClosedError",
-        "SessionTargetError",
         "TargetOperationError",
         "CapabilityUnavailableError",
         "ConnectionNotFoundError",

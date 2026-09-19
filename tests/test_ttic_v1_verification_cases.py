@@ -32,7 +32,7 @@ def _load_probe(name: str, rel: str):
 listener = _load_probe("ttic_listener_sketch", "probes/ttic/listener_sketch.py")
 client = _load_probe("ttic_client_sketch", "probes/ttic/client_sketch.py")
 
-from test_ttic_v1_examples import validate_ttic_message  # noqa: E402
+from tests.test_ttic_v1_examples import validate_ttic_message  # noqa: E402
 
 
 def _state(**kw):
@@ -377,6 +377,7 @@ def test_adr013_boundary_and_probe_isolation():
         "_logging.py",
         "config.py",
         "artifacts.py",
+        "session.py",
     }
     src = ROOT / "src" / "taketurn"
     py_files = (

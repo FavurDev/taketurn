@@ -227,6 +227,7 @@ def test_doc_11_adr_013_boundary_clean():
         "_logging.py",
         "config.py",
         "artifacts.py",
+        "session.py",
     }
     src = SRC_DIR
     # Act

@@ -162,6 +162,49 @@ def test_clean_venv_facade_storage_root_initialization(tmp_path: Path) -> None:
     }
 
 
+def test_clean_venv_fixtures_not_importable(tmp_path: Path) -> None:
+    # Arrange
+    venv_dir = tmp_path / "clean_venv"
+    wheels = sorted(glob.glob("dist/taketurn-*.whl"))
+    assert wheels, "wheel must exist in dist/"
+    r = subprocess.run(
+        [sys.executable, "-m", "venv", str(venv_dir)],
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert r.returncode == 0, r.stderr
+    python_exe = str(_venv_python(venv_dir))
+    r = subprocess.run(
+        [python_exe, "-m", "pip", "install", "--no-deps", wheels[-1]],
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert r.returncode == 0, r.stderr
+    # Act
+    probe = (
+        "import importlib, sys; "
+        "mods = ['tests', 'tests.fixtures', 'tests.fixtures.fake_target', "
+        "'fake_target', 'fake_mcp_target']; "
+        "bad = []; "
+        "exec('def _missing(m):\\n try:\\n  importlib.import_module(m)\\n  return False\\n"
+        " except ModuleNotFoundError:\\n  return True\\n'); "
+        "[bad.append(m) for m in mods if not _missing(m)]; "
+        "print('unexpectedly importable:', bad); "
+        "sys.exit(0 if not bad else 1)"
+    )
+    r = subprocess.run(
+        [python_exe, "-c", probe],
+        capture_output=True,
+        text=True,
+        timeout=60,
+        cwd=str(tmp_path),
+    )
+    # Assert
+    assert r.returncode == 0, r.stderr + r.stdout
+
+
 def test_clean_venv_transcript_artifact_structure() -> None:
     # Arrange
     path = Path("docs/discovery/phase-2-sprint-1-clean-venv-transcript.md")

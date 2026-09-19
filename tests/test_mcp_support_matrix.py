@@ -193,6 +193,7 @@ def test_clean_workspace_no_src_taketurn_created():
         "_logging.py",
         "config.py",
         "artifacts.py",
+        "session.py",
     }
     base = SRC_DIR
     # Act

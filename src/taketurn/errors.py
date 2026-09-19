@@ -83,6 +83,26 @@ class StorageEntryNotFoundError(TakeTurnError):
         super().__init__(msg)
 
 
+class SessionTargetError(TakeTurnError):
+    """Raised when a session target violates its contract."""
+
+    code: ClassVar[str] = "TT-082"
+
+    def __init__(self, contract_clause: str, message: str = "") -> None:
+        """Initialise with the violated contract clause and optional detail.
+
+        Args:
+            contract_clause: Contract clause that was violated.
+            message: Optional additional detail.
+        """
+        self.contract_clause: str = contract_clause
+        if message:
+            msg = f"Session target contract violation: {contract_clause} ({message})"
+        else:
+            msg = f"Session target contract violation: {contract_clause}"
+        super().__init__(msg)
+
+
 class SchemaVersionError(TakeTurnError):
     """Raised for unsupported persisted schema versions."""
 
