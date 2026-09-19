@@ -234,6 +234,37 @@ def test_cli_argument_validation_fail_fast(args):
         probe.parse_arguments(args)
 
 
+@pytest.mark.parametrize(("mode", "expected_code"), [
+    ("invalid_token", -32000),
+    ("wrong_session", -32001),
+    ("unsupported_version", -32600),
+    ("malformed_json", -32700),
+    ("unknown_request_id", -32600),
+    ("duplicate_response", -32600),
+    ("oversized_message", -32002),
+])
+def test_failure_mode_verdict_transcript_regex_contract(capsys, mode, expected_code):
+    """Failure-mode verdict lines must match VERDICT_RE (red phase)."""
+    # Arrange
+    probe = load_probe()
+    method = probe.FAILURE_METHOD[mode]
+    parsed = probe.ParsedResponse(
+        is_protocol_error=True,
+        is_tool_error=False,
+        error_code=expected_code,
+        error_message="Simulated error",
+    )
+    case = mode + "_case"
+    # Act
+    verdict = probe.classify_verdict(case, method, parsed, mode)
+    probe.emit_verdict(verdict)
+    out = capsys.readouterr().out.strip()
+    # Assert
+    assert verdict.status == "PASS"
+    assert "-" not in verdict.observed
+    assert VERDICT_RE.match(out), f"bad verdict line: {out!r}"
+
+
 def test_verdict_transcript_regex_contract(capsys):
     """TEST-7: verdict transcript regex contract."""
     # Arrange

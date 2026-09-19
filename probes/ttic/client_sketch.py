@@ -357,6 +357,26 @@ def parse_response(raw_message: str | bytes) -> ParsedResponse:
     )
 
 
+def sanitize_token(raw_value: Any, fallback: str = "FAILURE", max_len: int = 64) -> str:
+    """Sanitize a value into a VERDICT_RE-compliant token.
+
+    Args:
+        raw_value: Arbitrary string or integer input to normalize.
+        fallback: Token returned when input is empty or sanitizes to empty.
+        max_len: Maximum token length before per-character sanitization.
+
+    Returns:
+        Token matching ^[a-zA-Z0-9_]+$.
+    """
+    text_val = "" if raw_value is None else str(raw_value)
+    if not text_val:
+        return fallback
+    truncated_val = text_val.replace(" ", "_")[:max_len]
+    clean_chars = [c if c.isalnum() or c == "_" else "_" for c in truncated_val]
+    result = "".join(clean_chars)
+    return result or fallback
+
+
 def classify_verdict(
     case_name: str, method: str, parsed: ParsedResponse, expected_status: str
 ) -> Verdict:
@@ -376,17 +396,14 @@ def classify_verdict(
             return Verdict(
                 case=case_name, method=method, observed="SUCCESS", status="PASS"
             )
-        observed = (parsed.error_message or "FAILURE").replace(" ", "_")[
-            :64
-        ] or "FAILURE"
-        observed = "".join(c if c.isalnum() or c == "_" else "_" for c in observed)
+        observed = sanitize_token(parsed.error_message, fallback="FAILURE")
         return Verdict(case=case_name, method=method, observed=observed, status="FAIL")
     expected_code = EXPECTED_CODES.get(expected_status)
     if parsed.is_protocol_error and parsed.error_code == expected_code:
         return Verdict(
             case=case_name,
             method=method,
-            observed=f"REJECTED_CODE_{parsed.error_code}",
+            observed=sanitize_token(f"REJECTED_CODE_{abs(parsed.error_code)}"),
             status="PASS",
         )
     return Verdict(
