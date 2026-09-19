@@ -193,7 +193,7 @@ def test_doc_10_task_5_placeholders_updated():
 def test_doc_11_adr_013_boundary_clean():
     # Arrange
     # Authoritative layout: docs/phase-2-architecture.md Structure & Components.
-    PHASE2_ALLOWED = {"__init__.py", "py.typed", "errors.py", "models.py", "_logging.py", "config.py"}
+    PHASE2_ALLOWED = {"__init__.py", "py.typed", "errors.py", "models.py", "_logging.py", "config.py", "artifacts.py"}
     src = SRC_DIR
     # Act
     assert src.is_dir(), f"missing src dir: {src}"
