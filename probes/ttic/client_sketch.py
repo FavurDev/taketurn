@@ -5,6 +5,11 @@ performs taketurn/register handshake, tools/list and tools/call, and
 exercises contract failure modes. Stdlib + websockets only (ADR-013).
 """
 
+# CHANGELOG:
+# - Sprint 4 (remediation 80b8513): added sanitize_token shared helper and fixed
+#   failure-mode verdict tokens to be VERDICT_RE-compliant.
+# - Sprint 5 Task 4 (TD-002): removed dead assignment in client sketch.
+
 import argparse
 import asyncio
 import json

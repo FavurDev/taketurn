@@ -5,6 +5,11 @@ Headless: MockTransportConnection test double only, no live sockets.
 All tests FAIL while the probe module is absent (red phase).
 """
 
+# CHANGELOG:
+# - Sprint 4 (remediation 80b8513): added 7-mode parametrized VERDICT_RE
+#   conformance test for failure-mode verdict lines.
+# - Sprint 5 Task 4 (TD-001): added README-CLI consistency regression test.
+
 from __future__ import annotations
 
 import ast
