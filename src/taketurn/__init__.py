@@ -19,14 +19,19 @@ from taketurn.errors import (
     TakeTurnError,
 )
 from taketurn.models import (
+    CleanupWarning,
+    CloseReport,
     ConnectionDefinition,
     ConnectionId,
     OperationTiming,
+    ResourceKind,
     SecretToken,
     SessionId,
     SessionRecord,
     SessionStatus,
+    SessionSummary,
 )
+from taketurn.session import SessionTarget
 
 try:
     __version__ = _pkg_version("taketurn")
@@ -90,4 +95,9 @@ __all__: list[str] = [
     "OperationTiming",
     "ConnectionDefinition",
     "SessionRecord",
+    "SessionSummary",
+    "CloseReport",
+    "CleanupWarning",
+    "ResourceKind",
+    "SessionTarget",
 ]

@@ -66,6 +66,229 @@ class SessionStatus(str, Enum):
     CLOSED = "CLOSED"
 
 
+SESSION_ID_PREFIX: str = "ses_"
+CONNECTION_ID_PREFIX: str = "con_"
+SESSION_ID_HEX_LEN: int = 32
+TOKEN_BYTES: int = 32
+SUPPORTED_SCHEMA_VERSION: int = 1
+SESSION_STORAGE_PREFIX: str = "sessions/"
+
+
+class ResourceKind(str, Enum):
+    """Kinds of TakeTurn-owned releasable resources."""
+
+    TASK = "TASK"
+    LOCK = "LOCK"
+    FILE_HANDLE = "FILE_HANDLE"
+    TOKEN = "TOKEN"
+    INPUT_HOLD = "INPUT_HOLD"
+
+
+@dataclass(frozen=True)
+class CleanupWarning:
+    """Captured releaser failure; never raised."""
+
+    kind: ResourceKind
+    handle: str
+    message: str
+    schema_version: int = 1
+
+    SUPPORTED_SCHEMA_VERSION: ClassVar[int] = 1
+
+    def to_dict(self) -> dict[str, object]:
+        """Serialize including schema_version."""
+        return {
+            "schema_version": self.schema_version,
+            "kind": self.kind.value,
+            "handle": self.handle,
+            "message": self.message,
+        }
+
+    @classmethod
+    def from_dict(cls, payload: Mapping[str, object]) -> CleanupWarning:
+        """Parse a CleanupWarning; preserves contract on version and types."""
+        if not isinstance(payload, Mapping):
+            raise ValueError("payload must be a mapping")
+        schema_ver = _require_schema_version(payload, 1)
+        kind_raw = payload.get("kind")
+        if not isinstance(kind_raw, str):
+            raise ValueError("kind must be a string")
+        try:
+            kind = ResourceKind(kind_raw)
+        except ValueError as exc:
+            raise ValueError(
+                f"kind must be one of {[k.value for k in ResourceKind]}"
+            ) from exc
+        handle = payload.get("handle")
+        if not isinstance(handle, str) or not handle:
+            raise ValueError("handle must be a non-empty string")
+        message = payload.get("message")
+        if not isinstance(message, str):
+            raise ValueError("message must be a string")
+        return CleanupWarning(
+            kind=kind, handle=handle, message=message, schema_version=schema_ver
+        )
+
+
+@dataclass(frozen=True)
+class SessionSummary:
+    """Lightweight public projection; never carries the token."""
+
+    session_id: SessionId
+    status: SessionStatus
+    origin: Literal["created", "attached"]
+    target_key: str
+    created_at: datetime
+    resource_count: int = 0
+    schema_version: int = 1
+    extra: dict[str, object] = field(default_factory=dict)
+
+    SUPPORTED_SCHEMA_VERSION: ClassVar[int] = 1
+
+    def to_dict(self) -> dict[str, object]:
+        """Serialize including schema_version."""
+        payload: dict[str, object] = {
+            "schema_version": self.schema_version,
+            "session_id": str(self.session_id),
+            "status": self.status.value,
+            "origin": self.origin,
+            "target_key": self.target_key,
+            "created_at": self.created_at.isoformat(),
+            "resource_count": self.resource_count,
+        }
+        for key, value in self.extra.items():
+            if key not in payload:
+                payload[key] = value
+        return payload
+
+    @classmethod
+    def from_dict(cls, payload: Mapping[str, object]) -> SessionSummary:
+        """Parse a SessionSummary with version and type contracts."""
+        if not isinstance(payload, Mapping):
+            raise ValueError("payload must be a mapping")
+        schema_ver = _require_schema_version(payload, 1)
+        session_id = payload.get("session_id")
+        if not isinstance(session_id, str) or not session_id:
+            raise ValueError("session_id must be a non-empty string")
+        status_raw = payload.get("status")
+        if not isinstance(status_raw, str):
+            raise ValueError("status must be a string")
+        try:
+            status = SessionStatus(status_raw)
+        except ValueError as exc:
+            raise ValueError(
+                f"status must be one of {[s.value for s in SessionStatus]}"
+            ) from exc
+        origin_raw = payload.get("origin")
+        if origin_raw not in ("created", "attached"):
+            raise ValueError("origin must be 'created' or 'attached'")
+        origin: Literal["created", "attached"] = origin_raw
+        target_key = payload.get("target_key")
+        if not isinstance(target_key, str) or not target_key:
+            raise ValueError("target_key must be a non-empty string")
+        created_at = _parse_created_at(payload.get("created_at"))
+        resource_count = payload.get("resource_count", 0)
+        if (
+            isinstance(resource_count, bool)
+            or not isinstance(resource_count, int)
+            or resource_count < 0
+        ):
+            raise ValueError("resource_count must be a non-negative integer")
+        known_keys = {
+            "schema_version",
+            "session_id",
+            "status",
+            "origin",
+            "target_key",
+            "created_at",
+            "resource_count",
+        }
+        extra = {k: v for k, v in payload.items() if k not in known_keys}
+        return SessionSummary(
+            session_id=SessionId(session_id),
+            status=status,
+            origin=origin,
+            target_key=target_key,
+            created_at=created_at,
+            resource_count=resource_count,
+            schema_version=schema_ver,
+            extra=extra,
+        )
+
+
+@dataclass(frozen=True)
+class CloseReport:
+    """Return value of close(); idempotence and warnings as observable facts."""
+
+    session_id: SessionId
+    already_closed: bool = False
+    released: tuple[str, ...] = ()
+    warnings: tuple[CleanupWarning, ...] = ()
+    schema_version: int = 1
+    extra: dict[str, object] = field(default_factory=dict)
+
+    SUPPORTED_SCHEMA_VERSION: ClassVar[int] = 1
+
+    def to_dict(self) -> dict[str, object]:
+        """Serialize including schema_version."""
+        payload: dict[str, object] = {
+            "schema_version": self.schema_version,
+            "session_id": str(self.session_id),
+            "already_closed": self.already_closed,
+            "released": [str(r) for r in self.released],
+            "warnings": [w.to_dict() for w in self.warnings],
+        }
+        for key, value in self.extra.items():
+            if key not in payload:
+                payload[key] = value
+        return payload
+
+    @classmethod
+    def from_dict(cls, payload: Mapping[str, object]) -> CloseReport:
+        """Parse a CloseReport with version and type contracts."""
+        if not isinstance(payload, Mapping):
+            raise ValueError("payload must be a mapping")
+        schema_ver = _require_schema_version(payload, 1)
+        session_id = payload.get("session_id")
+        if not isinstance(session_id, str) or not session_id:
+            raise ValueError("session_id must be a non-empty string")
+        already_closed = payload.get("already_closed", False)
+        if not isinstance(already_closed, bool):
+            raise ValueError("already_closed must be a boolean")
+        released_raw = payload.get("released", [])
+        if not isinstance(released_raw, list):
+            raise ValueError("released must be a list")
+        released: tuple[str, ...] = tuple(
+            r for r in released_raw if isinstance(r, str)
+        )
+        if len(released) != len(released_raw):
+            raise ValueError("released must be a list of strings")
+        warnings_raw = payload.get("warnings", [])
+        if not isinstance(warnings_raw, list):
+            raise ValueError("warnings must be a list")
+        known_keys = {
+            "schema_version",
+            "session_id",
+            "already_closed",
+            "released",
+            "warnings",
+        }
+        extra = {k: v for k, v in payload.items() if k not in known_keys}
+        parsed_warnings: list[CleanupWarning] = []
+        for w in warnings_raw:
+            if not isinstance(w, Mapping):
+                raise ValueError("warnings must be a list of mappings")
+            parsed_warnings.append(CleanupWarning.from_dict(w))
+        return CloseReport(
+            session_id=SessionId(session_id),
+            already_closed=already_closed,
+            released=released,
+            warnings=tuple(parsed_warnings),
+            schema_version=schema_ver,
+            extra=extra,
+        )
+
+
 @dataclass(frozen=True)
 class OperationTiming:
     """Universal operation timing contract with construction validation."""
@@ -249,6 +472,8 @@ class SessionRecord:
     schema_version: int = 1
     closed_at: datetime | None = None
     token: SecretToken | None = None
+    capabilities: dict[str, object] | None = None
+    cancel_scope_id: str = ""
     extra: dict[str, object] = field(default_factory=dict)
 
     SUPPORTED_SCHEMA_VERSION: ClassVar[int] = 1
@@ -269,6 +494,8 @@ class SessionRecord:
             "closed_at": self.closed_at.isoformat()
             if self.closed_at is not None
             else None,
+            "capabilities": self.capabilities,
+            "cancel_scope_id": self.cancel_scope_id,
         }
         for key, value in self.extra.items():
             if key not in payload and key != "token":
@@ -330,6 +557,15 @@ class SessionRecord:
                     "closed_at must be a valid ISO 8601 datetime string"
                 ) from exc
 
+        capabilities_raw = payload.get("capabilities", None)
+        capabilities: dict[str, object] | None = None
+        if capabilities_raw is not None:
+            if not isinstance(capabilities_raw, Mapping):
+                raise ValueError("capabilities must be a mapping or None")
+            capabilities = dict(capabilities_raw)
+        cancel_scope_raw = payload.get("cancel_scope_id", "")
+        if not isinstance(cancel_scope_raw, str):
+            raise ValueError("cancel_scope_id must be a string")
         known_keys = {
             "schema_version",
             "session_id",
@@ -339,6 +575,8 @@ class SessionRecord:
             "created_at",
             "closed_at",
             "token",
+            "capabilities",
+            "cancel_scope_id",
         }
         extra = {k: v for k, v in payload.items() if k not in known_keys}
         return SessionRecord(
@@ -350,5 +588,7 @@ class SessionRecord:
             schema_version=schema_ver,
             closed_at=closed_at,
             token=None,
+            capabilities=capabilities,
+            cancel_scope_id=cancel_scope_raw,
             extra=extra,
         )
