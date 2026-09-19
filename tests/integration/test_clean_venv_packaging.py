@@ -1,0 +1,179 @@
+"""Red-phase packaging integration suite (Sprint 1 Task 8, TEST-PKG-01..05 + 08)."""
+
+from __future__ import annotations
+
+import glob
+import json
+import os
+import subprocess
+import sys
+import zipfile
+from pathlib import Path
+
+try:
+    import tomllib
+except ModuleNotFoundError:
+    import tomli as tomllib  # type: ignore[no-redef]
+
+
+def _load_pyproject() -> dict:
+    """Load the project pyproject.toml mapping."""
+    # Arrange helper
+    path = Path("pyproject.toml")
+    with path.open("rb") as fh:
+        return tomllib.load(fh)
+
+
+def _venv_python(venv_dir: Path) -> Path:
+    """Return the venv interpreter path for this platform."""
+    if os.name == "nt":
+        return venv_dir / "Scripts" / "python.exe"
+    return venv_dir / "bin" / "python"
+
+
+def test_pyproject_toml_syntax_and_pep621_requires_python() -> None:
+    # Arrange
+    # Act
+    data = _load_pyproject()
+    # Assert
+    assert data["project"]["requires-python"] == ">=3.13"
+    assert data["tool"]["poetry"]["dependencies"]["python"] == "^3.13"
+    assert "mcp==2.2.0" in data["project"]["dependencies"]
+    assert "loguru>=0.7,<0.8" in data["project"]["dependencies"]
+    assert data["tool"]["poetry"]["dependencies"]["mcp"] == "==2.2.0"
+
+
+def test_td003_dependency_declarations() -> None:
+    # Arrange
+    data = _load_pyproject()
+    # Act
+    runtime = data["project"]["dependencies"]
+    poetry_runtime = data["tool"]["poetry"]["dependencies"]
+    ttic = data["project"]["optional-dependencies"]["ttic"]
+    dev = data["tool"]["poetry"]["group"]["dev"]["dependencies"]
+    # Assert
+    assert not any("websockets" in d for d in runtime)
+    assert not any("jsonschema" in d for d in runtime)
+    assert "websockets" not in poetry_runtime
+    assert "jsonschema" not in poetry_runtime
+    assert any("websockets" in d for d in ttic)
+    assert any("jsonschema" in d for d in ttic)
+    assert "websockets" in dev
+    assert "jsonschema" in dev
+    assert poetry_runtime.get("mcp") == "==2.2.0"
+
+
+def test_wheel_build_contains_py_typed_and_metadata() -> None:
+    # Arrange
+    wheels = sorted(glob.glob("dist/taketurn-*.whl"))
+    assert wheels, "wheel must exist in dist/"
+    # Act
+    with zipfile.ZipFile(wheels[-1]) as zf:
+        namelist = zf.namelist()
+        metas = [n for n in namelist if n.endswith("/METADATA")]
+        content = zf.read(metas[0]).decode("utf-8") if metas else ""
+    # Assert
+    assert "taketurn/py.typed" in namelist
+    assert "taketurn/__init__.py" in namelist
+    assert "Requires-Python: >=3.13" in content
+    assert "Requires-Dist: loguru" in content
+    assert ("Requires-Dist: mcp (==2.2.0)" in content) or (
+        "Requires-Dist: mcp == 2.2.0" in content
+    )
+    for line in content.splitlines():
+        if line.startswith("Requires-Dist:") and (
+            "websockets" in line or "jsonschema" in line
+        ):
+            assert (
+                "extra ==" in line
+            ), "websockets/jsonschema must be extra-gated, never unconditional runtime deps"
+
+
+def test_clean_venv_install_and_facade_import(tmp_path: Path) -> None:
+    # Arrange
+    venv_dir = tmp_path / "clean_venv"
+    wheels = sorted(glob.glob("dist/taketurn-*.whl"))
+    assert wheels, "wheel must exist in dist/"
+    r = subprocess.run(
+        [sys.executable, "-m", "venv", str(venv_dir)],
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert r.returncode == 0, r.stderr
+    python_exe = str(_venv_python(venv_dir))
+    assert Path(python_exe).is_file()
+    r = subprocess.run(
+        [python_exe, "-m", "pip", "install", "--no-deps", wheels[-1]],
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert r.returncode == 0, r.stderr
+    # Act
+    script = "import sys, taketurn; print([m for m in ('websockets', 'jsonschema', 'probes') if m in sys.modules])"
+    r = subprocess.run(
+        [python_exe, "-c", script], capture_output=True, text=True, timeout=60
+    )
+    # Assert
+    assert r.returncode == 0, r.stderr
+    assert r.stdout.strip() == "[]"
+
+
+def test_clean_venv_facade_storage_root_initialization(tmp_path: Path) -> None:
+    # Arrange
+    venv_dir = tmp_path / "clean_venv"
+    store = tmp_path / "proof_storage"
+    store.mkdir()
+    wheels = sorted(glob.glob("dist/taketurn-*.whl"))
+    assert wheels, "wheel must exist in dist/"
+    r = subprocess.run(
+        [sys.executable, "-m", "venv", str(venv_dir)],
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert r.returncode == 0, r.stderr
+    python_exe = str(_venv_python(venv_dir))
+    r = subprocess.run(
+        [python_exe, "-m", "pip", "install", "--no-deps", wheels[-1]],
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert r.returncode == 0, r.stderr
+    # Act
+    script = (
+        "from taketurn import TakeTurn; "
+        f"tt = TakeTurn(storage_root=r'{store}'); "
+        "print(tt.config.storage_root)"
+    )
+    r = subprocess.run(
+        [python_exe, "-c", script], capture_output=True, text=True, timeout=60
+    )
+    # Assert
+    assert r.returncode == 0, r.stderr
+    assert (store / "connections").is_dir() is True
+    assert (store / "sessions").is_dir() is True
+    assert (store / "runs").is_dir() is True
+    assert (store / "layout.json").is_file() is True
+    assert json.loads((store / "layout.json").read_text(encoding="utf-8")) == {
+        "layout_version": 1
+    }
+
+
+def test_clean_venv_transcript_artifact_structure() -> None:
+    # Arrange
+    path = Path("docs/discovery/phase-2-sprint-1-clean-venv-transcript.md")
+    # Act
+    content = path.read_text(encoding="utf-8")
+    # Assert
+    assert "## Wheel Build" in content
+    assert "## Clean Venv Creation" in content
+    assert "## Package Installation" in content
+    assert "## Facade Execution & Storage Layout Verification" in content
+    assert "connections/" in content
+    assert "sessions/" in content
+    assert "runs/" in content
+    assert "layout.json" in content
+    assert '{"layout_version": 1}' in content
