@@ -1,0 +1,97 @@
+"""TakeTurn typed exception taxonomy (M1 subset: TT-001, TT-070..TT-073).
+
+Leaf module: imports standard library only; nothing from taketurn.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import ClassVar
+
+
+class TakeTurnError(Exception):
+    """Base class for all TakeTurn exceptions."""
+
+    code: ClassVar[str] = "TT-001"
+
+    def __init__(self, message: str) -> None:
+        """Store message and initialise with formatted string.
+
+        Args:
+            message: Human-readable explanation.
+        """
+        self.message: str = message
+        super().__init__(f"[{self.code}] {message}")
+
+
+class StorageRootError(TakeTurnError):
+    """Raised when storage_root is invalid."""
+
+    code: ClassVar[str] = "TT-070"
+
+    def __init__(self, resolved_path: Path, reason: str = "") -> None:
+        """Initialise with resolved path and optional reason.
+
+        Args:
+            resolved_path: Fully resolved absolute path that failed validation.
+            reason: Optional explanation of the failure.
+        """
+        self.resolved_path: Path = resolved_path
+        self.reason: str = reason
+        if reason:
+            msg = f"Invalid storage root '{resolved_path}': {reason}"
+        else:
+            msg = f"Invalid storage root '{resolved_path}'"
+        super().__init__(msg)
+
+
+class StorageContainmentError(TakeTurnError):
+    """Raised when a path escapes the storage root."""
+
+    code: ClassVar[str] = "TT-071"
+
+    def __init__(self, relative_path: Path | str, storage_root: Path) -> None:
+        """Initialise with escaping path and configured root.
+
+        Args:
+            relative_path: Relative path input that escaped the root.
+            storage_root: Configured root path that was escaped.
+        """
+        self.relative_path: Path | str = relative_path
+        self.storage_root: Path = storage_root
+        msg = f"Path '{relative_path}' escapes storage root '{storage_root}'"
+        super().__init__(msg)
+
+
+class StorageEntryNotFoundError(TakeTurnError):
+    """Raised when a JSON storage entry does not exist."""
+
+    code: ClassVar[str] = "TT-072"
+
+    def __init__(self, relative_path: Path | str) -> None:
+        """Initialise with the missing entry path.
+
+        Args:
+            relative_path: Relative path of the missing entry.
+        """
+        self.relative_path: Path | str = relative_path
+        msg = f"Storage entry not found at '{relative_path}'"
+        super().__init__(msg)
+
+
+class SchemaVersionError(TakeTurnError):
+    """Raised for unsupported persisted schema versions."""
+
+    code: ClassVar[str] = "TT-073"
+
+    def __init__(self, payload_version: int, supported_version: int) -> None:
+        """Initialise with payload and supported versions.
+
+        Args:
+            payload_version: Schema version parsed from the payload.
+            supported_version: Maximum supported major schema version.
+        """
+        self.payload_version: int = payload_version
+        self.supported_version: int = supported_version
+        msg = f"Unsupported schema version {payload_version} (supported major version is {supported_version})"
+        super().__init__(msg)

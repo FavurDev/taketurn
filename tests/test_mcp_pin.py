@@ -173,14 +173,23 @@ def test_env5_conventional_commit():
 
 def test_env6_no_library_code_boundary():
     # Arrange
+    # Authoritative layout: docs/phase-2-architecture.md Structure & Components.
+    PHASE2_ALLOWED = {"__init__.py", "py.typed", "errors.py", "models.py", "_logging.py"}
     result = _run(["git", "status", "--porcelain", "src/taketurn/"])
     # Act
     output = result.stdout.strip()
-    files = sorted(p.relative_to(ROOT).as_posix() for p in (ROOT / "src" / "taketurn").glob("*"))
+    files = sorted(
+        p.relative_to(ROOT).as_posix()
+        for p in (ROOT / "src" / "taketurn").glob("*")
+        if p.name != "__pycache__" and not p.name.endswith(".pyc")
+    )
+    names = [p.split("/")[-1] for p in files]
     # Assert
     assert result.returncode == 0
-    assert output == "", f"ADR-013 violation: {output!r}"
-    assert files == ["src/taketurn/__init__.py"], f"unexpected files under src/taketurn/: {files}"
+    assert set(names) <= PHASE2_ALLOWED, f"unexpected files under src/taketurn/: {files}"
+    assert "src/taketurn/__init__.py" in files
+    tracked = [ln for ln in output.splitlines() if ln.strip() and not any(a in ln for a in PHASE2_ALLOWED)]
+    assert tracked == [], f"ADR-013 violation: {output!r}"
 
 
 def test_env7_lock_pin_runtime_consistency():

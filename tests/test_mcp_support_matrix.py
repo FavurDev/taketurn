@@ -180,11 +180,19 @@ def test_evidence_citations_and_preservation_contract():
 
 def test_clean_workspace_no_src_taketurn_created():
     # Arrange
+    # Authoritative layout: docs/phase-2-architecture.md Structure & Components.
+    PHASE2_ALLOWED = {"__init__.py", "py.typed", "errors.py", "models.py", "_logging.py"}
     base = SRC_DIR
     # Act
-    files = sorted(p.relative_to(base).as_posix() for p in base.rglob("*") if p.is_file()) if base.is_dir() else []
+    files = sorted(
+        p.relative_to(base).as_posix()
+        for p in base.rglob("*")
+        if p.is_file() and "__pycache__" not in p.parts and not p.name.endswith((".pyc", ".pyo"))
+    ) if base.is_dir() else []
     # Assert
-    assert files == ["__init__.py"], f"src/taketurn must contain only __init__.py, saw: {files}"
+    assert set(files) <= PHASE2_ALLOWED, f"src/taketurn must contain only Phase 2 modules, saw: {files}"
+    assert "__init__.py" in files
+    assert [f for f in files if f.endswith(".py") and f not in PHASE2_ALLOWED] == []
 
 
 def test_cross_check_with_version_pin_file():
