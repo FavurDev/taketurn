@@ -1,14 +1,13 @@
-"""Demo carrier tests for Sprint 3 Task 7 (TEST 1-6, red phase).
+"""Demo carrier tests for Phase 2 Sprint 4 Task 8 (TEST 1-6).
 
-Headless suite verifying the extended two-session timed demo carrier.
-Expected to FAIL red until demos/session_lifecycle_demo.py is extended.
+Headless suite verifying the extended demo carrier with MCP connection
+registration (Step 1b/9b) and dual phase2 evidence artifacts.
+Green-phase suite: all six tests pass against the extended carrier.
 """
-
-# CHANGELOG:
-# - Sprint 3 fix cycle: ruff format applied (reflow only, no logic changes).
 
 from __future__ import annotations
 
+import re
 import sys
 from pathlib import Path
 
@@ -37,6 +36,8 @@ def test_demo_carrier_runs_headlessly_and_emits_valid_result(tmp_path: Path) -> 
     assert res.target_release_count == 2
     assert (evidence_dir / "session_lifecycle_transcript.txt").is_file() is True
     assert (evidence_dir / "session_storage_tree.txt").is_file() is True
+    assert (evidence_dir / "phase2_transcript.txt").is_file() is True
+    assert (evidence_dir / "phase2_storage_tree.txt").is_file() is True
 
 
 def test_demo_transcript_omits_tokens_and_absolute_paths(tmp_path: Path) -> None:
@@ -45,9 +46,7 @@ def test_demo_transcript_omits_tokens_and_absolute_paths(tmp_path: Path) -> None
     evidence_dir = tmp_path / "evidence"
     # Act
     res = run_demo(storage_root=storage_root, output_dir=evidence_dir)
-    transcript = (evidence_dir / "session_lifecycle_transcript.txt").read_text(
-        encoding="utf-8"
-    )
+    transcript = (evidence_dir / "phase2_transcript.txt").read_text(encoding="utf-8")
     # Assert
     assert res.session_id in transcript
     assert res.session_id_2 in transcript
@@ -56,16 +55,18 @@ def test_demo_transcript_omits_tokens_and_absolute_paths(tmp_path: Path) -> None
     assert str(tmp_path) not in transcript
 
 
-def test_demo_storage_tree_contains_expected_session_json(tmp_path: Path) -> None:
+def test_demo_storage_tree_contains_expected_entries(tmp_path: Path) -> None:
     # Arrange
     storage_root = tmp_path / "storage"
     evidence_dir = tmp_path / "evidence"
     # Act
     res = run_demo(storage_root=storage_root, output_dir=evidence_dir)
-    tree_text = (evidence_dir / "session_storage_tree.txt").read_text(encoding="utf-8")
+    tree_text = (evidence_dir / "phase2_storage_tree.txt").read_text(encoding="utf-8")
     # Assert
     assert f"sessions/{res.session_id}.json" in tree_text
     assert f"sessions/{res.session_id_2}.json" in tree_text
+    assert "connections/" in tree_text
+    assert any("connections/con_" in line for line in tree_text.splitlines())
     assert "layout.json" in tree_text
 
 
@@ -84,32 +85,36 @@ def test_demo_carrier_deterministic_transcript_structure(tmp_path: Path) -> None
         norm_1 = line_1.replace(res_1.session_id, "SES_A").replace(
             res_1.session_id_2, "SES_B"
         )
+        norm_1 = re.sub(r"con_[0-9a-fA-F]+", "CONN_ID", norm_1)
         norm_2 = line_2.replace(res_2.session_id, "SES_A").replace(
             res_2.session_id_2, "SES_B"
         )
+        norm_2 = re.sub(r"con_[0-9a-fA-F]+", "CONN_ID", norm_2)
         assert norm_1 == norm_2
 
 
-def test_demo_transcript_reflects_timed_execution_and_isolation(
-    tmp_path: Path,
-) -> None:
+def test_demo_transcript_reflects_connection_and_isolation(tmp_path: Path) -> None:
     # Arrange
     storage_root = tmp_path / "storage"
     # Act
     res = run_demo(storage_root=storage_root, output_dir=None)
     # Assert
     assert any(
+        "[CONNECTION REGISTER] Registered MCP connection 'demo_mcp_conn'" in line
+        for line in res.transcript
+    )
+    assert any(
         "[TIMING] Configured OperationTiming(before_ms=5, after_ms=5)" in line
         for line in res.transcript
     )
     assert any(
-        "[EXECUTE 1] Status=ok, op=process_task, call_index=1, "
-        "before_ms=5, after_ms=5" in line
+        "[EXECUTE 1] Status=ok, op=process_task, call_index=1, before_ms=5, after_ms=5"
+        in line
         for line in res.transcript
     )
     assert any(
-        "[EXECUTE 2] Status=ok, op=secondary_task, call_index=1, "
-        "before_ms=5, after_ms=5" in line
+        "[EXECUTE 2] Status=ok, op=secondary_task, call_index=1, before_ms=5, after_ms=5"
+        in line
         for line in res.transcript
     )
     assert any(
@@ -118,6 +123,9 @@ def test_demo_transcript_reflects_timed_execution_and_isolation(
     assert any(
         "[EXECUTE 2 CONTINUATION] Status=ok, op=continue_task, call_index=2" in line
         for line in res.transcript
+    )
+    assert any(
+        "[CONNECTION LIST] Registered count=1" in line for line in res.transcript
     )
 
 
@@ -130,3 +138,5 @@ def test_demo_main_cli_returns_zero(
     exit_code = main()
     # Assert
     assert exit_code == 0
+    assert (tmp_path / "evidence" / "phase2_transcript.txt").is_file() is True
+    assert (tmp_path / "evidence" / "phase2_storage_tree.txt").is_file() is True

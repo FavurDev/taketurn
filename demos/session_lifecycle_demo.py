@@ -1,9 +1,12 @@
-"""Session lifecycle demo carrier (Phase 2 Sprint 3 Task 7).
+"""Session lifecycle demo carrier (Phase 2 Sprint 4 Task 8).
 
 Drives the real public API end-to-end: StorageManager, SessionRegistry,
-two FakeTargets, timed execution via OperationTiming, ledger failing-releaser
-CleanupWarning, double-close idempotence, session isolation/continuation,
-and post-close target responsiveness. Emits deterministic evidence artifacts.
+ConnectionRegistry (Step 1b registration, Step 9b listing), two FakeTargets,
+timed execution via OperationTiming, ledger failing-releaser CleanupWarning,
+double-close idempotence, session isolation/continuation, and post-close
+target responsiveness. Emits deterministic evidence artifacts (dual
+phase2_transcript.txt / phase2_storage_tree.txt alongside legacy
+session_lifecycle_transcript.txt / session_storage_tree.txt).
 """
 
 from __future__ import annotations
@@ -12,12 +15,19 @@ import asyncio
 import sys
 import tempfile
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from taketurn.artifacts import StorageManager
-from taketurn.models import CloseReport, ResourceKind
+from taketurn.connections import ConnectionRegistry
+from taketurn.models import (
+    CloseReport,
+    ConnectionDefinition,
+    ConnectionId,
+    ResourceKind,
+)
 from taketurn.session import SessionRegistry
 from taketurn.timing import OperationTiming
 from tests.fixtures.fake_target import FakeTarget
@@ -65,8 +75,29 @@ def run_demo(storage_root: Path, output_dir: Path | None = None) -> DemoResult:
     # Step 1: Initialize Storage and Registry
     storage = StorageManager(storage_root)
     registry = SessionRegistry(storage_manager=storage)
+    conn_registry = ConnectionRegistry(storage_manager=storage)
     transcript.append(
-        "[INIT] StorageManager and SessionRegistry initialized over storage_root"
+        "[INIT] StorageManager, SessionRegistry, and ConnectionRegistry initialized over storage_root"
+    )
+
+    # Step 1b: Register MCP Connection Definition
+    definition = ConnectionDefinition(
+        connection_id=ConnectionId(""),
+        name="demo_mcp_conn",
+        provider_kind="mcp",
+        transport="stdio",
+        endpoint="python -m probes.mcp.fixture_server",
+        created_at=datetime.now(timezone.utc),
+        allow_remote=False,
+        secret_ref="env:DEMO_MCP_TOKEN",
+        protocol_version="2024-11-05",
+        extra={"purpose": "phase2_demo_proof"},
+    )
+    registered_conn_id = conn_registry.register(definition)
+    transcript.append(
+        f"[CONNECTION REGISTER] Registered MCP connection 'demo_mcp_conn': "
+        f"id={registered_conn_id}, transport=stdio, "
+        f"endpoint=python -m probes.mcp.fixture_server"
     )
 
     # Step 2: Create Two Targets and Two Sessions
@@ -175,6 +206,21 @@ def run_demo(storage_root: Path, output_dir: Path | None = None) -> DemoResult:
         f"[TARGET 2 RESPONSIVENESS] post_exec status={post_res_2['status']}, alive={target_2.alive}"
     )
 
+    # Step 9b: List Registered Connection Definitions
+    stored_definitions = conn_registry.list()
+    conn_summaries = [
+        {
+            "connection_id": str(d.connection_id),
+            "name": d.name,
+            "transport": d.transport,
+            "endpoint": d.endpoint,
+        }
+        for d in stored_definitions
+    ]
+    transcript.append(
+        f"[CONNECTION LIST] Registered count={len(stored_definitions)}, definitions={conn_summaries}"
+    )
+
     # Step 10: Enumerate Storage Tree and Persist Evidence Artifacts
     tree_lines: list[str] = []
     for p in sorted(storage_root.rglob("*")):
@@ -186,7 +232,13 @@ def run_demo(storage_root: Path, output_dir: Path | None = None) -> DemoResult:
         (output_dir / "session_lifecycle_transcript.txt").write_text(
             "\n".join(transcript) + "\n", encoding="utf-8"
         )
+        (output_dir / "phase2_transcript.txt").write_text(
+            "\n".join(transcript) + "\n", encoding="utf-8"
+        )
         (output_dir / "session_storage_tree.txt").write_text(
+            "\n".join(tree_lines) + "\n", encoding="utf-8"
+        )
+        (output_dir / "phase2_storage_tree.txt").write_text(
             "\n".join(tree_lines) + "\n", encoding="utf-8"
         )
 
