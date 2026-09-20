@@ -115,6 +115,10 @@ class CancelScope:
         """
         self._tasks.discard(task)
 
+    def is_empty(self) -> bool:
+        """Return True if this scope currently tracks no tasks."""
+        return len(self._tasks) == 0
+
     def cancel(self) -> None:
         """Cancel all registered tasks exactly once (idempotent)."""
         if self._is_cancelled:
@@ -235,7 +239,7 @@ class ConcurrencyCoordinator:
                 yield scope
         finally:
             async with self._table_lock:
-                if session_id in self._cancel_scopes and len(scope._tasks) == 0:
+                if session_id in self._cancel_scopes and scope.is_empty():
                     del self._cancel_scopes[session_id]
 
     def cancel(self, session_id: SessionId) -> None:

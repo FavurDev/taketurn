@@ -97,13 +97,9 @@ class CapabilitySnapshot:
     records: Mapping[Capability, CapabilityRecord]
 
 
-PHASE1_WINDOWS_EVIDENCE_TABLE: Mapping[Capability, CapabilityRecord]
-PHASE1_LINUX_EVIDENCE_TABLE: Mapping[Capability, CapabilityRecord]
-
-
-def _init_evidence_tables() -> None:
-    """Populate module evidence tables without top-level Call assignments."""
-    windows_records = {
+def _build_windows_records() -> dict[Capability, CapabilityRecord]:
+    """Build the Phase 1 Windows evidence records mapping."""
+    return {
         Capability.CAPTURE_GDI: CapabilityRecord(
             Capability.CAPTURE_GDI,
             True,
@@ -147,7 +143,11 @@ def _init_evidence_tables() -> None:
             "probes/windows/focus_and_input.py",
         ),
     }
-    linux_records = {
+
+
+def _build_linux_records() -> dict[Capability, CapabilityRecord]:
+    """Build the Phase 1 Linux evidence records mapping."""
+    return {
         Capability.ENUMERATE_WINDOWS: CapabilityRecord(
             Capability.ENUMERATE_WINDOWS,
             False,
@@ -177,11 +177,10 @@ def _init_evidence_tables() -> None:
             "docs/phase-1-architecture.md",
         ),
     }
-    globals()["PHASE1_WINDOWS_EVIDENCE_TABLE"] = _EvidenceTable(windows_records)
-    globals()["PHASE1_LINUX_EVIDENCE_TABLE"] = _EvidenceTable(linux_records)
 
 
-_init_evidence_tables()
+PHASE1_WINDOWS_EVIDENCE_TABLE: _EvidenceTable = _EvidenceTable(_build_windows_records())
+PHASE1_LINUX_EVIDENCE_TABLE: _EvidenceTable = _EvidenceTable(_build_linux_records())
 
 
 def default_phase1_snapshot_provider() -> CapabilitySnapshot:
@@ -193,7 +192,7 @@ def default_phase1_snapshot_provider() -> CapabilitySnapshot:
     return CapabilitySnapshot(
         platform="windows",
         backend="gdi",
-        records=PHASE1_WINDOWS_EVIDENCE_TABLE,  # noqa: F821
+        records=PHASE1_WINDOWS_EVIDENCE_TABLE,
     )
 
 

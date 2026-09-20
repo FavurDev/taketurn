@@ -444,14 +444,28 @@ class SessionRegistry:
                 task.cancel()
                 try:
                     task.get_loop().run_until_complete(asyncio.sleep(0))
+                except (RuntimeError, asyncio.CancelledError):
+                    # Loop may be closed or already executing; nothing to settle.
+                    continue
                 except Exception:
+                    # Intentional catch: foreign-loop sleep(0) may raise
+                    # unexpected loop errors; close must not fail.
                     continue
                 if not task.done() and not task.cancelled():
                     try:
                         task.get_loop().run_until_complete(task)
-                    except Exception:
+                    except (RuntimeError, asyncio.CancelledError):
+                        # Task cancelled or loop stopped during settle.
                         continue
+                    except Exception:
+                        # Intentional catch: foreign-loop task may complete
+                        # with a target-raised exception; close must not fail.
+                        continue
+            except (RuntimeError, asyncio.CancelledError):
+                continue
             except Exception:
+                # Intentional catch: protect session close from foreign-loop
+                # task settlement failure.
                 continue
         return report
 

@@ -10,6 +10,12 @@ _ALLOWED_SUBSCRIPT_ROOTS = frozenset(
     {"Callable", "Awaitable", "Union", "Literal", "Optional"}
 )
 _ALLOWED_SINGLETON_CALLS = frozenset({"compile", "frozenset"})
+# Immutable evidence containers: module-level UPPER_CASE construction calls whose
+# instances block every mutation path (all mutators raise TypeError), making them
+# effectively constant. Extended in Phase 2 Sprint 4 Task 7 for the explicit
+# PHASE1_*_EVIDENCE_TABLE constants in taketurn/capabilities.py, which replaced
+# dynamic globals() publication (the audit still rejects genuinely mutable state).
+_IMMUTABLE_CONTAINER_CALLS = frozenset({"_EvidenceTable"})
 
 
 def _func_name(value: ast.AST) -> str | None:
@@ -66,6 +72,11 @@ def _check_assign(var_name: str, value: ast.AST, location: str) -> str | None:
         if (
             isinstance(value, ast.Call)
             and _func_name(value.func) in _ALLOWED_SINGLETON_CALLS
+        ):
+            return None
+        if (
+            isinstance(value, ast.Call)
+            and _func_name(value.func) in _IMMUTABLE_CONTAINER_CALLS
         ):
             return None
         if not _is_safe_constant(value):

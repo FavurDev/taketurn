@@ -263,3 +263,44 @@ def test_snapshot_provider_exception_handling() -> None:
     assert isinstance(snap, CapabilitySnapshot)
     assert snap.platform == "windows"
     assert snap.backend == "gdi"
+
+
+# TEST-T7-06..08 red-phase regression tests (Sprint 4 Task 7).
+
+
+def test_t7_06_explicit_evidence_tables_exported_and_populated() -> None:
+    # Arrange
+    from taketurn.capabilities import _EvidenceTable
+
+    # Act
+    windows_table = cap_module.PHASE1_WINDOWS_EVIDENCE_TABLE
+    linux_table = cap_module.PHASE1_LINUX_EVIDENCE_TABLE
+    # Assert
+    assert isinstance(windows_table, _EvidenceTable)
+    assert isinstance(linux_table, _EvidenceTable)
+    assert Capability.CAPTURE_GDI in windows_table
+    assert Capability.ENUMERATE_WINDOWS in linux_table
+    assert not hasattr(cap_module, "_init_evidence_tables")
+
+
+def test_t7_07_default_snapshot_provider_binds_windows_constant() -> None:
+    # Arrange
+    from taketurn.capabilities import default_phase1_snapshot_provider
+
+    # Act
+    snapshot = default_phase1_snapshot_provider()
+    # Assert
+    assert snapshot.platform == "windows"
+    assert snapshot.backend == "gdi"
+    assert snapshot.records is cap_module.PHASE1_WINDOWS_EVIDENCE_TABLE
+
+
+def test_t7_08_no_globals_publication_or_noqa_in_capabilities() -> None:
+    # Arrange
+    source = Path(cap_module.__file__).read_text(encoding="utf-8")
+    # Act
+    has_globals = "globals()[" in source
+    has_noqa = "# noqa: F821" in source
+    # Assert
+    assert not has_globals, "capabilities.py still publishes tables via globals()"
+    assert not has_noqa, "capabilities.py still carries # noqa: F821"

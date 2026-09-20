@@ -474,3 +474,109 @@ def test_coordinator_cancel_invalid_session_id_returns_silently() -> None:
     assert coordinator.cancel(None) is None  # type: ignore[arg-type]
     assert coordinator.cancel(123) is None  # type: ignore[arg-type]
     # Assert (no exception raised)
+
+
+# TEST-T7-01..05 red-phase regression tests (Sprint 4 Task 7).
+
+
+@pytest.mark.asyncio
+async def test_t7_01_cancel_scope_is_empty_on_fresh_scope() -> None:
+    # Arrange
+    from taketurn.concurrency import CancelScope, ConcurrencyCoordinator
+    from taketurn.models import SessionId
+
+    coordinator = ConcurrencyCoordinator()
+    scope = CancelScope(SessionId("ses_empty_check"), coordinator)
+    # Act
+    is_empty = scope.is_empty()
+    # Assert
+    assert is_empty is True
+
+
+@pytest.mark.asyncio
+async def test_t7_02_cancel_scope_is_empty_false_when_task_registered() -> None:
+    # Arrange
+    from taketurn.concurrency import CancelScope, ConcurrencyCoordinator
+    from taketurn.models import SessionId
+
+    coordinator = ConcurrencyCoordinator()
+    scope = CancelScope(SessionId("ses_task_check"), coordinator)
+    task = asyncio.ensure_future(asyncio.sleep(100.0))
+    try:
+        # Act
+        scope.register_task(task)
+        is_empty = scope.is_empty()
+        # Assert
+        assert is_empty is False
+    finally:
+        task.cancel()
+        try:
+            await task
+        except asyncio.CancelledError:
+            pass
+
+
+@pytest.mark.asyncio
+async def test_t7_03_cancel_scope_is_empty_true_after_unregister() -> None:
+    # Arrange
+    from taketurn.concurrency import CancelScope, ConcurrencyCoordinator
+    from taketurn.models import SessionId
+
+    coordinator = ConcurrencyCoordinator()
+    scope = CancelScope(SessionId("ses_unreg_check"), coordinator)
+    task = asyncio.ensure_future(asyncio.sleep(100.0))
+    try:
+        scope.register_task(task)
+        # Act
+        scope.unregister_task(task)
+        is_empty = scope.is_empty()
+        # Assert
+        assert is_empty is True
+    finally:
+        task.cancel()
+        try:
+            await task
+        except asyncio.CancelledError:
+            pass
+
+
+@pytest.mark.asyncio
+async def test_t7_04_cancel_scope_is_empty_true_after_cancel() -> None:
+    # Arrange
+    from taketurn.concurrency import CancelScope, ConcurrencyCoordinator
+    from taketurn.models import SessionId
+
+    coordinator = ConcurrencyCoordinator()
+    scope = CancelScope(SessionId("ses_cancel_check"), coordinator)
+    task = asyncio.ensure_future(asyncio.sleep(100.0))
+    scope.register_task(task)
+    # Act
+    scope.cancel()
+    is_empty = scope.is_empty()
+    # Assert
+    assert is_empty is True
+    try:
+        await task
+    except asyncio.CancelledError:
+        pass
+
+
+def test_t7_05_no_private_tasks_read_outside_cancel_scope() -> None:
+    # Arrange
+    source = Path("src/taketurn/concurrency.py").read_text(encoding="utf-8")
+    # Act
+    lines = source.splitlines()
+    in_scope_class = False
+    violations: list[int] = []
+    for idx, line in enumerate(lines, start=1):
+        stripped = line.strip()
+        if stripped.startswith("class CancelScope"):
+            in_scope_class = True
+        elif stripped.startswith("class ") and in_scope_class:
+            in_scope_class = False
+        if "._tasks" in line and not in_scope_class:
+            violations.append(idx)
+    # Assert
+    assert (
+        violations == []
+    ), f"private _tasks reads outside CancelScope at lines {violations}"

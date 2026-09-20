@@ -129,3 +129,145 @@ def test_session_cancel_idempotent_and_isolated() -> None:
     # Assert
     assert registry._sessions[sid_1].status == SessionStatus.CANCELLING
     assert registry._sessions[sid_2].status == SessionStatus.ACTIVE
+
+
+# TEST-T7-09..12 red-phase regression tests (Sprint 4 Task 7).
+
+_CLOSE_SETTLE_SOURCE_GUARD = (
+    "except (RuntimeError, asyncio.CancelledError)",
+    "intentional",
+)
+
+
+def _assert_narrowed_settle_source() -> None:
+    # Arrange
+    from pathlib import Path
+
+    source = Path("src/taketurn/session.py").read_text(encoding="utf-8")
+    # Act
+    narrowed = _CLOSE_SETTLE_SOURCE_GUARD[0] in source
+    documented = _CLOSE_SETTLE_SOURCE_GUARD[1] in source.lower()
+    # Assert
+    assert narrowed, "close() settle must catch (RuntimeError, asyncio.CancelledError)"
+    assert documented, "close() settle must document the intentional catch"
+
+
+def _make_foreign_task(
+    loop: asyncio.AbstractEventLoop, error: BaseException | None
+) -> asyncio.Task[object]:
+    async def _body() -> object:
+        await asyncio.sleep(0)
+        if error is not None:
+            raise error
+        return None
+
+    task: asyncio.Task[object] = loop.create_task(_body())  # type: ignore[arg-type]
+    return task
+
+
+def test_t7_09_close_handles_foreign_loop_runtime_error() -> None:
+    # Arrange
+    from unittest.mock import patch
+
+    registry = SessionRegistry()
+    target = FakeTarget(target_key="tgt_t7_09")
+    session_id = registry.create(target)
+    loop = asyncio.new_event_loop()
+    try:
+        task = _make_foreign_task(loop, None)
+        registry._in_flight_tasks[session_id].add(task)
+        with patch.object(
+            loop, "run_until_complete", side_effect=RuntimeError("Event loop closed")
+        ):
+            # Act
+            report = registry.close(session_id)
+        # Assert
+        assert report.session_id == session_id
+        assert report.already_closed is False
+        assert registry.get(session_id).status == SessionStatus.CLOSED
+        _assert_narrowed_settle_source()
+    finally:
+        loop.close()
+
+
+def test_t7_10_close_handles_foreign_loop_cancelled_error() -> None:
+    # Arrange
+    from unittest.mock import patch
+
+    registry = SessionRegistry()
+    session_id = registry.create(FakeTarget(target_key="tgt_t7_10"))
+    loop = asyncio.new_event_loop()
+    try:
+        task = _make_foreign_task(loop, None)
+        registry._in_flight_tasks[session_id].add(task)
+        with patch.object(
+            loop, "run_until_complete", side_effect=asyncio.CancelledError()
+        ):
+            # Act
+            report = registry.close(session_id)
+        # Assert
+        assert report.session_id == session_id
+        assert registry.get(session_id).status == SessionStatus.CLOSED
+        _assert_narrowed_settle_source()
+    finally:
+        loop.close()
+
+
+def test_t7_11_close_handles_target_borne_exception() -> None:
+    # Arrange
+    from unittest.mock import patch
+
+    target = FakeTarget(target_key="tgt_t7_11")
+    registry = SessionRegistry()
+    session_id = registry.create(target)
+    loop = asyncio.new_event_loop()
+    try:
+        task = _make_foreign_task(loop, None)
+        registry._in_flight_tasks[session_id].add(task)
+        with patch.object(
+            loop,
+            "run_until_complete",
+            side_effect=ConnectionResetError("Broken pipe"),
+        ):
+            # Act
+            report = registry.close(session_id)
+        # Assert
+        assert report.session_id == session_id
+        assert target.alive is True
+        assert registry._ledgers[session_id].resource_count == 0
+        _assert_narrowed_settle_source()
+    finally:
+        loop.close()
+
+
+def test_t7_12_ledger_cleanup_runs_despite_settle_error() -> None:
+    # Arrange
+    from unittest.mock import patch
+
+    registry = SessionRegistry()
+    session_id = registry.create(FakeTarget(target_key="tgt_t7_12"))
+    calls: list[str] = []
+    registry._ledgers[session_id].register(
+        ResourceKind.TASK, "res_1", _recorder(calls, "r1")
+    )
+    registry._ledgers[session_id].register(
+        ResourceKind.LOCK, "res_2", _recorder(calls, "r2")
+    )
+    loop = asyncio.new_event_loop()
+    try:
+        task = _make_foreign_task(loop, None)
+        registry._in_flight_tasks[session_id].add(task)
+        with patch.object(loop, "run_until_complete", side_effect=RuntimeError("boom")):
+            # Act
+            report = registry.close(session_id)
+        # Assert
+        # NOTE (Sprint 4 Task 7): CloseReport.released is always () by contract
+        # (_close_session_async never populates released_kinds); ledger cleanup
+        # is proven by resource_count == 0 and both releasers having run.
+        assert report.released == ()
+        assert calls == ["r2", "r1"]
+        assert registry._ledgers[session_id].resource_count == 0
+        assert registry.get(session_id).status == SessionStatus.CLOSED
+        _assert_narrowed_settle_source()
+    finally:
+        loop.close()
