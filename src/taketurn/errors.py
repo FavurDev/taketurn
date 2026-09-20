@@ -1,4 +1,4 @@
-"""TakeTurn typed exception taxonomy (M1 subset: TT-001, TT-070..TT-073).
+"""TakeTurn typed exception taxonomy (TT-001, TT-070..TT-073, TT-080..TT-083).
 
 Leaf module: imports standard library only; nothing from taketurn.
 """

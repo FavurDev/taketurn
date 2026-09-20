@@ -2,7 +2,8 @@
 
 Exports SessionTarget (target seam), ResourceEntry and ResourceLedger
 (per-session cleanup ownership, ADR-207), and SessionRegistry (create/attach
-birth paths with ADR-202 IDs and ADR-203 tokens).
+birth paths with ADR-202 IDs and ADR-203 tokens, plus list_active/get/execute
+routing with the transitional per-call dispatch bridge).
 
 Terminal-leaf rule: a target never calls back into SessionRegistry,
 ConcurrencyCoordinator, or StorageManager. Context flows in via payload.
@@ -573,6 +574,8 @@ class SessionRegistry:
         Raises:
             SessionNotFoundError: If the session ID is unknown.
             SessionClosedError: If the session is CLOSED or CANCELLING.
+            TargetOperationError: Propagated unchanged from the target;
+                the session stays usable.
         """
         _ = timing
         if session_id not in self._sessions:
@@ -596,6 +599,10 @@ def _dispatch_target_execute(
 
     Returns:
         Result mapping from the target.
+
+    Raises:
+        TargetOperationError: Propagated unchanged from the target;
+            the session stays usable.
     """
     # TRANSITIONAL ASYNC BRIDGE — per-call asyncio.run dispatch, Phase 2 Sprint 2;
     # OBLIGATION: Sprint 3's runtime.py AsyncRuntime MUST replace this;
