@@ -169,12 +169,20 @@ TokenSource = Callable[[], SecretToken]
 
 
 def _default_id_source() -> str:
-    """Generate a default opaque session ID per ADR-202."""
+    """Generate a default opaque session ID per ADR-202.
+
+    Returns:
+        Prefixed uuid4-hex session ID string.
+    """
     return f"{SESSION_ID_PREFIX}{uuid.uuid4().hex}"
 
 
 def _default_token_source() -> SecretToken:
-    """Mint a default per-session secret token per ADR-203."""
+    """Mint a default per-session secret token per ADR-203.
+
+    Returns:
+        Newly minted secret token wrapper.
+    """
     return SecretToken(secrets.token_urlsafe(TOKEN_BYTES))
 
 
