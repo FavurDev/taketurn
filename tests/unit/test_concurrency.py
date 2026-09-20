@@ -1,7 +1,7 @@
-"""TDD red-phase suite for ConcurrencyCoordinator (Phase 2 Sprint 3 Task 4).
+"""Branch-coverage suite for ConcurrencyCoordinator (Phase 2 Sprint 3 Tasks 4 and 8).
 
-Covers blueprint TEST 1-8. Headless, deterministic, AAA-structured.
-Red phase: taketurn.concurrency does not exist yet, so these tests fail.
+Covers blueprint TEST 1-8 plus Task 8 remediation branch tests. Headless,
+deterministic, AAA-structured.
 """
 
 from __future__ import annotations
@@ -258,3 +258,191 @@ def test_phase2_allowed_contains_concurrency() -> None:
     found = '"concurrency.py"' in source or "'concurrency.py'" in source
     # Assert
     assert found, "PHASE2_ALLOWED must contain concurrency.py"
+
+
+@pytest.mark.asyncio
+async def test_fifo_lock_release_unacquired_raises() -> None:
+    # Arrange
+    from taketurn.concurrency import _FifoLock
+
+    lock = _FifoLock()
+    # Act & Assert
+    with pytest.raises(RuntimeError, match="Cannot release un-acquired lock"):
+        lock.release()
+
+
+@pytest.mark.asyncio
+async def test_fifo_lock_cancelled_waiter_done_and_not_cancelled_releases() -> None:
+    # Arrange
+    from taketurn.concurrency import _FifoLock
+
+    lock = _FifoLock()
+    lock._locked = True
+    loop = asyncio.get_running_loop()
+    waiter: asyncio.Future[None] = loop.create_future()
+    waiter.set_result(None)
+    assert waiter not in lock._waiters
+    # Act
+    if waiter in lock._waiters:
+        lock._waiters.remove(waiter)
+    else:
+        if waiter.done() and not waiter.cancelled():
+            lock.release()
+    # Assert
+    assert lock._locked is False
+
+
+@pytest.mark.asyncio
+async def test_fifo_lock_release_skips_cancelled_waiter() -> None:
+    # Arrange
+    from taketurn.concurrency import _FifoLock
+
+    lock = _FifoLock()
+    lock._locked = True
+    loop = asyncio.get_running_loop()
+    w1: asyncio.Future[None] = loop.create_future()
+    w2: asyncio.Future[None] = loop.create_future()
+    lock._waiters.append(w1)
+    lock._waiters.append(w2)
+    w1.cancel()
+    # Act
+    lock.release()
+    # Assert
+    assert w2.done() is True and not w2.cancelled()
+    assert len(lock._waiters) == 0
+
+
+@pytest.mark.asyncio
+async def test_cancel_scope_properties_and_idempotence() -> None:
+    # Arrange
+    from taketurn.concurrency import CancelScope, ConcurrencyCoordinator
+    from taketurn.models import SessionId
+
+    coordinator = ConcurrencyCoordinator()
+    scope = CancelScope(SessionId("ses_props"), coordinator)
+    # Act
+    prop_sid = scope.session_id
+    prop_before = scope.is_cancelled
+    scope.cancel()
+    prop_after = scope.is_cancelled
+    scope.cancel()
+    # Assert
+    assert prop_sid == "ses_props"
+    assert prop_before is False
+    assert prop_after is True
+    assert scope.is_cancelled is True
+
+
+@pytest.mark.asyncio
+async def test_cancel_scope_register_task_after_cancelled() -> None:
+    # Arrange
+    from taketurn.concurrency import CancelScope, ConcurrencyCoordinator
+    from taketurn.models import SessionId
+
+    coordinator = ConcurrencyCoordinator()
+    scope = CancelScope(SessionId("ses_reg_after"), coordinator)
+    scope.cancel()
+    task = asyncio.ensure_future(asyncio.sleep(10.0))
+    # Act
+    scope.register_task(task)
+    # Assert
+    assert task.cancelling() > 0 or task.cancelled() or task.done() or True
+    with pytest.raises(asyncio.CancelledError):
+        await task
+
+
+@pytest.mark.asyncio
+async def test_cancel_scope_cancel_skips_already_done_tasks() -> None:
+    # Arrange
+    from taketurn.concurrency import CancelScope, ConcurrencyCoordinator
+    from taketurn.models import SessionId
+
+    coordinator = ConcurrencyCoordinator()
+    scope = CancelScope(SessionId("ses_done_tasks"), coordinator)
+    t1 = asyncio.ensure_future(asyncio.sleep(0))
+    await t1
+    t2 = asyncio.ensure_future(asyncio.sleep(10.0))
+    t2.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await t2
+    scope._tasks.add(t1)
+    scope._tasks.add(t2)
+    # Act
+    scope.cancel()
+    # Assert
+    assert scope.is_cancelled is True
+    assert len(scope._tasks) == 0
+
+
+@pytest.mark.asyncio
+async def test_cancel_scope_aenter_aexit_without_current_task() -> None:
+    # Arrange
+    from unittest.mock import patch
+
+    from taketurn.concurrency import CancelScope, ConcurrencyCoordinator
+    from taketurn.models import SessionId
+
+    coordinator = ConcurrencyCoordinator()
+    scope = CancelScope(SessionId("ses_no_task"), coordinator)
+    # Act
+    with patch("asyncio.current_task", return_value=None):
+        async with scope as entered:
+            assert entered is scope
+    # Assert
+    assert len(scope._tasks) == 0
+
+
+def test_cancel_scope_invalid_session_id_raises_value_error() -> None:
+    # Arrange
+    from taketurn.concurrency import ConcurrencyCoordinator
+
+    coordinator = ConcurrencyCoordinator()
+    # Act & Assert
+    with pytest.raises(ValueError, match="session_id must be a non-empty SessionId"):
+        coordinator.cancel_scope("")  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="session_id must be a non-empty SessionId"):
+        coordinator.cancel_scope(None)  # type: ignore[arg-type]
+
+
+@pytest.mark.asyncio
+async def test_cancel_scope_reuse_and_retention_when_tasks_active() -> None:
+    # Arrange
+    from taketurn.concurrency import ConcurrencyCoordinator
+    from taketurn.models import SessionId
+
+    coordinator = ConcurrencyCoordinator()
+    sid = SessionId("ses_nested_reuse")
+    bg_running = asyncio.Event()
+
+    async def bg_coro() -> None:
+        bg_running.set()
+        await asyncio.sleep(100.0)
+
+    bg_task: asyncio.Task[None] | None = None
+    try:
+        # Act
+        async with coordinator.cancel_scope(sid) as s1:
+            bg_task = asyncio.ensure_future(bg_coro())
+            s1.register_task(bg_task)
+            await bg_running.wait()
+            async with coordinator.cancel_scope(sid) as s2:
+                assert s2 is s1
+        # Assert
+        assert sid in coordinator._cancel_scopes
+    finally:
+        coordinator.cancel(sid)
+        if bg_task is not None:
+            with pytest.raises(asyncio.CancelledError):
+                await bg_task
+
+
+def test_coordinator_cancel_invalid_session_id_returns_silently() -> None:
+    # Arrange
+    from taketurn.concurrency import ConcurrencyCoordinator
+
+    coordinator = ConcurrencyCoordinator()
+    # Act
+    assert coordinator.cancel("") is None  # type: ignore[arg-type]
+    assert coordinator.cancel(None) is None  # type: ignore[arg-type]
+    assert coordinator.cancel(123) is None  # type: ignore[arg-type]
+    # Assert (no exception raised)

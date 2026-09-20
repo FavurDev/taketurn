@@ -110,12 +110,10 @@ def test_demo_transcript_reflects_timed_execution_and_isolation(
         for line in res.transcript
     )
     assert any(
-        "[LIST_ACTIVE POST-CLOSE 1] Active count=1" in line
-        for line in res.transcript
+        "[LIST_ACTIVE POST-CLOSE 1] Active count=1" in line for line in res.transcript
     )
     assert any(
-        "[EXECUTE 2 CONTINUATION] Status=ok, op=continue_task, call_index=2"
-        in line
+        "[EXECUTE 2 CONTINUATION] Status=ok, op=continue_task, call_index=2" in line
         for line in res.transcript
     )
 
