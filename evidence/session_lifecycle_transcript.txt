@@ -1,0 +1,11 @@
+[INIT] StorageManager and SessionRegistry initialized over storage_root
+[TARGET] FakeTarget created (alive=True, release_count=0)
+[CREATE] Session created: id=ses_ca4e72d87ee247adb10ada11cdb92310, prefix_valid=True
+[LEDGER] Registered resource 'demo_lock_res' with simulated failing releaser
+[EXECUTE] Status=ok, op=process_task, call_index=1
+[LIST_ACTIVE] Active count=1, active_ids=['ses_ca4e72d87ee247adb10ada11cdb92310']
+[CLOSE 1] already_closed=False, warning_count=1
+  [WARNING] kind=LOCK, handle=demo_lock_res, message=Simulated external resource lock release timeout
+[TARGET POST-CLOSE] alive=True, release_count=1
+[CLOSE 2] already_closed=True, warning_count=0
+[TARGET RESPONSIVENESS] post_exec status=ok, alive=True
