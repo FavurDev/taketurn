@@ -186,7 +186,7 @@ def test_session_record_attributes_and_secret_token_minting() -> None:
     assert rec.token.unwrap() != ""
     assert rec.status == SessionStatus.ACTIVE
     assert rec.created_at.tzinfo == timezone.utc
-    assert reg._resources[session_id] == []
+    assert reg._ledgers[session_id].resource_count == 0
 
 
 def test_session_target_error_code_and_clause_attribute() -> None:
@@ -215,3 +215,117 @@ def test_create_sets_origin_created() -> None:
     assert record.origin == "created"
     assert record.status == SessionStatus.ACTIVE
     assert record.target_key == "fresh_target"
+
+
+def test_created_vs_attached_record_equivalence_origin_only() -> None:
+    # Arrange
+    id_source = MockIdSource(
+        ["ses_00000000000000000000000000000001", "ses_00000000000000000000000000000002"]
+    )
+    token_source = MockTokenSource()
+    reg = SessionRegistry(id_source=id_source, token_source=token_source)  # type: ignore[arg-type]
+    target1 = DummyTarget(key="shared_target_key")
+    target2 = DummyTarget(key="shared_target_key")
+    # Act
+    id1 = reg.create(target1)
+    id2 = reg.attach(target2)
+    rec1 = reg.get(id1)
+    rec2 = reg.get(id2)
+    # Assert
+    assert rec1.origin == "created"
+    assert rec2.origin == "attached"
+    assert rec1.target_key == rec2.target_key == "shared_target_key"
+    assert rec1.status == rec2.status == SessionStatus.ACTIVE
+    assert rec1.schema_version == rec2.schema_version == 1
+    assert rec1.closed_at is None and rec2.closed_at is None
+    # Note: Task 5 _birth snapshots capabilities for both create and attach per architecture.
+    # Verify both records carry equal non-None capability snapshots containing platform/backend keys.
+    assert rec1.capabilities is not None and rec2.capabilities is not None
+    assert rec1.capabilities == rec2.capabilities
+    assert "platform" in rec1.capabilities and "backend" in rec1.capabilities
+    # Note: cancel_scope_id is set to str(session_id) upon record construction.
+    assert rec1.cancel_scope_id == str(id1)
+    assert rec2.cancel_scope_id == str(id2)
+
+
+def test_birth_sequence_side_effects_symmetry() -> None:
+    # Arrange
+    from taketurn.session import ResourceLedger
+
+    reg = SessionRegistry()
+    t_create = DummyTarget(key="birth_create_key")
+    t_attach = DummyTarget(key="birth_attach_key")
+    # Act
+    s_create = reg.create(t_create)
+    s_attach = reg.attach(t_attach)
+    # Assert
+    assert (s_create in reg._sessions and s_attach in reg._sessions) is True
+    assert (s_create in reg._targets and s_attach in reg._targets) is True
+    assert isinstance(reg._ledgers[s_create], ResourceLedger) is True
+    assert reg._ledgers[s_create].resource_count == 0
+    assert isinstance(reg._ledgers[s_attach], ResourceLedger) is True
+    assert reg._ledgers[s_attach].resource_count == 0
+    assert (
+        reg._cancel_callbacks[s_create] == [] and reg._cancel_callbacks[s_attach] == []
+    )
+    assert (
+        reg._in_flight_tasks[s_create] == set()
+        and reg._in_flight_tasks[s_attach] == set()
+    )
+    assert hasattr(reg, "_resources") is False
+
+
+def test_noqa_e731_absence_in_session_module() -> None:
+    # Arrange
+    from pathlib import Path
+
+    session_path = Path(__file__).parents[2] / "src" / "taketurn" / "session.py"
+    source_text = session_path.read_text(encoding="utf-8")
+    # Act
+    matches = re.findall(r"#\s*noqa:\s*E731", source_text)
+    # Assert
+    assert matches == []
+
+
+def test_default_id_source_returns_valid_prefixed_uuid4_hex() -> None:
+    # Arrange
+    from taketurn.session import _default_id_source as func
+
+    # Act
+    id1 = func()
+    id2 = func()
+    # Assert
+    assert isinstance(id1, str) and isinstance(id2, str)
+    assert id1 != id2
+    assert re.fullmatch(r"^ses_[0-9a-f]{32}$", id1) is not None
+    assert re.fullmatch(r"^ses_[0-9a-f]{32}$", id2) is not None
+
+
+def test_default_token_source_returns_valid_secret_token() -> None:
+    # Arrange
+    from taketurn.session import _default_token_source as func
+
+    # Act
+    tok1 = func()
+    tok2 = func()
+    # Assert
+    assert isinstance(tok1, SecretToken) and isinstance(tok2, SecretToken)
+    assert tok1.unwrap() != tok2.unwrap()
+    assert len(tok1.unwrap()) > 0
+
+
+def test_empty_target_key_fails_in_birth_before_id_generation() -> None:
+    # Arrange
+    id_source = MockIdSource()
+    token_source = MockTokenSource()
+    reg = SessionRegistry(id_source=id_source, token_source=token_source)  # type: ignore[arg-type]
+    bad_target = DummyTarget(key="")
+    # Act
+    with pytest.raises(SessionTargetError):
+        reg.create(bad_target)
+    with pytest.raises(SessionTargetError):
+        reg.attach(bad_target)
+    # Assert
+    assert id_source.calls == 0
+    assert token_source.calls == 0
+    assert len(reg._sessions) == 0

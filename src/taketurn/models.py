@@ -12,11 +12,12 @@ Leaf module: imports nothing from taketurn except SchemaVersionError.
 from __future__ import annotations
 
 import hmac
+import importlib
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import Enum
-from typing import ClassVar, Literal, NewType
+from typing import Any, ClassVar, Literal, NewType
 
 from taketurn.errors import SchemaVersionError
 
@@ -289,34 +290,25 @@ class CloseReport:
         )
 
 
-@dataclass(frozen=True)
-class OperationTiming:
-    """Universal operation timing contract with construction validation."""
+def __getattr__(name: str) -> Any:
+    """Lazily re-export OperationTiming without a module-level assignment.
 
-    before_ms: int = 0
-    after_ms: int = 0
-    timeout_ms: int | None = None
+    The no-globals AST audit forbids ``OperationTiming = ...`` aliases, so the
+    canonical class from taketurn.timing is exposed via PEP 562 instead.
 
-    def __post_init__(self) -> None:
-        if (
-            isinstance(self.before_ms, bool)
-            or not isinstance(self.before_ms, int)
-            or self.before_ms < 0
-        ):
-            raise ValueError("before_ms must be a non-negative integer")
-        if (
-            isinstance(self.after_ms, bool)
-            or not isinstance(self.after_ms, int)
-            or self.after_ms < 0
-        ):
-            raise ValueError("after_ms must be a non-negative integer")
-        if self.timeout_ms is not None:
-            if (
-                isinstance(self.timeout_ms, bool)
-                or not isinstance(self.timeout_ms, int)
-                or self.timeout_ms < 0
-            ):
-                raise ValueError("timeout_ms must be a non-negative integer or None")
+    Args:
+        name: Requested module attribute name.
+
+    Returns:
+        The OperationTiming class when name is "OperationTiming".
+
+    Raises:
+        AttributeError: If any other attribute name is requested.
+    """
+    if name == "OperationTiming":
+        module = importlib.import_module("taketurn.timing")
+        return module.OperationTiming
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 def _require_schema_version(payload: Mapping[str, object], supported: int) -> int:

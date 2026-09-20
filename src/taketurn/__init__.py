@@ -11,6 +11,8 @@ from importlib.metadata import version as _pkg_version
 from pathlib import Path
 
 from taketurn.artifacts import StorageManager
+from taketurn.capabilities import CapabilityGate
+from taketurn.concurrency import ConcurrencyCoordinator
 from taketurn.config import RuntimeConfig
 from taketurn.errors import (
     SchemaVersionError,
@@ -34,6 +36,7 @@ from taketurn.models import (
 )
 from taketurn.runtime import AsyncRuntime
 from taketurn.session import SessionRegistry, SessionTarget
+from taketurn.timing import Clock, SystemClock
 
 try:
     __version__ = _pkg_version("taketurn")
@@ -49,6 +52,9 @@ class TakeTurn:
         storage_root: Path | str,
         config: RuntimeConfig | None = None,
         runtime: AsyncRuntime | None = None,
+        coordinator: ConcurrencyCoordinator | None = None,
+        capabilities: CapabilityGate | None = None,
+        clock: Clock | None = None,
     ) -> None:
         """Initialize the TakeTurn facade, validating storage root and creating layout.
 
@@ -56,6 +62,9 @@ class TakeTurn:
             storage_root: Candidate storage root as Path or str.
             config: Optional pre-built RuntimeConfig used directly when provided.
             runtime: Optional shared AsyncRuntime; constructs its own when None.
+            coordinator: Optional ConcurrencyCoordinator; fresh instance when None.
+            capabilities: Optional CapabilityGate; fresh instance when None.
+            clock: Optional Clock; SystemClock when None.
 
         Raises:
             ValueError: If config is not a RuntimeConfig or storage_root is not Path/str.
@@ -74,8 +83,19 @@ class TakeTurn:
             self._config = RuntimeConfig(storage_root=root)
         self._storage = StorageManager(self._config)
         self._runtime = runtime if runtime is not None else AsyncRuntime()
+        self._coordinator = (
+            coordinator if coordinator is not None else ConcurrencyCoordinator()
+        )
+        self._capabilities = (
+            capabilities if capabilities is not None else CapabilityGate()
+        )
+        self._clock: Clock = clock if clock is not None else SystemClock()
         self._sessions = SessionRegistry(
-            storage_manager=self._storage, runtime=self._runtime
+            storage_manager=self._storage,
+            runtime=self._runtime,
+            coordinator=self._coordinator,
+            capability_gate=self._capabilities,
+            clock=self._clock,
         )
 
     @property
@@ -86,6 +106,15 @@ class TakeTurn:
             The frozen RuntimeConfig held by this facade.
         """
         return self._config
+
+    @property
+    def capabilities(self) -> CapabilityGate:
+        """Return the CapabilityGate held by this facade.
+
+        Returns:
+            The CapabilityGate injected into the session registry.
+        """
+        return self._capabilities
 
     def shutdown(self) -> None:
         """Idempotently stop the runtime loop thread without closing sessions."""

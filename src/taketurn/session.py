@@ -29,13 +29,19 @@ from datetime import datetime, timezone
 from typing import Literal, Protocol, runtime_checkable
 
 from taketurn.artifacts import StorageManager
-from taketurn.errors import SessionClosedError, SessionNotFoundError, SessionTargetError
+from taketurn.capabilities import Capability, CapabilityGate
+from taketurn.concurrency import ConcurrencyCoordinator
+from taketurn.errors import (
+    CapabilityUnavailableError,
+    SessionClosedError,
+    SessionNotFoundError,
+    SessionTargetError,
+)
 from taketurn.models import (
     SESSION_ID_PREFIX,
     TOKEN_BYTES,
     CleanupWarning,
     CloseReport,
-    OperationTiming,
     ResourceKind,
     SecretToken,
     SessionId,
@@ -44,6 +50,7 @@ from taketurn.models import (
     SessionSummary,
 )
 from taketurn.runtime import AsyncRuntime
+from taketurn.timing import Clock, OperationTiming, SystemClock, apply
 
 
 @runtime_checkable
@@ -161,6 +168,16 @@ IdSource = Callable[[], str]
 TokenSource = Callable[[], SecretToken]
 
 
+def _default_id_source() -> str:
+    """Generate a default opaque session ID per ADR-202."""
+    return f"{SESSION_ID_PREFIX}{uuid.uuid4().hex}"
+
+
+def _default_token_source() -> SecretToken:
+    """Mint a default per-session secret token per ADR-203."""
+    return SecretToken(secrets.token_urlsafe(TOKEN_BYTES))
+
+
 class SessionRegistry:
     """Session routing authority owning create/attach birth paths."""
 
@@ -171,6 +188,9 @@ class SessionRegistry:
         storage_manager: StorageManager | None = None,
         close_timeout_ms: int = 5000,
         runtime: AsyncRuntime | None = None,
+        coordinator: ConcurrencyCoordinator | None = None,
+        capability_gate: CapabilityGate | None = None,
+        clock: Clock | None = None,
     ) -> None:
         """Initialise with optional injected sources and empty instance state.
 
@@ -180,6 +200,9 @@ class SessionRegistry:
             storage_manager: Optional storage boundary for record persistence.
             close_timeout_ms: Bounded await for in-flight tasks during close.
             runtime: Shared AsyncRuntime; constructs its own when None.
+            coordinator: ConcurrencyCoordinator for locking/scopes; fresh when None.
+            capability_gate: CapabilityGate for birth gating; fresh when None.
+            clock: Clock for timed dispatch; SystemClock when None.
 
         Raises:
             ValueError: If close_timeout_ms is negative.
@@ -189,19 +212,16 @@ class SessionRegistry:
         if close_timeout_ms < 0:
             raise ValueError("close_timeout_ms must be a non-negative integer")
         if id_source is None:
-            self._id_source: IdSource = lambda: f"{SESSION_ID_PREFIX}{uuid.uuid4().hex}"  # noqa: E731
+            self._id_source: IdSource = _default_id_source
         else:
             self._id_source = id_source
         if token_source is None:
-            self._token_source: TokenSource = lambda: SecretToken(
-                secrets.token_urlsafe(TOKEN_BYTES)
-            )  # noqa: E731
+            self._token_source: TokenSource = _default_token_source
         else:
             self._token_source = token_source
         self._storage_manager: StorageManager | None = storage_manager
         self._close_timeout_ms: int = close_timeout_ms
         self._sessions: dict[SessionId, SessionRecord] = {}
-        self._resources: dict[SessionId, list[object]] = {}
         self._targets: dict[SessionId, SessionTarget] = {}
         self._ledgers: dict[SessionId, ResourceLedger] = {}
         self._cancel_callbacks: dict[SessionId, list[Callable[[], None]]] = {}
@@ -212,6 +232,13 @@ class SessionRegistry:
         else:
             self._runtime = runtime
             self._owns_runtime = False
+        self._coordinator = (
+            coordinator if coordinator is not None else ConcurrencyCoordinator()
+        )
+        self._capability_gate = (
+            capability_gate if capability_gate is not None else CapabilityGate()
+        )
+        self._clock: Clock = clock if clock is not None else SystemClock()
 
     def _validate_target(self, target: SessionTarget) -> str:
         """Validate target contract clause before any side effect.
@@ -237,6 +264,7 @@ class SessionRegistry:
         origin: Literal["created", "attached"],
         token: SecretToken,
         now: datetime,
+        capabilities: dict[str, object] | None = None,
     ) -> SessionRecord:
         """Build a SessionRecord for the given origin.
 
@@ -246,34 +274,22 @@ class SessionRegistry:
             origin: Either "created" or "attached".
             token: Minted per-session secret token.
             now: UTC creation timestamp.
+            capabilities: Stable capability snapshot mapping, if any.
 
         Returns:
             New SessionRecord with ACTIVE status.
         """
-        if origin == "attached":
-            return SessionRecord(
-                session_id=session_id,
-                status=SessionStatus.ACTIVE,
-                origin="attached",
-                target_key=target_key,
-                created_at=now,
-                schema_version=1,
-                closed_at=None,
-                token=token,
-                capabilities=None,
-                cancel_scope_id="",
-            )
         return SessionRecord(
             session_id=session_id,
             status=SessionStatus.ACTIVE,
-            origin="created",
+            origin=origin,
             target_key=target_key,
             created_at=now,
             schema_version=1,
             closed_at=None,
             token=token,
-            capabilities=None,
-            cancel_scope_id="",
+            capabilities=capabilities,
+            cancel_scope_id=str(session_id),
         )
 
     def create(
@@ -289,13 +305,44 @@ class SessionRegistry:
             New opaque SessionId.
         """
         _ = timing
+        return self._birth(target, "created")
+
+    def _birth(
+        self, target: SessionTarget, origin: Literal["created", "attached"]
+    ) -> SessionId:
+        """Run the shared session birth sequence for create and attach.
+
+        Fail-fast capability gating runs before any ID or token is minted,
+        so a rejected birth leaves zero ledger entries and no consumed IDs.
+        """
         valid_key = self._validate_target(target)
+        operation = f"session_{origin}"
+        for name in target.required_capabilities():
+            try:
+                capability = Capability(name)
+            except ValueError:
+                snap = self._capability_gate.snapshot()
+                raise CapabilityUnavailableError(
+                    name,
+                    snap.platform,
+                    snap.backend,
+                    operation,
+                    "UNKNOWN_CAPABILITY",
+                    f"Unknown capability '{name}'",
+                ) from None
+            self._capability_gate.require(capability, operation)
+        snap = self._capability_gate.snapshot()
+        capabilities: dict[str, object] = {
+            "platform": snap.platform,
+            "backend": snap.backend,
+        }
         session_id = SessionId(self._id_source())
         token = self._token_source()
         now = datetime.now(timezone.utc)
-        record = self._build_record(session_id, valid_key, "created", token, now)
+        record = self._build_record(
+            session_id, valid_key, origin, token, now, capabilities
+        )
         self._sessions[session_id] = record
-        self._resources[session_id] = []
         self._targets[session_id] = target
         self._ledgers[session_id] = ResourceLedger()
         self._cancel_callbacks[session_id] = []
@@ -315,18 +362,7 @@ class SessionRegistry:
             New opaque SessionId.
         """
         _ = timing
-        valid_key = self._validate_target(target)
-        session_id = SessionId(self._id_source())
-        token = self._token_source()
-        now = datetime.now(timezone.utc)
-        record = self._build_record(session_id, valid_key, "attached", token, now)
-        self._sessions[session_id] = record
-        self._resources[session_id] = []
-        self._targets[session_id] = target
-        self._ledgers[session_id] = ResourceLedger()
-        self._cancel_callbacks[session_id] = []
-        self._in_flight_tasks[session_id] = set()
-        return session_id
+        return self._birth(target, "attached")
 
     def cancel(self, session_id: SessionId) -> None:
         """Idempotently cancel the session's cancel scope.
@@ -520,8 +556,8 @@ class SessionRegistry:
         summaries: list[SessionSummary] = []
         for session_id, record in self._sessions.items():
             if record.status == SessionStatus.ACTIVE:
-                entries = self._resources.get(session_id, [])
-                count = len(entries) if isinstance(entries, list) else 0
+                ledger = self._ledgers.get(session_id)
+                count = ledger.resource_count if ledger is not None else 0
                 summaries.append(
                     SessionSummary(
                         session_id=record.session_id,
@@ -564,7 +600,7 @@ class SessionRegistry:
             session_id: Session identifier to operate on.
             op: Operation name.
             payload: Operation payload mapping.
-            timing: Optional timing contract accepted for forward compatibility.
+            timing: Optional timing contract; validated and applied via apply().
 
         Returns:
             Result mapping from the target.
@@ -575,11 +611,49 @@ class SessionRegistry:
             TargetOperationError: Propagated unchanged from the target;
                 the session stays usable.
         """
-        _ = timing
+        if session_id not in self._sessions:
+            raise SessionNotFoundError(str(session_id))
+        record = self._sessions[session_id]
+        if record.status in (SessionStatus.CLOSED, SessionStatus.CANCELLING):
+            raise SessionClosedError(str(session_id), record.status.value)
+
+        return self._runtime.run(
+            self._coordinated_execute(session_id, op, payload, timing)
+        )
+
+    async def _coordinated_execute(
+        self,
+        session_id: SessionId,
+        op: str,
+        payload: Mapping[str, object],
+        timing: OperationTiming | None = None,
+    ) -> Mapping[str, object]:
+        """Execute target operation within session cancel scope, target lock, and timing contract.
+
+        Args:
+            session_id: Session identifier to operate on.
+            op: Operation name.
+            payload: Operation payload mapping.
+            timing: Optional timing contract; defaults to OperationTiming().
+
+        Returns:
+            Result mapping from the target.
+
+        Raises:
+            SessionNotFoundError: If the session ID is unknown.
+            SessionClosedError: If the session is CLOSED or CANCELLING.
+        """
+        effective = timing if timing is not None else OperationTiming()
         if session_id not in self._sessions:
             raise SessionNotFoundError(str(session_id))
         record = self._sessions[session_id]
         if record.status in (SessionStatus.CLOSED, SessionStatus.CANCELLING):
             raise SessionClosedError(str(session_id), record.status.value)
         target = self._targets[session_id]
-        return self._runtime.run(target.execute(op, payload))
+
+        async def _dispatch() -> Mapping[str, object]:
+            return await target.execute(op, payload)
+
+        async with self._coordinator.cancel_scope(session_id):
+            async with self._coordinator.target_lock(record.target_key):
+                return await apply(effective, _dispatch, self._clock)

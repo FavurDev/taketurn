@@ -54,10 +54,12 @@ def test_facade_absent_namespaces_raise_attribute_error(tmp_path: Path) -> None:
     from taketurn import TakeTurn
 
     facade = TakeTurn(storage_root=tmp_path)
+    # Note: 'capabilities' is deliberately excluded from absent_namespaces because
+    # docs/phase-2-architecture.md (TakeTurnFacade) sanctions .sessions, .connections,
+    # .capabilities, and .config, and Task 5 wired the capabilities property.
     absent_namespaces = [
         "sessions",
         "connections",
-        "capabilities",
         "window",
         "observe",
         "instrument",
@@ -68,6 +70,9 @@ def test_facade_absent_namespaces_raise_attribute_error(tmp_path: Path) -> None:
     for attr_name in absent_namespaces:
         with pytest.raises(AttributeError):
             getattr(facade, attr_name)
+    from taketurn.capabilities import CapabilityGate
+
+    assert isinstance(getattr(facade, "capabilities"), CapabilityGate) is True
 
 
 def test_facade_all_export_consistency() -> None:

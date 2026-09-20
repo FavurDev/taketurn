@@ -151,3 +151,37 @@ def test_execute_accepts_timing_parameter_without_error() -> None:
     # Assert
     assert result["status"] == "ok"
     assert len(target.call_log) == 1
+
+
+def test_resources_attribute_absent_on_registry() -> None:
+    # Arrange
+    registry = SessionRegistry()
+    # Act
+    has_attr = hasattr(registry, "_resources")
+    # Assert
+    assert has_attr is False
+
+
+def test_list_active_derives_resource_count_from_ledger() -> None:
+    # Arrange
+    from taketurn.models import ResourceKind
+
+    registry = SessionRegistry()
+    target = FakeTarget(target_key="ledger_test_target")
+    session_id = registry.create(target)
+
+    async def dummy_releaser() -> None:
+        return None
+
+    # Act & Assert (zero resources)
+    summaries = registry.list_active()
+    assert summaries[0].resource_count == 0
+    # Act & Assert (registered resources)
+    registry._ledgers[session_id].register(ResourceKind.TASK, "task_1", dummy_releaser)
+    registry._ledgers[session_id].register(ResourceKind.LOCK, "lock_1", dummy_releaser)
+    summaries_updated = registry.list_active()
+    assert summaries_updated[0].resource_count == 2
+    # Act & Assert (post-close)
+    registry.close(session_id)
+    summaries_closed = registry.list_active()
+    assert summaries_closed == []
