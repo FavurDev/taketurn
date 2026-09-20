@@ -1,6 +1,12 @@
 """Window domain value types (Phase 3 Sprint 1 Tasks 1 and 3).
 
-Eleven frozen value types plus enums/aux types for the window runtime.
+Twelve frozen value types plus enums/aux types for the window runtime.
+
+Members:
+    Size, Bounds, Coordinate, GridSpec, WindowSelector, WindowInfo,
+    DecorationDelta, MonitorInfo, WindowBinding, HoldRecord,
+    CapturedImage, Observation: Frozen dataclass value types.
+    CoordinateSpace, HoldKind: Enum vocabularies.
 """
 
 # CHANGELOG:

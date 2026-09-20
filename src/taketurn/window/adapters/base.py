@@ -17,7 +17,13 @@ from taketurn.window.models import Bounds, CapturedImage, MonitorInfo, WindowInf
 
 
 class KeyAction(enum.Enum):
-    """Key press action vocabulary."""
+    """Key press action vocabulary for adapter input dispatch.
+
+    Members:
+        PRESS: Single press-and-release key action.
+        DOWN: Key-down hold action.
+        UP: Key-up release action.
+    """
 
     PRESS = "press"
     DOWN = "down"
@@ -25,7 +31,16 @@ class KeyAction(enum.Enum):
 
 
 class PointerAction(enum.Enum):
-    """Pointer action vocabulary."""
+    """Pointer action vocabulary for adapter input dispatch.
+
+    Members:
+        MOVE: Move the pointer without clicking.
+        DOWN: Pointer-button press action.
+        UP: Pointer-button release action.
+        CLICK: Single click action.
+        DOUBLE_CLICK: Double click action.
+        SCROLL: Scroll-wheel action.
+    """
 
     MOVE = "move"
     DOWN = "down"

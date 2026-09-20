@@ -4,6 +4,9 @@ Leaf module: imports enum, os, sys, dataclasses, typing, and taketurn.errors onl
 No live platform probing (host identification reads sys.platform and os.environ only).
 """
 
+# CHANGELOG:
+# - Phase 3 Sprint 1 Task 3: Capability/CapabilityRecord consumed by window adapter seam.
+
 import enum
 import os
 import sys
