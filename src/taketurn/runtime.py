@@ -19,7 +19,11 @@ class AsyncRuntime:
     """Background event-loop thread manager providing run/submit/shutdown."""
 
     def __init__(self, thread_name: str = "taketurn-runtime-loop") -> None:
-        """Start the daemon loop thread and wait until the loop is ready."""
+        """Start the daemon loop thread and wait until the loop is ready.
+
+        Args:
+            thread_name: Name assigned to the background loop thread.
+        """
         self._shutdown_event = threading.Event()
         self._ready_event = threading.Event()
         self._loop: asyncio.AbstractEventLoop | None = None
