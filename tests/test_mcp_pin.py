@@ -204,6 +204,7 @@ def test_env6_no_library_code_boundary():
         "capabilities.py",
         "runtime.py",
         "timing.py",
+        "concurrency.py",
     }
     result = _run(["git", "status", "--porcelain", "src/taketurn/"])
     # Act

@@ -197,6 +197,7 @@ def test_clean_workspace_no_src_taketurn_created():
         "timing.py",
         "runtime.py",
         "capabilities.py",
+        "concurrency.py",
     }
     base = SRC_DIR
     # Act

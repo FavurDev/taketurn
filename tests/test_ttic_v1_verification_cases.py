@@ -381,6 +381,7 @@ def test_adr013_boundary_and_probe_isolation():
         "timing.py",
         "runtime.py",
         "capabilities.py",
+        "concurrency.py",
     }
     src = ROOT / "src" / "taketurn"
     py_files = (

@@ -231,6 +231,7 @@ def test_doc_11_adr_013_boundary_clean():
         "timing.py",
         "runtime.py",
         "capabilities.py",
+        "concurrency.py",
     }
     src = SRC_DIR
     # Act
