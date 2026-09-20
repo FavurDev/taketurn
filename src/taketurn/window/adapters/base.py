@@ -9,9 +9,10 @@ Terminal leaf: imports stdlib, taketurn.capabilities, and taketurn.window.models
 import enum
 from collections.abc import Mapping
 from dataclasses import dataclass, field
-from typing import Literal, Protocol, runtime_checkable
+from typing import ClassVar, Literal, Protocol, runtime_checkable
 
 from taketurn.capabilities import Capability, CapabilityRecord
+from taketurn.errors import TakeTurnError
 from taketurn.window.models import Bounds, CapturedImage, MonitorInfo, WindowInfo, WindowSelector
 
 
@@ -150,3 +151,60 @@ class WindowPlatformAdapter(Protocol):
         """Return DPI scale; raises WindowNotFoundError when stale."""
     def monitor_of(self, handle: str) -> MonitorInfo:
         """Return owning monitor; raises WindowNotFoundError when stale."""
+    def desired_error_type(self) -> type[Exception]:
+        """Return the base error class desired by this adapter backend."""
+    def spawn_error_type(self, origin_type: type[Exception]) -> type[Exception]:
+        """Spawn or return a derived error class combining WindowAdapterError and origin_type."""
+
+
+class WindowAdapterError(TakeTurnError):
+    """Adapter seam exception with transparent origin-type preservation.
+
+    Args:
+        origin: Origin exception instance being wrapped.
+        message: Optional override message; defaults to
+            f"{type(origin).__name__}: {str(origin)}".
+    """
+
+    code: ClassVar[str] = "TT-015"
+
+    def __init__(self, origin: Exception, message: str = "") -> None:
+        """Initialise with the origin exception and optional message override.
+
+        Args:
+            origin: Origin exception instance being wrapped.
+            message: Optional override message; defaults to origin class name prefix.
+        """
+        self.origin: Exception = origin
+        super().__init__(message if message else f"{type(origin).__name__}: {str(origin)}")
+
+
+def fresh_error_type(adapter: WindowPlatformAdapter, origin: Exception) -> type[Exception]:
+    """Derive an error class via the adapter accessors (Directive 25).
+
+    Args:
+        adapter: Adapter whose spawn_error_type drives derivation.
+        origin: Origin exception instance being wrapped.
+
+    Returns:
+        Adapter-spawned class, or a dynamic type() multi-inheritance
+        of (WindowAdapterError, type(origin)) as fallback.
+    """
+    spawned = adapter.spawn_error_type(type(origin))
+    if spawned is not None:
+        return spawned
+    return type(f"WindowAdapterError_{type(origin).__name__}", (WindowAdapterError, type(origin)), {})
+
+
+def wrap_adapter_error(adapter: WindowPlatformAdapter, origin: Exception) -> Exception:
+    """Wrap an origin exception in an adapter-derived error instance.
+
+    Args:
+        adapter: Adapter whose spawn_error_type drives derivation.
+        origin: Origin exception instance being wrapped.
+
+    Returns:
+        Instance of the derived error class carrying the origin.
+    """
+    derived_cls = fresh_error_type(adapter, origin)
+    return derived_cls(origin)

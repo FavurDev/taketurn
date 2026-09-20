@@ -53,7 +53,7 @@ def select_adapter(
     host = platform_override if platform_override is not None else sys.platform
     env: Mapping[str, str] = env_override if env_override is not None else os.environ
     if host == "win32":
-        from taketurn.window.adapters.fake import FakeWindowAdapter  # type: ignore[import-not-found]
+        from taketurn.window.adapters.fake import FakeWindowAdapter
 
         return cast("type[WindowPlatformAdapter]", FakeWindowAdapter)
     if host.startswith("linux"):

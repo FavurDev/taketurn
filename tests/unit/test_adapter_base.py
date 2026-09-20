@@ -79,6 +79,16 @@ def test_protocol_structural_conformance() -> None:
         def monitor_of(self, handle: str) -> MonitorInfo:
             raise NotImplementedError
 
+        def desired_error_type(self) -> type[Exception]:
+            from taketurn.window.adapters.base import WindowAdapterError as _WAE
+
+            return _WAE
+
+        def spawn_error_type(self, origin_type: type[Exception]) -> type[Exception]:
+            from taketurn.window.adapters.base import WindowAdapterError as _WAE
+
+            return type(f"WindowAdapterError_{origin_type.__name__}", (_WAE, origin_type), {})
+
     # Act
     adapter = _MinimalFakeAdapter()
     # Assert
@@ -285,3 +295,159 @@ def test_stale_handle_asymmetry() -> None:
         adapter.dpi_scale("dead_0x0")
     with pytest.raises(WindowNotFoundError, match="dead_0x0"):
         adapter.monitor_of("dead_0x0")
+
+
+def test_window_adapter_error_code_tt015() -> None:
+    # Arrange & Act
+    from taketurn.window.adapters.base import WindowAdapterError
+
+    code = WindowAdapterError.code
+    # Assert
+    assert code == "TT-015"
+
+
+def test_fresh_error_type_rederivation_across_origins() -> None:
+    # Arrange
+    from taketurn.window.adapters.base import WindowAdapterError, fresh_error_type
+    from taketurn.window.models import CapturedImage, MonitorInfo, WindowInfo, WindowSelector
+
+    class _AccessorAdapter:
+        def capability_profile(self) -> AdapterCapabilityProfile:
+            raise NotImplementedError
+
+        def enumerate_windows(self, selector: WindowSelector | None = None) -> list[WindowInfo]:
+            raise NotImplementedError
+
+        def get_bounds(self, handle: str) -> BoundsPair:
+            raise NotImplementedError
+
+        def is_alive(self, handle: str) -> bool:
+            raise NotImplementedError
+
+        def is_renderable(self, handle: str) -> bool:
+            raise NotImplementedError
+
+        def focus_once(self, handle: str) -> bool:
+            raise NotImplementedError
+
+        def send_key(self, handle: str, key: str, action: KeyAction) -> None:
+            raise NotImplementedError
+
+        def send_pointer(
+            self,
+            handle: str,
+            point: ScreenPoint,
+            action: PointerAction,
+            button: str | None = None,
+            scroll_delta: int = 0,
+        ) -> None:
+            raise NotImplementedError
+
+        def capture_client_area(self, handle: str, region: Bounds | None = None) -> CapturedImage:
+            raise NotImplementedError
+
+        def dpi_scale(self, handle: str) -> float:
+            raise NotImplementedError
+
+        def monitor_of(self, handle: str) -> MonitorInfo:
+            raise NotImplementedError
+
+        def desired_error_type(self) -> type[Exception]:
+            return WindowAdapterError
+
+        def spawn_error_type(self, origin_type: type[Exception]) -> type[Exception]:
+            return type(f"WindowAdapterError_{origin_type.__name__}", (WindowAdapterError, origin_type), {})
+
+    adapter = _AccessorAdapter()
+    # Act
+    cls_rt = fresh_error_type(adapter, RuntimeError("rt"))
+    cls_os = fresh_error_type(adapter, OSError("os"))
+    # Assert
+    assert issubclass(cls_rt, WindowAdapterError) is True
+    assert issubclass(cls_rt, RuntimeError) is True
+    assert issubclass(cls_os, WindowAdapterError) is True
+    assert issubclass(cls_os, OSError) is True
+
+
+def test_directive_24_exception_transparency_base() -> None:
+    # Arrange
+    from taketurn.window.adapters.base import WindowAdapterError, wrap_adapter_error
+    from taketurn.window.models import CapturedImage, MonitorInfo, WindowInfo, WindowSelector
+
+    class _AccessorAdapter:
+        def capability_profile(self) -> AdapterCapabilityProfile:
+            raise NotImplementedError
+
+        def enumerate_windows(self, selector: WindowSelector | None = None) -> list[WindowInfo]:
+            raise NotImplementedError
+
+        def get_bounds(self, handle: str) -> BoundsPair:
+            raise NotImplementedError
+
+        def is_alive(self, handle: str) -> bool:
+            raise NotImplementedError
+
+        def is_renderable(self, handle: str) -> bool:
+            raise NotImplementedError
+
+        def focus_once(self, handle: str) -> bool:
+            raise NotImplementedError
+
+        def send_key(self, handle: str, key: str, action: KeyAction) -> None:
+            raise NotImplementedError
+
+        def send_pointer(
+            self,
+            handle: str,
+            point: ScreenPoint,
+            action: PointerAction,
+            button: str | None = None,
+            scroll_delta: int = 0,
+        ) -> None:
+            raise NotImplementedError
+
+        def capture_client_area(self, handle: str, region: Bounds | None = None) -> CapturedImage:
+            raise NotImplementedError
+
+        def dpi_scale(self, handle: str) -> float:
+            raise NotImplementedError
+
+        def monitor_of(self, handle: str) -> MonitorInfo:
+            raise NotImplementedError
+
+        def desired_error_type(self) -> type[Exception]:
+            return WindowAdapterError
+
+        def spawn_error_type(self, origin_type: type[Exception]) -> type[Exception]:
+            return type(f"WindowAdapterError_{origin_type.__name__}", (WindowAdapterError, origin_type), {})
+
+    adapter = _AccessorAdapter()
+    origin = ValueError("bad value")
+    # Act
+    exc = wrap_adapter_error(adapter, origin)
+    # Assert
+    assert isinstance(exc, WindowAdapterError) is True
+    assert isinstance(exc, ValueError) is True
+    assert type(origin).__name__ in str(exc)
+    assert str(origin) in str(exc)
+
+
+def test_directive_25_accessor_driven_derivation_base() -> None:
+    # Arrange
+    from taketurn.window.adapters.base import WindowAdapterError, fresh_error_type
+
+    class CustomPlatformSubstitutedError(WindowAdapterError, KeyError):
+        pass
+
+    class _SubstitutingAdapter:
+        def desired_error_type(self) -> type[Exception]:
+            return CustomPlatformSubstitutedError
+
+        def spawn_error_type(self, origin_type: type[Exception]) -> type[Exception]:
+            return CustomPlatformSubstitutedError
+
+    adapter = _SubstitutingAdapter()
+    # Act
+    cls = fresh_error_type(adapter, KeyError("missing"))  # type: ignore[arg-type]
+    # Assert
+    assert cls is CustomPlatformSubstitutedError
