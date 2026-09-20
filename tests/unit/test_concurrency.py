@@ -286,20 +286,31 @@ async def test_fifo_lock_cancelled_waiter_done_and_not_cancelled_releases() -> N
     async def waiter_coroutine() -> None:
         await lock.acquire()
 
-    waiter_task = asyncio.ensure_future(waiter_coroutine())
+    # Act: cancel-while-waiting branch (waiter still queued -> removed)
+    waiter_a = asyncio.ensure_future(waiter_coroutine())
+    await asyncio.sleep(0)
+    await asyncio.sleep(0)
+    assert len(lock._waiters) == 1
+    waiter_a.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await waiter_a
+    assert len(lock._waiters) == 0
+    assert lock._locked is True
+    # Act: released-then-cancelled branch (waiter done, not cancelled -> release)
+    waiter_b = asyncio.ensure_future(waiter_coroutine())
+    await asyncio.sleep(0)
     await asyncio.sleep(0)
     assert len(lock._waiters) == 1
     queued_waiter = lock._waiters[0]
     assert queued_waiter.done() is False
-    # Act
     lock.release()
     assert len(lock._waiters) == 0
     assert queued_waiter.done() is True
     assert queued_waiter.cancelled() is False
-    waiter_task.cancel()
+    waiter_b.cancel()
     # Assert
     with pytest.raises(asyncio.CancelledError):
-        await waiter_task
+        await waiter_b
     assert lock._locked is False
     assert len(lock._waiters) == 0
     await lock.acquire()
