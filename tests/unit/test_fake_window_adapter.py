@@ -4,9 +4,12 @@ from __future__ import annotations
 
 import inspect
 
+import pytest
+
 from taketurn.capabilities import Capability, CapabilityRecord
 from taketurn.window.adapters.base import (
     AdapterCapabilityProfile,
+    BoundsPair,
     KeyAction,
     WindowAdapterError,
     WindowPlatformAdapter,
@@ -29,9 +32,7 @@ def _info(handle: str, title: str, pid: int) -> WindowInfo:
     )
 
 
-def _bounds() -> object:
-    from taketurn.window.adapters.base import BoundsPair
-
+def _bounds() -> BoundsPair:
     client = Bounds(x=0, y=0, width=100, height=100, space=CoordinateSpace.CLIENT)
     window = Bounds(x=0, y=0, width=120, height=130, space=CoordinateSpace.SCREEN)
     return BoundsPair(client=client, window=window)
@@ -64,8 +65,8 @@ def test_protocol_structural_conformance() -> None:
 def test_topology_scripting_and_enumeration() -> None:
     # Arrange
     adapter = FakeWindowAdapter()
-    adapter.add_window(_info("h1", "Main", 1001), _bounds(), monitor=_monitor())  # type: ignore[arg-type]
-    adapter.add_window(_info("h2", "Editor", 1002), _bounds(), monitor=_monitor())  # type: ignore[arg-type]
+    adapter.add_window(_info("h1", "Main", 1001), _bounds(), monitor=_monitor())
+    adapter.add_window(_info("h2", "Editor", 1002), _bounds(), monitor=_monitor())
     # Act
     all_windows = adapter.enumerate_windows()
     filtered = adapter.enumerate_windows(WindowSelector(process_id=1001))
@@ -81,7 +82,7 @@ def test_topology_scripting_and_enumeration() -> None:
 def test_dispatch_log_ordering_and_timestamps() -> None:
     # Arrange
     adapter = FakeWindowAdapter()
-    adapter.add_window(_info("h1", "Main", 1001), _bounds(), monitor=_monitor())  # type: ignore[arg-type]
+    adapter.add_window(_info("h1", "Main", 1001), _bounds(), monitor=_monitor())
     # Act
     adapter.get_bounds("h1")
     adapter.is_alive("h1")
@@ -100,7 +101,7 @@ def test_dispatch_log_ordering_and_timestamps() -> None:
 def test_buffer_synthesis_normal_black_stale() -> None:
     # Arrange
     adapter = FakeWindowAdapter()
-    adapter.add_window(_info("h1", "Main", 1001), _bounds(), monitor=_monitor())  # type: ignore[arg-type]
+    adapter.add_window(_info("h1", "Main", 1001), _bounds(), monitor=_monitor())
     # Act
     img_normal = adapter.capture_client_area("h1")
     adapter.script_capture_mode("h1", "BLACK")
@@ -118,7 +119,7 @@ def test_buffer_synthesis_normal_black_stale() -> None:
 def test_focus_refusal_scripting() -> None:
     # Arrange
     adapter = FakeWindowAdapter()
-    adapter.add_window(_info("h1", "Main", 1001), _bounds(), monitor=_monitor())  # type: ignore[arg-type]
+    adapter.add_window(_info("h1", "Main", 1001), _bounds(), monitor=_monitor())
     adapter.script_focus_refusal("h1", True)
     # Act
     refused = adapter.focus_once("h1")
@@ -150,21 +151,20 @@ def test_directive_24_exception_transparency() -> None:
     assert isinstance(exc, ValueError) is True
     assert issubclass(type(exc), WindowAdapterError) is True
     assert issubclass(type(exc), ValueError) is True
-    assert str(exc).startswith("ValueError: invalid dimension parameter") or "ValueError: invalid dimension" in str(exc)
+    assert str(exc).startswith("[TT-015] ValueError: invalid dimension parameter")
+    assert "[TT-015]" in str(exc)
 
 
-def test_directive_25_accessor_driven_derivation() -> None:
+def test_directive_25_accessor_driven_derivation(monkeypatch: pytest.MonkeyPatch) -> None:
     # Arrange
     class CustomPlatformSubstitutedError(WindowAdapterError, KeyError):
         pass
 
     adapter = FakeWindowAdapter()
-    orig = FakeWindowAdapter.spawn_error_type
-    FakeWindowAdapter.spawn_error_type = lambda self, origin_type: CustomPlatformSubstitutedError  # type: ignore[method-assign]
-    try:
-        # Act
-        cls = fresh_error_type(adapter, KeyError("missing"))
-        # Assert
-        assert cls is CustomPlatformSubstitutedError
-    finally:
-        FakeWindowAdapter.spawn_error_type = orig  # type: ignore[method-assign]
+    monkeypatch.setattr(
+        FakeWindowAdapter, "spawn_error_type", lambda self, origin_type: CustomPlatformSubstitutedError
+    )
+    # Act
+    cls = fresh_error_type(adapter, KeyError("missing"))
+    # Assert
+    assert cls is CustomPlatformSubstitutedError

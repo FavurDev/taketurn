@@ -263,7 +263,15 @@ class FakeWindowAdapter:
         return self._monitors[handle]
 
     def desired_error_type(self) -> type[Exception]:
-        """Return the base error class desired by this adapter backend."""
+        """Return the base error class desired by this adapter backend.
+
+        Note: Runtime exception wrapping flows exclusively through
+        ``spawn_error_type`` per Directive 25. This accessor is
+        informational only and has no derivation effect.
+
+        Returns:
+            Configured base error class.
+        """
         return self._desired_error_type
 
     def spawn_error_type(self, origin_type: type[Exception]) -> type[Exception]:
@@ -306,6 +314,10 @@ class FakeWindowAdapter:
 
     def set_desired_error_type(self, err_type: type[Exception]) -> None:
         """Configure the desired base error type.
+
+        Note: Runtime exception wrapping flows exclusively through
+        ``spawn_error_type`` per Directive 25. This setter only affects
+        what ``desired_error_type`` reports; it does not change derivation.
 
         Args:
             err_type: Base error class reported by desired_error_type.

@@ -182,6 +182,11 @@ class WindowAdapterError(TakeTurnError):
 def fresh_error_type(adapter: WindowPlatformAdapter, origin: Exception) -> type[Exception]:
     """Derive an error class via the adapter accessors (Directive 25).
 
+    Derivation flows exclusively through ``spawn_error_type``. The declared
+    protocol return is ``type[Exception]``, so compliant accessors never
+    return None; the dynamic ``type()`` fallback below is retained only as a
+    safe guard for non-conforming protocol implementors.
+
     Args:
         adapter: Adapter whose spawn_error_type drives derivation.
         origin: Origin exception instance being wrapped.

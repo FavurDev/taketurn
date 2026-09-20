@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from taketurn.errors import WindowNotFoundError, WindowOwnershipError
+from taketurn.errors import InputRejectedError, WindowNotFoundError, WindowOwnershipError
 from taketurn.models import SessionId
 from taketurn.window.adapters.base import BoundsPair, WindowAdapterError
 from taketurn.window.adapters.fake import FakeWindowAdapter
@@ -259,8 +259,6 @@ def test_ast_no_globals_audit_compliance() -> None:
 
 def test_enumerate_taketurn_error_passthrough(monkeypatch: pytest.MonkeyPatch) -> None:
     # Arrange
-    from taketurn.errors import InputRejectedError
-
     adapter = FakeWindowAdapter()
     sentinel = InputRejectedError(key_repr="k", reason="boom")
 
@@ -297,8 +295,6 @@ def test_bind_enumerate_wrap_preserves_origin(monkeypatch: pytest.MonkeyPatch) -
 
 def test_bind_enumerate_taketurn_passthrough(monkeypatch: pytest.MonkeyPatch) -> None:
     # Arrange
-    from taketurn.errors import InputRejectedError
-
     adapter = FakeWindowAdapter()
     sentinel = InputRejectedError(key_repr="k", reason="boom")
 
@@ -336,8 +332,6 @@ def test_bind_bounds_wrap_preserves_origin(monkeypatch: pytest.MonkeyPatch) -> N
 
 def test_bind_bounds_taketurn_passthrough(monkeypatch: pytest.MonkeyPatch) -> None:
     # Arrange
-    from taketurn.errors import InputRejectedError
-
     adapter = FakeWindowAdapter()
     _script(adapter, "h_bp", "Pass App", 8102, _bounds_pair(0, 0, 100, 100, 0, 0, 120, 130))
     sentinel = InputRejectedError(key_repr="k", reason="boom")
@@ -378,8 +372,6 @@ def test_resolve_is_alive_wrap_preserves_origin(monkeypatch: pytest.MonkeyPatch)
 
 def test_resolve_is_alive_taketurn_passthrough(monkeypatch: pytest.MonkeyPatch) -> None:
     # Arrange
-    from taketurn.errors import InputRejectedError
-
     adapter = FakeWindowAdapter()
     _script(adapter, "h_rip", "Alive Pass", 8202, _bounds_pair(0, 0, 100, 100, 0, 0, 120, 130))
     registry = WindowRegistry(adapter=adapter)
@@ -423,8 +415,6 @@ def test_resolve_bounds_vanished_maps_to_not_found(monkeypatch: pytest.MonkeyPat
 
 def test_resolve_bounds_taketurn_passthrough(monkeypatch: pytest.MonkeyPatch) -> None:
     # Arrange
-    from taketurn.errors import InputRejectedError
-
     adapter = FakeWindowAdapter()
     _script(adapter, "h_rbp", "Bounds Pass", 8204, _bounds_pair(0, 0, 100, 100, 0, 0, 120, 130))
     registry = WindowRegistry(adapter=adapter)
@@ -505,8 +495,6 @@ def test_refresh_is_alive_wrap_preserves_origin(monkeypatch: pytest.MonkeyPatch)
 
 def test_refresh_is_alive_taketurn_passthrough(monkeypatch: pytest.MonkeyPatch) -> None:
     # Arrange
-    from taketurn.errors import InputRejectedError
-
     adapter = FakeWindowAdapter()
     _script(adapter, "h_fip", "Refresh Alive Pass", 8302, _bounds_pair(0, 0, 100, 100, 0, 0, 120, 130))
     registry = WindowRegistry(adapter=adapter)
@@ -568,8 +556,6 @@ def test_refresh_bounds_vanished_maps_to_not_found(monkeypatch: pytest.MonkeyPat
 
 def test_refresh_bounds_taketurn_passthrough(monkeypatch: pytest.MonkeyPatch) -> None:
     # Arrange
-    from taketurn.errors import InputRejectedError
-
     adapter = FakeWindowAdapter()
     _script(adapter, "h_fbp", "Refresh Bounds Pass", 8305, _bounds_pair(0, 0, 100, 100, 0, 0, 120, 130))
     registry = WindowRegistry(adapter=adapter)
