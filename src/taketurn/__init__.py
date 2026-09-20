@@ -32,7 +32,8 @@ from taketurn.models import (
     SessionStatus,
     SessionSummary,
 )
-from taketurn.session import SessionTarget
+from taketurn.runtime import AsyncRuntime
+from taketurn.session import SessionRegistry, SessionTarget
 
 try:
     __version__ = _pkg_version("taketurn")
@@ -44,13 +45,17 @@ class TakeTurn:
     """Public facade and composition root for Milestone M1."""
 
     def __init__(
-        self, storage_root: Path | str, config: RuntimeConfig | None = None
+        self,
+        storage_root: Path | str,
+        config: RuntimeConfig | None = None,
+        runtime: AsyncRuntime | None = None,
     ) -> None:
         """Initialize the TakeTurn facade, validating storage root and creating layout.
 
         Args:
             storage_root: Candidate storage root as Path or str.
             config: Optional pre-built RuntimeConfig used directly when provided.
+            runtime: Optional shared AsyncRuntime; constructs its own when None.
 
         Raises:
             ValueError: If config is not a RuntimeConfig or storage_root is not Path/str.
@@ -68,6 +73,10 @@ class TakeTurn:
             )
             self._config = RuntimeConfig(storage_root=root)
         self._storage = StorageManager(self._config)
+        self._runtime = runtime if runtime is not None else AsyncRuntime()
+        self._sessions = SessionRegistry(
+            storage_manager=self._storage, runtime=self._runtime
+        )
 
     @property
     def config(self) -> RuntimeConfig:
@@ -77,6 +86,11 @@ class TakeTurn:
             The frozen RuntimeConfig held by this facade.
         """
         return self._config
+
+    def shutdown(self) -> None:
+        """Idempotently stop the runtime loop thread without closing sessions."""
+        if hasattr(self, "_runtime") and self._runtime is not None:
+            self._runtime.shutdown()
 
 
 __all__: list[str] = [

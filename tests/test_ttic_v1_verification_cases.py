@@ -378,6 +378,9 @@ def test_adr013_boundary_and_probe_isolation():
         "config.py",
         "artifacts.py",
         "session.py",
+        "timing.py",
+        "runtime.py",
+        "capabilities.py",
     }
     src = ROOT / "src" / "taketurn"
     py_files = (

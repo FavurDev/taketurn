@@ -228,6 +228,9 @@ def test_doc_11_adr_013_boundary_clean():
         "config.py",
         "artifacts.py",
         "session.py",
+        "timing.py",
+        "runtime.py",
+        "capabilities.py",
     }
     src = SRC_DIR
     # Act

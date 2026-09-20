@@ -140,13 +140,13 @@ def test_m1_error_reachability_exhaustiveness() -> None:
         "SessionNotFoundError",
         "SessionClosedError",
         "TargetOperationError",
-    }
-    for unreachable in (
         "CapabilityUnavailableError",
-        "ConnectionNotFoundError",
-        "ConnectionExistsError",
         "RuntimeConflictError",
         "RuntimeShutdownError",
+    }
+    for unreachable in (
+        "ConnectionNotFoundError",
+        "ConnectionExistsError",
         "TakeTurnTimeoutError",
     ):
         assert unreachable not in names

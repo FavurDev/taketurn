@@ -3,7 +3,7 @@
 Exports SessionTarget (target seam), ResourceEntry and ResourceLedger
 (per-session cleanup ownership, ADR-207), and SessionRegistry (create/attach
 birth paths with ADR-202 IDs and ADR-203 tokens, plus list_active/get/execute
-routing with the transitional per-call dispatch bridge).
+routing via the shared AsyncRuntime).
 
 Terminal-leaf rule: a target never calls back into SessionRegistry,
 ConcurrencyCoordinator, or StorageManager. Context flows in via payload.
@@ -15,6 +15,8 @@ never kills, restarts, or closes the target itself, and is idempotent.
 # - Phase 2 Sprint 2 Task 1: Defined SessionTarget protocol (contract only).
 # - Phase 2 Sprint 2 Tasks 2-6: Added ResourceLedger, SessionRegistry (create/attach,
 #   list_active/get/execute routing, close/cancel with persistence).
+# - Phase 2 Sprint 3 Task 1: Replaced transitional per-call asyncio.run bridge
+#   with shared AsyncRuntime dispatch.
 
 from __future__ import annotations
 
@@ -41,6 +43,7 @@ from taketurn.models import (
     SessionStatus,
     SessionSummary,
 )
+from taketurn.runtime import AsyncRuntime
 
 
 @runtime_checkable
@@ -167,6 +170,7 @@ class SessionRegistry:
         token_source: TokenSource | None = None,
         storage_manager: StorageManager | None = None,
         close_timeout_ms: int = 5000,
+        runtime: AsyncRuntime | None = None,
     ) -> None:
         """Initialise with optional injected sources and empty instance state.
 
@@ -175,6 +179,7 @@ class SessionRegistry:
             token_source: Generator for per-session secret tokens. Defaults to ADR-203.
             storage_manager: Optional storage boundary for record persistence.
             close_timeout_ms: Bounded await for in-flight tasks during close.
+            runtime: Shared AsyncRuntime; constructs its own when None.
 
         Raises:
             ValueError: If close_timeout_ms is negative.
@@ -201,6 +206,12 @@ class SessionRegistry:
         self._ledgers: dict[SessionId, ResourceLedger] = {}
         self._cancel_callbacks: dict[SessionId, list[Callable[[], None]]] = {}
         self._in_flight_tasks: dict[SessionId, set[asyncio.Task[object]]] = {}
+        if runtime is None:
+            self._runtime = AsyncRuntime()
+            self._owns_runtime = True
+        else:
+            self._runtime = runtime
+            self._owns_runtime = False
 
     def _validate_target(self, target: SessionTarget) -> str:
         """Validate target contract clause before any side effect.
@@ -378,24 +389,9 @@ class SessionRegistry:
             )
         target = self._targets[session_id]
         ledger = self._ledgers[session_id]
-        try:
-            running = asyncio.get_running_loop()
-        except RuntimeError:
-            running = None
-        if running is not None and running.is_running():
-            # Loop-safe fallback: drive coroutine on a fresh loop in a helper thread.
-            import concurrent.futures
-
-            with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
-                future = pool.submit(
-                    asyncio.run,
-                    self._close_session_async(session_id, record, ledger, target),
-                )
-                report = future.result()
-        else:
-            report = asyncio.run(
-                self._close_session_async(session_id, record, ledger, target)
-            )
+        report = self._runtime.run(
+            self._close_session_async(session_id, record, ledger, target)
+        )
         # Settle foreign-loop in-flight tasks so test doubles observe done/cancelled.
         for task in list(self._in_flight_tasks.get(session_id, set())):
             try:
@@ -568,7 +564,7 @@ class SessionRegistry:
             session_id: Session identifier to operate on.
             op: Operation name.
             payload: Operation payload mapping.
-            timing: Optional timing contract (accepted, unused in Sprint 2).
+            timing: Optional timing contract accepted for forward compatibility.
 
         Returns:
             Result mapping from the target.
@@ -586,27 +582,4 @@ class SessionRegistry:
         if record.status in (SessionStatus.CLOSED, SessionStatus.CANCELLING):
             raise SessionClosedError(str(session_id), record.status.value)
         target = self._targets[session_id]
-        return _dispatch_target_execute(target=target, op=op, payload=payload)
-
-
-def _dispatch_target_execute(
-    target: SessionTarget, op: str, payload: Mapping[str, object]
-) -> Mapping[str, object]:
-    """Execute an async target operation via a per-call event loop.
-
-    Args:
-        target: Session target to execute against.
-        op: Operation name.
-        payload: Operation payload mapping.
-
-    Returns:
-        Result mapping from the target.
-
-    Raises:
-        TargetOperationError: Propagated unchanged from the target;
-            the session stays usable.
-    """
-    # TRANSITIONAL ASYNC BRIDGE — per-call asyncio.run dispatch, Phase 2 Sprint 2;
-    # OBLIGATION: Sprint 3's runtime.py AsyncRuntime MUST replace this;
-    # Sprint 3 review must verify the replacement.
-    return asyncio.run(target.execute(op, payload))
+        return self._runtime.run(target.execute(op, payload))

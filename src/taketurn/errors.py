@@ -1,4 +1,4 @@
-"""TakeTurn typed exception taxonomy (TT-001, TT-070..TT-073, TT-080..TT-083).
+"""TakeTurn typed exception taxonomy (TT-001, TT-070..TT-073, TT-080..TT-083, TT-090, TT-110..TT-111).
 
 Leaf module: imports standard library only; nothing from taketurn.
 """
@@ -8,6 +8,8 @@ Leaf module: imports standard library only; nothing from taketurn.
 #   StorageContainmentError TT-071, StorageEntryNotFoundError TT-072, SchemaVersionError TT-073).
 # - Phase 2 Sprint 2 Tasks 2-6: Added session errors (SessionNotFoundError TT-080,
 #   SessionClosedError TT-081, SessionTargetError TT-082, TargetOperationError TT-083).
+# - Phase 2 Sprint 3 Task 1: Added runtime errors (RuntimeConflictError TT-110,
+#   RuntimeShutdownError TT-111) alongside capability error (TT-090).
 
 from __future__ import annotations
 
@@ -154,6 +156,78 @@ class TargetOperationError(TakeTurnError):
         self.target_key: str = target_key
         super().__init__(f"Target '{target_key}' rejected op '{op}': {message}")
         self.message: str = message
+
+
+class RuntimeConflictError(TakeTurnError):
+    """Raised on re-entrant run() from the runtime loop thread."""
+
+    code: ClassVar[str] = "TT-110"
+
+    def __init__(
+        self,
+        message: str = "Cannot invoke run() re-entrantly from within the runtime event loop thread; dispatch via an executor or submit instead",
+    ) -> None:
+        """Initialise with actionable guidance.
+
+        Args:
+            message: Human-readable explanation.
+        """
+        super().__init__(message)
+
+
+class RuntimeShutdownError(TakeTurnError):
+    """Raised on run/submit after shutdown."""
+
+    code: ClassVar[str] = "TT-111"
+
+    def __init__(
+        self,
+        message: str = "AsyncRuntime is shut down; cannot submit or run new operations",
+    ) -> None:
+        """Initialise with shutdown explanation.
+
+        Args:
+            message: Human-readable explanation.
+        """
+        super().__init__(message)
+
+
+class CapabilityUnavailableError(TakeTurnError):
+    """Raised when a required capability is unavailable."""
+
+    code: ClassVar[str] = "TT-090"
+
+    def __init__(
+        self,
+        capability: object,
+        platform: str,
+        backend: str,
+        operation: str,
+        verdict: str,
+        evidence: str,
+    ) -> None:
+        """Initialise with capability diagnostics.
+
+        Args:
+            capability: Capability token that is unavailable.
+            platform: Host platform label.
+            backend: Active backend label.
+            operation: Operation label requiring the capability.
+            verdict: Phase 1 verdict string.
+            evidence: Verbatim evidence statement.
+        """
+        self.capability: object = capability
+        self.platform: str = platform
+        self.backend: str = backend
+        self.operation: str = operation
+        self.verdict: str = verdict
+        self.evidence: str = evidence
+        msg = (
+            f"Capability '{capability}' is unavailable on platform '{platform}' "
+            f"(backend '{backend}') for operation '{operation}'. "
+            f"Verdict: {verdict}. Evidence: {evidence}"
+        )
+        super().__init__(msg)
 
 
 class SchemaVersionError(TakeTurnError):
