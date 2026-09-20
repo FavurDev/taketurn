@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import glob
 import json
 import os
 import subprocess
@@ -16,10 +15,13 @@ except ModuleNotFoundError:
     import tomli as tomllib  # type: ignore[no-redef]
 
 
+_REPO_ROOT = Path(__file__).resolve().parents[2]
+
+
 def _load_pyproject() -> dict:
     """Load the project pyproject.toml mapping."""
     # Arrange helper
-    path = Path("pyproject.toml")
+    path = _REPO_ROOT / "pyproject.toml"
     with path.open("rb") as fh:
         return tomllib.load(fh)
 
@@ -29,6 +31,34 @@ def _venv_python(venv_dir: Path) -> Path:
     if os.name == "nt":
         return venv_dir / "Scripts" / "python.exe"
     return venv_dir / "bin" / "python"
+
+
+def _create_clean_venv(venv_dir: Path) -> Path:
+    """Create a clean venv and install the local wheel, returning the python exe."""
+    # Arrange
+    dist_dir = _REPO_ROOT / "dist"
+    wheels = sorted(dist_dir.glob("taketurn-*.whl"))
+    assert wheels, "wheel must exist in dist/"
+    target_wheel = wheels[-1]
+    # Act
+    r = subprocess.run(
+        [sys.executable, "-m", "venv", str(venv_dir)],
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert r.returncode == 0, r.stderr
+    python_exe = _venv_python(venv_dir)
+    assert python_exe.is_file()
+    r = subprocess.run(
+        [str(python_exe), "-m", "pip", "install", "--no-deps", str(target_wheel)],
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert r.returncode == 0, r.stderr
+    # Assert helper returns exe
+    return python_exe
 
 
 def test_pyproject_toml_syntax_and_pep621_requires_python() -> None:
@@ -65,7 +95,7 @@ def test_td003_dependency_declarations() -> None:
 
 def test_wheel_build_contains_py_typed_and_metadata() -> None:
     # Arrange
-    wheels = sorted(glob.glob("dist/taketurn-*.whl"))
+    wheels = sorted((_REPO_ROOT / "dist").glob("taketurn-*.whl"))
     assert wheels, "wheel must exist in dist/"
     # Act
     with zipfile.ZipFile(wheels[-1]) as zf:
@@ -91,25 +121,7 @@ def test_wheel_build_contains_py_typed_and_metadata() -> None:
 
 def test_clean_venv_install_and_facade_import(tmp_path: Path) -> None:
     # Arrange
-    venv_dir = tmp_path / "clean_venv"
-    wheels = sorted(glob.glob("dist/taketurn-*.whl"))
-    assert wheels, "wheel must exist in dist/"
-    r = subprocess.run(
-        [sys.executable, "-m", "venv", str(venv_dir)],
-        capture_output=True,
-        text=True,
-        timeout=60,
-    )
-    assert r.returncode == 0, r.stderr
-    python_exe = str(_venv_python(venv_dir))
-    assert Path(python_exe).is_file()
-    r = subprocess.run(
-        [python_exe, "-m", "pip", "install", "--no-deps", wheels[-1]],
-        capture_output=True,
-        text=True,
-        timeout=60,
-    )
-    assert r.returncode == 0, r.stderr
+    python_exe = str(_create_clean_venv(tmp_path / "clean_venv"))
     # Act
     script = "import sys, taketurn; print([m for m in ('websockets', 'jsonschema', 'probes') if m in sys.modules])"
     r = subprocess.run(
@@ -122,26 +134,9 @@ def test_clean_venv_install_and_facade_import(tmp_path: Path) -> None:
 
 def test_clean_venv_facade_storage_root_initialization(tmp_path: Path) -> None:
     # Arrange
-    venv_dir = tmp_path / "clean_venv"
     store = tmp_path / "proof_storage"
     store.mkdir()
-    wheels = sorted(glob.glob("dist/taketurn-*.whl"))
-    assert wheels, "wheel must exist in dist/"
-    r = subprocess.run(
-        [sys.executable, "-m", "venv", str(venv_dir)],
-        capture_output=True,
-        text=True,
-        timeout=60,
-    )
-    assert r.returncode == 0, r.stderr
-    python_exe = str(_venv_python(venv_dir))
-    r = subprocess.run(
-        [python_exe, "-m", "pip", "install", "--no-deps", wheels[-1]],
-        capture_output=True,
-        text=True,
-        timeout=60,
-    )
-    assert r.returncode == 0, r.stderr
+    python_exe = str(_create_clean_venv(tmp_path / "clean_venv"))
     # Act
     script = (
         "from taketurn import TakeTurn; "
@@ -164,24 +159,7 @@ def test_clean_venv_facade_storage_root_initialization(tmp_path: Path) -> None:
 
 def test_clean_venv_fixtures_not_importable(tmp_path: Path) -> None:
     # Arrange
-    venv_dir = tmp_path / "clean_venv"
-    wheels = sorted(glob.glob("dist/taketurn-*.whl"))
-    assert wheels, "wheel must exist in dist/"
-    r = subprocess.run(
-        [sys.executable, "-m", "venv", str(venv_dir)],
-        capture_output=True,
-        text=True,
-        timeout=60,
-    )
-    assert r.returncode == 0, r.stderr
-    python_exe = str(_venv_python(venv_dir))
-    r = subprocess.run(
-        [python_exe, "-m", "pip", "install", "--no-deps", wheels[-1]],
-        capture_output=True,
-        text=True,
-        timeout=60,
-    )
-    assert r.returncode == 0, r.stderr
+    python_exe = str(_create_clean_venv(tmp_path / "clean_venv"))
     # Act
     probe = (
         "import importlib, sys; "
@@ -207,7 +185,9 @@ def test_clean_venv_fixtures_not_importable(tmp_path: Path) -> None:
 
 def test_clean_venv_transcript_artifact_structure() -> None:
     # Arrange
-    path = Path("docs/discovery/phase-2-sprint-1-clean-venv-transcript.md")
+    path = (
+        _REPO_ROOT / "docs" / "discovery" / "phase-2-sprint-1-clean-venv-transcript.md"
+    )
     # Act
     content = path.read_text(encoding="utf-8")
     # Assert

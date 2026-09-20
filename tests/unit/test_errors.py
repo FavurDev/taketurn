@@ -152,9 +152,12 @@ def test_m1_error_reachability_exhaustiveness() -> None:
         assert unreachable not in names
 
 
+_REPO_ROOT = Path(__file__).resolve().parents[2]
+
+
 def test_errors_module_is_leaf_no_taketurn_imports() -> None:
     # Arrange
-    source = Path("src/taketurn/errors.py").read_text(encoding="utf-8")
+    source = (_REPO_ROOT / "src" / "taketurn" / "errors.py").read_text(encoding="utf-8")
     tree = ast.parse(source)
     # Act
     imports = [

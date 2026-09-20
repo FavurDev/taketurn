@@ -2,10 +2,15 @@
 
 Sole boundary between application logic and Loguru. Provides session_id
 binding, central secret redaction, and library-safe import-time discipline.
+
+The ``session_id`` extra key is exempt from redaction only when its value
+is a string matching the ADR-202 opaque-ID shape
+(``_OPAQUE_ID_PATTERN``); all other values pass through ``_redact_value``.
 """
 
 # CHANGELOG:
 # - Phase 2 Sprint 1: Created project-owned Loguru seam with session_id binding and central redaction.
+# - Phase 2 Sprint 2 Task 8: Conditional session_id redaction exemption constrained to ADR-202 opaque IDs.
 
 from __future__ import annotations
 
@@ -20,6 +25,7 @@ REDACTION_MASK = "[REDACTED]"
 _TOKEN_PATTERN = re.compile(r"tok_[A-Za-z0-9_\-]{8,}")
 _BEARER_PATTERN = re.compile(r"Bearer\s+[A-Za-z0-9_\-\.~\+/=]+")
 _HIGH_ENTROPY_PATTERN = re.compile(r"\b[A-Za-z0-9_\-]{32,}\b")
+_OPAQUE_ID_PATTERN = re.compile(r"^(?:ses|con)_[0-9a-f]{32}$")
 
 _DEFAULT_FORMAT = (
     "<green>{time:YYYY-MM-DD HH:mm:ss.SSS}</green> | "
@@ -78,7 +84,11 @@ def _central_redact_patcher(record: Any) -> None:
     extra = record.get("extra")
     if isinstance(extra, dict):
         for key, val in list(extra.items()):
-            if key == "session_id":
+            if (
+                key == "session_id"
+                and isinstance(val, str)
+                and _OPAQUE_ID_PATTERN.fullmatch(val)
+            ):
                 continue
             extra[key] = _redact_value(val)
 

@@ -166,9 +166,14 @@ def test_unbound_logger_emits_without_session_id_key_error() -> None:
     assert "unbound emission" in raw_output.getvalue()
 
 
+_REPO_ROOT = Path(__file__).resolve().parents[2]
+
+
 def test_logging_module_is_leaf_importing_nothing_from_taketurn() -> None:
     # Arrange
-    source = Path("src/taketurn/_logging.py").read_text(encoding="utf-8")
+    source = (_REPO_ROOT / "src" / "taketurn" / "_logging.py").read_text(
+        encoding="utf-8"
+    )
     tree = ast.parse(source)
     # Act
     imports = [n for n in ast.walk(tree) if isinstance(n, (ast.Import, ast.ImportFrom))]
@@ -197,3 +202,143 @@ def test_reset_and_sink_removal_leaves_clean_state() -> None:
     # Assert
     assert "First emission" in stream.getvalue()
     assert "Second emission after removal" not in stream.getvalue()
+
+
+def test_conditional_redaction_permits_conforming_ses_id() -> None:
+    # Arrange
+    raw_output = io.StringIO()
+    sink_id = logging_seam.add_sink(raw_output, format_string="{message} | {extra}")
+    ses_id = "ses_" + "a1b2c3d4e5f60718293a4b5c6d7e8f90"
+    try:
+        # Act
+        logger = logging_seam.get_logger(session_id=ses_id)
+        logger.info("Session event")
+    finally:
+        logging_seam.remove_sink(sink_id)
+    # Assert
+    assert ses_id in raw_output.getvalue()
+    assert "[REDACTED]" not in raw_output.getvalue()
+
+
+def test_conditional_redaction_permits_conforming_con_id() -> None:
+    # Arrange
+    captured: list[dict[str, object]] = []
+    sink_id = logging_seam.add_sink(lambda msg: captured.append(msg.record))
+    con_id = "con_" + "0123456789abcdef0123456789abcdef"
+    try:
+        # Act
+        logger = logging_seam.get_logger(session_id=con_id)
+        logger.info("Connection event")
+    finally:
+        logging_seam.remove_sink(sink_id)
+    # Assert
+    assert len(captured) == 1
+    extra = captured[0]["extra"]
+    assert isinstance(extra, dict)
+    assert extra["session_id"] == con_id
+
+
+def test_conditional_redaction_redacts_token_secret_session_id() -> None:
+    # Arrange
+    captured: list[dict[str, object]] = []
+    sink_id = logging_seam.add_sink(lambda msg: captured.append(msg.record))
+    secret = "tok_sec_1234567890abcdef"
+    try:
+        # Act
+        logger = logging_seam.get_logger(session_id=secret)
+        logger.info("Attempted token leak")
+    finally:
+        logging_seam.remove_sink(sink_id)
+    # Assert
+    assert len(captured) == 1
+    extra = captured[0]["extra"]
+    assert isinstance(extra, dict)
+    assert extra["session_id"] == "[REDACTED]"
+    assert secret not in str(extra)
+
+
+def test_conditional_redaction_redacts_raw_hex_secret_session_id() -> None:
+    # Arrange
+    captured: list[dict[str, object]] = []
+    sink_id = logging_seam.add_sink(lambda msg: captured.append(msg.record))
+    raw_secret = "abcdef0123456789abcdef0123456789"
+    try:
+        # Act
+        logger = logging_seam.get_logger(session_id=raw_secret)
+        logger.info("Attempted raw secret leak")
+    finally:
+        logging_seam.remove_sink(sink_id)
+    # Assert
+    assert len(captured) == 1
+    extra = captured[0]["extra"]
+    assert isinstance(extra, dict)
+    assert extra["session_id"] == "[REDACTED]"
+    assert raw_secret not in str(extra)
+
+
+def test_conditional_redaction_redacts_malformed_session_ids() -> None:
+    # Arrange
+    invalid_values = [
+        "tok_ses_short_12345678",
+        "ses_A1B2C3D4E5F60718293A4B5C6D7E8F90",
+        "ses_0123456789abcdef0123456789abcde",
+    ]
+    # Act & Assert
+    for invalid_val in invalid_values:
+        # Arrange
+        captured: list[dict[str, object]] = []
+        sink_id = logging_seam.add_sink(lambda msg: captured.append(msg.record))
+        try:
+            # Act
+            logger = logging_seam.get_logger(session_id=invalid_val)
+            logger.info("Malformed session id")
+        finally:
+            logging_seam.remove_sink(sink_id)
+        # Assert
+        assert len(captured) == 1
+        extra = captured[0]["extra"]
+        assert isinstance(extra, dict)
+        assert (
+            extra["session_id"] == "[REDACTED]"
+        ), f"Expected redaction for {invalid_val!r}"
+        assert invalid_val not in str(extra)
+
+
+def test_conditional_redaction_non_string_session_id_safe() -> None:
+    # Arrange
+    captured: list[dict[str, object]] = []
+    sink_id = logging_seam.add_sink(lambda msg: captured.append(msg.record))
+    num_val = 12345
+    try:
+        # Act
+        logger = logging_seam.get_logger().bind(session_id=num_val)
+        logger.info("Non-string session id")
+    finally:
+        logging_seam.remove_sink(sink_id)
+    # Assert
+    assert len(captured) == 1
+    extra = captured[0]["extra"]
+    assert isinstance(extra, dict)
+    assert extra["session_id"] == 12345
+
+
+def test_conditional_redaction_unrelated_keys_standard_redaction() -> None:
+    # Arrange
+    captured: list[dict[str, object]] = []
+    sink_id = logging_seam.add_sink(lambda msg: captured.append(msg.record))
+    ses_id = "ses_0123456789abcdef0123456789abcdef"
+    try:
+        # Act
+        logger = logging_seam.get_logger(session_id=ses_id)
+        logger.bind(api_key="tok_live_12345678", custom_field="safe_data").info(
+            "Mixed record"
+        )
+    finally:
+        logging_seam.remove_sink(sink_id)
+    # Assert
+    assert len(captured) == 1
+    extra = captured[0]["extra"]
+    assert isinstance(extra, dict)
+    assert extra["session_id"] == ses_id
+    assert extra["api_key"] == "[REDACTED]"
+    assert extra["custom_field"] == "safe_data"

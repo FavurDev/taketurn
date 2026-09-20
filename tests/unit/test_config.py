@@ -159,9 +159,12 @@ def test_close_timeout_invalid_value(tmp_path: Path) -> None:
         RuntimeConfig(storage_root=target_path, close_timeout_ms="5000")  # type: ignore[arg-type]
 
 
+_REPO_ROOT = Path(__file__).resolve().parents[2]
+
+
 def test_no_ambient_env_reads() -> None:
     # Arrange
-    source = Path("src/taketurn/config.py").read_text(encoding="utf-8")
+    source = (_REPO_ROOT / "src" / "taketurn" / "config.py").read_text(encoding="utf-8")
     tree = ast.parse(source)
     # Act
     hits = [
