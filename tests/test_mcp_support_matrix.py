@@ -198,6 +198,7 @@ def test_clean_workspace_no_src_taketurn_created():
         "runtime.py",
         "capabilities.py",
         "concurrency.py",
+        "connections.py",
     }
     base = SRC_DIR
     # Act

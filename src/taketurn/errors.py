@@ -10,6 +10,8 @@ Leaf module: imports standard library only; nothing from taketurn.
 #   SessionClosedError TT-081, SessionTargetError TT-082, TargetOperationError TT-083).
 # - Phase 2 Sprint 3 Task 1: Added runtime errors (RuntimeConflictError TT-110,
 #   RuntimeShutdownError TT-111) alongside capability error (TT-090).
+# - Phase 2 Sprint 4 Task 1: Added connection errors (ConnectionNotFoundError
+#   TT-100, ConnectionExistsError TT-101).
 
 from __future__ import annotations
 
@@ -228,6 +230,38 @@ class CapabilityUnavailableError(TakeTurnError):
             f"Verdict: {verdict}. Evidence: {evidence}"
         )
         super().__init__(msg)
+
+
+class ConnectionNotFoundError(TakeTurnError):
+    """Raised when a connection ID does not exist."""
+
+    code: ClassVar[str] = "TT-100"
+
+    def __init__(self, connection_id: str) -> None:
+        """Initialise with the missing connection ID.
+
+        Args:
+            connection_id: Requested connection identifier that was not found.
+        """
+        self.connection_id: str = connection_id
+        super().__init__(f"Connection '{connection_id}' not found")
+
+
+class ConnectionExistsError(TakeTurnError):
+    """Raised on duplicate connection name when replace is False."""
+
+    code: ClassVar[str] = "TT-101"
+
+    def __init__(self, name: str, existing_id: str) -> None:
+        """Initialise with duplicate name and existing connection ID.
+
+        Args:
+            name: Duplicate connection name that was rejected.
+            existing_id: Connection ID of the existing same-name record.
+        """
+        self.name: str = name
+        self.existing_id: str = existing_id
+        super().__init__(f"Connection '{name}' already exists as '{existing_id}'")
 
 
 class SchemaVersionError(TakeTurnError):

@@ -14,7 +14,10 @@ from taketurn.artifacts import StorageManager
 from taketurn.capabilities import CapabilityGate
 from taketurn.concurrency import ConcurrencyCoordinator
 from taketurn.config import RuntimeConfig
+from taketurn.connections import ConnectionRegistry
 from taketurn.errors import (
+    ConnectionExistsError,
+    ConnectionNotFoundError,
     SchemaVersionError,
     StorageContainmentError,
     StorageEntryNotFoundError,
@@ -97,6 +100,7 @@ class TakeTurn:
             capability_gate=self._capabilities,
             clock=self._clock,
         )
+        self._connections = ConnectionRegistry(storage_manager=self._storage)
 
     @property
     def config(self) -> RuntimeConfig:
@@ -106,6 +110,15 @@ class TakeTurn:
             The frozen RuntimeConfig held by this facade.
         """
         return self._config
+
+    @property
+    def connections(self) -> ConnectionRegistry:
+        """Return the ConnectionRegistry held by this facade.
+
+        Returns:
+            The persistent ConnectionRegistry for MCP connections.
+        """
+        return self._connections
 
     @property
     def capabilities(self) -> CapabilityGate:
@@ -144,4 +157,7 @@ __all__: list[str] = [
     "CleanupWarning",
     "ResourceKind",
     "SessionTarget",
+    "ConnectionRegistry",
+    "ConnectionNotFoundError",
+    "ConnectionExistsError",
 ]

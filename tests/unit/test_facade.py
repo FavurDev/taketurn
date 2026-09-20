@@ -59,7 +59,6 @@ def test_facade_absent_namespaces_raise_attribute_error(tmp_path: Path) -> None:
     # .capabilities, and .config, and Task 5 wired the capabilities property.
     absent_namespaces = [
         "sessions",
-        "connections",
         "window",
         "observe",
         "instrument",
@@ -101,6 +100,9 @@ def test_facade_all_export_consistency() -> None:
         "CleanupWarning",
         "ResourceKind",
         "SessionTarget",
+        "ConnectionRegistry",
+        "ConnectionNotFoundError",
+        "ConnectionExistsError",
     }
     # Act
     actual_exports = set(taketurn.__all__)

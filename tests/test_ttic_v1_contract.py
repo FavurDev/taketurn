@@ -232,6 +232,7 @@ def test_doc_11_adr_013_boundary_clean():
         "runtime.py",
         "capabilities.py",
         "concurrency.py",
+        "connections.py",
     }
     src = SRC_DIR
     # Act

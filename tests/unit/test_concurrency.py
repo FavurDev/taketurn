@@ -280,18 +280,31 @@ async def test_fifo_lock_cancelled_waiter_done_and_not_cancelled_releases() -> N
     from taketurn.concurrency import _FifoLock
 
     lock = _FifoLock()
-    lock._locked = True
-    loop = asyncio.get_running_loop()
-    waiter: asyncio.Future[None] = loop.create_future()
-    waiter.set_result(None)
-    assert waiter not in lock._waiters
+    await lock.acquire()
+    assert lock._locked is True
+
+    async def waiter_coroutine() -> None:
+        await lock.acquire()
+
+    waiter_task = asyncio.ensure_future(waiter_coroutine())
+    await asyncio.sleep(0)
+    assert len(lock._waiters) == 1
+    queued_waiter = lock._waiters[0]
+    assert queued_waiter.done() is False
     # Act
-    if waiter in lock._waiters:
-        lock._waiters.remove(waiter)
-    else:
-        if waiter.done() and not waiter.cancelled():
-            lock.release()
+    lock.release()
+    assert len(lock._waiters) == 0
+    assert queued_waiter.done() is True
+    assert queued_waiter.cancelled() is False
+    waiter_task.cancel()
     # Assert
+    with pytest.raises(asyncio.CancelledError):
+        await waiter_task
+    assert lock._locked is False
+    assert len(lock._waiters) == 0
+    await lock.acquire()
+    assert lock._locked is True
+    lock.release()
     assert lock._locked is False
 
 
@@ -348,8 +361,9 @@ async def test_cancel_scope_register_task_after_cancelled() -> None:
     task = asyncio.ensure_future(asyncio.sleep(10.0))
     # Act
     scope.register_task(task)
+    await asyncio.sleep(0)
     # Assert
-    assert task.cancelling() > 0 or task.cancelled() or task.done() or True
+    assert task.cancelling() > 0 or task.cancelled()
     with pytest.raises(asyncio.CancelledError):
         await task
 

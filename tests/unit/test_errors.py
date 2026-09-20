@@ -143,12 +143,10 @@ def test_m1_error_reachability_exhaustiveness() -> None:
         "CapabilityUnavailableError",
         "RuntimeConflictError",
         "RuntimeShutdownError",
-    }
-    for unreachable in (
         "ConnectionNotFoundError",
         "ConnectionExistsError",
-        "TakeTurnTimeoutError",
-    ):
+    }
+    for unreachable in ("TakeTurnTimeoutError",):
         assert unreachable not in names
 
 
