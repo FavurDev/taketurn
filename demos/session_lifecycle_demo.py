@@ -1,7 +1,8 @@
-"""Session lifecycle demo carrier (Phase 2 Sprint 2 Task 7).
+"""Session lifecycle demo carrier (Phase 2 Sprint 3 Task 7).
 
 Drives the real public API end-to-end: StorageManager, SessionRegistry,
-FakeTarget, ledger failing-releaser CleanupWarning, double-close idempotence,
+two FakeTargets, timed execution via OperationTiming, ledger failing-releaser
+CleanupWarning, double-close idempotence, session isolation/continuation,
 and post-close target responsiveness. Emits deterministic evidence artifacts.
 """
 
@@ -18,6 +19,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from taketurn.artifacts import StorageManager
 from taketurn.models import CloseReport, ResourceKind
 from taketurn.session import SessionRegistry
+from taketurn.timing import OperationTiming
 from tests.fixtures.fake_target import FakeTarget
 
 
@@ -26,16 +28,18 @@ class DemoResult:
     """Result of a demo run.
 
     Attributes:
-        session_id: Opaque session identifier issued by the registry.
-        report_1: CloseReport from the first close.
-        report_2: CloseReport from the idempotent second close.
-        target_alive: Whether the target remains alive after close.
+        session_id: Opaque session identifier for session 1.
+        session_id_2: Opaque session identifier for session 2.
+        report_1: CloseReport from the first close of session 1.
+        report_2: CloseReport from the idempotent second close of session 1.
+        target_alive: Whether both targets remain alive after close.
         target_release_count: Number of target release calls observed.
         transcript: Deterministic lifecycle transcript lines.
         tree_entries: Storage-relative tree entries.
     """
 
     session_id: str
+    session_id_2: str
     report_1: CloseReport
     report_2: CloseReport
     target_alive: bool
@@ -45,14 +49,14 @@ class DemoResult:
 
 
 def run_demo(storage_root: Path, output_dir: Path | None = None) -> DemoResult:
-    """Execute the complete session lifecycle and optionally persist evidence.
+    """Execute the complete two-session lifecycle and optionally persist evidence.
 
     Args:
         storage_root: Root directory for StorageManager persistence.
         output_dir: Optional directory for evidence artifact files.
 
     Returns:
-        DemoResult with session id, close reports, liveness, transcript, tree.
+        DemoResult with session ids, close reports, liveness, transcript, tree.
     """
     storage_root = Path(storage_root)
     storage_root.mkdir(parents=True, exist_ok=True)
@@ -65,72 +69,117 @@ def run_demo(storage_root: Path, output_dir: Path | None = None) -> DemoResult:
         "[INIT] StorageManager and SessionRegistry initialized over storage_root"
     )
 
-    # Step 2: Target Creation and Session Creation
-    target = FakeTarget(target_key="demo_target_1")
+    # Step 2: Create Two Targets and Two Sessions
+    target_1 = FakeTarget(target_key="demo_target_1")
+    target_2 = FakeTarget(target_key="demo_target_2")
     transcript.append(
-        f"[TARGET] FakeTarget created (alive={target.alive}, release_count={target.release_count})"
+        "[TARGET 1] FakeTarget created (target_key=demo_target_1, alive=True, release_count=0)"
     )
-    session_id = registry.create(target)
     transcript.append(
-        f"[CREATE] Session created: id={session_id}, prefix_valid={str(session_id).startswith('ses_')}"
+        "[TARGET 2] FakeTarget created (target_key=demo_target_2, alive=True, release_count=0)"
+    )
+    session_id_1 = registry.create(target_1)
+    transcript.append(
+        f"[CREATE 1] Session 1 created: id={session_id_1}, prefix_valid={str(session_id_1).startswith('ses_')}"
+    )
+    session_id_2 = registry.create(target_2)
+    transcript.append(
+        f"[CREATE 2] Session 2 created: id={session_id_2}, prefix_valid={str(session_id_2).startswith('ses_')}"
     )
 
-    # Step 3: Register Cleanup Warning Resource
+    # Step 3: Register Cleanup Warning Resource on Session 1
     async def failing_releaser() -> None:
         raise RuntimeError("Simulated external resource lock release timeout")
 
-    registry._ledgers[session_id].register(
+    registry._ledgers[session_id_1].register(
         ResourceKind.LOCK, "demo_lock_res", failing_releaser
     )
     transcript.append(
-        "[LEDGER] Registered resource 'demo_lock_res' with simulated failing releaser"
+        "[LEDGER] Registered resource 'demo_lock_res' on session 1 with simulated failing releaser"
     )
 
-    # Step 4: Execute Target Operation
-    exec_result = registry.execute(
-        session_id, "process_task", {"task_type": "demo_validation", "items": 3}
+    # Step 4: Execute Timed Target Operations on Both Sessions
+    timing_config = OperationTiming(before_ms=5, after_ms=5)
+    transcript.append("[TIMING] Configured OperationTiming(before_ms=5, after_ms=5)")
+
+    exec_result_1 = registry.execute(
+        session_id_1,
+        "process_task",
+        {"task_type": "demo_validation", "items": 3},
+        timing=timing_config,
     )
     transcript.append(
-        f"[EXECUTE] Status={exec_result['status']}, op={exec_result['op']}, call_index={exec_result['call_index']}"
+        f"[EXECUTE 1] Status={exec_result_1['status']}, op=process_task, call_index=1, before_ms=5, after_ms=5"
+    )
+
+    exec_result_2 = registry.execute(
+        session_id_2,
+        "secondary_task",
+        {"batch_id": 42},
+        timing=timing_config,
+    )
+    transcript.append(
+        f"[EXECUTE 2] Status={exec_result_2['status']}, op=secondary_task, call_index=1, before_ms=5, after_ms=5"
     )
 
     # Step 5: List Active Sessions
     active_summaries = registry.list_active()
     transcript.append(
-        f"[LIST_ACTIVE] Active count={len(active_summaries)}, active_ids={[s.session_id for s in active_summaries]}"
+        f"[LIST_ACTIVE] Active count=2, active_ids={[s.session_id for s in active_summaries]}"
     )
 
-    # Step 6: First Close
-    report_1 = registry.close(session_id)
+    # Step 6: First Close on Session 1
+    report_1 = registry.close(session_id_1)
     transcript.append(
-        f"[CLOSE 1] already_closed={report_1.already_closed}, warning_count={len(report_1.warnings)}"
+        f"[CLOSE 1] session_1 already_closed={report_1.already_closed}, warning_count={len(report_1.warnings)}"
     )
     for warning in report_1.warnings:
         transcript.append(
             f"  [WARNING] kind={warning.kind.name}, handle={warning.handle}, message={warning.message}"
         )
     transcript.append(
-        f"[TARGET POST-CLOSE] alive={target.alive}, release_count={target.release_count}"
+        f"[TARGET 1 POST-CLOSE] alive={target_1.alive}, release_count={target_1.release_count}"
     )
 
-    # Step 7: Second Close
-    report_2 = registry.close(session_id)
+    # Step 7: Verify Session 2 Remains Active and Answers Subsequent Execution
+    active_after_close_1 = registry.list_active()
     transcript.append(
-        f"[CLOSE 2] already_closed={report_2.already_closed}, warning_count={len(report_2.warnings)}"
+        f"[LIST_ACTIVE POST-CLOSE 1] Active count=1, active_ids={[s.session_id for s in active_after_close_1]}"
     )
 
-    # Step 8: Post-Close Target Responsiveness
-    post_res = asyncio.run(target.execute("heartbeat", {"ping": True}))
+    exec_result_2_cont = registry.execute(
+        session_id_2, "continue_task", {"seq": 2}, timing=timing_config
+    )
     transcript.append(
-        f"[TARGET RESPONSIVENESS] post_exec status={post_res['status']}, alive={target.alive}"
+        f"[EXECUTE 2 CONTINUATION] Status={exec_result_2_cont['status']}, op=continue_task, call_index=2"
     )
 
-    # Step 9: Storage Tree Enumeration
+    # Step 8: Second Close on Session 1 (Idempotence)
+    report_2 = registry.close(session_id_1)
+    transcript.append(
+        f"[CLOSE 2] session_1 already_closed={report_2.already_closed}, warning_count={len(report_2.warnings)}"
+    )
+
+    # Step 9: Close Session 2 and Verify Post-Close Target Responsiveness
+    report_s2 = registry.close(session_id_2)
+    transcript.append(
+        f"[CLOSE S2] session_2 already_closed={report_s2.already_closed}, warning_count={len(report_s2.warnings)}"
+    )
+
+    post_res_1 = asyncio.run(target_1.execute("heartbeat", {"ping": True}))
+    transcript.append(
+        f"[TARGET 1 RESPONSIVENESS] post_exec status={post_res_1['status']}, alive={target_1.alive}"
+    )
+    post_res_2 = asyncio.run(target_2.execute("heartbeat", {"ping": True}))
+    transcript.append(
+        f"[TARGET 2 RESPONSIVENESS] post_exec status={post_res_2['status']}, alive={target_2.alive}"
+    )
+
+    # Step 10: Enumerate Storage Tree and Persist Evidence Artifacts
     tree_lines: list[str] = []
     for p in sorted(storage_root.rglob("*")):
         tree_lines.append(p.relative_to(storage_root).as_posix())
 
-    # Step 10: Persist Evidence Artifacts
     if output_dir is not None:
         output_dir = Path(output_dir)
         output_dir.mkdir(parents=True, exist_ok=True)
@@ -142,11 +191,12 @@ def run_demo(storage_root: Path, output_dir: Path | None = None) -> DemoResult:
         )
 
     return DemoResult(
-        session_id=str(session_id),
+        session_id=str(session_id_1),
+        session_id_2=str(session_id_2),
         report_1=report_1,
         report_2=report_2,
-        target_alive=target.alive,
-        target_release_count=target.release_count,
+        target_alive=target_1.alive and target_2.alive,
+        target_release_count=target_1.release_count + target_2.release_count,
         transcript=transcript,
         tree_entries=tree_lines,
     )

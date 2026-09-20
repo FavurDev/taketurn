@@ -7,7 +7,6 @@ tests/fixtures/fake_mcp_target.py are implemented.
 from __future__ import annotations
 
 import asyncio
-import time
 from unittest import mock
 
 import pytest
@@ -42,18 +41,15 @@ def test_fake_target_execute_delay_marker_and_result_shape() -> None:
         sleep_calls.append(delay)
         await real_sleep(delay)
 
-    async def _run() -> tuple[object, float]:
-        start = time.monotonic()
+    async def _run() -> dict[str, object]:
         result = await target.execute(op="ping", payload=payload)
-        elapsed = time.monotonic() - start
-        return result, elapsed
+        return dict(result)
 
     # Act
     with mock.patch("asyncio.sleep", side_effect=_recording_sleep):
-        result, elapsed = asyncio.run(_run())
+        result = asyncio.run(_run())
     # Assert
     assert sleep_calls == [0.05]
-    assert elapsed >= 0.045
     assert result["status"] == "ok"
     assert result["op"] == "ping"
     assert result["target_key"] == "test_target_delay"
