@@ -1,19 +1,21 @@
-[INIT] StorageManager and SessionRegistry initialized over storage_root
+[INIT] StorageManager, SessionRegistry, and ConnectionRegistry initialized over storage_root
+[CONNECTION REGISTER] Registered MCP connection 'demo_mcp_conn': id=con_fad8811aea594fb4ab2e8655fb1ae4bf, transport=stdio, endpoint=python -m probes.mcp.fixture_server
 [TARGET 1] FakeTarget created (target_key=demo_target_1, alive=True, release_count=0)
 [TARGET 2] FakeTarget created (target_key=demo_target_2, alive=True, release_count=0)
-[CREATE 1] Session 1 created: id=ses_e40fe8e82aa64888bc2435b30827c338, prefix_valid=True
-[CREATE 2] Session 2 created: id=ses_0fe2125b8ea94c328d3a54657ef4f84e, prefix_valid=True
+[CREATE 1] Session 1 created: id=ses_6c6ef8f9fd7341de8014f218135caf77, prefix_valid=True
+[CREATE 2] Session 2 created: id=ses_05c36d1539674229bd3b806ed48e49b9, prefix_valid=True
 [LEDGER] Registered resource 'demo_lock_res' on session 1 with simulated failing releaser
 [TIMING] Configured OperationTiming(before_ms=5, after_ms=5)
 [EXECUTE 1] Status=ok, op=process_task, call_index=1, before_ms=5, after_ms=5
 [EXECUTE 2] Status=ok, op=secondary_task, call_index=1, before_ms=5, after_ms=5
-[LIST_ACTIVE] Active count=2, active_ids=['ses_e40fe8e82aa64888bc2435b30827c338', 'ses_0fe2125b8ea94c328d3a54657ef4f84e']
+[LIST_ACTIVE] Active count=2, active_ids=['ses_6c6ef8f9fd7341de8014f218135caf77', 'ses_05c36d1539674229bd3b806ed48e49b9']
 [CLOSE 1] session_1 already_closed=False, warning_count=1
   [WARNING] kind=LOCK, handle=demo_lock_res, message=Simulated external resource lock release timeout
 [TARGET 1 POST-CLOSE] alive=True, release_count=1
-[LIST_ACTIVE POST-CLOSE 1] Active count=1, active_ids=['ses_0fe2125b8ea94c328d3a54657ef4f84e']
+[LIST_ACTIVE POST-CLOSE 1] Active count=1, active_ids=['ses_05c36d1539674229bd3b806ed48e49b9']
 [EXECUTE 2 CONTINUATION] Status=ok, op=continue_task, call_index=2
 [CLOSE 2] session_1 already_closed=True, warning_count=0
 [CLOSE S2] session_2 already_closed=False, warning_count=0
 [TARGET 1 RESPONSIVENESS] post_exec status=ok, alive=True
 [TARGET 2 RESPONSIVENESS] post_exec status=ok, alive=True
+[CONNECTION LIST] Registered count=1, definitions=[{'connection_id': 'con_fad8811aea594fb4ab2e8655fb1ae4bf', 'name': 'demo_mcp_conn', 'transport': 'stdio', 'endpoint': 'python -m probes.mcp.fixture_server'}]

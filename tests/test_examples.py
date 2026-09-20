@@ -39,9 +39,7 @@ def test_workflow_2_mcp_registration_and_retrieval() -> None:
         "[WORKFLOW 2] Registered MCP connection definition: con_example_mcp_001"
         in proc.stdout
     )
-    assert (
-        "[WORKFLOW 2] Retrieved connection name: local_mcp_service" in proc.stdout
-    )
+    assert "[WORKFLOW 2] Retrieved connection name: local_mcp_service" in proc.stdout
 
 
 def test_workflow_3_ttic_execution() -> None:
@@ -110,7 +108,9 @@ def test_examples_no_private_imports() -> None:
                             f"{py_file}:{node.lineno}: forbidden import '{alias.name}'"
                         )
     # Assert
-    assert violations == [], "Private/forbidden imports found:\n" + "\n".join(violations)
+    assert violations == [], "Private/forbidden imports found:\n" + "\n".join(
+        violations
+    )
 
 
 def test_examples_ruff_check_and_format_clean() -> None:
@@ -122,7 +122,9 @@ def test_examples_ruff_check_and_format_clean() -> None:
     fmt = subprocess.run(format_cmd, capture_output=True, text=True, timeout=180)
     # Assert
     assert check.returncode == 0, f"ruff check failed:\n{check.stdout}\n{check.stderr}"
-    assert fmt.returncode == 0, f"ruff format --check failed:\n{fmt.stdout}\n{fmt.stderr}"
+    assert (
+        fmt.returncode == 0
+    ), f"ruff format --check failed:\n{fmt.stdout}\n{fmt.stderr}"
 
 
 def test_examples_no_facade_sessions_namespace() -> None:
@@ -134,6 +136,10 @@ def test_examples_no_facade_sessions_namespace() -> None:
     for py_file in sorted(examples_dir.glob("*.py")):
         text = py_file.read_text(encoding="utf-8")
         if "client.sessions" in text:
-            violations.append(f"{py_file}: references unsanctioned 'client.sessions' namespace")
+            violations.append(
+                f"{py_file}: references unsanctioned 'client.sessions' namespace"
+            )
     # Assert
-    assert violations == [], "Unsanctioned facade namespace found:\n" + "\n".join(violations)
+    assert violations == [], "Unsanctioned facade namespace found:\n" + "\n".join(
+        violations
+    )
