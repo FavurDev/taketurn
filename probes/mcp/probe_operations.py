@@ -14,6 +14,9 @@ verify_structured_content, format_probe_output, run_operations_probe,
 main.
 """
 
+# CHANGELOG:
+# - Phase 1 Sprint 2: created four-operation probe (tools/list, tools/call, resources/list, resources/read) with structuredContent preservation (commit e68892c).
+
 import argparse
 import asyncio
 import json

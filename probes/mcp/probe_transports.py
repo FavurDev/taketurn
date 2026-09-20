@@ -23,6 +23,9 @@ verify_credential_redaction, format_probe_output, run_transports_probe,
 main.
 """
 
+# CHANGELOG:
+# - Phase 1 Sprint 2: created transport parity/capability-surfacing/auth-redaction probe over stdio + Streamable HTTP (commit f48513e).
+
 import argparse
 import asyncio
 import json
