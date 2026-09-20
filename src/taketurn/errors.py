@@ -103,6 +103,57 @@ class SessionTargetError(TakeTurnError):
         super().__init__(msg)
 
 
+class SessionNotFoundError(TakeTurnError):
+    """Raised when a session ID does not exist."""
+
+    code: ClassVar[str] = "TT-080"
+
+    def __init__(self, session_id: str) -> None:
+        """Initialise with the missing session ID.
+
+        Args:
+            session_id: Requested session identifier that was not found.
+        """
+        self.session_id: str = session_id
+        super().__init__(f"Session '{session_id}' not found")
+
+
+class SessionClosedError(TakeTurnError):
+    """Raised when an operation targets a closed/cancelling session."""
+
+    code: ClassVar[str] = "TT-081"
+
+    def __init__(self, session_id: str, status: str) -> None:
+        """Initialise with session ID and lifecycle status.
+
+        Args:
+            session_id: Session identifier that is closed or cancelling.
+            status: Lifecycle status string (e.g. "CLOSED", "CANCELLING").
+        """
+        self.session_id: str = session_id
+        self.status: str = status
+        super().__init__(f"Session '{session_id}' is {status}")
+
+
+class TargetOperationError(TakeTurnError):
+    """Raised when a target rejects an operation."""
+
+    code: ClassVar[str] = "TT-083"
+
+    def __init__(self, op: str, target_key: str, message: str) -> None:
+        """Initialise with operation, target key, and detail.
+
+        Args:
+            op: Operation name that failed.
+            target_key: Target key that rejected the operation.
+            message: Human-readable failure detail.
+        """
+        self.op: str = op
+        self.target_key: str = target_key
+        super().__init__(f"Target '{target_key}' rejected op '{op}': {message}")
+        self.message: str = message
+
+
 class SchemaVersionError(TakeTurnError):
     """Raised for unsupported persisted schema versions."""
 
