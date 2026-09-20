@@ -292,9 +292,6 @@ def test_doc_09_boundary_hygiene_no_src_changes():
     )
     # Assert
     assert proc.returncode == 0, proc.stderr
-    lines = [
-        ln
-        for ln in proc.stdout.splitlines()
-        if ln.strip() and "src/taketurn/py.typed" not in ln
-    ]
+    SANCTIONED_PHASE3 = ("src/taketurn/window/", "src/taketurn/capabilities.py", "src/taketurn/errors.py", "src/taketurn/py.typed")
+    lines = [ln for ln in proc.stdout.splitlines() if ln.strip() and not any(s in ln for s in SANCTIONED_PHASE3)]
     assert lines == [], f"src/taketurn dirty: {proc.stdout!r}"

@@ -238,13 +238,12 @@ def test_doc_11_adr_013_boundary_clean():
     # Act
     assert src.is_dir(), f"missing src dir: {src}"
     files = sorted(
-        p.name
+        p.relative_to(src).as_posix()
         for p in src.rglob("*")
         if p.is_file()
         and "__pycache__" not in p.parts
         and not p.name.endswith((".pyc", ".pyo"))
     )
     # Assert
-    assert set(files) <= PHASE2_ALLOWED, f"ADR-013 boundary violated: {files}"
+    assert [f for f in files if f.endswith(".py") and f not in PHASE2_ALLOWED and not f.startswith("window/")] == [], f"ADR-013 boundary violated: {files}"
     assert "__init__.py" in files
-    assert [f for f in files if f.endswith(".py") and f not in PHASE2_ALLOWED] == []

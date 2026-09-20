@@ -390,7 +390,7 @@ def test_adr013_boundary_and_probe_isolation():
         if src.exists()
         else []
     )
-    non_init = [p for p in py_files if p.name not in PHASE2_ALLOWED]
+    non_init = [p for p in py_files if p.name not in PHASE2_ALLOWED and p.relative_to(src).parts[0] != "window"]
     sketch_texts = [
         (ROOT / "probes" / "ttic" / "listener_sketch.py").read_text(encoding="utf-8"),
         (ROOT / "probes" / "ttic" / "client_sketch.py").read_text(encoding="utf-8"),

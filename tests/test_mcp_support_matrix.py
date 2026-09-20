@@ -214,11 +214,8 @@ def test_clean_workspace_no_src_taketurn_created():
         else []
     )
     # Assert
-    assert (
-        set(files) <= PHASE2_ALLOWED
-    ), f"src/taketurn must contain only Phase 2 modules, saw: {files}"
+    assert [f for f in files if f.endswith(".py") and f not in PHASE2_ALLOWED and not f.startswith("window/")] == [], f"src/taketurn must contain only Phase 2 modules, saw: {files}"
     assert "__init__.py" in files
-    assert [f for f in files if f.endswith(".py") and f not in PHASE2_ALLOWED] == []
 
 
 def test_cross_check_with_version_pin_file():

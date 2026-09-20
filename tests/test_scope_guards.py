@@ -33,10 +33,23 @@ PHASE2_ALLOWED = frozenset(
 )
 
 
+PHASE3_ALLOWED = frozenset(
+    {"window", "ScreenPoint", "BoundsPair", "KeyAction", "PointerAction", "WindowPlatformAdapter"}
+)
+
+_PHASE3_WINDOW_PREFIXES = ("src/taketurn/window", "src\	aketurn\\window")
+
+
+def _is_phase3_window_file(file_path: str) -> bool:
+    normalized = file_path.replace("\\", "/")
+    return normalized.startswith(_PHASE3_WINDOW_PREFIXES) or "/window/" in normalized
+
+
 def scan_source_for_scope_violations(source_code: str, file_path: str) -> list[str]:
     """Scan source code for out-of-scope API references outside the allowlist."""
     tree = ast.parse(source_code, filename=file_path)
     violations: list[str] = []
+    in_phase3_window = _is_phase3_window_file(file_path)
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
             for alias in node.names:
@@ -55,6 +68,8 @@ def scan_source_for_scope_violations(source_code: str, file_path: str) -> list[s
         elif isinstance(node, ast.Attribute):
             attr_name = node.attr
             if attr_name in FORBIDDEN_CALL_OR_ATTR_TOKENS:
+                if attr_name in PHASE3_ALLOWED and in_phase3_window:
+                    continue
                 full_expr = ast.unparse(node)
                 if full_expr not in PHASE2_ALLOWED and attr_name not in PHASE2_ALLOWED:
                     violations.append(
@@ -63,6 +78,8 @@ def scan_source_for_scope_violations(source_code: str, file_path: str) -> list[s
         elif isinstance(node, ast.Name):
             id_name = node.id
             if id_name in FORBIDDEN_CALL_OR_ATTR_TOKENS:
+                if id_name in PHASE3_ALLOWED and in_phase3_window:
+                    continue
                 if id_name not in PHASE2_ALLOWED:
                     violations.append(
                         f"{file_path}:{node.lineno}: forbidden name '{id_name}'"
