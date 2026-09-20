@@ -4,6 +4,9 @@ Covers blueprint TEST 1-8 plus Task 8 remediation branch tests. Headless,
 deterministic, AAA-structured.
 """
 
+# CHANGELOG:
+# - Sprint 3 fix cycle: added 10 branch tests raising taketurn.concurrency branch coverage to 97%.
+
 from __future__ import annotations
 
 import asyncio

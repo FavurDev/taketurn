@@ -4,6 +4,9 @@ Headless suite verifying the extended two-session timed demo carrier.
 Expected to FAIL red until demos/session_lifecycle_demo.py is extended.
 """
 
+# CHANGELOG:
+# - Sprint 3 fix cycle: ruff format applied (reflow only, no logic changes).
+
 from __future__ import annotations
 
 import sys
