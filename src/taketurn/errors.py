@@ -6,6 +6,8 @@ Leaf module: imports standard library only; nothing from taketurn.
 # CHANGELOG:
 # - Phase 2 Sprint 1: Created typed error taxonomy (TakeTurnError TT-001, StorageRootError TT-070,
 #   StorageContainmentError TT-071, StorageEntryNotFoundError TT-072, SchemaVersionError TT-073).
+# - Phase 2 Sprint 2 Tasks 2-6: Added session errors (SessionNotFoundError TT-080,
+#   SessionClosedError TT-081, SessionTargetError TT-082, TargetOperationError TT-083).
 
 from __future__ import annotations
 

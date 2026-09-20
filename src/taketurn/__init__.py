@@ -2,6 +2,7 @@
 
 # CHANGELOG:
 # - Phase 2 Sprint 1: Assembled TakeTurn facade shell wiring RuntimeConfig and StorageManager.
+# - Phase 2 Sprint 2 Task 1: Extended re-exports for session value types and SessionTarget.
 
 from __future__ import annotations
 

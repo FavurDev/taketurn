@@ -6,6 +6,8 @@ Leaf module: imports nothing from taketurn except SchemaVersionError.
 # CHANGELOG:
 # - Phase 2 Sprint 1: Created frozen dataclasses with versioned serializers (OperationTiming,
 #   ConnectionDefinition, SessionRecord), SecretToken wrapper, and SessionId/ConnectionId NewTypes.
+# - Phase 2 Sprint 2 Task 1: Added session domain value types (SessionSummary, CloseReport,
+#   CleanupWarning, ResourceKind, ID/token constants, SessionRecord token omission).
 
 from __future__ import annotations
 

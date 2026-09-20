@@ -13,6 +13,8 @@ never kills, restarts, or closes the target itself, and is idempotent.
 
 # CHANGELOG:
 # - Phase 2 Sprint 2 Task 1: Defined SessionTarget protocol (contract only).
+# - Phase 2 Sprint 2 Tasks 2-6: Added ResourceLedger, SessionRegistry (create/attach,
+#   list_active/get/execute routing, close/cancel with persistence).
 
 from __future__ import annotations
 
