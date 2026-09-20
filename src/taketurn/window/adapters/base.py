@@ -1,0 +1,152 @@
+"""Window platform adapter seam (Phase 3 Sprint 1 Task 3).
+
+Terminal leaf: imports stdlib, taketurn.capabilities, and taketurn.window.models only.
+"""
+
+# CHANGELOG:
+# - Phase 3 Sprint 1 Task 3: Created WindowPlatformAdapter Protocol and support types.
+
+import enum
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from typing import Literal, Protocol, runtime_checkable
+
+from taketurn.capabilities import Capability, CapabilityRecord
+from taketurn.window.models import Bounds, CapturedImage, MonitorInfo, WindowInfo, WindowSelector
+
+
+class KeyAction(enum.Enum):
+    """Key press action vocabulary."""
+
+    PRESS = "press"
+    DOWN = "down"
+    UP = "up"
+
+
+class PointerAction(enum.Enum):
+    """Pointer action vocabulary."""
+
+    MOVE = "move"
+    DOWN = "down"
+    UP = "up"
+    CLICK = "click"
+    DOUBLE_CLICK = "double_click"
+    SCROLL = "scroll"
+
+
+@dataclass(frozen=True)
+class ScreenPoint:
+    """Integer screen point.
+
+    Args:
+        x: Horizontal coordinate, must be an int.
+        y: Vertical coordinate, must be an int.
+    """
+
+    x: int
+    y: int
+
+    def __post_init__(self) -> None:
+        if isinstance(self.x, bool) or not isinstance(self.x, int):
+            raise ValueError(f"x must be an int, got {self.x!r}")
+        if isinstance(self.y, bool) or not isinstance(self.y, int):
+            raise ValueError(f"y must be an int, got {self.y!r}")
+
+
+@dataclass(frozen=True)
+class BoundsPair:
+    """Client/window bounds pair with space-tag validation.
+
+    Args:
+        client: Client-area bounds, must carry CLIENT space.
+        window: Window bounds, must carry SCREEN space.
+    """
+
+    client: Bounds
+    window: Bounds
+
+    def __post_init__(self) -> None:
+        from taketurn.window.models import CoordinateSpace
+
+        if self.client.space is not CoordinateSpace.CLIENT:
+            raise ValueError(f"client bounds must use CLIENT space, got {self.client.space}")
+        if self.window.space is not CoordinateSpace.SCREEN:
+            raise ValueError(f"window bounds must use SCREEN space, got {self.window.space}")
+
+
+@dataclass(frozen=True)
+class AdapterCapabilityProfile:
+    """Capability profile for a platform adapter.
+
+    Args:
+        platform: Host OS category.
+        backend: Active subsystem/backend label, must be non-empty.
+        records: Mapping of capabilities to records.
+        notes: Free-form notes.
+    """
+
+    platform: Literal["windows", "linux"]
+    backend: str
+    records: Mapping[Capability, CapabilityRecord]
+    notes: list[str] = field(default_factory=list)
+
+    def __post_init__(self) -> None:
+        if self.platform not in ("windows", "linux"):
+            raise ValueError(f"platform must be 'windows' or 'linux', got {self.platform!r}")
+        if not isinstance(self.backend, str) or not self.backend:
+            raise ValueError(f"backend must be a non-empty str, got {self.backend!r}")
+        if not isinstance(self.records, Mapping):
+            raise ValueError(f"records must be a Mapping, got {type(self.records).__name__}")
+        for key, value in self.records.items():
+            if not isinstance(key, Capability):
+                raise ValueError(f"records keys must be Capability, got {key!r}")
+            if not isinstance(value, CapabilityRecord):
+                raise ValueError(f"records values must be CapabilityRecord, got {value!r}")
+        if not isinstance(self.notes, list) or any(not isinstance(n, str) for n in self.notes):
+            raise ValueError(f"notes must be a list[str], got {self.notes!r}")
+
+
+@runtime_checkable
+class WindowPlatformAdapter(Protocol):
+    """Platform adapter seam for window input and observation."""
+
+    def capability_profile(self) -> AdapterCapabilityProfile:
+        """Return the adapter honesty profile; never raises."""
+    def enumerate_windows(self, selector: WindowSelector | None = None) -> list[WindowInfo]:
+        """List visible windows matching the selector.
+
+        Args:
+            selector: Optional window selector filter; None lists all windows.
+
+        Returns:
+            Visible windows matching the selector; empty when none match.
+
+        Raises:
+            CapabilityUnavailableError: TT-090 refusal where enumeration is
+                unavailable on the backend (e.g. Wayland BLOCKED).
+        """
+    def get_bounds(self, handle: str) -> BoundsPair:
+        """Return client/window bounds; raises WindowNotFoundError when stale."""
+    def is_alive(self, handle: str) -> bool:
+        """Report handle liveness; never raises, False when stale."""
+    def is_renderable(self, handle: str) -> bool:
+        """Report render readiness; never raises, False when stale."""
+    def focus_once(self, handle: str) -> bool:
+        """Attempt focus exactly once; never raises, no retry."""
+    def send_key(self, handle: str, key: str, action: KeyAction) -> None:
+        """Send one key action; no focus verification, no bounds check."""
+    def send_pointer(
+        self,
+        handle: str,
+        point: ScreenPoint,
+        action: PointerAction,
+        button: str | None = None,
+        scroll_delta: int = 0,
+    ) -> None:
+        """Send one pointer action; no focus verification, no bounds check."""
+    def capture_client_area(self, handle: str, region: Bounds | None = None) -> CapturedImage:
+        """Capture client pixels; raises ObservationError on backend failure."""
+    def dpi_scale(self, handle: str) -> float:
+        """Return DPI scale; raises WindowNotFoundError when stale."""
+    def monitor_of(self, handle: str) -> MonitorInfo:
+        """Return owning monitor; raises WindowNotFoundError when stale."""

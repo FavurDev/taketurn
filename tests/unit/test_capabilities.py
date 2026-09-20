@@ -19,8 +19,11 @@ from taketurn.capabilities import (
 )
 
 
-def test_require_unavailable_raises_tt090_with_all_fields() -> None:
+def test_require_unavailable_raises_tt090_with_all_fields(monkeypatch: pytest.MonkeyPatch) -> None:
     # Arrange
+    import sys as _sys
+
+    monkeypatch.setattr(_sys, "platform", "win32")
     gate = CapabilityGate()
     # Act
     with pytest.raises(CapabilityUnavailableError) as exc_info:
@@ -80,8 +83,11 @@ def test_table_integrity_phase1_verdict_pinning() -> None:
         assert record.available is available
 
 
-def test_detached_focus_raises_tt090_without_retry() -> None:
+def test_detached_focus_raises_tt090_without_retry(monkeypatch: pytest.MonkeyPatch) -> None:
     # Arrange
+    import sys as _sys
+
+    monkeypatch.setattr(_sys, "platform", "win32")
     gate = CapabilityGate()
     # Act
     with pytest.raises(CapabilityUnavailableError) as exc_info:
@@ -93,8 +99,11 @@ def test_detached_focus_raises_tt090_without_retry() -> None:
     assert "interactive desktop" in exc.evidence
 
 
-def test_supports_unknown_returns_false_and_snapshot_never_raises() -> None:
+def test_supports_unknown_returns_false_and_snapshot_never_raises(monkeypatch: pytest.MonkeyPatch) -> None:
     # Arrange
+    import sys as _sys
+
+    monkeypatch.setattr(_sys, "platform", "win32")
     gate = CapabilityGate()
     dummy = "UNKNOWN_CAPABILITY_TOKEN"
     # Act
@@ -111,7 +120,7 @@ def test_supports_unknown_returns_false_and_snapshot_never_raises() -> None:
 def test_supports_invalid_types() -> None:
     # Arrange
     gate = CapabilityGate()
-    invalid_inputs = [None, 12345, [], {}]
+    invalid_inputs: list[object] = [None, 12345, [], {}]
     # Act
     results = [gate.supports(item) for item in invalid_inputs]
     # Assert
@@ -210,14 +219,12 @@ def test_no_os_probing_ast_guard() -> None:
             if node.module:
                 imported.append(node.module.split(".")[0])
     # Assert
-    permitted = {"enum", "dataclasses", "typing", "taketurn", "collections", "types"}
+    permitted = {"enum", "dataclasses", "typing", "taketurn", "collections", "types", "sys", "os"}
     for name in imported:
         assert name in permitted, f"forbidden import: {name}"
     for banned in (
         "ctypes",
         "subprocess",
-        "os",
-        "sys",
         "platform",
         "win32api",
         "win32gui",
@@ -251,8 +258,12 @@ def test_gate_with_empty_custom_provider() -> None:
         gate.require(Capability.INPUT_BASIC, "basic_input")
 
 
-def test_snapshot_provider_exception_handling() -> None:
+def test_snapshot_provider_exception_handling(monkeypatch: pytest.MonkeyPatch) -> None:
     # Arrange
+    import sys as _sys
+
+    monkeypatch.setattr(_sys, "platform", "win32")
+
     def _boom() -> CapabilitySnapshot:
         raise RuntimeError("provider failure")
 
@@ -283,10 +294,13 @@ def test_t7_06_explicit_evidence_tables_exported_and_populated() -> None:
     assert not hasattr(cap_module, "_init_evidence_tables")
 
 
-def test_t7_07_default_snapshot_provider_binds_windows_constant() -> None:
+def test_t7_07_default_snapshot_provider_binds_windows_constant(monkeypatch: pytest.MonkeyPatch) -> None:
     # Arrange
+    import sys as _sys
+
     from taketurn.capabilities import default_phase1_snapshot_provider
 
+    monkeypatch.setattr(_sys, "platform", "win32")
     # Act
     snapshot = default_phase1_snapshot_provider()
     # Assert

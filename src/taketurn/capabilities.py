@@ -1,10 +1,12 @@
 """Static Phase 1 capability evidence gate (ADR-205).
 
-Leaf module: imports enum, dataclasses, typing, and taketurn.errors only.
-No live platform probing.
+Leaf module: imports enum, os, sys, dataclasses, typing, and taketurn.errors only.
+No live platform probing (host identification reads sys.platform and os.environ only).
 """
 
 import enum
+import os
+import sys
 from dataclasses import dataclass
 from typing import Any, Callable, Literal, Mapping
 
@@ -92,7 +94,7 @@ class CapabilitySnapshot:
         records: Immutable mapping of capabilities to records.
     """
 
-    platform: Literal["windows", "linux"]
+    platform: str
     backend: str
     records: Mapping[Capability, CapabilityRecord]
 
@@ -183,17 +185,58 @@ PHASE1_WINDOWS_EVIDENCE_TABLE: _EvidenceTable = _EvidenceTable(_build_windows_re
 PHASE1_LINUX_EVIDENCE_TABLE: _EvidenceTable = _EvidenceTable(_build_linux_records())
 
 
-def default_phase1_snapshot_provider() -> CapabilitySnapshot:
-    """Return the static Phase 1 Windows/GDI snapshot.
+def _select_phase1_snapshot(platform_name: str, env: Mapping[str, str]) -> CapabilitySnapshot:
+    """Select a static Phase 1 snapshot by host identification.
+
+    Args:
+        platform_name: Host platform string (e.g. sys.platform value).
+        env: Environment mapping carrying DISPLAY/WAYLAND_DISPLAY.
 
     Returns:
-        CapabilitySnapshot for platform windows with backend gdi.
+        CapabilitySnapshot bound to an existing static evidence table or an honest empty fallback.
     """
+    if platform_name == "win32":
+        return CapabilitySnapshot(
+            platform="windows",
+            backend="gdi",
+            records=PHASE1_WINDOWS_EVIDENCE_TABLE,
+        )
+    if platform_name.startswith("linux"):
+        display = env.get("DISPLAY")
+        wayland_display = env.get("WAYLAND_DISPLAY")
+        has_display = display is not None and len(display.strip()) > 0
+        has_wayland = wayland_display is not None and len(wayland_display.strip()) > 0
+        if has_display:
+            return CapabilitySnapshot(
+                platform="linux",
+                backend="x11",
+                records=PHASE1_LINUX_EVIDENCE_TABLE,
+            )
+        if has_wayland:
+            return CapabilitySnapshot(
+                platform="linux",
+                backend="wayland",
+                records=PHASE1_LINUX_EVIDENCE_TABLE,
+            )
+        return CapabilitySnapshot(
+            platform="linux",
+            backend="headless",
+            records=_EvidenceTable({}),
+        )
     return CapabilitySnapshot(
-        platform="windows",
-        backend="gdi",
-        records=PHASE1_WINDOWS_EVIDENCE_TABLE,
+        platform=platform_name,
+        backend="unsupported",
+        records=_EvidenceTable({}),
     )
+
+
+def default_phase1_snapshot_provider() -> CapabilitySnapshot:
+    """Return the host-identified static Phase 1 snapshot.
+
+    Returns:
+        CapabilitySnapshot selected among existing static evidence tables by host identification.
+    """
+    return _select_phase1_snapshot(sys.platform, os.environ)
 
 
 class CapabilityGate:
@@ -224,7 +267,14 @@ class CapabilityGate:
         try:
             return self._provider()
         except Exception:
-            return default_phase1_snapshot_provider()
+            try:
+                return default_phase1_snapshot_provider()
+            except Exception:
+                return CapabilitySnapshot(
+                    platform="unknown",
+                    backend="fallback",
+                    records=_EvidenceTable({}),
+                )
 
     def supports(self, cap: Capability | Any) -> bool:
         """Check availability without raising.

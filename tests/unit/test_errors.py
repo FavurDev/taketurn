@@ -145,6 +145,10 @@ def test_m1_error_reachability_exhaustiveness() -> None:
         "RuntimeShutdownError",
         "ConnectionNotFoundError",
         "ConnectionExistsError",
+        "WindowNotFoundError",
+        "WindowOwnershipError",
+        "InputRejectedError",
+        "ObservationError",
     }
     for unreachable in ("TakeTurnTimeoutError",):
         assert unreachable not in names
@@ -175,6 +179,70 @@ def test_errors_module_is_leaf_no_taketurn_imports() -> None:
             assert node.module is not None
             assert node.module != "taketurn"
             assert not node.module.startswith("taketurn.")
+
+
+def test_window_not_found_error_diagnostic_fields() -> None:
+    # Arrange
+    window_not_found_cls: type[TakeTurnError] = getattr(errors_module, "WindowNotFoundError")
+
+    selector = "title='Demo App'"
+    # Act
+    err = window_not_found_cls(
+        selector=selector, candidate_count=0, pid=1024, last_known_title="Demo App"  # type: ignore[call-arg]
+    )
+    # Assert
+    assert isinstance(err, TakeTurnError) is True
+    assert err.code == "TT-010"
+    assert getattr(err, "selector") == "title='Demo App'"
+    assert getattr(err, "candidate_count") == 0
+    assert getattr(err, "pid") == 1024
+    assert getattr(err, "last_known_title") == "Demo App"
+    assert "[TT-010]" in str(err)
+    assert "No window found" in str(err)
+
+
+def test_window_not_found_error_ambiguity_formatting() -> None:
+    # Arrange
+    window_not_found_cls: type[TakeTurnError] = getattr(errors_module, "WindowNotFoundError")
+
+    # Act
+    err = window_not_found_cls(selector="role='editor'", candidate_count=3)  # type: ignore[call-arg]
+    # Assert
+    assert getattr(err, "candidate_count") == 3
+    assert "Ambiguous window selector matching 3 candidates" in str(err)
+
+
+def test_window_ownership_error_diagnostic_fields() -> None:
+    # Arrange
+    window_ownership_cls: type[TakeTurnError] = getattr(errors_module, "WindowOwnershipError")
+
+    # Act
+    err = window_ownership_cls(requested_handle="0x1A2B", owned_handle="0x9F8E")  # type: ignore[call-arg]
+    # Assert
+    assert isinstance(err, TakeTurnError) is True
+    assert err.code == "TT-011"
+    assert getattr(err, "requested_handle") == "0x1A2B"
+    assert getattr(err, "owned_handle") == "0x9F8E"
+    assert "[TT-011]" in str(err)
+    assert "0x1A2B" in str(err)
+    assert "0x9F8E" in str(err)
+
+
+def test_error_code_uniqueness_includes_tt010_tt011() -> None:
+    # Arrange
+    members = inspect.getmembers(errors_module, inspect.isclass)
+    # Act
+    codes = [
+        cls.code
+        for _, cls in members
+        if issubclass(cls, TakeTurnError)
+        and cls is not TakeTurnError
+        and cls.__module__ == errors_module.__name__
+    ]
+    # Assert
+    assert "TT-010" in codes
+    assert "TT-011" in codes
+    assert len(codes) == len(set(codes))
 
 
 if __name__ == "__main__":

@@ -1,4 +1,4 @@
-"""TakeTurn typed exception taxonomy (TT-001, TT-070..TT-073, TT-080..TT-083, TT-090, TT-110..TT-111).
+"""TakeTurn typed exception taxonomy (TT-001, TT-010..TT-011, TT-013..TT-014, TT-070..TT-073, TT-080..TT-083, TT-090, TT-110..TT-111).
 
 Leaf module: imports standard library only; nothing from taketurn.
 """
@@ -12,6 +12,8 @@ Leaf module: imports standard library only; nothing from taketurn.
 #   RuntimeShutdownError TT-111) alongside capability error (TT-090).
 # - Phase 2 Sprint 4 Task 1: Added connection errors (ConnectionNotFoundError
 #   TT-100, ConnectionExistsError TT-101).
+# - Phase 3 Sprint 1 Task 3: Added window errors (WindowNotFoundError TT-010,
+#   WindowOwnershipError TT-011, InputRejectedError TT-013, ObservationError TT-014).
 
 from __future__ import annotations
 
@@ -280,3 +282,110 @@ class SchemaVersionError(TakeTurnError):
         self.supported_version: int = supported_version
         msg = f"Unsupported schema version {payload_version} (supported major version is {supported_version})"
         super().__init__(msg)
+
+
+class WindowNotFoundError(TakeTurnError):
+    """Raised when a window selector matches nothing, ambiguously, or a bound window vanished."""
+
+    code: ClassVar[str] = "TT-010"
+
+    def __init__(
+        self,
+        selector: object = None,
+        candidate_count: int = 0,
+        pid: int | None = None,
+        last_known_title: str | None = None,
+        handle: str | None = None,
+    ) -> None:
+        """Initialise with selector diagnostics.
+
+        Args:
+            selector: Window selector descriptor that failed to resolve.
+            candidate_count: Number of candidate windows matched.
+            pid: Owning process ID when known.
+            last_known_title: Last known window title when known.
+            handle: Stale window handle when known.
+        """
+        self.selector: object = selector
+        self.candidate_count: int = candidate_count
+        self.pid: int | None = pid
+        self.last_known_title: str | None = last_known_title
+        self.handle: str | None = handle
+        if handle is not None:
+            diagnostic = f"Window handle '{handle}' not found or vanished"
+        elif candidate_count == 0:
+            diagnostic = f"No window found matching selector={selector}"
+        elif candidate_count > 1:
+            diagnostic = f"Ambiguous window selector matching {candidate_count} candidates; selector={selector}"
+        else:
+            diagnostic = f"Window matching selector={selector} not found or vanished"
+        if pid is not None:
+            diagnostic = f"{diagnostic} (pid={pid})"
+        if last_known_title is not None:
+            diagnostic = f"{diagnostic} (last_known_title='{last_known_title}')"
+        self.message: str = diagnostic
+        super().__init__(diagnostic)
+
+
+class WindowOwnershipError(TakeTurnError):
+    """Raised when an operation targets a window handle the session does not own."""
+
+    code: ClassVar[str] = "TT-011"
+
+    def __init__(self, requested_handle: object, owned_handle: object | None) -> None:
+        """Initialise with requested and owned handles.
+
+        Args:
+            requested_handle: Window handle the operation requested.
+            owned_handle: Window handle the session owns, if any.
+        """
+        self.requested_handle: object = requested_handle
+        self.owned_handle: object | None = owned_handle
+        diagnostic = f"Operation requested handle '{requested_handle}' but session owns '{owned_handle}'"
+        self.message: str = diagnostic
+        super().__init__(diagnostic)
+
+
+class InputRejectedError(TakeTurnError):
+    """Raised when an input operation is rejected by the platform backend."""
+
+    code: ClassVar[str] = "TT-013"
+
+    def __init__(self, key_repr: str = "", reason: str = "") -> None:
+        """Initialise with key and reason diagnostics.
+
+        Args:
+            key_repr: Key or coordinate representation that was rejected.
+            reason: Explanation of the rejection.
+        """
+        self.key_repr: str = key_repr
+        self.reason: str = reason
+        diagnostic = f"Input rejected for key '{key_repr}': {reason}"
+        self.message: str = diagnostic
+        super().__init__(diagnostic)
+
+
+class ObservationError(TakeTurnError):
+    """Raised when a window observation operation fails."""
+
+    code: ClassVar[str] = "TT-014"
+
+    def __init__(
+        self,
+        backend: str = "",
+        reason: str = "",
+        handle: str | None = None,
+    ) -> None:
+        """Initialise with backend and reason diagnostics.
+
+        Args:
+            backend: Backend label that failed.
+            reason: Explanation of the failure.
+            handle: Window handle under observation, if any.
+        """
+        self.backend: str = backend
+        self.reason: str = reason
+        self.handle: str | None = handle
+        diagnostic = f"Observation failed on backend '{backend}': {reason}"
+        self.message: str = diagnostic
+        super().__init__(diagnostic)
