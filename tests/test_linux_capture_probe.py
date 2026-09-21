@@ -304,3 +304,23 @@ def test_verdict_schema_regex_contract():
     assert m.group("session") == "x11"
     assert float(m.group("cost")) == 12.34
     assert m.group("verdict") == "OK"
+
+
+def test_src_tree_contains_no_probe_code():
+    # Arrange
+    src_root = ROOT / "src" / "taketurn"
+    probe_markers = (
+        "probes/linux/capture",
+        "probes.linux.capture",
+        "probes\\linux\\capture",
+        "linux_capture",
+    )
+    # Act
+    offenders: list[str] = []
+    if src_root.exists():
+        for path in sorted(src_root.rglob("*.py")):
+            text = path.read_text(encoding="utf-8")
+            if any(m in text for m in probe_markers):
+                offenders.append(path.as_posix())
+    # Assert
+    assert not offenders, f"probe code leaked into src/: {offenders}"
