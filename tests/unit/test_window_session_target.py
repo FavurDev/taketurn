@@ -310,6 +310,10 @@ def test_execute_descriptor_table_coverage_and_dry_dispatch() -> None:
         "pointer_up",
         "drag",
         "scroll",
+        # Task 7 designed additive observe-op routing extension (18 -> 21 ops).
+        "observe",
+        "crop_observation",
+        "grid_cell_bounds",
     }
     # Act
     tree = ast.parse(target_file.read_text(encoding="utf-8"))
@@ -445,3 +449,182 @@ def test_execute_descriptor_table_extensibility(monkeypatch: pytest.MonkeyPatch)
     res = asyncio.run(target.execute("custom_op", {"v": 42}))
     # Assert
     assert res == {"custom": "ok", "val": 42}
+
+
+def _make_observe_target(tmp_path):  # type: ignore[no-untyped-def]
+    # Arrange helper: headless FakeWindowAdapter + real StorageManager/Observer.
+    from pathlib import Path  # noqa: F401
+
+    from taketurn.artifacts import StorageManager
+    from taketurn.window.management import WindowManagementService
+    from taketurn.window.observer import WindowObserver
+
+    adapter = FakeWindowAdapter()
+    registry = WindowRegistry(adapter=adapter)
+    session_id = SessionId("sess_obs")
+    _script(
+        adapter,
+        "w-100",
+        "Obs App",
+        100,
+        _bounds_pair(0, 0, 100, 100, 0, 0, 120, 130),
+    )
+    registry.bind(session_id, WindowSelector(handle="w-100"))
+    storage_manager = StorageManager(tmp_path)
+    management = WindowManagementService(registry, adapter)
+    observer = WindowObserver(registry, management, adapter, storage_manager)
+    target = WindowSessionTarget(
+        session_id,
+        "win32",
+        100,
+        "w-100",
+        registry,
+        adapter,
+        observer=observer,  # type: ignore[call-arg]
+        storage_manager=storage_manager,  # type: ignore[call-arg]
+    )
+    return adapter, registry, target
+
+
+def test_execute_observe_op_dispatches_to_observer_and_returns_canonical_mapping(tmp_path) -> None:  # type: ignore[no-untyped-def]
+    # Arrange
+    _, _, target = _make_observe_target(tmp_path)
+    # Act
+    result = asyncio.run(target.execute("observe", {"inline_bytes": True, "label": "test_shot"}))
+    # Assert
+    assert str(result["observation_id"]).startswith("obs_")
+    assert result["session_id"] == "sess_obs"
+    assert result["backend"] == "fake"
+    assert bytes(result["image_bytes"]).startswith(b"\x89PNG\r\n\x1a\n")
+    assert result["client_bounds"]["space"] == "client"
+    assert result["window_bounds"]["space"] == "screen"
+    assert result["decoration"]["dx"] >= 0
+    assert "derived_at_ms" in result["decoration"]
+    assert result["label"] == "test_shot"
+
+
+def test_execute_crop_observation_op_dispatches_and_returns_cropped_mapping(tmp_path) -> None:  # type: ignore[no-untyped-def]
+    # Arrange
+    _, _, target = _make_observe_target(tmp_path)
+    base_obs_dict = asyncio.run(target.execute("observe", {"inline_bytes": True}))
+    crop_region = {"x": 10, "y": 10, "width": 50, "height": 50, "space": "client"}
+    # Act
+    result = asyncio.run(
+        target.execute("crop_observation", {"observation": base_obs_dict, "region": crop_region})
+    )
+    # Assert
+    assert result["region"]["x"] == 10 and result["region"]["y"] == 10
+    assert result["region"]["width"] == 50 and result["region"]["height"] == 50
+    assert result["session_id"] == "sess_obs"
+    assert result["observation_id"] == base_obs_dict["observation_id"]
+
+
+def test_execute_grid_cell_bounds_op_resolves_and_returns_bounds_mapping(tmp_path) -> None:  # type: ignore[no-untyped-def]
+    # Arrange
+    _, _, target = _make_observe_target(tmp_path)
+    # Act
+    result = asyncio.run(
+        target.execute("grid_cell_bounds", {"cell": "A1", "grid": {"columns": 2, "rows": 2}})
+    )
+    # Assert
+    assert result["x"] == 0 and result["y"] == 0
+    assert result["width"] == 50 and result["height"] == 50
+    assert result["space"] == "client"
+
+
+def test_observe_ops_coordinate_conversion_uses_integer_arithmetic(tmp_path) -> None:  # type: ignore[no-untyped-def]
+    # Arrange
+    _, _, target = _make_observe_target(tmp_path)
+    # Act
+    cell_res = asyncio.run(
+        target.execute("grid_cell_bounds", {"cell": "B2", "grid": {"columns": 3, "rows": 3}})
+    )
+    # Assert
+    for key in ("x", "y", "width", "height"):
+        assert isinstance(cell_res[key], int)
+        assert not isinstance(cell_res[key], bool)
+        assert not isinstance(cell_res[key], float)
+
+
+def test_observe_ops_invalid_arguments_raise_bare_value_error(tmp_path) -> None:  # type: ignore[no-untyped-def]
+    # Arrange
+    _, _, target = _make_observe_target(tmp_path)
+    # Act & Assert
+    with pytest.raises(ValueError, match="inline_bytes must be a bool"):
+        asyncio.run(target.execute("observe", {"inline_bytes": "true"}))
+    with pytest.raises(ValueError, match="crop_observation requires an 'observation'"):
+        asyncio.run(target.execute("crop_observation", {"observation": None}))
+    with pytest.raises(ValueError, match="grid_cell_bounds requires a non-empty string 'cell'"):
+        asyncio.run(target.execute("grid_cell_bounds", {"cell": ""}))
+
+
+def test_observe_ops_tt015_exception_wrapping_preserved(
+    tmp_path, monkeypatch: pytest.MonkeyPatch
+) -> None:  # type: ignore[no-untyped-def]
+    # Arrange
+    from taketurn.errors import TakeTurnError
+
+    adapter, _, target = _make_observe_target(tmp_path)
+
+    def _boom(handle: str, region=None):  # type: ignore[no-untyped-def]
+        raise ZeroDivisionError("simulated low-level failure")
+
+    monkeypatch.setattr(adapter, "capture_client_area", _boom)
+    # Act & Assert
+    with pytest.raises(TakeTurnError):
+        asyncio.run(target.execute("observe", {}))
+
+
+def test_observe_descriptors_registered_on_class_attribute_with_pep562_bridge() -> None:
+    # Arrange
+    import ast
+    from pathlib import Path
+
+    from taketurn.window import target as target_module
+
+    # Act
+    descriptors_class = WindowSessionTarget._OP_DESCRIPTORS
+    descriptors_module = getattr(target_module, "_OP_DESCRIPTORS")
+    tree = ast.parse(Path("src/taketurn/window/target.py").read_text(encoding="utf-8"))
+    # Task 7 fix round: scope to module-level statements only so the class
+    # attribute (inside ClassDef body) does not count as a module-level assign.
+    module_assigns = [
+        node
+        for node in tree.body
+        if isinstance(node, ast.Assign)
+        for t in node.targets
+        if isinstance(t, ast.Name) and t.id == "_OP_DESCRIPTORS"
+    ]
+    # Assert
+    assert descriptors_class is descriptors_module
+    assert "observe" in descriptors_class
+    assert "crop_observation" in descriptors_class
+    assert "grid_cell_bounds" in descriptors_class
+    assert module_assigns == []
+
+
+def test_observe_ops_append_only_suite_extension() -> None:
+    # Arrange
+    import taketurn.window.target as target_module
+
+    expected_new = {
+        "test_execute_observe_op_dispatches_to_observer_and_returns_canonical_mapping",
+        "test_execute_crop_observation_op_dispatches_and_returns_cropped_mapping",
+        "test_execute_grid_cell_bounds_op_resolves_and_returns_bounds_mapping",
+        "test_observe_ops_coordinate_conversion_uses_integer_arithmetic",
+        "test_observe_ops_invalid_arguments_raise_bare_value_error",
+        "test_observe_ops_tt015_exception_wrapping_preserved",
+        "test_observe_descriptors_registered_on_class_attribute_with_pep562_bridge",
+        "test_observe_ops_append_only_suite_extension",
+    }
+    # Act
+    import tests.unit.test_window_session_target as suite
+
+    names = {n for n in dir(suite) if n.startswith("test_")}
+    descriptors = getattr(target_module, "_OP_DESCRIPTORS")
+    # Assert
+    assert expected_new <= names
+    assert descriptors is WindowSessionTarget._OP_DESCRIPTORS
+    assert "observe" in descriptors
+    assert "crop_observation" in descriptors
+    assert "grid_cell_bounds" in descriptors

@@ -36,6 +36,7 @@ PHASE2_ALLOWED = frozenset(
 PHASE3_ALLOWED = frozenset(
     {
         "window",
+        "capture",  # Phase 3 M3 observation runtime legitimately dispatches to WindowObserver.capture.
         "ScreenPoint",
         "BoundsPair",
         "KeyAction",
