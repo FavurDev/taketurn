@@ -321,3 +321,107 @@ def test_focus_result_dataclass_validation() -> None:
         FocusResult(acquired=True, attempts=0)
     with pytest.raises(ValueError):
         FocusResult(acquired=True, attempts=True)  # type: ignore[call-arg]
+
+
+@pytest.mark.asyncio
+async def test_focus_adapter_error_wrapped_preserves_cause() -> None:
+    # Arrange
+    adapter = FakeWindowAdapter()
+    _script(adapter, "w1", "App", 1001)
+    registry = WindowRegistry(adapter)
+    session_id = SessionId("s-1111222233334444aaaabbbbccccdddd")
+    registry.bind(session_id, WindowSelector(handle="w1"))
+    clock = ManualClock()
+    mgmt = WindowManagementService(registry=registry, adapter=adapter, clock=clock)
+
+    def _boom(handle: str) -> bool:
+        raise RuntimeError("OS focus failed")
+
+    adapter.focus_once = _boom  # type: ignore[method-assign]
+    # Act
+    with pytest.raises(WindowAdapterError) as exc_info:
+        await mgmt.ensure_focus(session_id, "w1")
+    # Assert
+    assert isinstance(exc_info.value.__cause__, RuntimeError)
+
+
+@pytest.mark.asyncio
+async def test_renderable_adapter_error_wrapped_preserves_cause() -> None:
+    # Arrange
+    adapter = FakeWindowAdapter()
+    _script(adapter, "w1", "App", 1001)
+    registry = WindowRegistry(adapter)
+    session_id = SessionId("s-1111222233334444aaaabbbbccccdddd")
+    registry.bind(session_id, WindowSelector(handle="w1"))
+    clock = ManualClock()
+    mgmt = WindowManagementService(registry=registry, adapter=adapter, clock=clock)
+
+    def _boom(handle: str) -> bool:
+        raise RuntimeError("OS alive check failed")
+
+    adapter.is_alive = _boom  # type: ignore[method-assign]
+    # Act
+    with pytest.raises(WindowAdapterError) as exc_info:
+        await mgmt.assert_renderable(session_id, "w1")
+    # Assert
+    assert isinstance(exc_info.value.__cause__, RuntimeError)
+
+
+@pytest.mark.asyncio
+async def test_bounds_taketurn_error_passthrough_not_wrapped() -> None:
+    # Arrange
+    from taketurn.errors import WindowNotFoundError
+
+    adapter = FakeWindowAdapter()
+    _script(adapter, "w1", "App", 1001)
+    registry = WindowRegistry(adapter)
+    session_id = SessionId("s-1111222233334444aaaabbbbccccdddd")
+    registry.bind(session_id, WindowSelector(handle="w1"))
+    clock = ManualClock()
+    mgmt = WindowManagementService(registry=registry, adapter=adapter, clock=clock)
+
+    def _vanished(handle: str) -> BoundsPair:
+        raise WindowNotFoundError(handle=handle)
+
+    adapter.get_bounds = _vanished  # type: ignore[method-assign]
+    # Act / Assert
+    with pytest.raises(WindowNotFoundError) as exc_info:
+        await mgmt.bounds(session_id, "w1")
+    assert exc_info.value.handle == "w1"
+    assert exc_info.value.handle == "w1"
+
+
+@pytest.mark.asyncio
+async def test_management_default_clock_constructs() -> None:
+    # Arrange
+    adapter = FakeWindowAdapter()
+    _script(adapter, "w1", "App", 1001)
+    registry = WindowRegistry(adapter)
+    # Act
+    mgmt = WindowManagementService(registry=registry, adapter=adapter)
+    # Assert
+    assert mgmt is not None
+
+
+@pytest.mark.asyncio
+async def test_ensure_focus_taketurn_error_passthrough() -> None:
+    # Arrange
+    from taketurn.errors import WindowFocusError
+
+    adapter = FakeWindowAdapter()
+    _script(adapter, "w1", "App", 1001)
+    registry = WindowRegistry(adapter)
+    session_id = SessionId("s-1111222233334444aaaabbbbccccdddd")
+    registry.bind(session_id, WindowSelector(handle="w1"))
+    clock = ManualClock()
+    mgmt = WindowManagementService(registry=registry, adapter=adapter, clock=clock)
+
+    def _refuse(handle: str) -> bool:
+        raise WindowFocusError(attempts=1, interval_ms=100, handle=handle)
+
+    adapter.focus_once = _refuse  # type: ignore[method-assign]
+    # Act / Assert
+    with pytest.raises(WindowFocusError) as exc_info:
+        await mgmt.ensure_focus(session_id, "w1")
+    assert exc_info.value.handle == "w1"
+    assert exc_info.value.attempts == 1
