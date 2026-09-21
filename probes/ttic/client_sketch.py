@@ -35,7 +35,7 @@ class ClientConfig:
     app_language: str = "python"
     mode: str = "happy_path"
     tool_name: str = "echo_tool"
-    tool_args: dict = field(default_factory=dict)
+    tool_args: dict[str, Any] = field(default_factory=dict)
     timeout: float = 5.0
 
 
@@ -49,7 +49,7 @@ class ParsedResponse:
     error_message: str = ""
     error_data: Any = None
     result_payload: Any = None
-    content: list = field(default_factory=list)
+    content: list[Any] = field(default_factory=list)
     structured_content: Any = None
     request_id: Any = None
 
@@ -163,7 +163,7 @@ def build_register_request(
     app_version: str,
     app_language: str,
     protocol_version: int = 1,
-) -> dict:
+) -> dict[str, Any]:
     """Build a taketurn/register JSON-RPC request.
 
     Args:
@@ -195,7 +195,7 @@ def build_register_request(
     }
 
 
-def build_tools_list_request(request_id: int | str) -> dict:
+def build_tools_list_request(request_id: int | str) -> dict[str, Any]:
     """Build a tools/list JSON-RPC request.
 
     Args:
@@ -207,7 +207,9 @@ def build_tools_list_request(request_id: int | str) -> dict:
     return {"jsonrpc": "2.0", "id": request_id, "method": "tools/list", "params": {}}
 
 
-def build_tools_call_request(request_id: int | str, name: str, arguments: dict) -> dict:
+def build_tools_call_request(
+    request_id: int | str, name: str, arguments: dict[str, Any]
+) -> dict[str, Any]:
     """Build a tools/call JSON-RPC request.
 
     Args:
@@ -228,7 +230,7 @@ def build_tools_call_request(request_id: int | str, name: str, arguments: dict) 
 
 def build_failure_mode_payload(
     mode: str, config: ClientConfig, request_id: int | str
-) -> str | bytes | dict:
+) -> str | bytes | dict[str, Any]:
     """Build the failure-mode payload for the given mode.
 
     Args:

@@ -1,1 +1,573 @@
-{"$defs": {"application_descriptor": {"properties": {"capabilities": {"type": "object"}, "language": {"type": "string"}, "name": {"type": "string"}, "version": {"type": "string"}}, "required": ["name", "version"], "type": "object"}, "content_item_text": {"properties": {"text": {"type": "string"}, "type": {"const": "text"}}, "required": ["type", "text"], "type": "object"}, "error_envelope": {"properties": {"error": {"properties": {"code": {"enum": [-32700, -32600, -32601, -32000, -32001, -32002], "type": "integer"}, "data": {"type": ["object", "string", "number", "boolean", "null"]}, "message": {"type": "string"}}, "required": ["code", "message"], "type": "object"}, "id": {"$ref": "#/$defs/request_id"}, "jsonrpc": {"const": "2.0"}}, "required": ["jsonrpc", "id", "error"], "type": "object"}, "register_request": {"properties": {"id": {"$ref": "#/$defs/request_id"}, "jsonrpc": {"const": "2.0"}, "method": {"const": "taketurn/register"}, "params": {"properties": {"application": {"$ref": "#/$defs/application_descriptor"}, "protocolVersion": {"const": 1}, "sessionId": {"minLength": 1, "type": "string"}, "token": {"minLength": 1, "type": "string"}}, "required": ["protocolVersion", "token", "sessionId", "application"], "type": "object"}}, "required": ["jsonrpc", "id", "method", "params"], "type": "object"}, "register_response_failure": {"properties": {"error": {"properties": {"code": {"enum": [-32000, -32001]}, "data": {"type": "object"}, "message": {"type": "string"}}, "required": ["code", "message"], "type": "object"}, "id": {"$ref": "#/$defs/request_id"}, "jsonrpc": {"const": "2.0"}}, "required": ["jsonrpc", "id", "error"], "type": "object"}, "register_response_success": {"properties": {"id": {"$ref": "#/$defs/request_id"}, "jsonrpc": {"const": "2.0"}, "result": {"properties": {"capabilities": {"type": "object"}, "protocolVersion": {"const": 1}, "status": {"const": "registered"}}, "required": ["status", "protocolVersion"], "type": "object"}}, "required": ["jsonrpc", "id", "result"], "type": "object"}, "request_id": {"type": ["string", "integer", "null"]}, "resource_definition": {"properties": {"description": {"type": "string"}, "mimeType": {"type": "string"}, "name": {"type": "string"}, "uri": {"type": "string"}}, "required": ["uri", "name"], "type": "object"}, "resources_list_request": {"properties": {"id": {"$ref": "#/$defs/request_id"}, "jsonrpc": {"const": "2.0"}, "method": {"const": "resources/list"}, "params": {"type": "object"}}, "required": ["jsonrpc", "id", "method"], "type": "object"}, "resources_list_response": {"properties": {"id": {"$ref": "#/$defs/request_id"}, "jsonrpc": {"const": "2.0"}, "result": {"properties": {"resources": {"items": {"$ref": "#/$defs/resource_definition"}, "type": "array"}}, "required": ["resources"], "type": "object"}}, "required": ["jsonrpc", "id", "result"], "type": "object"}, "resources_read_request": {"properties": {"id": {"$ref": "#/$defs/request_id"}, "jsonrpc": {"const": "2.0"}, "method": {"const": "resources/read"}, "params": {"properties": {"uri": {"minLength": 1, "type": "string"}}, "required": ["uri"], "type": "object"}}, "required": ["jsonrpc", "id", "method", "params"], "type": "object"}, "resources_read_response": {"properties": {"id": {"$ref": "#/$defs/request_id"}, "jsonrpc": {"const": "2.0"}, "result": {"properties": {"content": {"items": {"$ref": "#/$defs/content_item_text"}, "type": "array"}, "structuredContent": {"type": "object"}}, "type": "object"}}, "required": ["jsonrpc", "id", "result"], "type": "object"}, "tool_definition": {"properties": {"description": {"type": "string"}, "inputSchema": {"type": "object"}, "name": {"type": "string"}}, "required": ["name", "inputSchema"], "type": "object"}, "tools_call_request": {"properties": {"id": {"$ref": "#/$defs/request_id"}, "jsonrpc": {"const": "2.0"}, "method": {"const": "tools/call"}, "params": {"properties": {"arguments": {"type": "object"}, "name": {"minLength": 1, "type": "string"}}, "required": ["name", "arguments"], "type": "object"}}, "required": ["jsonrpc", "id", "method", "params"], "type": "object"}, "tools_call_response": {"properties": {"id": {"$ref": "#/$defs/request_id"}, "jsonrpc": {"const": "2.0"}, "result": {"properties": {"content": {"items": {"$ref": "#/$defs/content_item_text"}, "type": "array"}, "isError": {"type": "boolean"}, "structuredContent": {"type": "object"}}, "type": "object"}}, "required": ["jsonrpc", "id", "result"], "type": "object"}, "tools_list_request": {"properties": {"id": {"$ref": "#/$defs/request_id"}, "jsonrpc": {"const": "2.0"}, "method": {"const": "tools/list"}, "params": {"type": "object"}}, "required": ["jsonrpc", "id", "method"], "type": "object"}, "tools_list_response": {"properties": {"id": {"$ref": "#/$defs/request_id"}, "jsonrpc": {"const": "2.0"}, "result": {"properties": {"tools": {"items": {"$ref": "#/$defs/tool_definition"}, "type": "array"}}, "required": ["tools"], "type": "object"}}, "required": ["jsonrpc", "id", "result"], "type": "object"}, "version_rejection_error": {"properties": {"error": {"properties": {"code": {"const": -32600}, "data": {"properties": {"supported": {"const": 1}}, "required": ["supported"], "type": "object"}, "message": {"type": "string"}}, "required": ["code", "message", "data"], "type": "object"}, "id": {"$ref": "#/$defs/request_id"}, "jsonrpc": {"const": "2.0"}}, "required": ["jsonrpc", "id", "error"], "type": "object"}}, "$schema": "https://json-schema.org/draft/2020-12/schema", "description": "JSON Schema Draft 2020-12 for TakeTurn Instrumentation Contract (TTIC) v1", "anyOf": [{"$ref": "#/$defs/register_request"}, {"$ref": "#/$defs/register_response_success"}, {"$ref": "#/$defs/register_response_failure"}, {"$ref": "#/$defs/tools_list_request"}, {"$ref": "#/$defs/tools_list_response"}, {"$ref": "#/$defs/tools_call_request"}, {"$ref": "#/$defs/tools_call_response"}, {"$ref": "#/$defs/resources_list_request"}, {"$ref": "#/$defs/resources_list_response"}, {"$ref": "#/$defs/resources_read_request"}, {"$ref": "#/$defs/resources_read_response"}, {"$ref": "#/$defs/error_envelope"}, {"$ref": "#/$defs/version_rejection_error"}], "title": "TTIC v1 Message Schema", "type": "object"}
+{
+  "$defs": {
+    "application_descriptor": {
+      "properties": {
+        "capabilities": {
+          "type": "object"
+        },
+        "language": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "version"
+      ],
+      "type": "object"
+    },
+    "content_item_text": {
+      "properties": {
+        "text": {
+          "type": "string"
+        },
+        "type": {
+          "const": "text"
+        }
+      },
+      "required": [
+        "type",
+        "text"
+      ],
+      "type": "object"
+    },
+    "error_envelope": {
+      "properties": {
+        "error": {
+          "properties": {
+            "code": {
+              "enum": [
+                -32700,
+                -32600,
+                -32601,
+                -32000,
+                -32001,
+                -32002
+              ],
+              "type": "integer"
+            },
+            "data": {
+              "type": [
+                "object",
+                "string",
+                "number",
+                "boolean",
+                "null"
+              ]
+            },
+            "message": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "code",
+            "message"
+          ],
+          "type": "object"
+        },
+        "id": {
+          "$ref": "#/$defs/request_id"
+        },
+        "jsonrpc": {
+          "const": "2.0"
+        }
+      },
+      "required": [
+        "jsonrpc",
+        "id",
+        "error"
+      ],
+      "type": "object"
+    },
+    "register_request": {
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/request_id"
+        },
+        "jsonrpc": {
+          "const": "2.0"
+        },
+        "method": {
+          "const": "taketurn/register"
+        },
+        "params": {
+          "properties": {
+            "application": {
+              "$ref": "#/$defs/application_descriptor"
+            },
+            "protocolVersion": {
+              "const": 1
+            },
+            "sessionId": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "token": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "required": [
+            "protocolVersion",
+            "token",
+            "sessionId",
+            "application"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "jsonrpc",
+        "id",
+        "method",
+        "params"
+      ],
+      "type": "object"
+    },
+    "register_response_failure": {
+      "properties": {
+        "error": {
+          "properties": {
+            "code": {
+              "enum": [
+                -32000,
+                -32001
+              ]
+            },
+            "data": {
+              "type": "object"
+            },
+            "message": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "code",
+            "message"
+          ],
+          "type": "object"
+        },
+        "id": {
+          "$ref": "#/$defs/request_id"
+        },
+        "jsonrpc": {
+          "const": "2.0"
+        }
+      },
+      "required": [
+        "jsonrpc",
+        "id",
+        "error"
+      ],
+      "type": "object"
+    },
+    "register_response_success": {
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/request_id"
+        },
+        "jsonrpc": {
+          "const": "2.0"
+        },
+        "result": {
+          "properties": {
+            "capabilities": {
+              "type": "object"
+            },
+            "protocolVersion": {
+              "const": 1
+            },
+            "status": {
+              "const": "registered"
+            }
+          },
+          "required": [
+            "status",
+            "protocolVersion"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "jsonrpc",
+        "id",
+        "result"
+      ],
+      "type": "object"
+    },
+    "request_id": {
+      "type": [
+        "string",
+        "integer",
+        "null"
+      ]
+    },
+    "resource_definition": {
+      "properties": {
+        "description": {
+          "type": "string"
+        },
+        "mimeType": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "uri": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "uri",
+        "name"
+      ],
+      "type": "object"
+    },
+    "resources_list_request": {
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/request_id"
+        },
+        "jsonrpc": {
+          "const": "2.0"
+        },
+        "method": {
+          "const": "resources/list"
+        },
+        "params": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "jsonrpc",
+        "id",
+        "method"
+      ],
+      "type": "object"
+    },
+    "resources_list_response": {
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/request_id"
+        },
+        "jsonrpc": {
+          "const": "2.0"
+        },
+        "result": {
+          "properties": {
+            "resources": {
+              "items": {
+                "$ref": "#/$defs/resource_definition"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "resources"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "jsonrpc",
+        "id",
+        "result"
+      ],
+      "type": "object"
+    },
+    "resources_read_request": {
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/request_id"
+        },
+        "jsonrpc": {
+          "const": "2.0"
+        },
+        "method": {
+          "const": "resources/read"
+        },
+        "params": {
+          "properties": {
+            "uri": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "required": [
+            "uri"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "jsonrpc",
+        "id",
+        "method",
+        "params"
+      ],
+      "type": "object"
+    },
+    "resources_read_response": {
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/request_id"
+        },
+        "jsonrpc": {
+          "const": "2.0"
+        },
+        "result": {
+          "properties": {
+            "content": {
+              "items": {
+                "$ref": "#/$defs/content_item_text"
+              },
+              "type": "array"
+            },
+            "structuredContent": {
+              "type": "object"
+            }
+          },
+          "type": "object"
+        }
+      },
+      "required": [
+        "jsonrpc",
+        "id",
+        "result"
+      ],
+      "type": "object"
+    },
+    "tool_definition": {
+      "properties": {
+        "description": {
+          "type": "string"
+        },
+        "inputSchema": {
+          "type": "object"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "inputSchema"
+      ],
+      "type": "object"
+    },
+    "tools_call_request": {
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/request_id"
+        },
+        "jsonrpc": {
+          "const": "2.0"
+        },
+        "method": {
+          "const": "tools/call"
+        },
+        "params": {
+          "properties": {
+            "arguments": {
+              "type": "object"
+            },
+            "name": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "required": [
+            "name",
+            "arguments"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "jsonrpc",
+        "id",
+        "method",
+        "params"
+      ],
+      "type": "object"
+    },
+    "tools_call_response": {
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/request_id"
+        },
+        "jsonrpc": {
+          "const": "2.0"
+        },
+        "result": {
+          "properties": {
+            "content": {
+              "items": {
+                "$ref": "#/$defs/content_item_text"
+              },
+              "type": "array"
+            },
+            "isError": {
+              "type": "boolean"
+            },
+            "structuredContent": {
+              "type": "object"
+            }
+          },
+          "type": "object"
+        }
+      },
+      "required": [
+        "jsonrpc",
+        "id",
+        "result"
+      ],
+      "type": "object"
+    },
+    "tools_list_request": {
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/request_id"
+        },
+        "jsonrpc": {
+          "const": "2.0"
+        },
+        "method": {
+          "const": "tools/list"
+        },
+        "params": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "jsonrpc",
+        "id",
+        "method"
+      ],
+      "type": "object"
+    },
+    "tools_list_response": {
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/request_id"
+        },
+        "jsonrpc": {
+          "const": "2.0"
+        },
+        "result": {
+          "properties": {
+            "tools": {
+              "items": {
+                "$ref": "#/$defs/tool_definition"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "tools"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "jsonrpc",
+        "id",
+        "result"
+      ],
+      "type": "object"
+    },
+    "version_rejection_error": {
+      "properties": {
+        "error": {
+          "properties": {
+            "code": {
+              "const": -32600
+            },
+            "data": {
+              "properties": {
+                "supported": {
+                  "const": 1
+                }
+              },
+              "required": [
+                "supported"
+              ],
+              "type": "object"
+            },
+            "message": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "code",
+            "message",
+            "data"
+          ],
+          "type": "object"
+        },
+        "id": {
+          "$ref": "#/$defs/request_id"
+        },
+        "jsonrpc": {
+          "const": "2.0"
+        }
+      },
+      "required": [
+        "jsonrpc",
+        "id",
+        "error"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "JSON Schema Draft 2020-12 for TakeTurn Instrumentation Contract (TTIC) v1",
+  "anyOf": [
+    {
+      "$ref": "#/$defs/register_request"
+    },
+    {
+      "$ref": "#/$defs/register_response_success"
+    },
+    {
+      "$ref": "#/$defs/register_response_failure"
+    },
+    {
+      "$ref": "#/$defs/tools_list_request"
+    },
+    {
+      "$ref": "#/$defs/tools_list_response"
+    },
+    {
+      "$ref": "#/$defs/tools_call_request"
+    },
+    {
+      "$ref": "#/$defs/tools_call_response"
+    },
+    {
+      "$ref": "#/$defs/resources_list_request"
+    },
+    {
+      "$ref": "#/$defs/resources_list_response"
+    },
+    {
+      "$ref": "#/$defs/resources_read_request"
+    },
+    {
+      "$ref": "#/$defs/resources_read_response"
+    },
+    {
+      "$ref": "#/$defs/error_envelope"
+    },
+    {
+      "$ref": "#/$defs/version_rejection_error"
+    }
+  ],
+  "title": "TTIC v1 Message Schema",
+  "type": "object"
+}

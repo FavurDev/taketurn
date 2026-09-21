@@ -30,9 +30,9 @@ class ListenerState:
         call_timeout_seconds: float = 5.0,
         supported_version: int = 1,
         max_connections: int = 4,
-        active_application: dict | None = None,
-        tools: dict | None = None,
-        resources: dict | None = None,
+        active_application: dict[str, Any] | None = None,
+        tools: dict[str, Any] | None = None,
+        resources: dict[str, Any] | None = None,
     ) -> None:
         self.expected_token = expected_token
         self.expected_session_id = expected_session_id
@@ -84,7 +84,7 @@ class FrameResult:
 
 
 def _err(code: int, message: str, rid: Any, data: Any = None) -> FrameResult:
-    payload: dict = {
+    payload: dict[str, Any] = {
         "jsonrpc": "2.0",
         "id": rid,
         "error": {"code": code, "message": message},
@@ -94,7 +94,7 @@ def _err(code: int, message: str, rid: Any, data: Any = None) -> FrameResult:
     return FrameResult(response=json.dumps(payload).encode("utf-8"), close_connection=False)
 
 
-def _ok(rid: Any, result: dict) -> FrameResult:
+def _ok(rid: Any, result: dict[str, Any]) -> FrameResult:
     payload = {"jsonrpc": "2.0", "id": rid, "result": result}
     return FrameResult(response=json.dumps(payload).encode("utf-8"), close_connection=False)
 
