@@ -1,5 +1,9 @@
 """Stdlib-only PNG encoder (Phase 3 Sprint 3 Task 8)."""
 
+# CHANGELOG:
+# - Phase 3 Sprint 3 Task 6 (9a255eb): Created stdlib-only PNG encoder
+#   (zlib/struct, ADR-307) with encode/decode round-trip suite (UT-3.17).
+
 from __future__ import annotations
 
 import struct
