@@ -19,7 +19,6 @@ Public interface:
 
 from __future__ import annotations
 
-import asyncio
 import time
 from collections.abc import Awaitable, Callable
 
@@ -46,7 +45,6 @@ class HeldInputTracker:
         self._ledger: ResourceLedger = ledger
         self._active_holds: dict[HoldRecord, Callable[[], Awaitable[None]]] = {}
         self._ordered_records: list[HoldRecord] = []
-        self._lock: asyncio.Lock = asyncio.Lock()
         self._released: bool = False
         self._next_seq: int = 1
 
@@ -115,12 +113,11 @@ class HeldInputTracker:
         Args:
             record: HoldRecord to release; unknown records are a silent no-op.
         """
-        async with self._lock:
-            if record not in self._active_holds:
-                return None
-            releaser = self._active_holds.pop(record)
-            if record in self._ordered_records:
-                self._ordered_records.remove(record)
+        if record not in self._active_holds:
+            return None
+        releaser = self._active_holds.pop(record)
+        if record in self._ordered_records:
+            self._ordered_records.remove(record)
         await releaser()
         return None
 
@@ -131,17 +128,16 @@ class HeldInputTracker:
             List of CleanupWarning for releasers that raised.
         """
         warnings: list[CleanupWarning] = []
-        async with self._lock:
-            if self._released:
-                return []
-            self._released = True
-            reversed_items = [
-                (rec, self._active_holds[rec])
-                for rec in reversed(self._ordered_records)
-                if rec in self._active_holds
-            ]
-            self._ordered_records = []
-            self._active_holds = {}
+        if self._released:
+            return []
+        self._released = True
+        reversed_items = [
+            (rec, self._active_holds[rec])
+            for rec in reversed(self._ordered_records)
+            if rec in self._active_holds
+        ]
+        self._ordered_records = []
+        self._active_holds = {}
         for rec, releaser in reversed_items:
             try:
                 await releaser()

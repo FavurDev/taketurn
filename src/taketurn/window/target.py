@@ -18,7 +18,13 @@ from typing import cast
 
 from taketurn.errors import TakeTurnError
 from taketurn.models import SessionId
-from taketurn.window.adapters.base import WindowPlatformAdapter, wrap_adapter_error
+from taketurn.window.adapters.base import (
+    KeyAction,
+    PointerAction,
+    ScreenPoint,
+    WindowPlatformAdapter,
+    wrap_adapter_error,
+)
 from taketurn.window.models import Bounds
 from taketurn.window.registry import WindowRegistry
 
@@ -174,6 +180,11 @@ class WindowSessionTarget:
     async def execute(self, op: str, payload: Mapping[str, object]) -> Mapping[str, object]:
         """Execute op through registry and adapter with zero-dispatch refusal.
 
+        Supported ops: get_bounds, refresh_bounds, is_alive, is_renderable,
+        focus_once, capture_client_area, key_press, key_down, key_up,
+        type_text, hotkey, click, double_click, move, pointer_down,
+        pointer_up, drag, scroll.
+
         Args:
             op: Operation name (focus, key, pointer, capture, bounds, monitor).
             payload: Operation arguments forwarded to the registry or adapter.
@@ -250,6 +261,145 @@ class WindowSessionTarget:
                     "captured_at_ms": img.captured_at_ms,
                     "cost_ms": img.cost_ms,
                 }
+            except TakeTurnError:
+                raise
+            except Exception as exc:
+                raise wrap_adapter_error(self._adapter, exc) from exc
+        if op == "key_press":
+            key = payload.get("key")
+            if not isinstance(key, str) or not key:
+                raise ValueError("key must be a non-empty string")
+            try:
+                self._adapter.send_key(handle=self._handle, key=key, action=KeyAction.PRESS)
+                return {"dispatched": "key_press"}
+            except TakeTurnError:
+                raise
+            except Exception as exc:
+                raise wrap_adapter_error(self._adapter, exc) from exc
+        if op == "key_down":
+            key = payload.get("key")
+            if not isinstance(key, str) or not key:
+                raise ValueError("key must be a non-empty string")
+            try:
+                self._adapter.send_key(handle=self._handle, key=key, action=KeyAction.DOWN)
+                return {"dispatched": "key_down"}
+            except TakeTurnError:
+                raise
+            except Exception as exc:
+                raise wrap_adapter_error(self._adapter, exc) from exc
+        if op == "key_up":
+            key = payload.get("key")
+            if not isinstance(key, str) or not key:
+                raise ValueError("key must be a non-empty string")
+            try:
+                self._adapter.send_key(handle=self._handle, key=key, action=KeyAction.UP)
+                return {"dispatched": "key_up"}
+            except TakeTurnError:
+                raise
+            except Exception as exc:
+                raise wrap_adapter_error(self._adapter, exc) from exc
+        if op == "type_text":
+            text = payload.get("text")
+            if not isinstance(text, str):
+                raise ValueError("text must be a string")
+            try:
+                for char in text:
+                    self._adapter.send_key(handle=self._handle, key=char, action=KeyAction.PRESS)
+                return {"dispatched": "type_text", "length": len(text)}
+            except TakeTurnError:
+                raise
+            except Exception as exc:
+                raise wrap_adapter_error(self._adapter, exc) from exc
+        if op == "hotkey":
+            keys = payload.get("keys")
+            if not isinstance(keys, (list, tuple)) or len(keys) == 0:
+                raise ValueError("keys must be a non-empty sequence of strings")
+            try:
+                for key in keys:
+                    self._adapter.send_key(handle=self._handle, key=str(key), action=KeyAction.DOWN)
+                for key in reversed(list(keys)):
+                    self._adapter.send_key(handle=self._handle, key=str(key), action=KeyAction.UP)
+                return {"dispatched": "hotkey", "keys": list(keys)}
+            except TakeTurnError:
+                raise
+            except Exception as exc:
+                raise wrap_adapter_error(self._adapter, exc) from exc
+        if op in ("click", "double_click", "move", "pointer_down", "pointer_up"):
+            x = payload.get("x", 0)
+            y = payload.get("y", 0)
+            if (
+                isinstance(x, bool)
+                or not isinstance(x, int)
+                or isinstance(y, bool)
+                or not isinstance(y, int)
+            ):
+                raise ValueError("x and y must be integers")
+            pt = ScreenPoint(x=int(x), y=int(y))
+            button = payload.get("button", "left")
+            pointer_action = {
+                "click": PointerAction.CLICK,
+                "double_click": PointerAction.DOUBLE_CLICK,
+                "move": PointerAction.MOVE,
+                "pointer_down": PointerAction.DOWN,
+                "pointer_up": PointerAction.UP,
+            }[op]
+            try:
+                self._adapter.send_pointer(
+                    handle=self._handle, point=pt, action=pointer_action, button=str(button)
+                )
+                return {"dispatched": op}
+            except TakeTurnError:
+                raise
+            except Exception as exc:
+                raise wrap_adapter_error(self._adapter, exc) from exc
+        if op == "drag":
+            start_x = payload.get("start_x")
+            start_y = payload.get("start_y")
+            end_x = payload.get("end_x")
+            end_y = payload.get("end_y")
+            for coord in (start_x, start_y, end_x, end_y):
+                if isinstance(coord, bool) or not isinstance(coord, int):
+                    raise ValueError("drag coordinates must be integers")
+            start_pt = ScreenPoint(x=int(cast(int, start_x)), y=int(cast(int, start_y)))
+            end_pt = ScreenPoint(x=int(cast(int, end_x)), y=int(cast(int, end_y)))
+            button = payload.get("button", "left")
+            try:
+                self._adapter.send_pointer(
+                    handle=self._handle, point=start_pt, action=PointerAction.MOVE
+                )
+                self._adapter.send_pointer(
+                    handle=self._handle,
+                    point=start_pt,
+                    action=PointerAction.DOWN,
+                    button=str(button),
+                )
+                self._adapter.send_pointer(
+                    handle=self._handle, point=end_pt, action=PointerAction.MOVE
+                )
+                self._adapter.send_pointer(
+                    handle=self._handle, point=end_pt, action=PointerAction.UP, button=str(button)
+                )
+                return {"dispatched": "drag"}
+            except TakeTurnError:
+                raise
+            except Exception as exc:
+                raise wrap_adapter_error(self._adapter, exc) from exc
+        if op == "scroll":
+            x = payload.get("x", 0)
+            y = payload.get("y", 0)
+            delta = payload.get("delta", 0)
+            for coord in (x, y, delta):
+                if isinstance(coord, bool) or not isinstance(coord, int):
+                    raise ValueError("x, y and delta must be integers")
+            pt = ScreenPoint(x=int(cast(int, x)), y=int(cast(int, y)))
+            try:
+                self._adapter.send_pointer(
+                    handle=self._handle,
+                    point=pt,
+                    action=PointerAction.SCROLL,
+                    scroll_delta=int(cast(int, delta)),
+                )
+                return {"dispatched": "scroll"}
             except TakeTurnError:
                 raise
             except Exception as exc:
