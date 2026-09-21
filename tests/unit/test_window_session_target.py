@@ -270,3 +270,178 @@ def test_session_target_structural_conformance() -> None:
     # Assert
     assert conforms is True
     assert WindowSessionTarget.__bases__ == (object,)
+
+
+def _bound_target(
+    session_name: str, handle: str = "h1"
+) -> tuple[FakeWindowAdapter, WindowRegistry, WindowSessionTarget]:
+    """Build a bound target with a scripted window."""
+    adapter = FakeWindowAdapter()
+    registry = WindowRegistry(adapter=adapter)
+    session_id = SessionId(session_name)
+    _script(adapter, handle, "App", 100, _bounds_pair(0, 0, 100, 100, 0, 0, 120, 130))
+    registry.bind(session_id, WindowSelector(handle=handle))
+    target = WindowSessionTarget(session_id, "win32", 100, handle, registry, adapter)
+    return adapter, registry, target
+
+
+def test_execute_descriptor_table_coverage_and_dry_dispatch() -> None:
+    # Arrange
+    import ast
+    from pathlib import Path
+
+    target_file = Path("src/taketurn/window/target.py")
+    expected_ops = {
+        "get_bounds",
+        "refresh_bounds",
+        "is_alive",
+        "is_renderable",
+        "focus_once",
+        "capture_client_area",
+        "key_press",
+        "key_down",
+        "key_up",
+        "type_text",
+        "hotkey",
+        "click",
+        "double_click",
+        "move",
+        "pointer_down",
+        "pointer_up",
+        "drag",
+        "scroll",
+    }
+    # Act
+    tree = ast.parse(target_file.read_text(encoding="utf-8"))
+    table_keys: set[str] = set()
+    try_count = 99
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Assign):
+            for t in node.targets:
+                if isinstance(t, ast.Name) and t.id == "_OP_DESCRIPTORS":
+                    if isinstance(node.value, ast.Dict):
+                        for k in node.value.keys:
+                            if isinstance(k, ast.Constant) and isinstance(k.value, str):
+                                table_keys.add(k.value)
+        if isinstance(node, ast.ClassDef) and node.name == "WindowSessionTarget":
+            for item in node.body:
+                if (
+                    isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef))
+                    and item.name == "execute"
+                ):
+                    try_count = sum(1 for n in ast.walk(item) if isinstance(n, ast.Try))
+    # Assert
+    assert table_keys == expected_ops
+    assert try_count <= 1
+
+
+def test_execute_key_ops_validation_and_dispatch() -> None:
+    # Arrange
+    from taketurn.window.adapters.base import KeyAction
+
+    adapter, _, target = _bound_target("sess_key")
+    adapter.clear_dispatch_log()
+    # Act
+    res_press = asyncio.run(target.execute("key_press", {"key": "Enter"}))
+    res_down = asyncio.run(target.execute("key_down", {"key": "Shift"}))
+    res_up = asyncio.run(target.execute("key_up", {"key": "Shift"}))
+    # Assert
+    assert res_press == {"dispatched": "key_press"}
+    assert res_down == {"dispatched": "key_down"}
+    assert res_up == {"dispatched": "key_up"}
+    log = [r for r in adapter.dispatch_log() if r.operation == "send_key"]
+    assert len(log) == 3
+    assert log[0].arguments.get("action") == KeyAction.PRESS
+    assert log[1].arguments.get("action") == KeyAction.DOWN
+    assert log[2].arguments.get("action") == KeyAction.UP
+
+
+def test_execute_key_invalid_arguments_raise_value_error() -> None:
+    # Arrange
+    _, _, target = _bound_target("sess_key_bad")
+    # Act & Assert
+    with pytest.raises(ValueError, match="key must be a non-empty string"):
+        asyncio.run(target.execute("key_press", {"key": ""}))
+    with pytest.raises(ValueError, match="key must be a non-empty string"):
+        asyncio.run(target.execute("key_press", {"key": 123}))
+    with pytest.raises(ValueError, match="key must be a non-empty string"):
+        asyncio.run(target.execute("key_press", {}))
+
+
+def test_execute_type_text_and_hotkey_dispatch_and_validation() -> None:
+    # Arrange
+    _, _, target = _bound_target("sess_text")
+    # Act
+    res_type = asyncio.run(target.execute("type_text", {"text": "abc"}))
+    res_hotkey = asyncio.run(target.execute("hotkey", {"keys": ["ctrl", "c"]}))
+    # Assert
+    assert res_type == {"dispatched": "type_text", "length": 3}
+    assert res_hotkey == {"dispatched": "hotkey", "keys": ["ctrl", "c"]}
+    with pytest.raises(ValueError, match="text must be a string"):
+        asyncio.run(target.execute("type_text", {"text": 123}))
+    with pytest.raises(ValueError, match="keys must be a non-empty sequence of strings"):
+        asyncio.run(target.execute("hotkey", {"keys": []}))
+    with pytest.raises(ValueError, match="keys must be a non-empty sequence of strings"):
+        asyncio.run(target.execute("hotkey", {"keys": "not-a-list"}))
+
+
+def test_execute_pointer_ops_coordinate_validation_and_bool_rejection() -> None:
+    # Arrange
+    _, _, target = _bound_target("sess_ptr")
+    # Act
+    res_click = asyncio.run(target.execute("click", {"x": 10, "y": 20, "button": "left"}))
+    res_move = asyncio.run(target.execute("move", {}))
+    # Assert
+    assert res_click == {"dispatched": "click"}
+    assert res_move == {"dispatched": "move"}
+    with pytest.raises(ValueError, match="x and y must be integers"):
+        asyncio.run(target.execute("click", {"x": True, "y": 20}))
+    with pytest.raises(ValueError, match="x and y must be integers"):
+        asyncio.run(target.execute("click", {"x": 10, "y": False}))
+    with pytest.raises(ValueError, match="x and y must be integers"):
+        asyncio.run(target.execute("click", {"x": "10", "y": 20}))
+
+
+def test_execute_drag_and_scroll_coordinate_validation() -> None:
+    # Arrange
+    _, _, target = _bound_target("sess_drag")
+    # Act
+    res_drag = asyncio.run(
+        target.execute("drag", {"start_x": 0, "start_y": 0, "end_x": 50, "end_y": 50})
+    )
+    res_scroll = asyncio.run(target.execute("scroll", {"x": 10, "y": 10, "delta": 120}))
+    # Assert
+    assert res_drag == {"dispatched": "drag"}
+    assert res_scroll == {"dispatched": "scroll"}
+    with pytest.raises(ValueError, match="drag coordinates must be integers"):
+        asyncio.run(
+            target.execute("drag", {"start_x": True, "start_y": 0, "end_x": 50, "end_y": 50})
+        )
+    with pytest.raises(ValueError, match="x, y and delta must be integers"):
+        asyncio.run(target.execute("scroll", {"x": 10, "y": 10, "delta": True}))
+
+
+def test_execute_unsupported_op_raises_value_error() -> None:
+    # Arrange
+    adapter, _, target = _bound_target("sess_unsup")
+    adapter.clear_dispatch_log()
+    # Act & Assert
+    with pytest.raises(ValueError, match="Unsupported operation: non_existent_op"):
+        asyncio.run(target.execute("non_existent_op", {}))
+    action_ops = [r for r in adapter.dispatch_log() if r.operation in ("send_key", "send_pointer")]
+    assert action_ops == []
+
+
+def test_execute_descriptor_table_extensibility(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Arrange
+    from taketurn.window import target as target_module
+
+    _, _, target = _bound_target("sess_ext")
+    op_desc_cls = getattr(target_module, "_OpDescriptor")
+    table = getattr(target_module, "_OP_DESCRIPTORS")
+    descriptor = op_desc_cls(handler=lambda tgt, payload: {"custom": "ok", "val": payload.get("v")})
+    # Act
+    monkeypatch.setitem(table, "custom_op", descriptor)
+    res = asyncio.run(target.execute("custom_op", {"v": 42}))
+    # Assert
+    assert res == {"custom": "ok", "val": 42}
