@@ -1,4 +1,4 @@
-"""Red-phase unit tests for the TakeTurn error taxonomy (TEST-ERR-01..09)."""
+"""Red-phase unit tests for the TakeTurn error taxonomy (TEST-ERR-01..09, TT-014)."""
 
 from __future__ import annotations
 
@@ -365,3 +365,128 @@ def test_error_code_uniqueness_includes_tt012_tt013() -> None:
 
 if __name__ == "__main__":
     pytest.main([__file__])
+
+
+def test_observation_error_diagnostic_fields_and_code() -> None:
+    # Arrange
+    observation_cls: type[TakeTurnError] = getattr(errors_module, "ObservationError")
+    handle = "0x00010204"
+    backend = "win32_gdi"
+    reason = "Uniform black frame detected (all-black threshold 0.99 exceeded)"
+    # Act
+    err = observation_cls(handle=handle, backend=backend, reason=reason)  # type: ignore[call-arg]
+    # Assert
+    assert err.code == "TT-014"
+    assert getattr(err, "handle") == handle
+    assert getattr(err, "backend") == backend
+    assert getattr(err, "reason") == reason
+    assert "Observation failed on backend 'win32_gdi': Uniform black frame detected" in getattr(
+        err, "message"
+    )
+    assert "[TT-014]" in str(err)
+    assert "Observation failed on backend 'win32_gdi': Uniform black frame detected" in str(err)
+
+
+def test_observation_error_default_kwargs() -> None:
+    # Arrange
+    observation_cls: type[TakeTurnError] = getattr(errors_module, "ObservationError")
+    # Act
+    err = observation_cls()  # type: ignore[call-arg]
+    # Assert
+    assert err.code == "TT-014"
+    assert getattr(err, "handle") is None
+    assert getattr(err, "backend") == ""
+    assert getattr(err, "reason") == ""
+    assert "Observation failed on backend '':" in getattr(err, "message")
+    assert "[TT-014]" in str(err)
+
+
+def test_observation_error_inheritance_hierarchy() -> None:
+    # Arrange
+    observation_cls: type[TakeTurnError] = getattr(errors_module, "ObservationError")
+    err = observation_cls(backend="fake", reason="test failure")  # type: ignore[call-arg]
+    # Act
+    is_subclass_taketurn = issubclass(observation_cls, TakeTurnError)
+    is_subclass_exception = issubclass(observation_cls, Exception)
+    is_instance_taketurn = isinstance(err, TakeTurnError)
+    is_instance_exception = isinstance(err, Exception)
+    # Assert
+    assert is_subclass_taketurn is True
+    assert is_subclass_exception is True
+    assert is_instance_taketurn is True
+    assert is_instance_exception is True
+
+
+def test_observation_error_code_uniqueness_explicit() -> None:
+    # Arrange
+    members = inspect.getmembers(errors_module, inspect.isclass)
+    # Act
+    codes = [
+        cls.code
+        for _, cls in members
+        if issubclass(cls, TakeTurnError)
+        and cls is not TakeTurnError
+        and cls.__module__ == errors_module.__name__
+    ]
+    # Assert
+    assert "TT-014" in codes
+    assert codes.count("TT-014") == 1
+    assert len(codes) == len(set(codes))
+
+
+def test_observation_error_str_formatting_with_none_handle() -> None:
+    # Arrange
+    observation_cls: type[TakeTurnError] = getattr(errors_module, "ObservationError")
+    backend = "x11"
+    reason = "Unrenderable window"
+    # Act
+    err = observation_cls(backend=backend, reason=reason, handle=None)  # type: ignore[call-arg]
+    # Assert
+    assert getattr(err, "handle") is None
+    assert getattr(err, "backend") == "x11"
+    assert getattr(err, "reason") == "Unrenderable window"
+    assert str(err) == "[TT-014] Observation failed on backend 'x11': Unrenderable window"
+
+
+def test_observation_error_empty_string_fields() -> None:
+    # Arrange
+    observation_cls: type[TakeTurnError] = getattr(errors_module, "ObservationError")
+    # Act
+    err = observation_cls(backend="", reason="", handle=None)  # type: ignore[call-arg]
+    # Assert
+    assert getattr(err, "backend") == ""
+    assert getattr(err, "reason") == ""
+    assert getattr(err, "handle") is None
+    assert str(err) == "[TT-014] Observation failed on backend '': "
+
+
+def test_observation_error_custom_reason_and_backend() -> None:
+    # Arrange
+    observation_cls: type[TakeTurnError] = getattr(errors_module, "ObservationError")
+    backend = "backend_with_special_chars-123/gdi"
+    reason = "Stale frame: content_hash 'abc-123' identical to prior frame at timestamp 1789960000"
+    handle = "HWND:0x00099"
+    # Act
+    err = observation_cls(backend=backend, reason=reason, handle=handle)  # type: ignore[call-arg]
+    # Assert
+    assert getattr(err, "backend") == backend
+    assert getattr(err, "reason") == reason
+    assert getattr(err, "handle") == handle
+    assert backend in str(err)
+    assert reason in str(err)
+
+
+def test_observation_error_catchable_as_taketurn_error() -> None:
+    # Arrange
+    observation_cls: type[TakeTurnError] = getattr(errors_module, "ObservationError")
+    caught = False
+    caught_handle: object = None
+    # Act
+    try:
+        raise observation_cls(backend="fake", reason="raised for catch test", handle="0x42")  # type: ignore[call-arg]
+    except TakeTurnError as ex:
+        caught = True
+        caught_handle = getattr(ex, "handle", None)
+    # Assert
+    assert caught is True
+    assert caught_handle == "0x42"
