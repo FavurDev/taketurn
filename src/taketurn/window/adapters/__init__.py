@@ -8,7 +8,6 @@ Pure host identification; no platform calls, no probing, no import-time side eff
 
 from __future__ import annotations
 
-import os
 import sys
 from collections.abc import Mapping
 from typing import cast
@@ -42,7 +41,8 @@ def select_adapter(
 
     Args:
         platform_override: Host platform string override (defaults to sys.platform).
-        env_override: Environment mapping override (defaults to os.environ).
+        env_override: Accepted for API stability but not consulted; selection is
+            pure host identification.
 
     Returns:
         The FakeWindowAdapter class for win32 and all linux branches.
@@ -51,15 +51,11 @@ def select_adapter(
         TakeTurnError: If the platform is unknown.
     """
     host = platform_override if platform_override is not None else sys.platform
-    env: Mapping[str, str] = env_override if env_override is not None else os.environ
     if host == "win32":
         from taketurn.window.adapters.fake import FakeWindowAdapter
 
         return cast("type[WindowPlatformAdapter]", FakeWindowAdapter)
     if host.startswith("linux"):
-        _display = env.get("DISPLAY")
-        _wayland = env.get("WAYLAND_DISPLAY")
-        _ = (_display, _wayland)
         from taketurn.window.adapters.fake import FakeWindowAdapter
 
         return cast("type[WindowPlatformAdapter]", FakeWindowAdapter)

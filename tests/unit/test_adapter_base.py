@@ -36,7 +36,12 @@ def _valid_records() -> dict[Capability, CapabilityRecord]:
 
 def test_protocol_structural_conformance() -> None:
     # Arrange
-    from taketurn.window.models import CapturedImage, MonitorInfo, WindowInfo, WindowSelector
+    from taketurn.window.models import (
+        CapturedImage,
+        MonitorInfo,
+        WindowInfo,
+        WindowSelector,
+    )
 
     class _MinimalFakeAdapter:
         def capability_profile(self) -> AdapterCapabilityProfile:
@@ -123,9 +128,15 @@ def test_adapter_capability_profile_construction_validation() -> None:
     with pytest.raises(ValueError, match="backend"):
         AdapterCapabilityProfile(platform="windows", backend="", records=records)
     with pytest.raises(ValueError, match="records"):
-        AdapterCapabilityProfile(platform="windows", backend="win32_gdi", records={"not_a_cap": next(iter(records.values()))})  # type: ignore[dict-item]
+        AdapterCapabilityProfile(
+            platform="windows",
+            backend="win32_gdi",
+            records={"not_a_cap": next(iter(records.values()))},
+        )  # type: ignore[dict-item]
     with pytest.raises(ValueError, match="notes"):
-        AdapterCapabilityProfile(platform="windows", backend="win32_gdi", records=records, notes="not a list")  # type: ignore[arg-type]
+        AdapterCapabilityProfile(
+            platform="windows", backend="win32_gdi", records=records, notes="not a list"
+        )  # type: ignore[arg-type]
     from dataclasses import FrozenInstanceError
 
     with pytest.raises(FrozenInstanceError):
@@ -135,8 +146,12 @@ def test_adapter_capability_profile_construction_validation() -> None:
 def test_adapter_terminal_leaf_imports() -> None:
     # Arrange
     repo_root = Path(__file__).resolve().parents[2]
-    base_src = (repo_root / "src" / "taketurn" / "window" / "adapters" / "base.py").read_text(encoding="utf-8")
-    init_src = (repo_root / "src" / "taketurn" / "window" / "adapters" / "__init__.py").read_text(encoding="utf-8")
+    base_src = (repo_root / "src" / "taketurn" / "window" / "adapters" / "base.py").read_text(
+        encoding="utf-8"
+    )
+    init_src = (repo_root / "src" / "taketurn" / "window" / "adapters" / "__init__.py").read_text(
+        encoding="utf-8"
+    )
     # Act
     imported: list[str] = []
     for source in (base_src, init_src):
@@ -185,7 +200,10 @@ def test_select_adapter_host_simulation(monkeypatch: pytest.MonkeyPatch) -> None
     monkeypatch.setitem(sys.modules, "taketurn.window.adapters.fake", stub)
     # Act & Assert
     assert select_adapter(platform_override="win32", env_override={}) is FakeWindowAdapter  # type: ignore[comparison-overlap]  # select_adapter returns class type; exact class identity check
-    assert select_adapter(platform_override="linux", env_override={"DISPLAY": ":0"}) is FakeWindowAdapter  # type: ignore[comparison-overlap]  # select_adapter returns class type; exact class identity check
+    assert (
+        select_adapter(platform_override="linux", env_override={"DISPLAY": ":0"})
+        is FakeWindowAdapter
+    )  # type: ignore[comparison-overlap]  # select_adapter returns class type; exact class identity check
     assert (
         select_adapter(platform_override="linux", env_override={"WAYLAND_DISPLAY": "wayland-0"})
         is FakeWindowAdapter  # type: ignore[comparison-overlap]  # select_adapter returns class type; exact class identity check
@@ -219,7 +237,14 @@ def test_support_types_validation_and_immutability() -> None:
     with pytest.raises(ValueError):
         BoundsPair(client=client_b, window=bad_window)
     assert {m.name for m in KeyAction} == {"PRESS", "DOWN", "UP"}
-    assert {m.name for m in PointerAction} == {"MOVE", "DOWN", "UP", "CLICK", "DOUBLE_CLICK", "SCROLL"}
+    assert {m.name for m in PointerAction} == {
+        "MOVE",
+        "DOWN",
+        "UP",
+        "CLICK",
+        "DOUBLE_CLICK",
+        "SCROLL",
+    }
 
 
 def test_adapter_error_paths_and_diagnostics() -> None:
@@ -229,14 +254,23 @@ def test_adapter_error_paths_and_diagnostics() -> None:
     class _ErrorSimulatingAdapter:
         def enumerate_windows(self, selector: object = None) -> list[object]:
             raise CapabilityUnavailableError(
-                Capability.ENUMERATE_WINDOWS, "linux", "wayland", "enumerate_windows", "BLOCKED", "verdict"
+                Capability.ENUMERATE_WINDOWS,
+                "linux",
+                "wayland",
+                "enumerate_windows",
+                "BLOCKED",
+                "verdict",
             )
 
         def send_key(self, handle: str, key: str, action: KeyAction) -> None:
             raise InputRejectedError(key_repr=key, reason="unmappable")
 
         def send_pointer(
-            self, handle: str, point: ScreenPoint, action: PointerAction, button: str | None = None,
+            self,
+            handle: str,
+            point: ScreenPoint,
+            action: PointerAction,
+            button: str | None = None,
             scroll_delta: int = 0,
         ) -> None:
             raise InputRejectedError(key_repr=f"({point.x},{point.y})", reason="out of bounds")
@@ -256,8 +290,12 @@ def test_adapter_error_paths_and_diagnostics() -> None:
         adapter.send_pointer("h", ScreenPoint(x=9999, y=9999), PointerAction.CLICK)
     with pytest.raises(CapabilityUnavailableError) as exc3:
         raise CapabilityUnavailableError(
-            Capability.CAPTURE_ACCELERATED, "windows", "gdi", "capture_client_area",
-            "NEGATIVE_RESULT", "capture_accelerated unavailable",
+            Capability.CAPTURE_ACCELERATED,
+            "windows",
+            "gdi",
+            "capture_client_area",
+            "NEGATIVE_RESULT",
+            "capture_accelerated unavailable",
         )
     assert "capture_accelerated" in str(exc3.value)
     with pytest.raises(ObservationError) as exc4:
@@ -309,7 +347,12 @@ def test_window_adapter_error_code_tt015() -> None:
 def test_fresh_error_type_rederivation_across_origins() -> None:
     # Arrange
     from taketurn.window.adapters.base import WindowAdapterError, fresh_error_type
-    from taketurn.window.models import CapturedImage, MonitorInfo, WindowInfo, WindowSelector
+    from taketurn.window.models import (
+        CapturedImage,
+        MonitorInfo,
+        WindowInfo,
+        WindowSelector,
+    )
 
     class _AccessorAdapter:
         def capability_profile(self) -> AdapterCapabilityProfile:
@@ -356,7 +399,11 @@ def test_fresh_error_type_rederivation_across_origins() -> None:
             return WindowAdapterError
 
         def spawn_error_type(self, origin_type: type[Exception]) -> type[Exception]:
-            return type(f"WindowAdapterError_{origin_type.__name__}", (WindowAdapterError, origin_type), {})
+            return type(
+                f"WindowAdapterError_{origin_type.__name__}",
+                (WindowAdapterError, origin_type),
+                {},
+            )
 
     adapter = _AccessorAdapter()
     # Act
@@ -372,7 +419,12 @@ def test_fresh_error_type_rederivation_across_origins() -> None:
 def test_directive_24_exception_transparency_base() -> None:
     # Arrange
     from taketurn.window.adapters.base import WindowAdapterError, wrap_adapter_error
-    from taketurn.window.models import CapturedImage, MonitorInfo, WindowInfo, WindowSelector
+    from taketurn.window.models import (
+        CapturedImage,
+        MonitorInfo,
+        WindowInfo,
+        WindowSelector,
+    )
 
     class _AccessorAdapter:
         def capability_profile(self) -> AdapterCapabilityProfile:
@@ -419,7 +471,11 @@ def test_directive_24_exception_transparency_base() -> None:
             return WindowAdapterError
 
         def spawn_error_type(self, origin_type: type[Exception]) -> type[Exception]:
-            return type(f"WindowAdapterError_{origin_type.__name__}", (WindowAdapterError, origin_type), {})
+            return type(
+                f"WindowAdapterError_{origin_type.__name__}",
+                (WindowAdapterError, origin_type),
+                {},
+            )
 
     adapter = _AccessorAdapter()
     origin = ValueError("bad value")
@@ -451,3 +507,61 @@ def test_directive_25_accessor_driven_derivation_base() -> None:
     cls = fresh_error_type(adapter, KeyError("missing"))  # type: ignore[arg-type]
     # Assert
     assert cls is CustomPlatformSubstitutedError
+
+
+def test_select_adapter_no_dead_env_reads() -> None:
+    # Arrange
+    repo_root = Path(__file__).resolve().parents[2]
+    source = (repo_root / "src" / "taketurn" / "window" / "adapters" / "__init__.py").read_text(
+        encoding="utf-8"
+    )
+    tree = ast.parse(source)
+    # Act
+    constants = [
+        n.value for n in ast.walk(tree) if isinstance(n, ast.Constant) and isinstance(n.value, str)
+    ]
+    imported: list[str] = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            imported.extend(a.name for a in node.names)
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            imported.append(node.module)
+    targets = [
+        t.id
+        for n in ast.walk(tree)
+        if isinstance(n, ast.Assign)
+        for t in n.targets
+        if isinstance(t, ast.Name)
+    ]
+    # Assert
+    assert "DISPLAY" not in constants
+    assert "WAYLAND_DISPLAY" not in constants
+    assert "os" not in imported
+    assert "_" not in targets
+
+
+@pytest.mark.parametrize(
+    "env_override",
+    [
+        None,
+        {},
+        {"DISPLAY": ":0"},
+        {"WAYLAND_DISPLAY": "wayland-0"},
+        {"FOO": "bar", "BAZ": "123"},
+    ],
+)
+def test_select_adapter_linux_env_override_invariance(
+    monkeypatch: pytest.MonkeyPatch, env_override: dict[str, str] | None
+) -> None:
+    # Arrange
+    stub = types.ModuleType("taketurn.window.adapters.fake")
+
+    class FakeWindowAdapter:
+        pass
+
+    stub.FakeWindowAdapter = FakeWindowAdapter  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "taketurn.window.adapters.fake", stub)
+    # Act
+    result = select_adapter(platform_override="linux", env_override=env_override)
+    # Assert
+    assert result is FakeWindowAdapter  # type: ignore[comparison-overlap]
