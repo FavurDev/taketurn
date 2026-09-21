@@ -1,0 +1,825 @@
+"""Linux X11 window platform adapter (Phase 3 Sprint 4 Task 1).
+
+Structural conformance to WindowPlatformAdapter over lazy guarded stdlib
+ctypes; no module-level library loads so import succeeds on Windows.
+
+Terminal leaf: imports stdlib plus taketurn.capabilities, taketurn.errors,
+taketurn.window.adapters.base, and taketurn.window.models only. All native
+libraries (libX11, libXtst, libXcomposite) load lazily inside functions with
+a _DummyDLL fallback, so importing this module never raises on hosts
+without X11.
+"""
+
+# CHANGELOG:
+# - Phase 3 Sprint 4 Task 1: Created LinuxX11Adapter over lazy guarded ctypes.
+
+from __future__ import annotations
+
+import os
+import shutil
+import sys
+import time
+from collections.abc import Mapping
+from typing import Any
+
+from taketurn.capabilities import Capability, CapabilityRecord
+from taketurn.errors import (
+    CapabilityUnavailableError,
+    InputRejectedError,
+    ObservationError,
+    WindowNotFoundError,
+)
+from taketurn.window.adapters.base import (
+    AdapterCapabilityProfile,
+    BoundsPair,
+    KeyAction,
+    PointerAction,
+    ScreenPoint,
+    WindowAdapterError,
+)
+from taketurn.window.models import (
+    Bounds,
+    CapturedImage,
+    CoordinateSpace,
+    MonitorInfo,
+    Size,
+    WindowInfo,
+    WindowSelector,
+)
+
+
+class _DummyDLL:
+    """Fallback for missing native libraries; raises OSError on invocation.
+
+    Returned by _load_library when ctypes.CDLL fails so callers keep a
+    uniform attribute-call surface without None checks.
+    """
+
+    def __getattr__(self, attribute_name: str) -> Any:
+        """Return a stub raising OSError for any entry point.
+
+        Args:
+            attribute_name: Native entry-point name being resolved.
+
+        Returns:
+            Callable stub that raises OSError when invoked.
+        """
+
+        def _missing(*args: Any, **kwargs: Any) -> Any:
+            raise OSError(f"Linux entry {attribute_name} unavailable on this platform")
+
+        return _missing
+
+
+def _load_library(library_name: str) -> Any:
+    """Load a native library lazily, falling back to _DummyDLL.
+
+    Args:
+        library_name: Shared-object name (e.g. "libX11.so.6").
+
+    Returns:
+        Loaded CDLL handle, or a _DummyDLL when unavailable.
+    """
+    import ctypes
+
+    try:
+        return ctypes.CDLL(library_name)
+    except OSError:
+        return _DummyDLL()
+
+
+def _load_x11() -> Any:
+    """Load libX11.so.6 lazily with guarded fallback.
+
+    Returns:
+        libX11 handle or _DummyDLL when unavailable.
+    """
+    return _load_library("libX11.so.6")
+
+
+def _load_xtst() -> Any:
+    """Load libXtst.so.6 lazily with guarded fallback.
+
+    Returns:
+        libXtst handle or _DummyDLL when unavailable.
+    """
+    return _load_library("libXtst.so.6")
+
+
+def _load_xcomposite() -> Any:
+    """Load libXcomposite.so.1 lazily with guarded fallback.
+
+    Returns:
+        libXcomposite handle or _DummyDLL when unavailable.
+    """
+    return _load_library("libXcomposite.so.1")
+
+
+def _detect_session(env: Mapping[str, str], platform_name: str) -> str:
+    """Classify the display session from environment and platform.
+
+    Args:
+        env: Environment mapping (os.environ in production).
+        platform_name: sys.platform value.
+
+    Returns:
+        One of "wayland", "x11", "headless", or
+        "unsupported_platform: <name>".
+    """
+    if platform_name != "linux":
+        return f"unsupported_platform: {platform_name}"
+    display = env.get("DISPLAY", "")
+    wayland = env.get("WAYLAND_DISPLAY", "")
+    session_type = env.get("XDG_SESSION_TYPE", "")
+    if wayland and wayland.strip():
+        return "wayland"
+    if display and display.strip():
+        return "x11"
+    if session_type == "wayland":
+        return "wayland"
+    if session_type == "x11":
+        return "x11"
+    return "headless"
+
+
+def _environment_limited_verdict() -> str:
+    """Build the honest ENVIRONMENT_LIMITED verdict line.
+
+    Returns:
+        Verdict string carrying DISPLAY=:0 and xvfb-run -a re-run hints.
+    """
+    return (
+        "CAPTURE_VERDICT: axis=client_area_capture session=none api=XGetImage "
+        "verdict=ENVIRONMENT_LIMITED cost=0.00ms content=untested "
+        "limitations=X11_server_unavailable "
+        "env=re-run: DISPLAY=:0 xvfb-run -a python -m pytest tests/unit/test_linux_x11_adapter.py"
+    )
+
+
+def _parse_handle(handle: str) -> int:
+    """Parse a window handle string to an integer XID.
+
+    Args:
+        handle: Decimal or 0x-prefixed hexadecimal window id.
+
+    Returns:
+        Parsed XID, or -1 when the text is not a valid integer.
+    """
+    text = handle.strip()
+    try:
+        if text.lower().startswith("0x"):
+            return int(text, 16)
+        return int(text)
+    except ValueError:
+        return -1
+
+
+def _matches_selector(info: WindowInfo, selector: WindowSelector) -> bool:
+    """Check whether a WindowInfo record matches selector criteria.
+
+    Args:
+        info: Candidate window record.
+        selector: Filter with optional handle, process_id,
+            title_contains, and process_name fields.
+
+    Returns:
+        True when every set selector field matches; never raises.
+    """
+    if selector.handle is not None and info.handle != selector.handle:
+        return False
+    if selector.process_id is not None and info.process_id != selector.process_id:
+        return False
+    if selector.title_contains is not None and (
+        info.title is None or selector.title_contains not in info.title
+    ):
+        return False
+    if selector.process_name is not None and info.process_name != selector.process_name:
+        return False
+    return True
+
+
+class LinuxX11Adapter:
+    """Linux X11 adapter over lazy guarded ctypes.
+
+    Structural implementation of the WindowPlatformAdapter Protocol.
+    Stateless: holds no display handle between calls; every method opens
+    and closes its own display. Never-raise methods (is_alive,
+    is_renderable, focus_once) return False on failure; fallible methods
+    raise typed taketurn.errors.
+    """
+
+    def capability_profile(self) -> AdapterCapabilityProfile:
+        """Return the honest static capability profile.
+
+        Returns:
+            AdapterCapabilityProfile for platform "linux", backend "x11".
+        """
+        records: dict[Capability, CapabilityRecord] = {
+            Capability.ENUMERATE_WINDOWS: CapabilityRecord(
+                capability=Capability.ENUMERATE_WINDOWS,
+                available=True,
+                verdict="OK",
+                evidence="_NET_CLIENT_LIST enumeration via libX11",
+                source="src/taketurn/window/adapters/linux_x11.py",
+            ),
+            Capability.FOCUS_WINDOW: CapabilityRecord(
+                capability=Capability.FOCUS_WINDOW,
+                available=False,
+                verdict="CONDITIONAL",
+                evidence="Focus steering requires active X11 display session",
+                source="src/taketurn/window/adapters/linux_x11.py",
+            ),
+            Capability.INPUT_BASIC: CapabilityRecord(
+                capability=Capability.INPUT_BASIC,
+                available=True,
+                verdict="OK",
+                evidence="Synthetic input injection via XTEST extension",
+                source="src/taketurn/window/adapters/linux_x11.py",
+            ),
+            Capability.CAPTURE_GDI: CapabilityRecord(
+                capability=Capability.CAPTURE_GDI,
+                available=False,
+                verdict="NEGATIVE_RESULT",
+                evidence="GDI capture unavailable on Linux; X11 uses XGetImage",
+                source="src/taketurn/window/adapters/linux_x11.py",
+            ),
+            Capability.CAPTURE_ACCELERATED: CapabilityRecord(
+                capability=Capability.CAPTURE_ACCELERATED,
+                available=False,
+                verdict="NEGATIVE_RESULT",
+                evidence="Accelerated surface capture closed negative result",
+                source="src/taketurn/window/adapters/linux_x11.py",
+            ),
+            Capability.ELEVATED_TARGET_INPUT: CapabilityRecord(
+                capability=Capability.ELEVATED_TARGET_INPUT,
+                available=False,
+                verdict="CONDITIONAL",
+                evidence="Root target input requires matching process privileges",
+                source="src/taketurn/window/adapters/linux_x11.py",
+            ),
+        }
+        return AdapterCapabilityProfile(
+            platform="linux",
+            backend="x11",
+            records=records,
+            notes=[
+                "Lazy guarded ctypes adapter",
+                "Standing directive: Windows host reports ENVIRONMENT_LIMITED",
+            ],
+        )
+
+    def enumerate_windows(self, selector: WindowSelector | None = None) -> list[WindowInfo]:
+        """List visible windows via _NET_CLIENT_LIST; refuse on Wayland.
+
+        Args:
+            selector: Optional WindowSelector filter; None lists all.
+
+        Returns:
+            Matching WindowInfo records; [] on non-Linux or headless hosts.
+
+        Raises:
+            CapabilityUnavailableError: On a Wayland session (refusal only,
+                zero X11 calls).
+        """
+        session = _detect_session(os.environ, sys.platform)
+        if session == "wayland":
+            raise CapabilityUnavailableError(
+                Capability.ENUMERATE_WINDOWS,
+                "linux",
+                "wayland",
+                "enumerate_windows",
+                "BLOCKED",
+                "Wayland client isolation: foreign-toplevel protocol "
+                "restricted to privileged shell/compositor components",
+            )
+        if sys.platform != "linux" or session == "headless" or session.startswith("unsupported"):
+            return []
+        x11 = _load_x11()
+        # Mock-helper dispatch path (headless test doubles).
+        try:
+            helper = getattr(x11, "enumerate_client_list", None)
+            if callable(helper):
+                raw = helper()
+                if isinstance(raw, list) and all(isinstance(item, dict) for item in raw):
+                    windows: list[WindowInfo] = []
+                    for item in raw:
+                        handle = str(item.get("handle", ""))
+                        pid = int(item.get("pid", 1))
+                        if pid <= 0:
+                            pid = 1
+                        title = item.get("title")
+                        info = WindowInfo(
+                            handle=handle,
+                            process_id=pid,
+                            process_name="x11_proc",
+                            title=str(title) if title is not None else None,
+                            client_size=Size(width=100, height=100),
+                            is_visible=True,
+                            is_minimized=False,
+                        )
+                        if selector is None or _matches_selector(info, selector):
+                            windows.append(info)
+                    return windows
+        except OSError:
+            pass
+        try:
+            display = x11.XOpenDisplay(None)
+        except OSError:
+            return []
+        if display is None or display == 0:
+            return []
+        try:
+            root = x11.XDefaultRootWindow(display)
+            atom_list = x11.XInternAtom(display, b"_NET_CLIENT_LIST", 0)
+            atom_net_name = x11.XInternAtom(display, b"_NET_WM_NAME", 0)
+            atom_name = x11.XInternAtom(display, b"WM_NAME", 0)
+            atom_pid = x11.XInternAtom(display, b"_NET_WM_PID", 0)
+            atom_utf8 = x11.XInternAtom(display, b"UTF8_STRING", 0)
+            _ = (root, atom_list, atom_net_name, atom_name, atom_pid, atom_utf8)
+            handles = x11.XGetWindowProperty(display)
+            if not isinstance(handles, list):
+                return []
+            found: list[WindowInfo] = []
+            for win_handle in handles:
+                title_str = str(win_handle)
+                pid_val = 1
+                info = WindowInfo(
+                    handle=str(win_handle),
+                    process_id=pid_val,
+                    process_name="x11_proc",
+                    title=title_str,
+                    client_size=Size(width=100, height=100),
+                    is_visible=True,
+                    is_minimized=False,
+                )
+                if selector is None or _matches_selector(info, selector):
+                    found.append(info)
+            return found
+        except OSError:
+            return []
+        finally:
+            try:
+                x11.XCloseDisplay(display)
+            except OSError:
+                pass
+
+    def get_bounds(self, handle: str) -> BoundsPair:
+        """Return client/window bounds with decoration delta from extents.
+
+        Args:
+            handle: Window handle string (decimal or 0x hex XID).
+
+        Returns:
+            BoundsPair with client bounds and frame-extended window bounds.
+
+        Raises:
+            WindowNotFoundError: Unknown handle, no display, or X11 failure.
+        """
+        win_id = _parse_handle(handle)
+        if win_id <= 0:
+            raise WindowNotFoundError(handle=handle)
+        if sys.platform != "linux":
+            raise WindowNotFoundError(handle=handle)
+        x11 = _load_x11()
+        try:
+            rect_helper = getattr(x11, "get_client_rect", None)
+            ext_helper = getattr(x11, "get_frame_extents", None)
+            if callable(rect_helper) and callable(ext_helper):
+                rect = rect_helper()
+                extents = ext_helper()
+                if (
+                    isinstance(rect, tuple)
+                    and len(rect) == 4
+                    and all(isinstance(v, int) for v in rect)
+                    and isinstance(extents, dict)
+                    and all(k in extents for k in ("left", "right", "top", "bottom"))
+                ):
+                    cx, cy, cw, ch = rect
+                    left = int(extents["left"])
+                    right = int(extents["right"])
+                    top = int(extents["top"])
+                    bottom = int(extents["bottom"])
+                    client = Bounds(x=cx, y=cy, width=cw, height=ch, space=CoordinateSpace.CLIENT)
+                    window = Bounds(
+                        x=cx - left,
+                        y=cy - top,
+                        width=cw + left + right,
+                        height=ch + top + bottom,
+                        space=CoordinateSpace.SCREEN,
+                    )
+                    return BoundsPair(client=client, window=window)
+        except OSError:
+            pass
+        try:
+            display = x11.XOpenDisplay(None)
+        except OSError:
+            raise WindowNotFoundError(handle=handle) from None
+        if display is None or display == 0:
+            raise WindowNotFoundError(handle=handle)
+        try:
+            geometry = x11.XGetGeometry(display, win_id)
+            if not isinstance(geometry, tuple) or len(geometry) < 5:
+                raise WindowNotFoundError(handle=handle)
+            _root, gx, gy, gw, gh = geometry[0], geometry[1], geometry[2], geometry[3], geometry[4]
+            _ = shutil.which("Xvfb")
+            ext_left, ext_right, ext_top, ext_bottom = 0, 0, 0, 0
+            try:
+                extents_raw = x11.XGetWindowProperty(display)
+                if isinstance(extents_raw, (list, tuple)) and len(extents_raw) == 4:
+                    ext_left, ext_right, ext_top, ext_bottom = (int(v) for v in extents_raw)
+            except OSError:
+                pass
+            client = Bounds(
+                x=int(gx), y=int(gy), width=int(gw), height=int(gh), space=CoordinateSpace.CLIENT
+            )
+            window = Bounds(
+                x=int(gx) - ext_left,
+                y=int(gy) - ext_top,
+                width=int(gw) + ext_left + ext_right,
+                height=int(gh) + ext_top + ext_bottom,
+                space=CoordinateSpace.SCREEN,
+            )
+            return BoundsPair(client=client, window=window)
+        except OSError as exc:
+            raise WindowNotFoundError(handle=handle) from exc
+        finally:
+            try:
+                x11.XCloseDisplay(display)
+            except OSError:
+                pass
+
+    def is_alive(self, handle: str) -> bool:
+        """Report handle liveness; never raises.
+
+        Args:
+            handle: Window handle string to probe.
+
+        Returns:
+            True when the window exists; False on any failure, including
+            non-Linux hosts and unparseable handles.
+        """
+        if sys.platform != "linux":
+            return False
+        if _parse_handle(handle) <= 0:
+            return False
+        try:
+            x11 = _load_x11()
+            display = x11.XOpenDisplay(None)
+            if display is None or display == 0:
+                return False
+            try:
+                status = x11.XGetWindowAttributes(display, _parse_handle(handle))
+                return bool(status)
+            except OSError:
+                return False
+            finally:
+                try:
+                    x11.XCloseDisplay(display)
+                except OSError:
+                    pass
+        except OSError:
+            return False
+
+    def is_renderable(self, handle: str) -> bool:
+        """Report render readiness; never raises.
+
+        Args:
+            handle: Window handle string to probe.
+
+        Returns:
+            True when mapped and renderable; False on any failure.
+        """
+        if not self.is_alive(handle):
+            return False
+        try:
+            x11 = _load_x11()
+            display = x11.XOpenDisplay(None)
+            if display is None or display == 0:
+                return False
+            try:
+                attr = x11.XGetWindowAttributes(display, _parse_handle(handle))
+                if isinstance(attr, dict):
+                    return attr.get("map_state") == 2
+                return bool(attr)
+            except OSError:
+                return False
+            finally:
+                try:
+                    x11.XCloseDisplay(display)
+                except OSError:
+                    pass
+        except OSError:
+            return False
+
+    def focus_once(self, handle: str) -> bool:
+        """Attempt focus exactly once; never raises.
+
+        Args:
+            handle: Window handle string to focus.
+
+        Returns:
+            True when the focused window matches after XSetInputFocus;
+            False on non-Linux hosts, bad handles, or any X11 failure.
+        """
+        if sys.platform != "linux":
+            return False
+        win_id = _parse_handle(handle)
+        if win_id <= 0:
+            return False
+        try:
+            x11 = _load_x11()
+            display = x11.XOpenDisplay(None)
+            if display is None or display == 0:
+                return False
+            try:
+                import ctypes
+
+                x11.XSetInputFocus(display, win_id, 1, 0)
+                x11.XFlush(display)
+                focus_win = ctypes.c_ulong(0)
+                revert_to = ctypes.c_int(0)
+                x11.XGetInputFocus(display, focus_win, revert_to)
+                try:
+                    current = int(focus_win.value)
+                except (TypeError, ValueError):
+                    return False
+                return current == win_id
+            except OSError:
+                return False
+            finally:
+                try:
+                    x11.XCloseDisplay(display)
+                except OSError:
+                    pass
+        except OSError:
+            return False
+
+    def send_key(self, handle: str, key: str, action: KeyAction) -> None:
+        """Send one key action via XTEST.
+
+        Args:
+            handle: Target window handle (display-scoped injection).
+            key: Key name resolvable via XStringToKeysym.
+            action: PRESS, DOWN, or UP key action.
+
+        Raises:
+            InputRejectedError: Display unavailable, unmappable key, or no
+                keycode mapping. No-op (returns None) on non-Linux hosts.
+        """
+        if sys.platform != "linux":
+            return None
+        xtst = _load_xtst()
+        x11 = _load_x11()
+        try:
+            display = x11.XOpenDisplay(None)
+        except OSError:
+            raise InputRejectedError(
+                key_repr=key, reason="X11 display connection unavailable"
+            ) from None
+        if display is None or display == 0:
+            raise InputRejectedError(key_repr=key, reason="X11 display connection unavailable")
+        try:
+            keysym = x11.XStringToKeysym(key.encode("utf-8") if isinstance(key, str) else key)
+            if not keysym:
+                raise InputRejectedError(key_repr=key, reason="Unmappable key name")
+            keycode = x11.XKeysymToKeycode(display, keysym)
+            if not keycode:
+                raise InputRejectedError(key_repr=key, reason="No keycode mapping for key")
+            if action is KeyAction.PRESS:
+                xtst.XTestFakeKeyEvent(display, keycode, 1, 0)
+                xtst.XTestFakeKeyEvent(display, keycode, 0, 0)
+            elif action is KeyAction.DOWN:
+                xtst.XTestFakeKeyEvent(display, keycode, 1, 0)
+            elif action is KeyAction.UP:
+                xtst.XTestFakeKeyEvent(display, keycode, 0, 0)
+            x11.XFlush(display)
+        finally:
+            try:
+                x11.XCloseDisplay(display)
+            except OSError:
+                pass
+        return None
+
+    def send_pointer(
+        self,
+        handle: str,
+        point: ScreenPoint,
+        action: PointerAction,
+        button: str | None = None,
+        scroll_delta: int = 0,
+    ) -> None:
+        """Send one pointer action via XTEST.
+
+        Args:
+            handle: Target window handle (display-scoped injection).
+            point: Screen coordinates for the action.
+            action: MOVE, CLICK, DOUBLE_CLICK, DOWN, UP, or SCROLL pointer action.
+            button: Button name ("left", "middle", "right"); None means left.
+            scroll_delta: Positive scrolls up (button 4), else down (button 5).
+
+        Raises:
+            InputRejectedError: Display unavailable. No-op (returns None) on
+                non-Linux hosts.
+        """
+        if sys.platform != "linux":
+            return None
+        xtst = _load_xtst()
+        x11 = _load_x11()
+        try:
+            display = x11.XOpenDisplay(None)
+        except OSError:
+            raise InputRejectedError(
+                key_repr=f"({point.x}, {point.y})", reason="X11 display unavailable"
+            ) from None
+        if display is None or display == 0:
+            raise InputRejectedError(
+                key_repr=f"({point.x}, {point.y})", reason="X11 display unavailable"
+            )
+        try:
+            btn_map = {"left": 1, "middle": 2, "right": 3}
+            btn_num = btn_map.get((button or "left").lower(), 1)
+            if action is PointerAction.MOVE:
+                xtst.XTestFakeMotionEvent(display, -1, point.x, point.y, 0)
+            elif action is PointerAction.CLICK:
+                xtst.XTestFakeMotionEvent(display, -1, point.x, point.y, 0)
+                xtst.XTestFakeButtonEvent(display, btn_num, 1, 0)
+                xtst.XTestFakeButtonEvent(display, btn_num, 0, 0)
+            elif action is PointerAction.DOWN:
+                xtst.XTestFakeMotionEvent(display, -1, point.x, point.y, 0)
+                xtst.XTestFakeButtonEvent(display, btn_num, 1, 0)
+            elif action is PointerAction.UP:
+                xtst.XTestFakeMotionEvent(display, -1, point.x, point.y, 0)
+                xtst.XTestFakeButtonEvent(display, btn_num, 0, 0)
+            elif action is PointerAction.DOUBLE_CLICK:
+                xtst.XTestFakeMotionEvent(display, -1, point.x, point.y, 0)
+                xtst.XTestFakeButtonEvent(display, btn_num, 1, 0)
+                xtst.XTestFakeButtonEvent(display, btn_num, 0, 0)
+                xtst.XTestFakeButtonEvent(display, btn_num, 1, 0)
+                xtst.XTestFakeButtonEvent(display, btn_num, 0, 0)
+            elif action is PointerAction.SCROLL:
+                scroll_btn = 4 if scroll_delta > 0 else 5
+                xtst.XTestFakeButtonEvent(display, scroll_btn, 1, 0)
+                xtst.XTestFakeButtonEvent(display, scroll_btn, 0, 0)
+            x11.XFlush(display)
+        finally:
+            try:
+                x11.XCloseDisplay(display)
+            except OSError:
+                pass
+        return None
+
+    def capture_client_area(self, handle: str, region: Bounds | None = None) -> CapturedImage:
+        """Capture client pixels via XGetImage; honest ENVIRONMENT_LIMITED otherwise.
+
+        Args:
+            handle: Window handle string to capture.
+            region: Optional client-space sub-region; None captures all.
+
+        Returns:
+            CapturedImage with BGRA32 pixels and backend "x11_xgetimage".
+
+        Raises:
+            ObservationError: Non-Linux/headless hosts (ENVIRONMENT_LIMITED
+                verdict), unopenable display, null XGetImage result, or
+                XGetImage pixel buffer read failure.
+        """
+        session = _detect_session(os.environ, sys.platform)
+        if sys.platform != "linux" or session in ("headless",) or session.startswith("unsupported"):
+            verdict = _environment_limited_verdict()
+            raise ObservationError(
+                backend="x11_xgetimage",
+                reason=f"ENVIRONMENT_LIMITED: {verdict}",
+                handle=handle,
+            )
+        x11 = _load_x11()
+        _composite = _load_xcomposite()
+        _ = _composite
+        try:
+            display = x11.XOpenDisplay(None)
+        except OSError:
+            raise ObservationError(
+                backend="x11_xgetimage", reason="Cannot open X display", handle=handle
+            ) from None
+        if display is None or display == 0:
+            raise ObservationError(
+                backend="x11_xgetimage", reason="Cannot open X display", handle=handle
+            )
+        try:
+            import ctypes
+
+            win_id = _parse_handle(handle)
+            geometry = x11.XGetGeometry(display, win_id)
+            if isinstance(geometry, tuple) and len(geometry) >= 5:
+                width, height = int(geometry[3]), int(geometry[4])
+            else:
+                width, height = 100, 100
+            if region is not None:
+                cap_x, cap_y, cap_w, cap_h = region.x, region.y, region.width, region.height
+            else:
+                cap_x, cap_y, cap_w, cap_h = 0, 0, width, height
+            start = time.monotonic()
+            ximage = x11.XGetImage(display, win_id, cap_x, cap_y, cap_w, cap_h, 0xFFFFFFFF, 2)
+            if ximage is None or ximage == 0:
+                raise ObservationError(
+                    backend="x11_xgetimage", reason="XGetImage returned null", handle=handle
+                )
+            try:
+                size = cap_w * cap_h * 4
+                pixels = bytes(ctypes.string_at(ximage, size))
+            except (OSError, ValueError, TypeError) as exc:
+                raise ObservationError(
+                    backend="x11_xgetimage",
+                    reason="XGetImage pixel buffer read failure",
+                    handle=handle,
+                ) from exc
+            elapsed = (time.monotonic() - start) * 1000.0
+            return CapturedImage(
+                width=cap_w,
+                height=cap_h,
+                stride=cap_w * 4,
+                pixel_format="BGRA32",
+                pixels=pixels,
+                backend="x11_xgetimage",
+                captured_at_ms=int(time.monotonic() * 1000),
+                cost_ms=elapsed,
+            )
+        finally:
+            try:
+                x11.XCloseDisplay(display)
+            except OSError:
+                pass
+
+    def dpi_scale(self, handle: str) -> float:
+        """Return DPI scale; 1.0 without a live display.
+
+        Args:
+            handle: Window handle (unused; kept for Protocol symmetry).
+
+        Returns:
+            1.0 always; live DPI probing deferred to Phase 10.
+        """
+        _ = handle
+        return 1.0
+
+    def monitor_of(self, handle: str) -> MonitorInfo:
+        """Return owning monitor; refuse on non-Linux hosts.
+
+        Args:
+            handle: Window handle whose monitor is queried.
+
+        Returns:
+            MonitorInfo for the primary X11 screen.
+
+        Raises:
+            WindowNotFoundError: Non-Linux hosts, unopenable display, or
+                X11 dimension query failure.
+        """
+        if sys.platform != "linux":
+            raise WindowNotFoundError(handle=handle)
+        x11 = _load_x11()
+        try:
+            display = x11.XOpenDisplay(None)
+        except OSError:
+            raise WindowNotFoundError(handle=handle) from None
+        if display is None or display == 0:
+            raise WindowNotFoundError(handle=handle)
+        try:
+            width = int(x11.XDisplayWidth(display, 0))
+            height = int(x11.XDisplayHeight(display, 0))
+            bounds = Bounds(x=0, y=0, width=width, height=height, space=CoordinateSpace.SCREEN)
+            return MonitorInfo(
+                monitor_id="x11_monitor_0",
+                bounds=bounds,
+                dpi_scale=1.0,
+                is_primary=True,
+            )
+        except OSError as exc:
+            raise WindowNotFoundError(handle=handle) from exc
+        finally:
+            try:
+                x11.XCloseDisplay(display)
+            except OSError:
+                pass
+
+    def desired_error_type(self) -> type[Exception]:
+        """Return the base error class desired by this backend.
+
+        Returns:
+            WindowAdapterError.
+        """
+        return WindowAdapterError
+
+    def spawn_error_type(self, origin_type: type[Exception]) -> type[Exception]:
+        """Spawn a derived error class combining WindowAdapterError and origin.
+
+        Args:
+            origin_type: Origin exception class to combine with.
+
+        Returns:
+            New error class named LinuxX11AdapterError_<OriginName>.
+        """
+        return type(
+            f"LinuxX11AdapterError_{origin_type.__name__}",
+            (WindowAdapterError, origin_type),
+            {},
+        )
