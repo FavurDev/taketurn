@@ -8,7 +8,10 @@ from __future__ import annotations
 
 from importlib.metadata import PackageNotFoundError
 from importlib.metadata import version as _pkg_version
+from collections.abc import Mapping
+from dataclasses import replace
 from pathlib import Path
+from typing import Any
 
 from taketurn.artifacts import StorageManager
 from taketurn.capabilities import CapabilityGate
@@ -45,6 +48,440 @@ try:
     __version__ = _pkg_version("taketurn")
 except (PackageNotFoundError, ValueError):
     __version__ = "0.1.0"
+
+
+def _as_int(value: object, field: str) -> int:
+    """Coerce a payload value to int, rejecting bools and non-integers."""
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise ValueError(field + " must be an integer")
+    return value
+
+
+class WindowFacade:
+    """Window control namespace routing through SessionRegistry.execute."""
+
+    def __init__(self, taketurn: TakeTurn) -> None:
+        """Bind the facade to its owning TakeTurn composition root.
+
+        Args:
+            taketurn: Owning facade providing sessions, storage, and registries.
+        """
+        self._tt = taketurn
+        self._attached_handles: dict[SessionId, str] = {}
+
+    def attach(
+        self,
+        platform: str,
+        pid: int,
+        handle: str,
+        adapter: Any,
+        required_caps: frozenset[str] | None = None,
+        timing: OperationTiming | None = None,
+    ) -> SessionId:
+        """Attach an existing window target and register a session for it.
+
+        Args:
+            platform: Platform label embedded in the ADR-304 target key.
+            pid: Owning process id.
+            handle: Window handle bound to the new session.
+            adapter: WindowPlatformAdapter used for dispatch.
+            required_caps: Explicit capability set, or None to derive.
+            timing: Optional operation timing contract.
+
+        Returns:
+            New opaque SessionId.
+        """
+        from taketurn.capabilities import Capability
+        from taketurn.errors import CapabilityUnavailableError
+        from taketurn.window.models import WindowSelector
+        from taketurn.window.registry import WindowRegistry
+        from taketurn.window.target import WindowSessionTarget
+
+        if required_caps:
+            profile = adapter.capability_profile()
+            for name in sorted(required_caps):
+                try:
+                    cap = Capability(name)
+                except ValueError:
+                    raise CapabilityUnavailableError(
+                        name,
+                        profile.platform,
+                        profile.backend,
+                        "session_attached",
+                        "UNKNOWN_CAPABILITY",
+                        "Capability unknown to the adapter capability profile",
+                    ) from None
+                record = profile.records.get(cap)
+                if record is None or not record.available:
+                    verdict = record.verdict if record is not None else "UNKNOWN_CAPABILITY"
+                    evidence = (
+                        record.evidence
+                        if record is not None
+                        else ("Capability omitted from the adapter capability profile")
+                    )
+                    raise CapabilityUnavailableError(
+                        name,
+                        profile.platform,
+                        profile.backend,
+                        "session_attached",
+                        str(verdict),
+                        evidence,
+                    )
+        registry = WindowRegistry(adapter)
+        target = WindowSessionTarget(
+            SessionId("sess_pending"),
+            platform,
+            pid,
+            handle,
+            registry,
+            adapter,
+            required_caps,
+            None,
+            self._tt._storage,
+        )
+        session_id = self._tt._sessions.attach(target, timing)
+        self._tt._window_registries[session_id] = registry
+        target._session_id = session_id
+        registry.bind(session_id, WindowSelector(handle=handle))
+        self._attached_handles[session_id] = handle
+        return session_id
+
+    def bind(self, session_id: SessionId, selector: Mapping[str, object]) -> Any:
+        """Bind a unique window matching the selector to the session.
+
+        Args:
+            session_id: Session to bind the window to.
+            selector: Selector criteria mapping requiring exactly one match.
+
+        Returns:
+            The stored WindowBinding for the session.
+        """
+        from taketurn.errors import WindowOwnershipError
+        from taketurn.window.models import WindowSelector
+
+        requested: object = selector.get("handle")
+        owned = self._attached_handles.get(session_id)
+        if requested is not None and owned is not None and requested != owned:
+            raise WindowOwnershipError(requested_handle=requested, owned_handle=owned)
+        registry = self._tt._window_registries[session_id]
+        raw_pid = selector.get("process_id")
+        sel = WindowSelector(
+            process_id=None if raw_pid is None else _as_int(raw_pid, "process_id"),
+            handle=None if selector.get("handle") is None else str(selector.get("handle")),
+            title_contains=None
+            if selector.get("title_contains") is None
+            else str(selector.get("title_contains")),
+            process_name=None
+            if selector.get("process_name") is None
+            else str(selector.get("process_name")),
+        )
+        binding = registry.bind(session_id, sel)
+        self._attached_handles[session_id] = binding.handle
+        return binding
+
+    def bounds(self, session_id: SessionId, timing: OperationTiming | None = None) -> Any:
+        """Return the client bounds for the session's bound window.
+
+        Args:
+            session_id: Session whose window bounds to fetch.
+            timing: Optional operation timing contract.
+
+        Returns:
+            Client Bounds for the bound window.
+        """
+        from taketurn.window.target import _parse_bounds_value
+
+        result = self._tt._sessions.execute(session_id, "get_bounds", {}, timing)
+        return _parse_bounds_value(result["client"])
+
+    def focus(self, session_id: SessionId, timing: OperationTiming | None = None) -> bool:
+        """Focus the session's bound window once.
+
+        Args:
+            session_id: Session whose window to focus.
+            timing: Optional operation timing contract.
+
+        Returns:
+            True when the adapter reports the window focused.
+        """
+        result = self._tt._sessions.execute(session_id, "focus_once", {}, timing)
+        return bool(result["focused"])
+
+    def key(
+        self,
+        session_id: SessionId,
+        key: str,
+        action: str = "press",
+        timing: OperationTiming | None = None,
+    ) -> Mapping[str, object]:
+        """Dispatch a single key action to the bound window.
+
+        Args:
+            session_id: Session whose window receives the key.
+            key: Key name to dispatch.
+            action: One of press, down, or up.
+            timing: Optional operation timing contract.
+
+        Returns:
+            Result mapping from the target.
+        """
+        op = {"press": "key_press", "down": "key_down", "up": "key_up"}[action]
+        return self._tt._sessions.execute(session_id, op, {"key": key}, timing)
+
+    def type(
+        self,
+        session_id: SessionId,
+        text: str,
+        timing: OperationTiming | None = None,
+    ) -> Mapping[str, object]:
+        """Type text into the bound window.
+
+        The window is focused first; keyboard input requires foreground focus.
+
+        Args:
+            session_id: Session whose window receives the text.
+            text: Text to type.
+            timing: Optional operation timing contract.
+
+        Returns:
+            Result mapping from the target.
+
+        Raises:
+            WindowFocusError: If window focus acquisition fails.
+        """
+        from taketurn.errors import WindowFocusError
+
+        if not self.focus(session_id, timing):
+            handle = self._attached_handles.get(session_id)
+            raise WindowFocusError(attempts=1, interval_ms=0, handle=handle)
+        return self._tt._sessions.execute(session_id, "type_text", {"text": text}, timing)
+
+    def hotkey(
+        self,
+        session_id: SessionId,
+        keys: list[str],
+        timing: OperationTiming | None = None,
+    ) -> Mapping[str, object]:
+        """Dispatch a hotkey chord to the bound window.
+
+        Args:
+            session_id: Session whose window receives the chord.
+            keys: Ordered key names held down then released in reverse.
+            timing: Optional operation timing contract.
+
+        Returns:
+            Result mapping from the target.
+        """
+        return self._tt._sessions.execute(session_id, "hotkey", {"keys": list(keys)}, timing)
+
+    def click(
+        self,
+        session_id: SessionId,
+        at: Mapping[str, object] | None = None,
+        button: str = "left",
+        timing: OperationTiming | None = None,
+    ) -> Mapping[str, object]:
+        """Click at a client point in the bound window.
+
+        Args:
+            session_id: Session whose window receives the click.
+            at: Optional point mapping with integer x and y.
+            button: Pointer button name.
+            timing: Optional operation timing contract.
+
+        Returns:
+            Result mapping from the target.
+        """
+        point = dict(at) if at is not None else {}
+        return self._tt._sessions.execute(
+            session_id,
+            "click",
+            {
+                "x": _as_int(point.get("x", 0), "x"),
+                "y": _as_int(point.get("y", 0), "y"),
+                "button": button,
+            },
+            timing,
+        )
+
+    def drag(
+        self,
+        session_id: SessionId,
+        start: Mapping[str, object],
+        end: Mapping[str, object],
+        button: str = "left",
+        timing: OperationTiming | None = None,
+    ) -> Mapping[str, object]:
+        """Drag from a start point to an end point in the bound window.
+
+        Args:
+            session_id: Session whose window receives the drag.
+            start: Start point mapping with integer x and y.
+            end: End point mapping with integer x and y.
+            button: Pointer button name.
+            timing: Optional operation timing contract.
+
+        Returns:
+            Result mapping from the target.
+        """
+        return self._tt._sessions.execute(
+            session_id,
+            "drag",
+            {
+                "start_x": _as_int(start.get("x", 0), "start.x"),
+                "start_y": _as_int(start.get("y", 0), "start.y"),
+                "end_x": _as_int(end.get("x", 0), "end.x"),
+                "end_y": _as_int(end.get("y", 0), "end.y"),
+                "button": button,
+            },
+            timing,
+        )
+
+    def scroll(
+        self,
+        session_id: SessionId,
+        delta: int,
+        at: Mapping[str, object] | None = None,
+        timing: OperationTiming | None = None,
+    ) -> Mapping[str, object]:
+        """Scroll at a point in the bound window.
+
+        Args:
+            session_id: Session whose window receives the scroll.
+            delta: Scroll delta in lines.
+            at: Optional point mapping with integer x and y.
+            timing: Optional operation timing contract.
+
+        Returns:
+            Result mapping from the target.
+        """
+        point = dict(at) if at is not None else {}
+        return self._tt._sessions.execute(
+            session_id,
+            "scroll",
+            {
+                "x": _as_int(point.get("x", 0), "x"),
+                "y": _as_int(point.get("y", 0), "y"),
+                "delta": delta,
+            },
+            timing,
+        )
+
+    def close(self, session_id: SessionId) -> CloseReport:
+        """Close the session, releasing holds without touching the process.
+
+        Args:
+            session_id: Session identifier to close.
+
+        Returns:
+            CloseReport for the teardown.
+        """
+        return self._tt._sessions.close(session_id)
+
+
+class ObserveFacade:
+    """Observation namespace routing through SessionRegistry.execute."""
+
+    def __init__(self, taketurn: TakeTurn) -> None:
+        """Bind the facade to its owning TakeTurn composition root.
+
+        Args:
+            taketurn: Owning facade providing sessions and storage.
+        """
+        self._tt = taketurn
+
+    def capture(
+        self,
+        session_id: SessionId,
+        label: str | None = None,
+        inline_bytes: bool = True,
+        timing: OperationTiming | None = None,
+    ) -> Any:
+        """Capture an observation of the session's bound window.
+
+        Args:
+            session_id: Session whose window to observe.
+            label: Optional observation label.
+            inline_bytes: When True, include raw image bytes.
+            timing: Optional operation timing contract.
+
+        Returns:
+            Typed Observation for the capture.
+        """
+        from taketurn.window.target import _dict_to_observation
+
+        payload: dict[str, object] = {"inline_bytes": inline_bytes}
+        if label is not None:
+            payload["label"] = label
+        result = self._tt._sessions.execute(session_id, "observe", payload, timing)
+        return _dict_to_observation(result)
+
+    def crop(
+        self,
+        session_id: SessionId,
+        observation: Any,
+        region: Any,
+        timing: OperationTiming | None = None,
+    ) -> Any:
+        """Crop a region from an observation.
+
+        Args:
+            session_id: Session owning the observation.
+            observation: Observation instance or plain mapping.
+            region: Bounds instance or plain mapping.
+            timing: Optional operation timing contract.
+
+        Returns:
+            Cropped Observation preserving the source observation id.
+        """
+        from taketurn.window.target import (
+            _bounds_to_dict,
+            _dict_to_observation,
+            _observation_to_dict,
+        )
+
+        obs_payload: object = (
+            _observation_to_dict(observation)
+            if hasattr(observation, "client_bounds")
+            else observation
+        )
+        region_payload: object = _bounds_to_dict(region) if hasattr(region, "x") else region
+        result = self._tt._sessions.execute(
+            session_id,
+            "crop_observation",
+            {"observation": obs_payload, "region": region_payload},
+            timing,
+        )
+        cropped = _dict_to_observation(result)
+        return replace(cropped, client_bounds=region)
+
+    def grid(
+        self,
+        session_id: SessionId,
+        cell: str,
+        grid: Any,
+        timing: OperationTiming | None = None,
+    ) -> Any:
+        """Resolve grid cell bounds within the bound window's client area.
+
+        Args:
+            session_id: Session whose window owns the grid.
+            cell: Cell reference such as B2.
+            grid: GridSpec instance or plain mapping.
+            timing: Optional operation timing contract.
+
+        Returns:
+            Bounds for the requested cell.
+        """
+        from taketurn.window.target import _parse_bounds_value
+
+        grid_payload: object = (
+            {"columns": grid.columns, "rows": grid.rows} if hasattr(grid, "columns") else grid
+        )
+        result = self._tt._sessions.execute(
+            session_id, "grid_cell_bounds", {"cell": cell, "grid": grid_payload}, timing
+        )
+        return _parse_bounds_value(result)
 
 
 class TakeTurn:
@@ -95,6 +532,9 @@ class TakeTurn:
             clock=self._clock,
         )
         self._connections = ConnectionRegistry(storage_manager=self._storage)
+        self._window_registries: dict[SessionId, Any] = {}
+        self._window = WindowFacade(self)
+        self._observe = ObserveFacade(self)
 
     @property
     def config(self) -> RuntimeConfig:
@@ -123,6 +563,24 @@ class TakeTurn:
         """
         return self._capabilities
 
+    @property
+    def window(self) -> WindowFacade:
+        """Return the window control namespace for this facade.
+
+        Returns:
+            The WindowFacade routing through the session registry.
+        """
+        return self._window
+
+    @property
+    def observe(self) -> ObserveFacade:
+        """Return the observation namespace for this facade.
+
+        Returns:
+            The ObserveFacade routing through the session registry.
+        """
+        return self._observe
+
     def shutdown(self) -> None:
         """Idempotently stop the runtime loop thread without closing sessions."""
         if hasattr(self, "_runtime") and self._runtime is not None:
@@ -131,6 +589,8 @@ class TakeTurn:
 
 __all__: list[str] = [
     "TakeTurn",
+    "WindowFacade",
+    "ObserveFacade",
     "__version__",
     "RuntimeConfig",
     "StorageManager",
