@@ -1,7 +1,7 @@
-"""TDD red-phase unit tests for CoordinateService (Phase 3 Sprint 3 Task 5).
+"""Green-phase unit tests for CoordinateService (Phase 3 Sprint 3 Tasks 5/9).
 
 Covers UT-3.1..UT-3.8 per the pseudocode blueprint plus edge cases.
-Expected to FAIL (red) until src/taketurn/window/coordinates.py exists.
+Headless: pure integer-rational DPI arithmetic, no OS calls, no sleeps.
 """
 
 from __future__ import annotations
@@ -76,8 +76,7 @@ def test_roundtrip_anchor_points_dpi_scales() -> None:
             roundtrip = CoordinateService.screen_to_client(binding, screen_pt)
             assert roundtrip.x == point.x
             assert roundtrip.y == point.y
-            assert abs(roundtrip.x - point.x) == 0
-            assert abs(roundtrip.y - point.y) == 0
+            assert roundtrip == point
 
 
 def test_roundtrip_diverse_bounds_extents() -> None:
@@ -201,7 +200,9 @@ def test_grid_cells_tile_client_area_perfectly() -> None:
         for row in range(1, 6):
             cell = CoordinateService.grid_cell_bounds(client, spec, f"{chr(65 + col)}{row}")
             cells[(col, row)] = cell
-    # Assert: total area exact
+    # Assert: grid dimensions exact and total area exact
+    assert (spec.columns, spec.rows) == (7, 5)
+    assert len(cells) == 7 * 5
     total = sum(c.width * c.height for c in cells.values())
     assert total == 1000 * 600
     # Assert: adjacent cells share exact boundary
@@ -311,3 +312,27 @@ def test_resolve_client_grid_and_unsupported_space() -> None:
     # Act & Assert: unsupported WINDOW space rejected
     with pytest.raises(InputRejectedError, match="[Uu]nsupported"):
         CoordinateService.resolve(binding, Coordinate(space=CoordinateSpace.WINDOW, x=1.0, y=1.0))
+
+
+def test_trunc_div_sign_branches() -> None:
+    # Arrange / Act / Assert: sign combinations of truncation toward zero.
+    assert CoordinateService._trunc_div(7, 2) == 3
+    # Act / Assert: negative numerator truncates toward zero.
+    assert CoordinateService._trunc_div(-7, 2) == -3
+    # Act / Assert: negative denominator flips sign.
+    assert CoordinateService._trunc_div(7, -2) == -3
+    # Act / Assert: both negative cancel out.
+    assert CoordinateService._trunc_div(-7, -2) == 3
+
+
+def test_client_to_screen_exact_quarter_dpi_value() -> None:
+    # Arrange: 1.25 DPI binding anchored at origin.
+    binding = _make_binding(
+        Bounds(x=0, y=0, width=800, height=600, space=CoordinateSpace.CLIENT),
+        Bounds(x=0, y=0, width=1000, height=750, space=CoordinateSpace.SCREEN),
+        dpi_scale=1.25,
+    )
+    # Act
+    result = CoordinateService.client_to_screen(binding, ClientPoint(x=40, y=50))
+    # Assert: 40 * 5 // 4 == 50 and 50 * 5 // 4 == 62 (truncation exact).
+    assert (result.x, result.y) == (50, 62)

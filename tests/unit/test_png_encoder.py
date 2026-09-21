@@ -1,8 +1,11 @@
-"""Red-phase unit tests for the stdlib PNG encoder (Phase 3 Sprint 3 Task 8).
+"""Green-phase unit tests for the stdlib PNG encoder (Phase 3 Sprint 3 Tasks 8/9).
 
 Covers signature/chunk layout, CRC32, stdlib-only imports, channel order,
 stride handling, filter bytes, malformed input rejection, round-trip
 fidelity (UT-3.17), single-pixel edge case, and the globals audit.
+
+Precondition: tests run with the repository root as the working directory,
+so relative source paths such as src/taketurn/window/png.py resolve.
 """
 
 from __future__ import annotations
@@ -13,13 +16,25 @@ import zlib
 from pathlib import Path
 
 import pytest
+from tests.unit.test_no_globals_audit import scan_file
 
 from taketurn.window.models import CapturedImage
 from taketurn.window.png import encode_png
 
 
 def decode_png_to_raw(png_bytes: bytes) -> tuple[int, int, bytes]:
-    """Decode PNG bytes with pure stdlib and return raw RGBA pixels."""
+    """Decode PNG bytes with pure stdlib and return raw RGBA pixels.
+
+    Args:
+        png_bytes: Complete PNG file bytes starting with the 8-byte signature.
+
+    Returns:
+        Tuple of (width, height, raw RGBA pixel bytes without filter bytes).
+
+    Raises:
+        AssertionError: If the signature, IHDR header, CRC32, or filter bytes
+            do not match the expected encoder output.
+    """
     assert png_bytes[:8] == b"\x89PNG\r\n\x1a\n"
     offset = 8
     width = 0
@@ -338,11 +353,84 @@ def test_single_pixel_round_trip() -> None:
 
 def test_no_mutable_globals_audit() -> None:
     # Arrange
-    from tests.unit.test_no_globals_audit import scan_file
-
     target = Path("src/taketurn/window/png.py")
     root = Path("src/taketurn")
     # Act
     violations = scan_file(target, root)
     # Assert
     assert violations == []
+
+
+def _make_bypass_image(**overrides: object) -> CapturedImage:
+    # Arrange helper: bypass frozen validation to reach encode_png guards.
+    base: dict[str, object] = {
+        "width": 2,
+        "height": 2,
+        "stride": 8,
+        "pixel_format": "RGBA32",
+        "pixels": b"\x01\x02\x03\x04" * 4,
+        "backend": "fake",
+        "captured_at_ms": 1,
+        "cost_ms": 0.1,
+    }
+    base.update(overrides)
+    image = object.__new__(CapturedImage)
+    for key, value in base.items():
+        object.__setattr__(image, key, value)
+    return image
+
+
+def test_create_chunk_rejects_non_four_byte_type() -> None:
+    # Arrange
+    from taketurn.window.png import _create_chunk
+
+    # Act / Assert
+    with pytest.raises(ValueError, match="exactly 4 bytes"):
+        _create_chunk(b"ABC", b"data")
+    # Act / Assert
+    with pytest.raises(ValueError, match="exactly 4 bytes"):
+        _create_chunk(b"ABCDE", b"data")
+
+
+def test_encode_png_rejects_non_captured_image() -> None:
+    # Arrange
+    candidate = object()
+    # Act / Assert
+    with pytest.raises(ValueError, match="CapturedImage"):
+        encode_png(candidate)  # type: ignore[arg-type]
+
+
+def test_encode_png_rejects_non_positive_dimensions_via_bypass() -> None:
+    # Arrange
+    zero_width = _make_bypass_image(width=0, stride=8, pixels=b"\x00" * 16)
+    zero_height = _make_bypass_image(height=0, stride=8, pixels=b"")
+    # Act / Assert
+    with pytest.raises(ValueError, match="positive"):
+        encode_png(zero_width)
+    # Act / Assert
+    with pytest.raises(ValueError, match="positive"):
+        encode_png(zero_height)
+
+
+def test_encode_png_rejects_bad_stride_via_bypass() -> None:
+    # Arrange
+    zero_stride = _make_bypass_image(stride=0, pixels=b"\x00" * 16)
+    narrow_stride = _make_bypass_image(stride=4, pixels=b"\x00" * 8)
+    # Act / Assert
+    with pytest.raises(ValueError, match="stride must be positive"):
+        encode_png(zero_stride)
+    # Act / Assert
+    with pytest.raises(ValueError, match="at least width"):
+        encode_png(narrow_stride)
+
+
+def test_encode_png_rejects_bad_pixel_format_and_buffer_via_bypass() -> None:
+    # Arrange
+    bad_format = _make_bypass_image(pixel_format="RGB24")
+    bad_buffer = _make_bypass_image(pixels=b"\x00" * 4)
+    # Act / Assert
+    with pytest.raises(ValueError, match="pixel_format"):
+        encode_png(bad_format)
+    # Act / Assert
+    with pytest.raises(ValueError, match="stride \\* height"):
+        encode_png(bad_buffer)

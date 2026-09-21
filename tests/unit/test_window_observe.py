@@ -1,6 +1,5 @@
-"""Red-phase unit tests for WindowObserver (Phase 3 Sprint 3 Task 6/7).
+"""Green-phase unit tests for WindowObserver (Phase 3 Sprint 3 Tasks 6/7/9).
 
-Expected to FAIL (red) until src/taketurn/window/observer.py exists.
 Headless: FakeWindowAdapter only, no GUI, no sleeps, no wall-clock assertions.
 Covers UT-3.9..UT-3.16.
 """

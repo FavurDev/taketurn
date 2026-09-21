@@ -598,7 +598,7 @@ async def _handle_observe(
     inline_bytes = bool(payload.get("inline_bytes", False))
     detect_stale = bool(payload.get("detect_stale", True))
     image_ref = payload.get("image_ref")
-    image_ref_arg: Path | str | None | Any = image_ref
+    image_ref_arg: Path | str | None = cast(Path | str | None, image_ref)
     observer = target.get_observer()
     observation = await observer.capture(
         session_id=target._session_id,

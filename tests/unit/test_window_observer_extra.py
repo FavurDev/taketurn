@@ -297,3 +297,37 @@ async def test_grid_cell_success_and_refusals(tmp_path):
     # Assert: missing grid refused.
     with pytest.raises(ObservationError):
         observer.grid_cell(_SESSION, plain, "A1")
+
+
+@pytest.mark.asyncio
+async def test_capture_string_image_ref_uses_verbatim_relative_path(tmp_path):
+    # Arrange
+    _, observer, storage = _make_bound_observer(tmp_path)
+    # Act: inline_bytes=False so the string image_ref path is exercised.
+    obs = await observer.capture(_SESSION, image_ref="custom/shot.png")
+    # Assert
+    assert obs.image_ref == "custom/shot.png"
+    assert obs.image_bytes is None
+    assert (storage.storage_root / "custom" / "shot.png").exists()
+
+
+@pytest.mark.asyncio
+async def test_crop_negative_y_refused(tmp_path):
+    # Arrange
+    _, observer, _ = _make_bound_observer(tmp_path)
+    obs = await observer.capture(_SESSION, inline_bytes=True)
+    bad = Bounds(x=0, y=-1, width=10, height=10, space=CoordinateSpace.CLIENT)
+    # Act / Assert
+    with pytest.raises(ObservationError):
+        observer.crop(_SESSION, obs, bad)
+
+
+@pytest.mark.asyncio
+async def test_grid_cell_row_out_of_range_refused(tmp_path):
+    # Arrange
+    _, observer, _ = _make_bound_observer(tmp_path)
+    grid = GridSpec(columns=2, rows=2)
+    obs = await observer.capture(_SESSION, inline_bytes=True, grid=grid)
+    # Act / Assert: A3 addresses row index 2 on a 2-row grid.
+    with pytest.raises(ObservationError):
+        observer.grid_cell(_SESSION, obs, "A3")

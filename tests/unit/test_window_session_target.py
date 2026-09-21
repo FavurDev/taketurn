@@ -628,3 +628,257 @@ def test_observe_ops_append_only_suite_extension() -> None:
     assert "observe" in descriptors
     assert "crop_observation" in descriptors
     assert "grid_cell_bounds" in descriptors
+
+
+def test_get_observer_requires_injected_observer_or_storage(tmp_path) -> None:
+    # Arrange
+    import taketurn.window.target as target_module
+
+    adapter = FakeWindowAdapter()
+    registry = WindowRegistry(adapter=adapter)
+    target = target_module.WindowSessionTarget(
+        session_id=SessionId("ses_" + "cd" * 16),
+        platform="windows",
+        pid=4242,
+        handle="w-123",
+        registry=registry,
+        adapter=adapter,
+    )
+    # Act / Assert
+    with pytest.raises(RuntimeError, match="storage_manager"):
+        target.get_observer()
+
+
+def test_observe_accepts_gridspec_instance_and_rejects_bad_grid(tmp_path) -> None:  # type: ignore[no-untyped-def]
+    # Arrange
+    import asyncio
+
+    from taketurn.window.models import GridSpec
+
+    _, _, target = _make_observe_target(tmp_path)
+    # Act: GridSpec instance passes through directly.
+    gridspec_result = asyncio.run(
+        target.execute("observe", {"grid": GridSpec(columns=2, rows=2), "inline_bytes": True})
+    )
+    # Assert
+    assert gridspec_result["grid"] == {"columns": 2, "rows": 2, "origin": "client"}
+    # Act / Assert: non-mapping grid rejected.
+    with pytest.raises(ValueError, match="mapping or GridSpec"):
+        asyncio.run(target.execute("observe", {"grid": 42}))
+
+
+def test_observe_validators_reject_bad_types(tmp_path) -> None:  # type: ignore[no-untyped-def]
+    # Arrange
+    import asyncio
+
+    _, _, target = _make_observe_target(tmp_path)
+    # Act / Assert: each validator arm raises bare ValueError.
+    with pytest.raises(ValueError, match="inline_bytes"):
+        asyncio.run(target.execute("observe", {"inline_bytes": "yes"}))
+    # Act / Assert
+    with pytest.raises(ValueError, match="detect_stale"):
+        asyncio.run(target.execute("observe", {"detect_stale": 1}))
+    # Act / Assert
+    with pytest.raises(ValueError, match="label"):
+        asyncio.run(target.execute("observe", {"label": 123}))
+    # Act / Assert
+    with pytest.raises(ValueError, match="image_ref"):
+        asyncio.run(target.execute("observe", {"image_ref": 123}))
+    # Act / Assert
+    with pytest.raises(ValueError, match="non-empty string 'cell'"):
+        asyncio.run(target.execute("grid_cell_bounds", {"grid": {"columns": 2, "rows": 2}}))
+    # Act / Assert
+    with pytest.raises(ValueError, match="grid specification"):
+        asyncio.run(target.execute("grid_cell_bounds", {"cell": "A1"}))
+    # Act / Assert
+    with pytest.raises(ValueError, match="bounds must be a mapping"):
+        asyncio.run(target.execute("observe", {"region": 42}))
+
+
+def test_dict_to_observation_image_bytes_variants(tmp_path) -> None:  # type: ignore[no-untyped-def]
+    # Arrange
+    import asyncio
+
+    import taketurn.window.target as target_module
+
+    _, _, target = _make_observe_target(tmp_path)
+    canonical = asyncio.run(target.execute("observe", {"inline_bytes": True}))
+    # Act: bytearray variant.
+    as_bytearray = dict(canonical)
+    as_bytearray["image_bytes"] = bytearray(bytes(canonical["image_bytes"]))
+    obs = target_module._dict_to_observation(as_bytearray)
+    # Assert
+    assert obs.image_bytes == bytes(canonical["image_bytes"])
+    # Act: list-of-ints variant.
+    as_list = dict(canonical)
+    as_list["image_bytes"] = list(bytes(canonical["image_bytes"]))
+    obs_list = target_module._dict_to_observation(as_list)
+    # Assert
+    assert obs_list.image_bytes == bytes(canonical["image_bytes"])
+    # Act / Assert: invalid grid mapping rejected.
+    bad_grid = dict(canonical)
+    bad_grid["grid"] = 42
+    with pytest.raises(ValueError, match="Invalid grid"):
+        target_module._dict_to_observation(bad_grid)
+
+
+def test_parse_bounds_value_passthrough_mapping_and_rejections() -> None:
+    # Arrange
+    import taketurn.window.target as target_module
+
+    from taketurn.window.models import Bounds, CoordinateSpace
+
+    bounds = Bounds(x=1, y=2, width=3, height=4, space=CoordinateSpace.CLIENT)
+    # Act / Assert: Bounds instance passes through untouched.
+    assert target_module._parse_bounds_value(bounds) is bounds
+    # Act
+    parsed = target_module._parse_bounds_value({"x": 1, "y": 2, "width": 3, "height": 4})
+    # Assert: default space is client.
+    assert (parsed.x, parsed.y, parsed.width, parsed.height) == (1, 2, 3, 4)
+    assert parsed.space is CoordinateSpace.CLIENT
+    # Act / Assert: non-mapping rejected.
+    with pytest.raises(ValueError, match="mapping or Bounds"):
+        target_module._parse_bounds_value(42)
+    # Act / Assert: bool coordinate rejected as non-int.
+    with pytest.raises(ValueError, match="integers"):
+        target_module._parse_bounds_value({"x": True, "y": 2, "width": 3, "height": 4})
+
+
+def test_get_observer_lazy_construction_from_storage(tmp_path) -> None:  # type: ignore[no-untyped-def]
+    # Arrange
+    from taketurn.window.observer import WindowObserver
+
+    _, _, target = _make_observe_target(tmp_path)
+    target._observer = None
+    # Act
+    observer = target.get_observer()
+    # Assert: lazily built from the injected storage manager and cached.
+    assert isinstance(observer, WindowObserver)
+    assert target.get_observer() is observer
+
+
+def test_observe_op_grid_mapping_and_region_mapping(tmp_path) -> None:  # type: ignore[no-untyped-def]
+    # Arrange
+    import taketurn.window.target as target_module
+
+    _, _, target = _make_observe_target(tmp_path)
+    # Act: mapping grid and mapping region both parse.
+    result = asyncio.run(
+        target.execute(
+            "observe",
+            {
+                "grid": {"columns": 2, "rows": 2},
+                "region": {"x": 0, "y": 0, "width": 50, "height": 50, "space": "client"},
+                "inline_bytes": True,
+            },
+        )
+    )
+    # Assert
+    assert result["grid"]["columns"] == 2
+    assert result["grid"]["rows"] == 2
+    assert result["region"]["width"] == 50
+    # Act: canonical mapping round-trips through the region/grid dict branches.
+    round_tripped = target_module._dict_to_observation(result)
+    # Assert
+    assert round_tripped.region is not None
+    assert round_tripped.grid is not None
+
+
+def test_observe_op_invalid_grid_type_rejected(tmp_path) -> None:  # type: ignore[no-untyped-def]
+    # Arrange
+    _, _, target = _make_observe_target(tmp_path)
+    # Act / Assert
+    with pytest.raises(ValueError, match="mapping or GridSpec"):
+        asyncio.run(target.execute("observe", {"grid": 42}))
+
+
+def test_grid_cell_bounds_gridspec_instance_and_invalid(tmp_path) -> None:  # type: ignore[no-untyped-def]
+    # Arrange
+    from taketurn.window.models import GridSpec
+
+    _, _, target = _make_observe_target(tmp_path)
+    # Act: GridSpec instance passes through directly.
+    result = asyncio.run(
+        target.execute("grid_cell_bounds", {"cell": "A1", "grid": GridSpec(columns=2, rows=2)})
+    )
+    # Assert
+    assert result["x"] == 0 and result["y"] == 0
+    assert result["width"] == 50 and result["height"] == 50
+    # Act / Assert: non-mapping grid rejected.
+    with pytest.raises(ValueError, match="mapping or GridSpec"):
+        asyncio.run(target.execute("grid_cell_bounds", {"cell": "A1", "grid": 42}))
+
+
+def test_crop_observation_accepts_observation_instance(tmp_path) -> None:  # type: ignore[no-untyped-def]
+    # Arrange
+    _, _, target = _make_observe_target(tmp_path)
+    observer = target.get_observer()
+    obs = asyncio.run(
+        observer.capture(
+            session_id=target._session_id,
+            inline_bytes=True,
+            handle=target._handle,
+            detect_stale=False,
+        )
+    )
+    # Act: Observation instance (not a mapping) takes the isinstance branch.
+    result = asyncio.run(
+        target.execute(
+            "crop_observation",
+            {
+                "observation": obs,
+                "region": {"x": 0, "y": 0, "width": 10, "height": 10, "space": "client"},
+            },
+        )
+    )
+    # Assert: cropped record preserves the source observation id.
+    assert result["observation_id"] == obs.observation_id
+    assert result["region"]["width"] == 10
+
+
+def test_crop_and_grid_cell_validator_branches(tmp_path) -> None:  # type: ignore[no-untyped-def]
+    # Arrange
+    _, _, target = _make_observe_target(tmp_path)
+    region = {"x": 0, "y": 0, "width": 10, "height": 10, "space": "client"}
+    # Act / Assert: crop without an observation rejected.
+    with pytest.raises(ValueError):
+        asyncio.run(target.execute("crop_observation", {"region": region}))
+    # Act / Assert: grid_cell_bounds without a cell rejected.
+    with pytest.raises(ValueError):
+        asyncio.run(target.execute("grid_cell_bounds", {"grid": {"columns": 2, "rows": 2}}))
+
+
+def test_dict_to_observation_validation_and_path_branches(tmp_path) -> None:  # type: ignore[no-untyped-def]
+    # Arrange
+    from pathlib import Path
+
+    import taketurn.window.target as target_module
+
+    _, _, target = _make_observe_target(tmp_path)
+    canonical = asyncio.run(target.execute("observe", {"inline_bytes": True}))
+    # Act / Assert: empty observation_id rejected.
+    bad_id = dict(canonical)
+    bad_id["observation_id"] = ""
+    with pytest.raises(ValueError, match="observation_id"):
+        target_module._dict_to_observation(bad_id)
+    # Act / Assert: missing decoration rejected.
+    bad_deco = dict(canonical)
+    bad_deco["decoration"] = None
+    with pytest.raises(ValueError):
+        target_module._dict_to_observation(bad_deco)
+    # Act / Assert: missing monitor rejected.
+    bad_mon = dict(canonical)
+    bad_mon["monitor"] = None
+    with pytest.raises(ValueError):
+        target_module._dict_to_observation(bad_mon)
+    # Act / Assert: non-bytes image_bytes rejected.
+    bad_bytes = dict(canonical)
+    bad_bytes["image_bytes"] = 42
+    with pytest.raises(ValueError):
+        target_module._dict_to_observation(bad_bytes)
+    # Act: Path image_ref normalizes via as_posix.
+    as_path = dict(canonical)
+    as_path["image_ref"] = Path("shots/obs.png")
+    obs = target_module._dict_to_observation(as_path)
+    # Assert
+    assert obs.image_ref == "shots/obs.png"

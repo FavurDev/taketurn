@@ -22,7 +22,6 @@ import re
 import secrets
 import uuid
 from pathlib import Path
-from typing import Any
 
 from taketurn.artifacts import StorageManager
 from taketurn.errors import ObservationError, StorageContainmentError, TakeTurnError
@@ -112,9 +111,29 @@ class WindowObserver:
         timing: OperationTiming | None = None,
         handle: str | None = None,
         detect_stale: bool = True,
-        image_ref: Path | str | None | Any = _AUTO_IMAGE_REF,
+        image_ref: Path | str | None = _AUTO_IMAGE_REF,
     ) -> Observation:
-        """Capture the client area of the session-owned window."""
+        """Capture the client area of the session-owned window.
+
+        Args:
+            session_id: Owning session identifier used for ownership resolution.
+            region: Optional CLIENT-space crop region; must lie inside client bounds.
+            grid: Optional grid spec recorded on the observation.
+            label: Optional human-readable label recorded on the observation.
+            inline_bytes: When True, embed PNG bytes on the returned observation.
+            timing: Optional operation timing override; defaults to a fresh OperationTiming.
+            handle: Optional explicit window handle; defaults to the session binding.
+            detect_stale: When True, refuse captures whose content hash repeats.
+            image_ref: Optional image reference path, or None with inline_bytes=True.
+
+        Returns:
+            Observation record for the captured client area.
+
+        Raises:
+            ObservationError: If the window is not renderable, the region is invalid,
+                or a black or stale frame is refused.
+            ValueError: If image_ref is None without inline_bytes=True.
+        """
         binding = self._registry.resolve(session_id, handle)
         await self._management.assert_renderable(session_id, binding.handle)
         if region is not None:

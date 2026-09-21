@@ -206,10 +206,8 @@ class CoordinateService:
             raise InputRejectedError(
                 key_repr=cell_str,
                 reason=(
-                    "Grid cell outside grid spec bounds of cols="
-                    + str(grid_spec.columns)
-                    + ", rows="
-                    + str(grid_spec.rows)
+                    f"Grid cell {cell_str} outside grid spec "
+                    f"cols={grid_spec.columns}, rows={grid_spec.rows}"
                 ),
             )
         base_w = client_bounds.width // grid_spec.columns
@@ -271,7 +269,7 @@ class CoordinateService:
                     key_repr=str(coordinate),
                     reason="grid_cell identifier is required for GRID space",
                 )
-            default_dim = 8 + 2
+            default_dim = 10
             active_grid = (
                 grid_spec
                 if grid_spec is not None

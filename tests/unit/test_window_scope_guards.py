@@ -13,7 +13,9 @@ SRC_DIR = Path("src/taketurn")
 # Minimal documented numeric allowlist: small counters/flags (0, 1, -1, 2, 3, 4, 6, 8)
 # plus real literals present in current window sources — dims (100, 120,
 # 130, 600, 800, 1000), factors/buffer math (16, 17, 31, 255, 40000),
-# float sentinels (0.0, 1.0), and PNG byte-format constants (3, 6, 8,
+# float sentinels (0.0, 1.0), the default 10x10 observation grid dimension
+# (Task 9 polish: literal default grid size, not a runtime measurement),
+# and PNG byte-format constants (3, 6, 8,
 # 4294967295): PNG-spec format constants (CRC32 mask 0xFFFFFFFF, alpha
 # channel index 3, zlib level / color type 6, bit depth 8) exempt from the
 # no-hardcoded-measurement rule per ADR-305 — they specify wire format,
@@ -28,6 +30,7 @@ ALLOWED_NUMERIC_CONSTANTS = frozenset(
         4,
         6,
         8,
+        10,
         16,
         17,
         31,
