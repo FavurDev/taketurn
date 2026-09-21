@@ -11,6 +11,7 @@ is a string matching the ADR-202 opaque-ID shape
 # CHANGELOG:
 # - Phase 2 Sprint 1: Created project-owned Loguru seam with session_id binding and central redaction.
 # - Phase 2 Sprint 2 Task 8: Conditional session_id redaction exemption constrained to ADR-202 opaque IDs.
+# - Phase 3 Sprint 3 Task 2: Narrowed high-entropy masking via exemption callback (UUID/obs_/hex-handle legibility).
 
 from __future__ import annotations
 
@@ -26,6 +27,11 @@ _TOKEN_PATTERN = re.compile(r"tok_[A-Za-z0-9_\-]{8,}")
 _BEARER_PATTERN = re.compile(r"Bearer\s+[A-Za-z0-9_\-\.~\+/=]+")
 _HIGH_ENTROPY_PATTERN = re.compile(r"\b[A-Za-z0-9_\-]{32,}\b")
 _OPAQUE_ID_PATTERN = re.compile(r"^(?:ses|con)_[0-9a-f]{32}$")
+_UUID_PATTERN = re.compile(
+    r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+)
+_OBS_ID_PATTERN = re.compile(r"^obs_[0-9a-fA-F]{32}$")
+_HEX_HANDLE_PATTERN = re.compile(r"^0x[0-9a-fA-F]+$")
 
 _DEFAULT_FORMAT = (
     "<green>{time:YYYY-MM-DD HH:mm:ss.SSS}</green> | "
@@ -33,6 +39,27 @@ _DEFAULT_FORMAT = (
     "<cyan>{name}</cyan>:<cyan>{function}</cyan>:<cyan>{line}</cyan> - "
     "<level>{message}</level>"
 )
+
+
+def _high_entropy_replacer(match: re.Match[str]) -> str:
+    """Inspect a high-entropy candidate and exempt valid identifier shapes.
+
+    Args:
+        match: Regex match whose group 0 is the candidate string.
+
+    Returns:
+        The candidate unchanged when it is an exempt identifier, else the redaction mask.
+    """
+    candidate = match.group(0)
+    if _OBS_ID_PATTERN.fullmatch(candidate):
+        return candidate
+    if _UUID_PATTERN.fullmatch(candidate):
+        return candidate
+    if _OPAQUE_ID_PATTERN.fullmatch(candidate):
+        return candidate
+    if _HEX_HANDLE_PATTERN.fullmatch(candidate):
+        return candidate
+    return REDACTION_MASK
 
 
 def _redact_string(text: str) -> str:
@@ -48,7 +75,7 @@ def _redact_string(text: str) -> str:
         return text
     redacted = _TOKEN_PATTERN.sub(REDACTION_MASK, text)
     redacted = _BEARER_PATTERN.sub(REDACTION_MASK, redacted)
-    redacted = _HIGH_ENTROPY_PATTERN.sub(REDACTION_MASK, redacted)
+    redacted = _HIGH_ENTROPY_PATTERN.sub(_high_entropy_replacer, redacted)
     return redacted
 
 

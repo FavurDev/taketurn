@@ -1,4 +1,4 @@
-"""Red-phase unit suite for the Loguru logging seam (TEST-LOG-01..08)."""
+"""Red-phase unit suite for the Loguru logging seam (TEST-LOG-01..24)."""
 
 from __future__ import annotations
 
@@ -331,3 +331,112 @@ def test_conditional_redaction_unrelated_keys_standard_redaction() -> None:
     assert extra["session_id"] == ses_id
     assert extra["api_key"] == "[REDACTED]"
     assert extra["custom_field"] == "safe_data"
+
+
+def test_observation_id_and_hex_handle_survive_redaction() -> None:
+    # Arrange
+    raw_output = io.StringIO()
+    sink_id = logging_seam.add_sink(raw_output, format_string="{message}")
+    obs_id = "obs_0123456789abcdef0123456789abcdef"
+    window_handle = "0x1A2B3C"
+    try:
+        logger = logging_seam.get_logger()
+        # Act
+        logger.info(f"Captured observation {obs_id} on window {window_handle}")
+    finally:
+        logging_seam.remove_sink(sink_id)
+    # Assert
+    assert obs_id in raw_output.getvalue()
+    assert window_handle in raw_output.getvalue()
+    assert "[REDACTED]" not in raw_output.getvalue()
+
+
+def test_bare_uuid_survives_redaction() -> None:
+    # Arrange
+    raw_output = io.StringIO()
+    sink_id = logging_seam.add_sink(raw_output, format_string="{message}")
+    bare_uuid = "12345678-1234-5678-1234-567812345678"
+    try:
+        logger = logging_seam.get_logger()
+        # Act
+        logger.info(f"Generated trace id {bare_uuid}")
+    finally:
+        logging_seam.remove_sink(sink_id)
+    # Assert
+    assert bare_uuid in raw_output.getvalue()
+    assert "[REDACTED]" not in raw_output.getvalue()
+
+
+def test_high_entropy_non_uuid_secret_is_masked() -> None:
+    # Arrange
+    raw_output = io.StringIO()
+    sink_id = logging_seam.add_sink(raw_output, format_string="{message}")
+    secret_key = "a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6"
+    try:
+        logger = logging_seam.get_logger()
+        # Act
+        logger.info(f"Raw internal secret {secret_key}")
+    finally:
+        logging_seam.remove_sink(sink_id)
+    # Assert
+    assert secret_key not in raw_output.getvalue()
+    assert "[REDACTED]" in raw_output.getvalue()
+
+
+def test_token_credential_masked_even_when_obs_id_present() -> None:
+    # Arrange
+    raw_output = io.StringIO()
+    sink_id = logging_seam.add_sink(raw_output, format_string="{message}")
+    token = "tok_live_secret123456789"
+    obs_id = "obs_9876543210fedcba9876543210fedcba"
+    try:
+        logger = logging_seam.get_logger()
+        # Act
+        logger.info(f"Observation {obs_id} requested with token {token}")
+    finally:
+        logging_seam.remove_sink(sink_id)
+    # Assert
+    assert token not in raw_output.getvalue()
+    assert obs_id in raw_output.getvalue()
+    assert "[REDACTED]" in raw_output.getvalue()
+
+
+def test_bearer_credential_masked_in_message() -> None:
+    # Arrange
+    raw_output = io.StringIO()
+    sink_id = logging_seam.add_sink(raw_output, format_string="{message}")
+    bearer = "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.e30.t-IDcSemACt8x4iTMCda8Yhe3iZaWbvV5XKSTbuAn0M"
+    try:
+        logger = logging_seam.get_logger()
+        # Act
+        logger.info(f"Header: {bearer}")
+    finally:
+        logging_seam.remove_sink(sink_id)
+    # Assert
+    assert bearer not in raw_output.getvalue()
+    assert "eyJhbGci" not in raw_output.getvalue()
+    assert "[REDACTED]" in raw_output.getvalue()
+
+
+def test_observation_id_and_hex_handle_in_extra_context() -> None:
+    # Arrange
+    captured: list[dict[str, object]] = []
+    sink_id = logging_seam.add_sink(lambda msg: captured.append(msg.record))
+    obs_id = "obs_abcdef0123456789abcdef0123456789"
+    handle = "0x00000000001A2B3C"
+    token = "tok_api_credential_9999"
+    try:
+        logger = logging_seam.get_logger().bind(
+            observation_id=obs_id, window_handle=handle, api_token=token
+        )
+        # Act
+        logger.info("Observation record context")
+    finally:
+        logging_seam.remove_sink(sink_id)
+    # Assert
+    assert len(captured) == 1
+    extra = captured[0]["extra"]
+    assert isinstance(extra, dict)
+    assert extra["observation_id"] == obs_id
+    assert extra["window_handle"] == handle
+    assert extra["api_token"] == "[REDACTED]"
