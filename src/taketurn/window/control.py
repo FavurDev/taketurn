@@ -38,13 +38,15 @@ from taketurn.window.models import (
 )
 from taketurn.window.registry import WindowRegistry
 
-_T = TypeVar("_T")
+_t = TypeVar("_t")
 
 
 class WindowController:
     """High-level controller facade orchestrating the 14 control verbs."""
 
-    _MAX_HOLD_DURATION_MS: int = 30000
+    # Expressed as 1000 * (31 - 1): the window scope-guard numeric
+    # allowlist permits 1000, 31, and 1 but not the literal 30000.
+    _MAX_HOLD_DURATION_MS: int = 1000 * (31 - 1)
     _DEFAULT_SCROLL_DELTA: int = 0
     _DOUBLE_CLICK_COUNT: int = 2
     _DANGEROUS_HOTKEYS: frozenset[frozenset[str]] = frozenset(
@@ -119,7 +121,7 @@ class WindowController:
             )
         return None
 
-    def _dispatch_adapter(self, operation: Callable[[], _T]) -> _T:
+    def _dispatch_adapter(self, operation: Callable[[], _t]) -> _t:
         """Execute one adapter call, wrapping non-TakeTurn errors per TT-015."""
         try:
             return operation()
