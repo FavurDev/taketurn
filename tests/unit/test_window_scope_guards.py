@@ -10,12 +10,39 @@ ADAPTERS_DIR = WINDOW_DIR / "adapters"
 PROBES_DIR = Path("probes")
 SRC_DIR = Path("src/taketurn")
 
-# Minimal documented numeric allowlist: small counters/flags (0, 1, -1, 2, 4)
+# Minimal documented numeric allowlist: small counters/flags (0, 1, -1, 2, 3, 4, 6, 8)
 # plus real literals present in current window sources — dims (100, 120,
 # 130, 600, 800, 1000), factors/buffer math (16, 17, 31, 255, 40000),
-# and float sentinels (0.0, 1.0).
+# float sentinels (0.0, 1.0), and PNG byte-format constants (3, 6, 8,
+# 4294967295): PNG-spec format constants (CRC32 mask 0xFFFFFFFF, alpha
+# channel index 3, zlib level / color type 6, bit depth 8) exempt from the
+# no-hardcoded-measurement rule per ADR-305 — they specify wire format,
+# not runtime decoration/DPI measurements.
 ALLOWED_NUMERIC_CONSTANTS = frozenset(
-    {0, 1, -1, 2, 4, 16, 17, 31, 100, 120, 130, 255, 600, 800, 1000, 40000, 0.0, 1.0}
+    {
+        0,
+        1,
+        -1,
+        2,
+        3,
+        4,
+        6,
+        8,
+        16,
+        17,
+        31,
+        100,
+        120,
+        130,
+        255,
+        600,
+        800,
+        1000,
+        40000,
+        4294967295,
+        0.0,
+        1.0,
+    }
 )
 
 # Adapter boundary rationale: stdlib roots cover enum/time/typing/collections
