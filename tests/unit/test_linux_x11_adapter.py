@@ -262,3 +262,37 @@ def test_send_pointer_double_click_dispatches_two_clicks(monkeypatch: pytest.Mon
     assert len(presses) == 2
     assert len(releases) == 2
     fake_xtst.XTestFakeMotionEvent.assert_called_once()
+
+
+def test_no_linux_marked_test_passes_on_windows_host() -> None:
+    """UT-4.7: no Linux-marked test passes on this Windows host; all skip cleanly."""
+    # Arrange
+    import subprocess
+    import sys as _sys
+
+    target = "tests/linux/test_linux_x11_adapter.py"
+    # Act
+    collect = subprocess.run(
+        [_sys.executable, "-m", "pytest", target, "--collect-only", "-q", "--no-header"],
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    collected = [
+        line.strip().split()[0] for line in collect.stdout.splitlines() if "::test_" in line
+    ]
+    run = subprocess.run(
+        [_sys.executable, "-m", "pytest", target, "-q", "--no-header"],
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+    # Assert
+    assert collected, f"expected collected tests, got: {collect.stdout!r}"
+    assert all(n.startswith(target + "::test_") for n in collected)
+    output = run.stdout + run.stderr
+    assert run.returncode == 0, f"linux suite must exit 0 on skip, got: {output!r}"
+    assert " failed" not in output and " error" not in output.replace("0 errors", "")
+    assert "passed" not in output.replace("0 passed", "")
+    assert "deselected" not in output
+    assert f"{len(collected)} skipped" in output

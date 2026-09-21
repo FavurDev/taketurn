@@ -50,3 +50,12 @@ pytest-cov = "^5.0"
 ruff = "^0.6"
 mypy = "^1.11"
 pre-commit = "^3.8"
+
+[tool.pytest.ini_options]
+addopts = "--strict-markers"
+markers = [
+    "linux: tests targeting Linux/X11 platform (deferred to Phase 10)",
+    "gui: interactive GUI tests",
+    "windows: Windows-specific tests",
+    "d3d: Direct3D accelerated surface tests",
+]
