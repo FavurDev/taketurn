@@ -114,9 +114,7 @@ def test_gdi_04_stale_frame_rejected():
         buf[i + 2] = 255
         buf[i + 3] = 255
     # Act
-    result = probe.verify_rendered_pattern(
-        bytes(buf), 100, 100, (34, 139, 34), (255, 215, 0)
-    )
+    result = probe.verify_rendered_pattern(bytes(buf), 100, 100, (34, 139, 34), (255, 215, 0))
     # Assert
     assert result is False
 

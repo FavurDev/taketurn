@@ -58,11 +58,7 @@ class ElevatedTargetProbeVerdict:
             Verdict line matching the ELEVATED_TARGET_* regex.
         """
         label = _AXIS_LABEL.get(str(self.axis).lower(), str(self.axis).upper())
-        api = (
-            "SetForegroundWindow"
-            if "SetForegroundWindow" in str(self.api_name)
-            else "SendInput"
-        )
+        api = "SetForegroundWindow" if "SetForegroundWindow" in str(self.api_name) else "SendInput"
         return (
             f"ELEVATED_TARGET_{label}: {self.status.value} "
             f"[API={api}, RETURN={int(self.return_code)}, "
@@ -336,9 +332,7 @@ class ProcessIntegrityManager:
             pass
         try:
             try:
-                proc = subprocess.Popen(
-                    cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE
-                )
+                proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
             except OSError:
                 # IMPLEMENTATION DECISION: fallback emits an ENVIRONMENT_LIMITED
                 # verdict via a child python -c process. Rationale: main()
@@ -545,8 +539,7 @@ def resolve_platform_verdict():
             status=VerdictStatus.ENVIRONMENT_LIMITED,
             return_code=0,
             last_error=0,
-            details="NON_WINDOWS_PLATFORM: Win32 UIPI probe requires Windows; "
-            "exiting cleanly",
+            details="NON_WINDOWS_PLATFORM: Win32 UIPI probe requires Windows; " "exiting cleanly",
             capability_limit=None,
             modality="detached",
         )

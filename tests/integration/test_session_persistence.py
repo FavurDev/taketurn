@@ -51,9 +51,7 @@ def test_session_persistence_roundtrip_and_token_secrecy(tmp_path: Path) -> None
     report = registry.close(session_id)
     payload = storage_manager.read_json(f"sessions/{session_id}.json")
     loaded_record = SessionRecord.from_dict(payload)
-    raw_text = (tmp_path / "sessions" / f"{session_id}.json").read_text(
-        encoding="utf-8"
-    )
+    raw_text = (tmp_path / "sessions" / f"{session_id}.json").read_text(encoding="utf-8")
     # Assert
     assert report.already_closed is False
     assert loaded_record.session_id == session_id

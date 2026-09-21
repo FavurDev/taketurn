@@ -229,10 +229,7 @@ async def probe_tools_list(
         result = await session.list_tools()
         tools = list(getattr(result, "tools", []) or [])
         raw = [_serialize(t) for t in tools]
-        names = [
-            (t.get("name") if isinstance(t, dict) else getattr(t, "name", None))
-            for t in raw
-        ]
+        names = [(t.get("name") if isinstance(t, dict) else getattr(t, "name", None)) for t in raw]
         if tools and "echo_tool" in names:
             return OperationObservation(status="PASS", raw_response=raw), tools
         return OperationObservation(
@@ -310,10 +307,7 @@ async def probe_resources_list(
         result = await session.list_resources()
         resources = list(getattr(result, "resources", []) or [])
         raw = [_serialize(r) for r in resources]
-        uris = [
-            str(r.get("uri") if isinstance(r, dict) else getattr(r, "uri", ""))
-            for r in raw
-        ]
+        uris = [str(r.get("uri") if isinstance(r, dict) else getattr(r, "uri", "")) for r in raw]
         if any("fixture://info" in u for u in uris):
             return OperationObservation(status="PASS", raw_response=raw), resources
         return OperationObservation(
@@ -344,11 +338,7 @@ async def probe_resources_read(
         parsed: Any = None
         ok = False
         if contents:
-            text = (
-                raw_contents[0].get("text", "")
-                if isinstance(raw_contents[0], dict)
-                else ""
-            )
+            text = raw_contents[0].get("text", "") if isinstance(raw_contents[0], dict) else ""
             try:
                 parsed = json.loads(text)
                 ok = (
@@ -417,9 +407,7 @@ def _is_text_block(block: Any) -> bool:
     return type(block).__name__ == "TextContent"
 
 
-def verify_structured_content(
-    call_result: Any, expected_message: str
-) -> PreservationObservation:
+def verify_structured_content(call_result: Any, expected_message: str) -> PreservationObservation:
     """Verify structuredContent preservation and uncoerced text blocks.
 
     Args:
@@ -511,11 +499,7 @@ async def run_operations_probe(fixture_script_path: str) -> OperationsEvidenceRe
                         obs_res.status,
                         obs_read.status,
                     ]
-                    overall = (
-                        "PASS"
-                        if all(s == "PASS" for s in statuses) and struct_ok
-                        else "FAIL"
-                    )
+                    overall = "PASS" if all(s == "PASS" for s in statuses) and struct_ok else "FAIL"
                     return OperationsEvidenceRecord(
                         tools_list={"tools": _serialize(obs_list.raw_response)},
                         tools_call=_serialize(obs_call.raw_response),

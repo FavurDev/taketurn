@@ -57,9 +57,7 @@ def _load_probe():
     # Arrange helper: standalone script, no __init__.py — load via spec_from_file_location.
     if not PROBE_PATH.exists():
         raise FileNotFoundError(f"probe not found: {PROBE_PATH}")
-    spec = importlib.util.spec_from_file_location(
-        "enumerate_windows_probe", str(PROBE_PATH)
-    )
+    spec = importlib.util.spec_from_file_location("enumerate_windows_probe", str(PROBE_PATH))
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
@@ -89,12 +87,8 @@ def test_probe_imports_strictly_standard_library_and_no_src():
             if node.module:
                 roots.add(node.module.split(".")[0])
     # Assert
-    assert not (
-        roots & DISALLOWED_MODULES
-    ), f"disallowed imports: {roots & DISALLOWED_MODULES}"
-    assert (
-        roots <= ALLOWED_ROOT_MODULES
-    ), f"non-stdlib imports: {roots - ALLOWED_ROOT_MODULES}"
+    assert not (roots & DISALLOWED_MODULES), f"disallowed imports: {roots & DISALLOWED_MODULES}"
+    assert roots <= ALLOWED_ROOT_MODULES, f"non-stdlib imports: {roots - ALLOWED_ROOT_MODULES}"
 
 
 def test_probe_defines_required_signatures():
@@ -153,9 +147,7 @@ def test_verdict_format_matches_readme_contract():
         r"^RESTART_DISTINCTION: New process after restart -> OK \(old handle stale, new handle bound\)$",
     ]
     # Act
-    formatted = (
-        probe.format_verdicts(42, 12345) if hasattr(probe, "format_verdicts") else lines
-    )
+    formatted = probe.format_verdicts(42, 12345) if hasattr(probe, "format_verdicts") else lines
     # Assert
     assert len(formatted) == 3
     for line, pattern in zip(formatted, patterns):
@@ -169,9 +161,7 @@ def test_enum_windows_callback_handles_empty_title_gracefully():
     probe = _load_probe()
     with (
         mock.patch.object(probe.user32, "GetWindowTextW", return_value=0),
-        mock.patch.object(
-            probe.user32, "GetClassNameW", return_value=len("WorkerClass")
-        ),
+        mock.patch.object(probe.user32, "GetClassNameW", return_value=len("WorkerClass")),
         mock.patch.object(probe.user32, "GetWindowThreadProcessId", return_value=1),
         mock.patch.object(probe, "get_process_name_by_pid", return_value="unknown"),
     ):

@@ -121,9 +121,7 @@ def get_process_name_by_pid(pid: int) -> str:
     try:
         buf = ctypes.create_unicode_buffer(1024)
         size = wintypes.DWORD(1024)
-        success = kernel32.QueryFullProcessImageNameW(
-            h_process, 0, buf, ctypes.byref(size)
-        )
+        success = kernel32.QueryFullProcessImageNameW(h_process, 0, buf, ctypes.byref(size))
         if success and size.value > 0:
             path = buf.value
             return path.rsplit("\\", 1)[-1].rsplit("/", 1)[-1] or "unknown"
@@ -163,9 +161,7 @@ def enumerate_windows(only_visible: bool = True) -> List[WindowInfo]:
         title = title_buf.value[:title_len] if title_len else (title_buf.value or "")
         class_buf = ctypes.create_unicode_buffer(256)
         class_len = user32.GetClassNameW(hwnd, class_buf, 256)
-        class_name = (
-            class_buf.value[:class_len] if class_len else (class_buf.value or "")
-        )
+        class_name = class_buf.value[:class_len] if class_len else (class_buf.value or "")
         pid_val = wintypes.DWORD(0)
         user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid_val))
         pid = int(pid_val.value)
@@ -371,9 +367,7 @@ def run_probe() -> int:
                     f" -> OK (PID {fixture_pid_1} retained)"
                 )
             else:
-                print(
-                    "IDENTITY_STABILITY: Process ID match across title change -> FAILED"
-                )
+                print("IDENTITY_STABILITY: Process ID match across title change -> FAILED")
                 return 1
         finally:
             close_fixture_window(fixture_hwnd_1)

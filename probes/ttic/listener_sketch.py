@@ -41,9 +41,7 @@ class ListenerState:
         self.call_timeout_seconds = call_timeout_seconds
         self.supported_version = supported_version
         self.max_connections = max_connections
-        self.active_application = (
-            active_application if active_application is not None else {}
-        )
+        self.active_application = active_application if active_application is not None else {}
         self.tools = tools if tools is not None else {}
         self.resources = resources if resources is not None else {}
         if not self.tools:
@@ -93,16 +91,12 @@ def _err(code: int, message: str, rid: Any, data: Any = None) -> FrameResult:
     }
     if data is not None:
         payload["error"]["data"] = data
-    return FrameResult(
-        response=json.dumps(payload).encode("utf-8"), close_connection=False
-    )
+    return FrameResult(response=json.dumps(payload).encode("utf-8"), close_connection=False)
 
 
 def _ok(rid: Any, result: dict) -> FrameResult:
     payload = {"jsonrpc": "2.0", "id": rid, "result": result}
-    return FrameResult(
-        response=json.dumps(payload).encode("utf-8"), close_connection=False
-    )
+    return FrameResult(response=json.dumps(payload).encode("utf-8"), close_connection=False)
 
 
 def handle_register(state: ListenerState, params: Any, rid: Any) -> FrameResult:
@@ -201,9 +195,7 @@ def handle_tools_call(state: ListenerState, params: Any, rid: Any) -> FrameResul
         # No real sleeps: simulated duration exceeds injected timeout.
         simulated = state.call_timeout_seconds + 1.0
         if simulated > state.call_timeout_seconds:
-            return _err(
-                -32000, f"tool call timed out after {state.call_timeout_seconds}s", rid
-            )
+            return _err(-32000, f"tool call timed out after {state.call_timeout_seconds}s", rid)
     if name == "failing_tool":
         return _ok(
             rid,
@@ -223,9 +215,7 @@ def handle_tools_call(state: ListenerState, params: Any, rid: Any) -> FrameResul
                 "isError": False,
                 "content": [{"type": "text", "text": "ok"}],
                 "structuredContent": {
-                    "echo": args.get("message", "hello")
-                    if isinstance(args, dict)
-                    else "hello"
+                    "echo": args.get("message", "hello") if isinstance(args, dict) else "hello"
                 },
             },
         )
@@ -312,9 +302,7 @@ def handle_frame(state: ListenerState, raw_frame: bytes) -> FrameResult:
             return _err(-32700, "parse error", None)
         if not isinstance(msg, dict) or msg.get("jsonrpc") != "2.0":
             rid = msg.get("id") if isinstance(msg, dict) and "id" in msg else None
-            return _err(
-                -32600, "invalid request: missing or invalid jsonrpc 2.0 version", rid
-            )
+            return _err(-32600, "invalid request: missing or invalid jsonrpc 2.0 version", rid)
         rid = msg.get("id")
         if ("result" in msg) or ("error" in msg):
             return _err(-32600, "duplicate response or invalid request", rid)
@@ -397,18 +385,12 @@ async def run_server(
                 return
             async for message in ws:
                 try:
-                    frame = (
-                        message.encode("utf-8")
-                        if isinstance(message, str)
-                        else bytes(message)
-                    )
+                    frame = message.encode("utf-8") if isinstance(message, str) else bytes(message)
                     fr = handle_frame(state, frame)
                     if fr.response is not None:
                         raw = fr.response
                         text = (
-                            raw.decode("utf-8")
-                            if isinstance(raw, (bytes, bytearray))
-                            else str(raw)
+                            raw.decode("utf-8") if isinstance(raw, (bytes, bytearray)) else str(raw)
                         )
                         await ws.send(text)
                     if fr.close_connection:

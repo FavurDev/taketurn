@@ -52,9 +52,7 @@ class _EvidenceTable(dict):  # type: ignore[type-arg]
         raise TypeError("Evidence table is immutable")
 
 
-Verdict = Literal[
-    "OK", "NEGATIVE_RESULT", "BLOCKED", "CONDITIONAL", "ENVIRONMENT_LIMITED"
-]
+Verdict = Literal["OK", "NEGATIVE_RESULT", "BLOCKED", "CONDITIONAL", "ENVIRONMENT_LIMITED"]
 
 
 class Capability(enum.Enum):
@@ -250,14 +248,10 @@ class CapabilityGate:
             Defaults to default_phase1_snapshot_provider.
     """
 
-    def __init__(
-        self, snapshot_provider: Callable[[], CapabilitySnapshot] | None = None
-    ) -> None:
+    def __init__(self, snapshot_provider: Callable[[], CapabilitySnapshot] | None = None) -> None:
         """Initialise with an optional snapshot provider."""
         if snapshot_provider is None:
-            self._provider: Callable[[], CapabilitySnapshot] = (
-                default_phase1_snapshot_provider
-            )
+            self._provider: Callable[[], CapabilitySnapshot] = default_phase1_snapshot_provider
         else:
             self._provider = snapshot_provider
 

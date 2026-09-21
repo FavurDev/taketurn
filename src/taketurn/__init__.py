@@ -80,18 +80,12 @@ class TakeTurn:
         else:
             if not isinstance(storage_root, (str, Path)):
                 raise ValueError("storage_root must be a Path or str")
-            root = (
-                storage_root if isinstance(storage_root, Path) else Path(storage_root)
-            )
+            root = storage_root if isinstance(storage_root, Path) else Path(storage_root)
             self._config = RuntimeConfig(storage_root=root)
         self._storage = StorageManager(self._config)
         self._runtime = runtime if runtime is not None else AsyncRuntime()
-        self._coordinator = (
-            coordinator if coordinator is not None else ConcurrencyCoordinator()
-        )
-        self._capabilities = (
-            capabilities if capabilities is not None else CapabilityGate()
-        )
+        self._coordinator = coordinator if coordinator is not None else ConcurrencyCoordinator()
+        self._capabilities = capabilities if capabilities is not None else CapabilityGate()
         self._clock: Clock = clock if clock is not None else SystemClock()
         self._sessions = SessionRegistry(
             storage_manager=self._storage,

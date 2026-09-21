@@ -107,13 +107,9 @@ def test_wheel_build_contains_py_typed_and_metadata() -> None:
     assert "taketurn/__init__.py" in namelist
     assert "Requires-Python: >=3.13" in content
     assert "Requires-Dist: loguru" in content
-    assert ("Requires-Dist: mcp (==2.2.0)" in content) or (
-        "Requires-Dist: mcp == 2.2.0" in content
-    )
+    assert ("Requires-Dist: mcp (==2.2.0)" in content) or ("Requires-Dist: mcp == 2.2.0" in content)
     for line in content.splitlines():
-        if line.startswith("Requires-Dist:") and (
-            "websockets" in line or "jsonschema" in line
-        ):
+        if line.startswith("Requires-Dist:") and ("websockets" in line or "jsonschema" in line):
             assert (
                 "extra ==" in line
             ), "websockets/jsonschema must be extra-gated, never unconditional runtime deps"
@@ -124,9 +120,7 @@ def test_clean_venv_install_and_facade_import(tmp_path: Path) -> None:
     python_exe = str(_create_clean_venv(tmp_path / "clean_venv"))
     # Act
     script = "import sys, taketurn; print([m for m in ('websockets', 'jsonschema', 'probes') if m in sys.modules])"
-    r = subprocess.run(
-        [python_exe, "-c", script], capture_output=True, text=True, timeout=60
-    )
+    r = subprocess.run([python_exe, "-c", script], capture_output=True, text=True, timeout=60)
     # Assert
     assert r.returncode == 0, r.stderr
     assert r.stdout.strip() == "[]"
@@ -143,18 +137,14 @@ def test_clean_venv_facade_storage_root_initialization(tmp_path: Path) -> None:
         f"tt = TakeTurn(storage_root=r'{store}'); "
         "print(tt.config.storage_root)"
     )
-    r = subprocess.run(
-        [python_exe, "-c", script], capture_output=True, text=True, timeout=60
-    )
+    r = subprocess.run([python_exe, "-c", script], capture_output=True, text=True, timeout=60)
     # Assert
     assert r.returncode == 0, r.stderr
     assert (store / "connections").is_dir() is True
     assert (store / "sessions").is_dir() is True
     assert (store / "runs").is_dir() is True
     assert (store / "layout.json").is_file() is True
-    assert json.loads((store / "layout.json").read_text(encoding="utf-8")) == {
-        "layout_version": 1
-    }
+    assert json.loads((store / "layout.json").read_text(encoding="utf-8")) == {"layout_version": 1}
 
 
 def test_clean_venv_fixtures_not_importable(tmp_path: Path) -> None:
@@ -185,9 +175,7 @@ def test_clean_venv_fixtures_not_importable(tmp_path: Path) -> None:
 
 def test_clean_venv_transcript_artifact_structure() -> None:
     # Arrange
-    path = (
-        _REPO_ROOT / "docs" / "discovery" / "phase-2-sprint-1-clean-venv-transcript.md"
-    )
+    path = _REPO_ROOT / "docs" / "discovery" / "phase-2-sprint-1-clean-venv-transcript.md"
     # Act
     content = path.read_text(encoding="utf-8")
     # Assert

@@ -25,9 +25,7 @@ def _recorder(log: list[str], label: str) -> Callable[[], Awaitable[None]]:
     return _release
 
 
-def _failing(
-    log: list[str], label: str, error: BaseException
-) -> Callable[[], Awaitable[None]]:
+def _failing(log: list[str], label: str, error: BaseException) -> Callable[[], Awaitable[None]]:
     async def _release() -> None:
         log.append(label)
         raise error
@@ -41,9 +39,7 @@ def test_session_close_idempotent_second_call() -> None:
     registry = SessionRegistry()
     session_id = registry.create(target)
     calls: list[str] = []
-    registry._ledgers[session_id].register(
-        ResourceKind.TASK, "res_1", _recorder(calls, "rel")
-    )
+    registry._ledgers[session_id].register(ResourceKind.TASK, "res_1", _recorder(calls, "rel"))
     # Act
     report1 = registry.close(session_id)
     closed_at_first = registry._sessions[session_id].closed_at
@@ -71,9 +67,7 @@ def test_session_close_captures_releaser_warnings() -> None:
         "res_a",
         _failing(calls, "a", RuntimeError("releaser A failed")),
     )
-    registry._ledgers[session_id].register(
-        ResourceKind.LOCK, "res_b", _recorder(calls, "b")
-    )
+    registry._ledgers[session_id].register(ResourceKind.LOCK, "res_b", _recorder(calls, "b"))
     # Act
     report = registry.close(session_id)
     # Assert
@@ -97,10 +91,7 @@ def test_session_close_timeout_exhaustion_produces_warning() -> None:
         report = registry.close(session_id)
         # Assert
         assert len(report.warnings) >= 1
-        assert any(
-            "In-flight task exceeded close_timeout_ms" in w.message
-            for w in report.warnings
-        )
+        assert any("In-flight task exceeded close_timeout_ms" in w.message for w in report.warnings)
         assert registry._sessions[session_id].status == SessionStatus.CLOSED
         assert task.cancelled() or task.done()
     finally:
@@ -200,9 +191,7 @@ def test_t7_10_close_handles_foreign_loop_cancelled_error() -> None:
     try:
         task = _make_foreign_task(loop, None)
         registry._in_flight_tasks[session_id].add(task)
-        with patch.object(
-            loop, "run_until_complete", side_effect=asyncio.CancelledError()
-        ):
+        with patch.object(loop, "run_until_complete", side_effect=asyncio.CancelledError()):
             # Act
             report = registry.close(session_id)
         # Assert
@@ -247,12 +236,8 @@ def test_t7_12_ledger_cleanup_runs_despite_settle_error() -> None:
     registry = SessionRegistry()
     session_id = registry.create(FakeTarget(target_key="tgt_t7_12"))
     calls: list[str] = []
-    registry._ledgers[session_id].register(
-        ResourceKind.TASK, "res_1", _recorder(calls, "r1")
-    )
-    registry._ledgers[session_id].register(
-        ResourceKind.LOCK, "res_2", _recorder(calls, "r2")
-    )
+    registry._ledgers[session_id].register(ResourceKind.TASK, "res_1", _recorder(calls, "r1"))
+    registry._ledgers[session_id].register(ResourceKind.LOCK, "res_2", _recorder(calls, "r2"))
     loop = asyncio.new_event_loop()
     try:
         task = _make_foreign_task(loop, None)

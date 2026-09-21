@@ -288,13 +288,37 @@ def test_hold_record_non_empty_fields_validation() -> None:
 
     # Act & Assert
     with pytest.raises(ValueError, match="code"):
-        HoldRecord(kind=HoldKind.KEY, code="", handle="0x1", ledger_handle="lh-1", acquired_at_ms=10)
+        HoldRecord(
+            kind=HoldKind.KEY,
+            code="",
+            handle="0x1",
+            ledger_handle="lh-1",
+            acquired_at_ms=10,
+        )
     with pytest.raises(ValueError, match="handle"):
-        HoldRecord(kind=HoldKind.KEY, code="ctrl", handle="", ledger_handle="lh-1", acquired_at_ms=10)
+        HoldRecord(
+            kind=HoldKind.KEY,
+            code="ctrl",
+            handle="",
+            ledger_handle="lh-1",
+            acquired_at_ms=10,
+        )
     with pytest.raises(ValueError, match="ledger_handle"):
-        HoldRecord(kind=HoldKind.KEY, code="ctrl", handle="0x1", ledger_handle="", acquired_at_ms=10)
+        HoldRecord(
+            kind=HoldKind.KEY,
+            code="ctrl",
+            handle="0x1",
+            ledger_handle="",
+            acquired_at_ms=10,
+        )
     # Act
-    good = HoldRecord(kind=HoldKind.KEY, code="ctrl", handle="0x1", ledger_handle="lh-1", acquired_at_ms=10)
+    good = HoldRecord(
+        kind=HoldKind.KEY,
+        code="ctrl",
+        handle="0x1",
+        ledger_handle="lh-1",
+        acquired_at_ms=10,
+    )
     # Assert
     assert good.code == "ctrl"
     with pytest.raises(dataclasses.FrozenInstanceError):
@@ -403,10 +427,19 @@ def test_models_import_boundary() -> None:
         pytest.skip("src/taketurn/window/models.py absent (red phase)")
     tree = ast.parse(source_path.read_text(encoding="utf-8"))
     for node in ast.walk(tree):
-        if isinstance(node, ast.ImportFrom) and node.module is not None and node.module.startswith("taketurn"):
-            assert node.module in ("taketurn.errors", "taketurn.models"), f"models.py imports from {node.module}"
+        if (
+            isinstance(node, ast.ImportFrom)
+            and node.module is not None
+            and node.module.startswith("taketurn")
+        ):
+            assert node.module in (
+                "taketurn.errors",
+                "taketurn.models",
+            ), f"models.py imports from {node.module}"
             if node.module == "taketurn.models":
-                assert [a.name for a in node.names] == ["SessionId"], "models.py may only import SessionId"
+                assert [a.name for a in node.names] == [
+                    "SessionId"
+                ], "models.py may only import SessionId"
         if isinstance(node, ast.Import):
             for alias in node.names:
                 assert not alias.name.startswith("taketurn"), f"models.py imports {alias.name}"
@@ -544,7 +577,13 @@ def test_hold_kind_pointer_button_member() -> None:
     from taketurn.window.models import HoldKind, HoldRecord
 
     # Act
-    rec = HoldRecord(kind=HoldKind.POINTER_BUTTON, code="left", handle="0x1", ledger_handle="lh-1", acquired_at_ms=1)
+    rec = HoldRecord(
+        kind=HoldKind.POINTER_BUTTON,
+        code="left",
+        handle="0x1",
+        ledger_handle="lh-1",
+        acquired_at_ms=1,
+    )
     # Assert
     assert rec.kind is HoldKind.POINTER_BUTTON
     assert HoldKind.POINTER_BUTTON.value == "pointer_button"

@@ -19,9 +19,7 @@ def _load_probe():
     if not PROBE.exists():
         raise FileNotFoundError(f"probe not yet implemented: {PROBE.as_posix()}")
     for mod in [
-        m
-        for m in sys.modules
-        if m in ("capture_accelerated", "capture_accelerated_probe")
+        m for m in sys.modules if m in ("capture_accelerated", "capture_accelerated_probe")
     ]:
         del sys.modules[mod]
     spec = importlib.util.spec_from_file_location("capture_accelerated", str(PROBE))
@@ -205,9 +203,7 @@ def test_format_verdict_lines_includes_backend_cost_modality_and_caveat():
     assert re.search(r"CAPTURE_BACKEND: BitBlt -> BLACK_FRAME_REJECTED", text)
     assert re.search(r"CAPTURE_BACKEND: PrintWindow_PW_RENDERFULLCONTENT -> OK", text)
     assert re.search(r"WORKING_BACKEND: PrintWindow_PW_RENDERFULLCONTENT", text)
-    assert re.search(
-        r"CAPTURE_LATENCY_MS: min=8\.2 ms, median=11\.5 ms, max=18\.0 ms", text
-    )
+    assert re.search(r"CAPTURE_LATENCY_MS: min=8\.2 ms, median=11\.5 ms, max=18\.0 ms", text)
     assert re.search(r"EXECUTION_MODALITY: interactive", text)
     assert re.search(r"ENVIRONMENT_CAVEAT: GPU: NVIDIA RTX 4090", text)
     assert re.search(r"VERDICT: ALL_AXES_PASSED", text)
@@ -246,9 +242,7 @@ def test_format_verdict_lines_all_backends_negative_result():
         ),
     }
     # Act
-    lines = probe.format_verdict_lines(
-        backend_results, "", {}, "detached", ["Headless CI runner"]
-    )
+    lines = probe.format_verdict_lines(backend_results, "", {}, "detached", ["Headless CI runner"])
     text = "\n".join(lines)
     # Assert
     assert "WORKING_BACKEND: NONE" in text

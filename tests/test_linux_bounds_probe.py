@@ -85,12 +85,8 @@ class TestCoordinateRoundtrip:
                 real = conv(cp, origin)
                 return probe.CoordinatePoint(real.x + 2, real.y)
 
-            with mock.patch.object(
-                probe, "convert_coordinates", side_effect=_distorted
-            ):
-                result = probe.calculate_roundtrip(
-                    client_point, client_origin, tolerance_px=0
-                )
+            with mock.patch.object(probe, "convert_coordinates", side_effect=_distorted):
+                result = probe.calculate_roundtrip(client_point, client_origin, tolerance_px=0)
         # Assert
         assert result["status"] == "FAIL"
         assert result["total_delta"] > 0
@@ -151,9 +147,7 @@ class TestVerdictDerivation:
         fake_display_mod = mock.MagicMock(Display=mock.MagicMock(return_value=fake_dpy))
         fake_xlib = mock.MagicMock()
         # Act
-        with mock.patch.dict(
-            "sys.modules", {"Xlib": fake_xlib, "Xlib.display": fake_display_mod}
-        ):
+        with mock.patch.dict("sys.modules", {"Xlib": fake_xlib, "Xlib.display": fake_display_mod}):
             res = probe.measure_x11_bounds(window_id=12345, display_name=":0")
         # Assert
         assert res["status"] == "OK"
@@ -206,9 +200,7 @@ class TestVerdictSchemaRegexContract:
         # Act: validate each emitted line against one of the patterns
         # Assert
         for line in lines:
-            assert any(
-                re.match(p, line) for p in patterns
-            ), f"line failed contract: {line}"
+            assert any(re.match(p, line) for p in patterns), f"line failed contract: {line}"
 
     def test_coordinate_conversion_findings_structure(self):
         # Arrange

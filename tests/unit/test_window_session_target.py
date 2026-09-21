@@ -14,11 +14,26 @@ from taketurn.capabilities import Capability, CapabilityRecord
 from taketurn.errors import CapabilityUnavailableError, WindowOwnershipError
 from taketurn.models import SessionId
 from taketurn.session import SessionRegistry, SessionTarget
-from taketurn.window.adapters.base import AdapterCapabilityProfile, BoundsPair, WindowAdapterError
+from taketurn.window.adapters.base import (
+    AdapterCapabilityProfile,
+    BoundsPair,
+    WindowAdapterError,
+)
 from taketurn.window.adapters.fake import FakeWindowAdapter
-from taketurn.window.models import Bounds, CoordinateSpace, MonitorInfo, Size, WindowInfo, WindowSelector
+from taketurn.window.models import (
+    Bounds,
+    CoordinateSpace,
+    MonitorInfo,
+    Size,
+    WindowInfo,
+    WindowSelector,
+)
 from taketurn.window.registry import WindowRegistry
-from taketurn.window.target import WindowSessionTarget, format_window_target_key, parse_window_target_key
+from taketurn.window.target import (
+    WindowSessionTarget,
+    format_window_target_key,
+    parse_window_target_key,
+)
 
 
 def _info(handle: str, title: str, pid: int) -> WindowInfo:
@@ -33,7 +48,9 @@ def _info(handle: str, title: str, pid: int) -> WindowInfo:
     )
 
 
-def _bounds_pair(cx: int, cy: int, cw: int, ch: int, wx: int, wy: int, ww: int, wh: int) -> BoundsPair:
+def _bounds_pair(
+    cx: int, cy: int, cw: int, ch: int, wx: int, wy: int, ww: int, wh: int
+) -> BoundsPair:
     client = Bounds(x=cx, y=cy, width=cw, height=ch, space=CoordinateSpace.CLIENT)
     window = Bounds(x=wx, y=wy, width=ww, height=wh, space=CoordinateSpace.SCREEN)
     return BoundsPair(client=client, window=window)
@@ -46,7 +63,9 @@ def _monitor() -> MonitorInfo:
     )
 
 
-def _script(adapter: FakeWindowAdapter, handle: str, title: str, pid: int, pair: BoundsPair) -> None:
+def _script(
+    adapter: FakeWindowAdapter, handle: str, title: str, pid: int, pair: BoundsPair
+) -> None:
     adapter.add_window(_info(handle, title, pid), pair, dpi=1.0, monitor=_monitor())
 
 
@@ -103,8 +122,12 @@ def test_required_capabilities_derived_from_adapter_profile() -> None:
         platform="windows",
         backend="fake",
         records={
-            Capability.ENUMERATE_WINDOWS: CapabilityRecord(Capability.ENUMERATE_WINDOWS, True, "OK", "", ""),
-            Capability.FOCUS_WINDOW: CapabilityRecord(Capability.FOCUS_WINDOW, False, "BLOCKED", "", ""),
+            Capability.ENUMERATE_WINDOWS: CapabilityRecord(
+                Capability.ENUMERATE_WINDOWS, True, "OK", "", ""
+            ),
+            Capability.FOCUS_WINDOW: CapabilityRecord(
+                Capability.FOCUS_WINDOW, False, "BLOCKED", "", ""
+            ),
             Capability.INPUT_BASIC: CapabilityRecord(Capability.INPUT_BASIC, True, "OK", "", ""),
         },
     )
@@ -124,7 +147,12 @@ def test_capability_gate_refusal_at_session_birth_with_zero_dispatches() -> None
     registry = WindowRegistry(adapter=adapter)
     session_registry = SessionRegistry()
     target = WindowSessionTarget(
-        SessionId("sess_birth"), "win32", 100, "h1", registry, adapter,
+        SessionId("sess_birth"),
+        "win32",
+        100,
+        "h1",
+        registry,
+        adapter,
         required_caps=frozenset({"unsupported_cap"}),
     )
     adapter.clear_dispatch_log()
@@ -154,7 +182,13 @@ def test_execute_foreign_handle_raises_ownership_error_with_zero_dispatches() ->
     adapter = FakeWindowAdapter()
     registry = WindowRegistry(adapter=adapter)
     session_id = SessionId("sess_bound")
-    _script(adapter, "h_owned", "Owned App", 100, _bounds_pair(0, 0, 100, 100, 0, 0, 120, 130))
+    _script(
+        adapter,
+        "h_owned",
+        "Owned App",
+        100,
+        _bounds_pair(0, 0, 100, 100, 0, 0, 120, 130),
+    )
     registry.bind(session_id, WindowSelector(handle="h_owned"))
     target = WindowSessionTarget(session_id, "win32", 100, "h_foreign", registry, adapter)
     adapter.clear_dispatch_log()
@@ -191,7 +225,9 @@ def test_execute_supported_ops_dispatch_successfully() -> None:
     assert cap_res["backend"] == "fake"
 
 
-def test_execute_origin_preserving_error_wrapping(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_execute_origin_preserving_error_wrapping(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     # Arrange
     adapter = FakeWindowAdapter()
     registry = WindowRegistry(adapter=adapter)

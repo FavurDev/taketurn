@@ -46,9 +46,7 @@ def test_doc_02_mcp_non_conformance_statement():
     # Act
     lowered = text.lower()
     # Assert
-    assert (
-        "mcp-shaped" in lowered or "mcp shaped" in lowered
-    ), "missing MCP-shaped statement"
+    assert "mcp-shaped" in lowered or "mcp shaped" in lowered, "missing MCP-shaped statement"
     assert "not a conforming mcp server" in lowered, "missing non-conformance statement"
 
 
@@ -70,11 +68,7 @@ def test_doc_04_handshake_fields_complete():
     # Arrange
     text = _read_doc()
     # Act
-    section = (
-        text[text.lower().find("taketurn/register") :]
-        if "taketurn/register" in text
-        else ""
-    )
+    section = text[text.lower().find("taketurn/register") :] if "taketurn/register" in text else ""
     tokens = ["protocolVersion", "token", "sessionId", "application"]
     missing = [t for t in tokens if t not in section]
     lowered = section.lower()
@@ -132,9 +126,7 @@ def test_doc_07_bounds_and_limits_specified():
         "1048576": "1048576" in text,
         "1 MiB": "1 mib" in lowered,
         "5s call timeout": (
-            "5 seconds" in lowered
-            or "5s call timeout" in lowered
-            or "timeout: 5s" in lowered
+            "5 seconds" in lowered or "5s call timeout" in lowered or "timeout: 5s" in lowered
         ),
         "connection limit 4": (
             "4 connections" in lowered
@@ -154,9 +146,7 @@ def test_doc_08_unknown_fields_preserved():
     text = _read_doc()
     lowered = text.lower()
     # Act
-    assert (
-        "unknown" in lowered and "preserv" in lowered
-    ), "unknown-field preservation missing"
+    assert "unknown" in lowered and "preserv" in lowered, "unknown-field preservation missing"
 
 
 EXPECTED_MODE_RESPONSES = {
@@ -189,9 +179,7 @@ def test_doc_09_all_eight_failure_modes_present():
     # Act + Assert
     for mode_name, expected_tokens in EXPECTED_MODE_RESPONSES.items():
         match = next((r for f, r in parsed if mode_name in f.lower()), None)
-        assert (
-            match is not None
-        ), f"Failure mode '{mode_name}' not found in §10 table rows"
+        assert match is not None, f"Failure mode '{mode_name}' not found in §10 table rows"
         for token in expected_tokens:
             assert (
                 token in match.lower()
@@ -208,12 +196,8 @@ def test_doc_10_task_5_placeholders_updated():
     # Act
     blocks = re.findall(r"```json\s*(.*?)\s*```", section, re.DOTALL)
     # Assert
-    assert (
-        "placeholder for task 5" not in lowered_section
-    ), "§11 still contains Task 5 placeholders"
-    assert (
-        len(blocks) >= 13
-    ), f"§11 must contain worked examples, found {len(blocks)} json blocks"
+    assert "placeholder for task 5" not in lowered_section, "§11 still contains Task 5 placeholders"
+    assert len(blocks) >= 13, f"§11 must contain worked examples, found {len(blocks)} json blocks"
 
 
 def test_doc_11_adr_013_boundary_clean():
@@ -240,10 +224,12 @@ def test_doc_11_adr_013_boundary_clean():
     files = sorted(
         p.relative_to(src).as_posix()
         for p in src.rglob("*")
-        if p.is_file()
-        and "__pycache__" not in p.parts
-        and not p.name.endswith((".pyc", ".pyo"))
+        if p.is_file() and "__pycache__" not in p.parts and not p.name.endswith((".pyc", ".pyo"))
     )
     # Assert
-    assert [f for f in files if f.endswith(".py") and f not in PHASE2_ALLOWED and not f.startswith("window/")] == [], f"ADR-013 boundary violated: {files}"
+    assert [
+        f
+        for f in files
+        if f.endswith(".py") and f not in PHASE2_ALLOWED and not f.startswith("window/")
+    ] == [], f"ADR-013 boundary violated: {files}"
     assert "__init__.py" in files

@@ -51,9 +51,7 @@ def test_execute_closed_session_raises_session_closed_error() -> None:
     target = FakeTarget(target_key="valid_target")
     session_id = registry.create(target)
     record = registry.get(session_id)
-    registry._sessions[session_id] = dataclasses.replace(
-        record, status=SessionStatus.CLOSED
-    )
+    registry._sessions[session_id] = dataclasses.replace(record, status=SessionStatus.CLOSED)
     # Act
     with pytest.raises(SessionClosedError) as exc_info:
         registry.execute(session_id, op="test_op", payload={})
@@ -70,9 +68,7 @@ def test_execute_cancelling_session_raises_session_closed_error() -> None:
     target = FakeTarget(target_key="valid_target")
     session_id = registry.create(target)
     record = registry.get(session_id)
-    registry._sessions[session_id] = dataclasses.replace(
-        record, status=SessionStatus.CANCELLING
-    )
+    registry._sessions[session_id] = dataclasses.replace(record, status=SessionStatus.CANCELLING)
     # Act
     with pytest.raises(SessionClosedError) as exc_info:
         registry.execute(session_id, op="test_op", payload={})
@@ -114,9 +110,7 @@ def test_list_active_returns_summaries_in_creation_order_omitting_tokens() -> No
 def test_execute_target_operation_error_propagates_and_session_remains_usable() -> None:
     # Arrange
     class FailingFakeTarget(FakeTarget):
-        async def execute(
-            self, op: str, payload: Mapping[str, object]
-        ) -> Mapping[str, object]:
+        async def execute(self, op: str, payload: Mapping[str, object]) -> Mapping[str, object]:
             if op == "fail":
                 self.call_log.append((op, dict(payload)))
                 raise TargetOperationError(

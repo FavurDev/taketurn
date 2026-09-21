@@ -14,9 +14,7 @@ from pathlib import Path
 def test_path_robustness_from_alternate_cwd(tmp_path: Path) -> None:
     # Arrange
     repo_root = Path(__file__).resolve().parents[2]
-    config_target = str(
-        repo_root / "tests" / "unit" / "test_config.py::test_no_ambient_env_reads"
-    )
+    config_target = str(repo_root / "tests" / "unit" / "test_config.py::test_no_ambient_env_reads")
     errors_target = str(
         repo_root
         / "tests"

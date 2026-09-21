@@ -122,9 +122,7 @@ def run_demo(storage_root: Path, output_dir: Path | None = None) -> DemoResult:
     async def failing_releaser() -> None:
         raise RuntimeError("Simulated external resource lock release timeout")
 
-    registry._ledgers[session_id_1].register(
-        ResourceKind.LOCK, "demo_lock_res", failing_releaser
-    )
+    registry._ledgers[session_id_1].register(ResourceKind.LOCK, "demo_lock_res", failing_releaser)
     transcript.append(
         "[LEDGER] Registered resource 'demo_lock_res' on session 1 with simulated failing releaser"
     )

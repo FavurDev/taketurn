@@ -82,13 +82,9 @@ def test_demo_carrier_deterministic_transcript_structure(tmp_path: Path) -> None
     # Assert
     assert len(res_1.transcript) == len(res_2.transcript)
     for line_1, line_2 in zip(res_1.transcript, res_2.transcript):
-        norm_1 = line_1.replace(res_1.session_id, "SES_A").replace(
-            res_1.session_id_2, "SES_B"
-        )
+        norm_1 = line_1.replace(res_1.session_id, "SES_A").replace(res_1.session_id_2, "SES_B")
         norm_1 = re.sub(r"con_[0-9a-fA-F]+", "CONN_ID", norm_1)
-        norm_2 = line_2.replace(res_2.session_id, "SES_A").replace(
-            res_2.session_id_2, "SES_B"
-        )
+        norm_2 = line_2.replace(res_2.session_id, "SES_A").replace(res_2.session_id_2, "SES_B")
         norm_2 = re.sub(r"con_[0-9a-fA-F]+", "CONN_ID", norm_2)
         assert norm_1 == norm_2
 
@@ -108,30 +104,22 @@ def test_demo_transcript_reflects_connection_and_isolation(tmp_path: Path) -> No
         for line in res.transcript
     )
     assert any(
-        "[EXECUTE 1] Status=ok, op=process_task, call_index=1, before_ms=5, after_ms=5"
-        in line
+        "[EXECUTE 1] Status=ok, op=process_task, call_index=1, before_ms=5, after_ms=5" in line
         for line in res.transcript
     )
     assert any(
-        "[EXECUTE 2] Status=ok, op=secondary_task, call_index=1, before_ms=5, after_ms=5"
-        in line
+        "[EXECUTE 2] Status=ok, op=secondary_task, call_index=1, before_ms=5, after_ms=5" in line
         for line in res.transcript
     )
-    assert any(
-        "[LIST_ACTIVE POST-CLOSE 1] Active count=1" in line for line in res.transcript
-    )
+    assert any("[LIST_ACTIVE POST-CLOSE 1] Active count=1" in line for line in res.transcript)
     assert any(
         "[EXECUTE 2 CONTINUATION] Status=ok, op=continue_task, call_index=2" in line
         for line in res.transcript
     )
-    assert any(
-        "[CONNECTION LIST] Registered count=1" in line for line in res.transcript
-    )
+    assert any("[CONNECTION LIST] Registered count=1" in line for line in res.transcript)
 
 
-def test_demo_main_cli_returns_zero(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_demo_main_cli_returns_zero(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     # Arrange
     monkeypatch.chdir(tmp_path)
     # Act

@@ -26,9 +26,7 @@ _READER_CODE = (
 )
 
 
-def _run_subprocess_reader(
-    storage_root: Path, connection_id: str
-) -> tuple[int, str, str]:
+def _run_subprocess_reader(storage_root: Path, connection_id: str) -> tuple[int, str, str]:
     """Read a connection definition in a fresh interpreter via subprocess.
 
     Args:
@@ -150,7 +148,5 @@ def test_connection_persistence_subprocess_stderr_surfacing(tmp_path: Path) -> N
     assert returncode != 0
     assert "ConnectionNotFoundError" in stderr
     assert missing_id in stderr
-    diag_msg = (
-        f"Subprocess exited with code {returncode}.\nSTDOUT: {stdout}\nSTDERR: {stderr}"
-    )
+    diag_msg = f"Subprocess exited with code {returncode}.\nSTDOUT: {stdout}\nSTDERR: {stderr}"
     assert "STDERR:" in diag_msg and "ConnectionNotFoundError" in diag_msg

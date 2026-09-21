@@ -126,19 +126,13 @@ def create_fixture_server(target_revision: str) -> Server:
 
     if target_revision in HANDSHAKE_PROTOCOL_VERSIONS:
 
-        async def custom_discover_handler(
-            ctx: Any, params: Any
-        ) -> types.DiscoverResult:
+        async def custom_discover_handler(ctx: Any, params: Any) -> types.DiscoverResult:
             return types.DiscoverResult(
                 supported_versions=[target_revision],
-                capabilities=server.get_capabilities(
-                    protocol_version=ctx.protocol_version
-                ),
+                capabilities=server.get_capabilities(protocol_version=ctx.protocol_version),
             )
 
-        server.add_request_handler(
-            "server/discover", types.RequestParams, custom_discover_handler
-        )
+        server.add_request_handler("server/discover", types.RequestParams, custom_discover_handler)
 
         async def revision_override_middleware(ctx: Any, call_next: Any) -> Any:
             result = await call_next(ctx)
@@ -167,9 +161,7 @@ def parse_arguments(args: list[str] | None = None) -> argparse.Namespace:
     Raises:
         SystemExit: Exit code 2 when revision or port is invalid.
     """
-    parser = argparse.ArgumentParser(
-        description="Taketurn MCP fixture server (loopback only)."
-    )
+    parser = argparse.ArgumentParser(description="Taketurn MCP fixture server (loopback only).")
     parser.add_argument(
         "--revision",
         type=str,
@@ -198,9 +190,7 @@ def parse_arguments(args: list[str] | None = None) -> argparse.Namespace:
         sys.exit(2)
     if parsed.transport == "streamable-http":
         if parsed.port < 1024 or parsed.port > 65535:
-            sys.stderr.write(
-                f"Error: Invalid port {parsed.port}. Must be between 1024 and 65535\n"
-            )
+            sys.stderr.write(f"Error: Invalid port {parsed.port}. Must be between 1024 and 65535\n")
             sys.stderr.flush()
             sys.exit(2)
     return parsed
@@ -227,9 +217,7 @@ async def run_stdio_transport(server: Server, target_revision: str) -> None:
         )
 
 
-def run_streamable_http_transport(
-    server: Server, target_revision: str, port: int
-) -> None:
+def run_streamable_http_transport(server: Server, target_revision: str, port: int) -> None:
     """Serve Streamable HTTP bound strictly to 127.0.0.1."""
     import uvicorn
 

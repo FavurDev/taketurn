@@ -43,9 +43,7 @@ class FakeTarget:
         """Return required capability strings (always empty frozenset)."""
         return frozenset()
 
-    async def execute(
-        self, op: str, payload: Mapping[str, object]
-    ) -> Mapping[str, object]:
+    async def execute(self, op: str, payload: Mapping[str, object]) -> Mapping[str, object]:
         """Simulate async operation execution with delay, markers, and call logging."""
         self.call_log.append((op, dict(payload)))
         if self.delay_s > 0.0:

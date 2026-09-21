@@ -130,9 +130,7 @@ def test_close_captures_releaser_and_target_failures_as_warnings(
     async def bad_releaser() -> None:
         raise RuntimeError("releaser boom")
 
-    registry._ledgers[sid].register(
-        ResourceKind.FILE_HANDLE, "bad_handle", bad_releaser
-    )
+    registry._ledgers[sid].register(ResourceKind.FILE_HANDLE, "bad_handle", bad_releaser)
     # Act
     report = registry.close(sid)
     # Assert
@@ -147,9 +145,7 @@ def test_close_captures_persistence_failure_as_warning(tmp_path: Path) -> None:
     registry = SessionRegistry(storage_manager=storage)
     target = FakeTarget(target_key="persist_fail")
     sid = registry.create(target)
-    storage.write_json = lambda relative, payload: (_ for _ in ()).throw(
-        OSError("disk full")
-    )  # type: ignore[method-assign]
+    storage.write_json = lambda relative, payload: (_ for _ in ()).throw(OSError("disk full"))  # type: ignore[method-assign]
     # Act
     report = registry.close(sid)
     # Assert

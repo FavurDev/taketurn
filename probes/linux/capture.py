@@ -150,11 +150,7 @@ def capture_x11(window_id: int, x11_library: typing.Any = None) -> CaptureResult
             error="Host environment does not support X11 connection",
         )
     try:
-        lib = (
-            x11_library
-            if not isinstance(x11_library, str)
-            else _load_library(x11_library)
-        )
+        lib = x11_library if not isinstance(x11_library, str) else _load_library(x11_library)
         display = lib.XOpenDisplay(None)
     except Exception as err:
         return CaptureResult(

@@ -577,6 +577,4 @@ def test_t7_05_no_private_tasks_read_outside_cancel_scope() -> None:
         if "._tasks" in line and not in_scope_class:
             violations.append(idx)
     # Assert
-    assert (
-        violations == []
-    ), f"private _tasks reads outside CancelScope at lines {violations}"
+    assert violations == [], f"private _tasks reads outside CancelScope at lines {violations}"

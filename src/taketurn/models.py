@@ -119,18 +119,14 @@ class CleanupWarning:
         try:
             kind = ResourceKind(kind_raw)
         except ValueError as exc:
-            raise ValueError(
-                f"kind must be one of {[k.value for k in ResourceKind]}"
-            ) from exc
+            raise ValueError(f"kind must be one of {[k.value for k in ResourceKind]}") from exc
         handle = payload.get("handle")
         if not isinstance(handle, str) or not handle:
             raise ValueError("handle must be a non-empty string")
         message = payload.get("message")
         if not isinstance(message, str):
             raise ValueError("message must be a string")
-        return CleanupWarning(
-            kind=kind, handle=handle, message=message, schema_version=schema_ver
-        )
+        return CleanupWarning(kind=kind, handle=handle, message=message, schema_version=schema_ver)
 
 
 @dataclass(frozen=True)
@@ -179,9 +175,7 @@ class SessionSummary:
         try:
             status = SessionStatus(status_raw)
         except ValueError as exc:
-            raise ValueError(
-                f"status must be one of {[s.value for s in SessionStatus]}"
-            ) from exc
+            raise ValueError(f"status must be one of {[s.value for s in SessionStatus]}") from exc
         origin_raw = payload.get("origin")
         if origin_raw not in ("created", "attached"):
             raise ValueError("origin must be 'created' or 'attached'")
@@ -483,9 +477,7 @@ class SessionRecord:
             "origin": self.origin,
             "target_key": self.target_key,
             "created_at": self.created_at.isoformat(),
-            "closed_at": self.closed_at.isoformat()
-            if self.closed_at is not None
-            else None,
+            "closed_at": self.closed_at.isoformat() if self.closed_at is not None else None,
             "capabilities": self.capabilities,
             "cancel_scope_id": self.cancel_scope_id,
         }
@@ -522,9 +514,7 @@ class SessionRecord:
         try:
             status = SessionStatus(status_raw)
         except ValueError as exc:
-            raise ValueError(
-                f"status must be one of {[s.value for s in SessionStatus]}"
-            ) from exc
+            raise ValueError(f"status must be one of {[s.value for s in SessionStatus]}") from exc
 
         origin_raw = payload.get("origin")
         if origin_raw not in ("created", "attached"):
@@ -545,9 +535,7 @@ class SessionRecord:
             try:
                 closed_at = datetime.fromisoformat(closed_at_raw)
             except Exception as exc:
-                raise ValueError(
-                    "closed_at must be a valid ISO 8601 datetime string"
-                ) from exc
+                raise ValueError("closed_at must be a valid ISO 8601 datetime string") from exc
 
         capabilities_raw = payload.get("capabilities", None)
         capabilities: dict[str, object] | None = None

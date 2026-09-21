@@ -32,13 +32,9 @@ class GatedTarget(FakeTarget):
 class FailingTarget(FakeTarget):
     """FakeTarget whose execute always raises."""
 
-    async def execute(
-        self, op: str, payload: Mapping[str, object]
-    ) -> Mapping[str, object]:
+    async def execute(self, op: str, payload: Mapping[str, object]) -> Mapping[str, object]:
         self.call_log.append((op, dict(payload)))
-        raise TargetOperationError(
-            op=op, target_key=self.target_id, message="op_failed"
-        )
+        raise TargetOperationError(op=op, target_key=self.target_id, message="op_failed")
 
 
 class IntervalTarget(FakeTarget):
@@ -48,15 +44,11 @@ class IntervalTarget(FakeTarget):
     _shared_counter: list[int] = [0]
     _shared_lock: threading.Lock = threading.Lock()
 
-    def __init__(
-        self, target_key: str = "shared_target_serial", delay_s: float = 0.0
-    ) -> None:
+    def __init__(self, target_key: str = "shared_target_serial", delay_s: float = 0.0) -> None:
         super().__init__(target_key=target_key, delay_s=delay_s)
         self.intervals = []
 
-    async def execute(
-        self, op: str, payload: Mapping[str, object]
-    ) -> Mapping[str, object]:
+    async def execute(self, op: str, payload: Mapping[str, object]) -> Mapping[str, object]:
         with IntervalTarget._shared_lock:
             IntervalTarget._shared_counter[0] += 1
             start = IntervalTarget._shared_counter[0]
@@ -126,9 +118,7 @@ def test_execute_timing_validation_ordering_zero_sleeps() -> None:
     session_id = registry.create(target)
     # Act
     with pytest.raises(ValueError, match="before_ms"):
-        registry.execute(
-            session_id, "op_test", {}, timing=OperationTiming(before_ms=-100)
-        )
+        registry.execute(session_id, "op_test", {}, timing=OperationTiming(before_ms=-100))
     # Assert
     assert clock.sleeps == []
     assert len(target.call_log) == 0

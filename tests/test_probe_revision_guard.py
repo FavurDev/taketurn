@@ -118,9 +118,7 @@ def _run_with_mocks(
                     return run_async(lambda: getattr(probe, fn_name)(*args))
             except (AttributeError, ModuleNotFoundError):
                 continue
-        with mock.patch.object(
-            probe, "ClientSession", return_value=session, create=True
-        ):
+        with mock.patch.object(probe, "ClientSession", return_value=session, create=True):
             return run_async(lambda: getattr(probe, fn_name)(*args))
 
 
@@ -134,9 +132,7 @@ def test_probe_inspect_current_revision_observed():
     # Arrange
     probe = load_probe()
     # Act
-    obs = _run_with_mocks(
-        probe, "inspect_current_revision", CURRENT_REVISION, True, None, "dummy"
-    )
+    obs = _run_with_mocks(probe, "inspect_current_revision", CURRENT_REVISION, True, None, "dummy")
     # Assert
     assert obs.status == "OBSERVED"
     assert obs.version == CURRENT_REVISION
@@ -167,9 +163,7 @@ def test_probe_inspect_older_revision_detected_version_string():
     # Arrange
     probe = load_probe()
     # Act
-    obs = _run_with_mocks(
-        probe, "inspect_older_revision", OLDER_REVISION, True, None, "dummy"
-    )
+    obs = _run_with_mocks(probe, "inspect_older_revision", OLDER_REVISION, True, None, "dummy")
     # Assert
     assert obs.status == "DETECTED"
     assert obs.version == OLDER_REVISION
@@ -179,9 +173,7 @@ def test_probe_inspect_older_revision_undetected():
     # Arrange
     probe = load_probe()
     # Act
-    obs = _run_with_mocks(
-        probe, "inspect_older_revision", CURRENT_REVISION, True, None, "dummy"
-    )
+    obs = _run_with_mocks(probe, "inspect_older_revision", CURRENT_REVISION, True, None, "dummy")
     # Assert
     assert obs.status == "UNDETECTED"
     assert obs.reason == "silent_fallback"

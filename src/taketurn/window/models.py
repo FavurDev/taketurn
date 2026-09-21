@@ -91,7 +91,11 @@ class Bounds:
             raise ValueError(f"height must be positive, got {self.height}")
         if not isinstance(self.space, CoordinateSpace):
             raise ValueError(f"space must be a CoordinateSpace, got {self.space!r}")
-        if self.space not in (CoordinateSpace.SCREEN, CoordinateSpace.WINDOW, CoordinateSpace.CLIENT):
+        if self.space not in (
+            CoordinateSpace.SCREEN,
+            CoordinateSpace.WINDOW,
+            CoordinateSpace.CLIENT,
+        ):
             raise ValueError(f"Bounds space must be SCREEN/WINDOW/CLIENT, got {self.space}")
 
 
@@ -107,7 +111,9 @@ class Coordinate:
     def __post_init__(self) -> None:
         if self.space is CoordinateSpace.PERCENT:
             if not (0.0 <= self.x <= 1.0 and 0.0 <= self.y <= 1.0):
-                raise ValueError(f"PERCENT coordinates must be within [0.0, 1.0], got ({self.x}, {self.y})")
+                raise ValueError(
+                    f"PERCENT coordinates must be within [0.0, 1.0], got ({self.x}, {self.y})"
+                )
         if self.space is CoordinateSpace.GRID:
             if self.grid_cell is None:
                 raise ValueError("grid_cell is required when space is GRID")
@@ -359,7 +365,11 @@ class Observation:
                 else None
             ),
             "grid": (
-                {"columns": self.grid.columns, "rows": self.grid.rows, "origin": self.grid.origin}
+                {
+                    "columns": self.grid.columns,
+                    "rows": self.grid.rows,
+                    "origin": self.grid.origin,
+                }
                 if self.grid is not None
                 else None
             ),
@@ -371,7 +381,9 @@ class Observation:
         """Deserialize a versioned payload."""
         schema_version = payload.get("schema_version")
         if schema_version != 1:
-            raise SchemaVersionError(int(schema_version) if isinstance(schema_version, int) else -1, 1)
+            raise SchemaVersionError(
+                int(schema_version) if isinstance(schema_version, int) else -1, 1
+            )
 
         def _bounds(raw: dict[str, Any]) -> Bounds:
             return Bounds(

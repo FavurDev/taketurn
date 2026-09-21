@@ -90,11 +90,7 @@ def _read_doc() -> str:
 
 def _matrix_rows(text: str) -> list[str]:
     """Return pipe-table body rows excluding the header row."""
-    lines = [
-        ln
-        for ln in text.splitlines()
-        if ln.lstrip().startswith("|") and "---" not in ln
-    ]
+    lines = [ln for ln in text.splitlines() if ln.lstrip().startswith("|") and "---" not in ln]
     # Skip header row; remaining pipe rows include capability + matrix rows.
     return lines[1:] if lines else []
 
@@ -144,9 +140,7 @@ def test_doc_04_no_blank_cells_in_matrix():
         if len(cells) >= 4:
             for cell in cells[1:4]:
                 low = cell.lower()
-                if not cell or not low.startswith(
-                    ("supported", "unsupported", "conditional")
-                ):
+                if not cell or not low.startswith(("supported", "unsupported", "conditional")):
                     bad.append(r)
                     break
     # Assert
@@ -182,9 +176,7 @@ def test_doc_07_negative_entries_have_explicit_rationale():
     text = _read_doc()
     # Act
     rows = _matrix_rows(text)
-    bare = [
-        r for r in rows if r.strip().lower() in ("| unsupported |", "| conditional |")
-    ]
+    bare = [r for r in rows if r.strip().lower() in ("| unsupported |", "| conditional |")]
     # Assert
     assert rows, "no table rows found"
     assert not bare, f"bare negative cells: {bare}"
@@ -253,6 +245,15 @@ def test_doc_12_boundary_hygiene_no_src_changes():
     )
     # Assert
     assert proc.returncode == 0, proc.stderr
-    SANCTIONED_PHASE3 = ("src/taketurn/window/", "src/taketurn/capabilities.py", "src/taketurn/errors.py", "src/taketurn/py.typed")
-    lines = [ln for ln in proc.stdout.splitlines() if ln.strip() and not any(s in ln for s in SANCTIONED_PHASE3)]
+    SANCTIONED_PHASE3 = (
+        "src/taketurn/window/",
+        "src/taketurn/capabilities.py",
+        "src/taketurn/errors.py",
+        "src/taketurn/py.typed",
+    )
+    lines = [
+        ln
+        for ln in proc.stdout.splitlines()
+        if ln.strip() and not any(s in ln for s in SANCTIONED_PHASE3)
+    ]
     assert lines == [], f"src/taketurn dirty: {proc.stdout!r}"

@@ -181,11 +181,7 @@ def test_doc_06_negative_results_stated_as_limitations():
     # Arrange
     text = _read_doc()
     # Act
-    rows = [
-        ln
-        for ln in text.splitlines()
-        if ln.lstrip().startswith("|") and "---" not in ln
-    ][1:]
+    rows = [ln for ln in text.splitlines() if ln.lstrip().startswith("|") and "---" not in ln][1:]
     empty = [r for r in rows if r.count("|") >= 5 and not r.rsplit("|", 2)[-2].strip()]
     lowered = text.lower()
     # Assert
@@ -239,9 +235,7 @@ def test_doc_11_sprint_2_execution_modalities_present():
     checks = {
         "interactive (local console session: WinSta0)": "interactive (local console session: WinSta0)"
         in text,
-        "detached modality": (
-            "modality: detached" in text or "MODALITY: detached" in text
-        ),
+        "detached modality": ("modality: detached" in text or "MODALITY: detached" in text),
         "interactive modality": ("MODALITY: interactive" in text),
     }
     missing = [k for k, v in checks.items() if not v]
@@ -292,6 +286,15 @@ def test_doc_09_boundary_hygiene_no_src_changes():
     )
     # Assert
     assert proc.returncode == 0, proc.stderr
-    SANCTIONED_PHASE3 = ("src/taketurn/window/", "src/taketurn/capabilities.py", "src/taketurn/errors.py", "src/taketurn/py.typed")
-    lines = [ln for ln in proc.stdout.splitlines() if ln.strip() and not any(s in ln for s in SANCTIONED_PHASE3)]
+    SANCTIONED_PHASE3 = (
+        "src/taketurn/window/",
+        "src/taketurn/capabilities.py",
+        "src/taketurn/errors.py",
+        "src/taketurn/py.typed",
+    )
+    lines = [
+        ln
+        for ln in proc.stdout.splitlines()
+        if ln.strip() and not any(s in ln for s in SANCTIONED_PHASE3)
+    ]
     assert lines == [], f"src/taketurn dirty: {proc.stdout!r}"

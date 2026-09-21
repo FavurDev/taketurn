@@ -179,9 +179,7 @@ def test_list_json_file_target_and_filters(tmp_path: Path) -> None:
     sm = _make_manager(tmp_path / "s13")
     sm.write_json("connections/a.json", {"i": 1})
     (sm.storage_root / "connections" / "note.txt").write_text("x", encoding="utf-8")
-    (sm.storage_root / "connections" / ".tmp.stray.json").write_text(
-        "{}", encoding="utf-8"
-    )
+    (sm.storage_root / "connections" / ".tmp.stray.json").write_text("{}", encoding="utf-8")
     # Act
     file_target = sm.list_json("connections/a.json")
     listed = sm.list_json("connections")
@@ -199,9 +197,7 @@ def test_delete_directory_returns_false_and_race(tmp_path: Path) -> None:
     assert sm.delete("sessions") is False
 
 
-def test_delete_race_file_not_found(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_delete_race_file_not_found(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     # Arrange
     sm = _make_manager(tmp_path / "s15")
     sm.write_json("sessions/r.json", {"v": 1})

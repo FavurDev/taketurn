@@ -107,9 +107,7 @@ def test_coverage_boundary_sprint_2_pending():
     for op in ["tools/list", "tools/call", "resources/list", "resources/read"]:
         assert op in section4, f"missing operation {op} in Section 4"
     assert sec5_idx != -1, "Sections 5-8 must exist and supersede Section 4"
-    assert (
-        "supersede" in later.lower()
-    ), "Section 5 must state supersession of Section 4"
+    assert "supersede" in later.lower(), "Section 5 must state supersession of Section 4"
     assert "PENDING" not in later, "Sections 5-8 must contain zero PENDING markers"
 
 
@@ -152,9 +150,7 @@ def test_capability_surfacing_and_auth_findings():
     # Arrange
     text = _read_doc()
     # Act
-    sec7_idx = text.find(
-        "## 7. Capability Surfacing, Authentication, and Extension Findings"
-    )
+    sec7_idx = text.find("## 7. Capability Surfacing, Authentication, and Extension Findings")
     section7 = text[sec7_idx:] if sec7_idx != -1 else ""
     # Assert
     assert "## 7. Capability Surfacing, Authentication, and Extension Findings" in text
@@ -214,7 +210,11 @@ def test_clean_workspace_no_src_taketurn_created():
         else []
     )
     # Assert
-    assert [f for f in files if f.endswith(".py") and f not in PHASE2_ALLOWED and not f.startswith("window/")] == [], f"src/taketurn must contain only Phase 2 modules, saw: {files}"
+    assert [
+        f
+        for f in files
+        if f.endswith(".py") and f not in PHASE2_ALLOWED and not f.startswith("window/")
+    ] == [], f"src/taketurn must contain only Phase 2 modules, saw: {files}"
     assert "__init__.py" in files
 
 

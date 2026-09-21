@@ -17,7 +17,14 @@ from taketurn.window.adapters.base import (
     wrap_adapter_error,
 )
 from taketurn.window.adapters.fake import FakeDispatchRecord, FakeWindowAdapter
-from taketurn.window.models import Bounds, CoordinateSpace, MonitorInfo, Size, WindowInfo, WindowSelector
+from taketurn.window.models import (
+    Bounds,
+    CoordinateSpace,
+    MonitorInfo,
+    Size,
+    WindowInfo,
+    WindowSelector,
+)
 
 
 def _info(handle: str, title: str, pid: int) -> WindowInfo:
@@ -54,10 +61,19 @@ def test_protocol_structural_conformance() -> None:
     # Assert
     assert conforms is True
     for name in (
-        "capability_profile", "enumerate_windows", "get_bounds", "is_alive",
-        "is_renderable", "focus_once", "send_key", "send_pointer",
-        "capture_client_area", "dpi_scale", "monitor_of",
-        "desired_error_type", "spawn_error_type",
+        "capability_profile",
+        "enumerate_windows",
+        "get_bounds",
+        "is_alive",
+        "is_renderable",
+        "focus_once",
+        "send_key",
+        "send_pointer",
+        "capture_client_area",
+        "dpi_scale",
+        "monitor_of",
+        "desired_error_type",
+        "spawn_error_type",
     ):
         assert name in members
 
@@ -132,7 +148,11 @@ def test_focus_refusal_scripting() -> None:
 
 def test_capability_profile_configuration() -> None:
     # Arrange
-    records = {Capability.ENUMERATE_WINDOWS: CapabilityRecord(Capability.ENUMERATE_WINDOWS, True, "OK", "ev", "src")}
+    records = {
+        Capability.ENUMERATE_WINDOWS: CapabilityRecord(
+            Capability.ENUMERATE_WINDOWS, True, "OK", "ev", "src"
+        )
+    }
     profile = AdapterCapabilityProfile(platform="windows", backend="fake", records=records)
     # Act
     adapter = FakeWindowAdapter(initial_profile=profile)
@@ -155,14 +175,18 @@ def test_directive_24_exception_transparency() -> None:
     assert "[TT-015]" in str(exc)
 
 
-def test_directive_25_accessor_driven_derivation(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_directive_25_accessor_driven_derivation(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     # Arrange
     class CustomPlatformSubstitutedError(WindowAdapterError, KeyError):
         pass
 
     adapter = FakeWindowAdapter()
     monkeypatch.setattr(
-        FakeWindowAdapter, "spawn_error_type", lambda self, origin_type: CustomPlatformSubstitutedError
+        FakeWindowAdapter,
+        "spawn_error_type",
+        lambda self, origin_type: CustomPlatformSubstitutedError,
     )
     # Act
     cls = fresh_error_type(adapter, KeyError("missing"))

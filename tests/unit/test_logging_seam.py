@@ -104,10 +104,7 @@ def test_central_redaction_masks_secret_tokens_in_log_message() -> None:
     # Assert
     assert secret_token not in raw_output.getvalue()
     assert "[REDACTED]" in raw_output.getvalue()
-    assert (
-        raw_output.getvalue().strip()
-        == "Connecting to remote target with token [REDACTED]"
-    )
+    assert raw_output.getvalue().strip() == "Connecting to remote target with token [REDACTED]"
 
 
 def test_central_redaction_masks_secrets_in_extra_context() -> None:
@@ -138,9 +135,7 @@ def test_central_redaction_masks_secrets_in_extra_context() -> None:
 def test_session_id_is_not_redacted() -> None:
     # Arrange
     raw_output = io.StringIO()
-    sink_id = logging_seam.add_sink(
-        raw_output, format_string="{message} {extra[session_id]}"
-    )
+    sink_id = logging_seam.add_sink(raw_output, format_string="{message} {extra[session_id]}")
     try:
         logger = logging_seam.get_logger(session_id="ses_abc12345")
         # Act
@@ -171,9 +166,7 @@ _REPO_ROOT = Path(__file__).resolve().parents[2]
 
 def test_logging_module_is_leaf_importing_nothing_from_taketurn() -> None:
     # Arrange
-    source = (_REPO_ROOT / "src" / "taketurn" / "_logging.py").read_text(
-        encoding="utf-8"
-    )
+    source = (_REPO_ROOT / "src" / "taketurn" / "_logging.py").read_text(encoding="utf-8")
     tree = ast.parse(source)
     # Act
     imports = [n for n in ast.walk(tree) if isinstance(n, (ast.Import, ast.ImportFrom))]
@@ -298,9 +291,7 @@ def test_conditional_redaction_redacts_malformed_session_ids() -> None:
         assert len(captured) == 1
         extra = captured[0]["extra"]
         assert isinstance(extra, dict)
-        assert (
-            extra["session_id"] == "[REDACTED]"
-        ), f"Expected redaction for {invalid_val!r}"
+        assert extra["session_id"] == "[REDACTED]", f"Expected redaction for {invalid_val!r}"
         assert invalid_val not in str(extra)
 
 
@@ -330,9 +321,7 @@ def test_conditional_redaction_unrelated_keys_standard_redaction() -> None:
     try:
         # Act
         logger = logging_seam.get_logger(session_id=ses_id)
-        logger.bind(api_key="tok_live_12345678", custom_field="safe_data").info(
-            "Mixed record"
-        )
+        logger.bind(api_key="tok_live_12345678", custom_field="safe_data").info("Mixed record")
     finally:
         logging_seam.remove_sink(sink_id)
     # Assert

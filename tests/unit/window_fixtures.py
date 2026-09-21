@@ -146,7 +146,9 @@ def make_window_info_dict(
     Returns:
         WindowInfoDict with the given fields.
     """
-    effective: SizeDict = client_size if client_size is not None else SizeDict(width=800, height=600)
+    effective: SizeDict = (
+        client_size if client_size is not None else SizeDict(width=800, height=600)
+    )
     return WindowInfoDict(
         handle=handle,
         process_id=process_id,
@@ -175,12 +177,25 @@ def make_monitor_info_dict(
     Returns:
         MonitorInfoDict with the given fields.
     """
-    effective = bounds if bounds is not None else make_bounds_dict(x=0, y=0, width=1920, height=1080, space="SCREEN")
-    return MonitorInfoDict(monitor_id=monitor_id, bounds=effective, dpi_scale=dpi_scale, is_primary=is_primary)
+    effective = (
+        bounds
+        if bounds is not None
+        else make_bounds_dict(x=0, y=0, width=1920, height=1080, space="SCREEN")
+    )
+    return MonitorInfoDict(
+        monitor_id=monitor_id,
+        bounds=effective,
+        dpi_scale=dpi_scale,
+        is_primary=is_primary,
+    )
 
 
 def make_decoration_delta_dict(
-    dx: int = 22, dy: int = 56, border_x: int = 11, titlebar_y: int = 45, derived_at_ms: int = 1000
+    dx: int = 22,
+    dy: int = 56,
+    border_x: int = 11,
+    titlebar_y: int = 45,
+    derived_at_ms: int = 1000,
 ) -> DecorationDeltaDict:
     """Build a DecorationDeltaDict.
 
@@ -194,7 +209,13 @@ def make_decoration_delta_dict(
     Returns:
         DecorationDeltaDict with the given chrome dimensions.
     """
-    return DecorationDeltaDict(dx=dx, dy=dy, border_x=border_x, titlebar_y=titlebar_y, derived_at_ms=derived_at_ms)
+    return DecorationDeltaDict(
+        dx=dx,
+        dy=dy,
+        border_x=border_x,
+        titlebar_y=titlebar_y,
+        derived_at_ms=derived_at_ms,
+    )
 
 
 def make_window_selector_dict(
@@ -220,7 +241,10 @@ def make_window_selector_dict(
     if process_id is None and handle is None and title_contains is None and process_name is None:
         raise ValueError("at least one selector criterion must be provided")
     return WindowSelectorDict(
-        process_id=process_id, handle=handle, title_contains=title_contains, process_name=process_name
+        process_id=process_id,
+        handle=handle,
+        title_contains=title_contains,
+        process_name=process_name,
     )
 
 
@@ -250,13 +274,20 @@ def make_fake_topology(
             scale = dpi_scales[i]
         mon_bounds = make_bounds_dict(x=i * 1920, y=0, width=1920, height=1080, space="SCREEN")
         monitors.append(
-            make_monitor_info_dict(monitor_id="mon_" + str(i), bounds=mon_bounds, dpi_scale=scale, is_primary=(i == 0))
+            make_monitor_info_dict(
+                monitor_id="mon_" + str(i),
+                bounds=mon_bounds,
+                dpi_scale=scale,
+                is_primary=(i == 0),
+            )
         )
     windows: list[WindowInfoDict] = []
     for j in range(window_count):
         windows.append(
             make_window_info_dict(
-                handle=str(base_handle + j), process_id=base_pid + (j // 2), title="Window " + str(j + 1)
+                handle=str(base_handle + j),
+                process_id=base_pid + (j // 2),
+                title="Window " + str(j + 1),
             )
         )
     return FakeTopology(windows=windows, monitors=monitors)

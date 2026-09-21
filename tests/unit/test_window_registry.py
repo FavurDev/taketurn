@@ -7,11 +7,22 @@ from pathlib import Path
 
 import pytest
 
-from taketurn.errors import InputRejectedError, WindowNotFoundError, WindowOwnershipError
+from taketurn.errors import (
+    InputRejectedError,
+    WindowNotFoundError,
+    WindowOwnershipError,
+)
 from taketurn.models import SessionId
 from taketurn.window.adapters.base import BoundsPair, WindowAdapterError
 from taketurn.window.adapters.fake import FakeWindowAdapter
-from taketurn.window.models import Bounds, CoordinateSpace, MonitorInfo, Size, WindowInfo, WindowSelector
+from taketurn.window.models import (
+    Bounds,
+    CoordinateSpace,
+    MonitorInfo,
+    Size,
+    WindowInfo,
+    WindowSelector,
+)
 from taketurn.window.registry import WindowRegistry
 
 
@@ -27,7 +38,9 @@ def _info(handle: str, title: str, pid: int) -> WindowInfo:
     )
 
 
-def _bounds_pair(cx: int, cy: int, cw: int, ch: int, wx: int, wy: int, ww: int, wh: int) -> BoundsPair:
+def _bounds_pair(
+    cx: int, cy: int, cw: int, ch: int, wx: int, wy: int, ww: int, wh: int
+) -> BoundsPair:
     client = Bounds(x=cx, y=cy, width=cw, height=ch, space=CoordinateSpace.CLIENT)
     window = Bounds(x=wx, y=wy, width=ww, height=wh, space=CoordinateSpace.SCREEN)
     return BoundsPair(client=client, window=window)
@@ -40,7 +53,14 @@ def _monitor() -> MonitorInfo:
     )
 
 
-def _script(adapter: FakeWindowAdapter, handle: str, title: str, pid: int, pair: BoundsPair, dpi: float = 1.0) -> None:
+def _script(
+    adapter: FakeWindowAdapter,
+    handle: str,
+    title: str,
+    pid: int,
+    pair: BoundsPair,
+    dpi: float = 1.0,
+) -> None:
     adapter.add_window(_info(handle, title, pid), pair, dpi=dpi, monitor=_monitor())
 
 
@@ -121,7 +141,13 @@ def test_bind_no_matching_window_raises_not_found_error() -> None:
 def test_resolve_vanished_window_raises_not_found_error() -> None:
     # Arrange
     adapter = FakeWindowAdapter()
-    _script(adapter, "h_vanish", "Temporary Window", 3001, _bounds_pair(0, 0, 100, 100, 0, 0, 120, 130))
+    _script(
+        adapter,
+        "h_vanish",
+        "Temporary Window",
+        3001,
+        _bounds_pair(0, 0, 100, 100, 0, 0, 120, 130),
+    )
     registry = WindowRegistry(adapter=adapter)
     session_id = SessionId("sess_03")
     registry.bind(session_id, WindowSelector(handle="h_vanish"))
@@ -143,7 +169,13 @@ def test_resolve_vanished_window_raises_not_found_error() -> None:
 def test_resolve_title_mutation_immunity() -> None:
     # Arrange
     adapter = FakeWindowAdapter()
-    _script(adapter, "h_mut", "Document 1 - Notepad", 4001, _bounds_pair(0, 0, 100, 100, 0, 0, 120, 130))
+    _script(
+        adapter,
+        "h_mut",
+        "Document 1 - Notepad",
+        4001,
+        _bounds_pair(0, 0, 100, 100, 0, 0, 120, 130),
+    )
     registry = WindowRegistry(adapter=adapter)
     session_id = SessionId("sess_04")
     binding_orig = registry.bind(session_id, WindowSelector(handle="h_mut"))
@@ -160,7 +192,13 @@ def test_resolve_title_mutation_immunity() -> None:
 def test_unbind_idempotence_and_subsequent_resolve_refusal() -> None:
     # Arrange
     adapter = FakeWindowAdapter()
-    _script(adapter, "h_unbind", "Unbind App", 5001, _bounds_pair(0, 0, 100, 100, 0, 0, 120, 130))
+    _script(
+        adapter,
+        "h_unbind",
+        "Unbind App",
+        5001,
+        _bounds_pair(0, 0, 100, 100, 0, 0, 120, 130),
+    )
     registry = WindowRegistry(adapter=adapter)
     session_id = SessionId("sess_05")
     registry.bind(session_id, WindowSelector(handle="h_unbind"))
@@ -180,7 +218,14 @@ def test_unbind_idempotence_and_subsequent_resolve_refusal() -> None:
 def test_bind_derives_runtime_decoration_and_stores_binding() -> None:
     # Arrange
     adapter = FakeWindowAdapter()
-    _script(adapter, "h_bind", "Bind App", 6001, _bounds_pair(10, 40, 500, 400, 0, 0, 522, 456), dpi=1.5)
+    _script(
+        adapter,
+        "h_bind",
+        "Bind App",
+        6001,
+        _bounds_pair(10, 40, 500, 400, 0, 0, 522, 456),
+        dpi=1.5,
+    )
     registry = WindowRegistry(adapter=adapter)
     session_id = SessionId("sess_06")
     # Act
@@ -199,7 +244,13 @@ def test_bind_derives_runtime_decoration_and_stores_binding() -> None:
 def test_refresh_bounds_updates_binding_and_decoration() -> None:
     # Arrange
     adapter = FakeWindowAdapter()
-    _script(adapter, "h_refresh", "Refresh App", 7001, _bounds_pair(0, 0, 100, 100, 0, 0, 120, 130))
+    _script(
+        adapter,
+        "h_refresh",
+        "Refresh App",
+        7001,
+        _bounds_pair(0, 0, 100, 100, 0, 0, 120, 130),
+    )
     registry = WindowRegistry(adapter=adapter)
     session_id = SessionId("sess_07")
     registry.bind(session_id, WindowSelector(handle="h_refresh"))
@@ -216,7 +267,9 @@ def test_refresh_bounds_updates_binding_and_decoration() -> None:
     assert registry._bindings[session_id] == updated
 
 
-def test_adapter_error_wrapping_preserves_origin(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_adapter_error_wrapping_preserves_origin(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     # Arrange
     adapter = FakeWindowAdapter()
     origin = RuntimeError("underlying OS driver failure")
@@ -248,10 +301,14 @@ def test_ast_no_globals_audit_compliance() -> None:
     for stmt in tree.body:
         if isinstance(stmt, ast.Assign):
             for target in stmt.targets:
-                if isinstance(target, ast.Name) and isinstance(stmt.value, (ast.Dict, ast.List, ast.Set)):
+                if isinstance(target, ast.Name) and isinstance(
+                    stmt.value, (ast.Dict, ast.List, ast.Set)
+                ):
                     violations.append(f"mutable global {target.id}")
         elif isinstance(stmt, ast.AnnAssign):
-            if isinstance(stmt.target, ast.Name) and isinstance(stmt.value, (ast.Dict, ast.List, ast.Set)):
+            if isinstance(stmt.target, ast.Name) and isinstance(
+                stmt.value, (ast.Dict, ast.List, ast.Set)
+            ):
                 violations.append(f"mutable global {stmt.target.id}")
     # Assert
     assert violations == []
@@ -348,10 +405,18 @@ def test_bind_bounds_taketurn_passthrough(monkeypatch: pytest.MonkeyPatch) -> No
     assert exc_info.value is sentinel
 
 
-def test_resolve_is_alive_wrap_preserves_origin(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_resolve_is_alive_wrap_preserves_origin(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     # Arrange
     adapter = FakeWindowAdapter()
-    _script(adapter, "h_riw", "Alive Wrap", 8201, _bounds_pair(0, 0, 100, 100, 0, 0, 120, 130))
+    _script(
+        adapter,
+        "h_riw",
+        "Alive Wrap",
+        8201,
+        _bounds_pair(0, 0, 100, 100, 0, 0, 120, 130),
+    )
     registry = WindowRegistry(adapter=adapter)
     session_id = SessionId("sess_riw")
     registry.bind(session_id, WindowSelector(handle="h_riw"))
@@ -373,7 +438,13 @@ def test_resolve_is_alive_wrap_preserves_origin(monkeypatch: pytest.MonkeyPatch)
 def test_resolve_is_alive_taketurn_passthrough(monkeypatch: pytest.MonkeyPatch) -> None:
     # Arrange
     adapter = FakeWindowAdapter()
-    _script(adapter, "h_rip", "Alive Pass", 8202, _bounds_pair(0, 0, 100, 100, 0, 0, 120, 130))
+    _script(
+        adapter,
+        "h_rip",
+        "Alive Pass",
+        8202,
+        _bounds_pair(0, 0, 100, 100, 0, 0, 120, 130),
+    )
     registry = WindowRegistry(adapter=adapter)
     session_id = SessionId("sess_rip")
     registry.bind(session_id, WindowSelector(handle="h_rip"))
@@ -390,10 +461,18 @@ def test_resolve_is_alive_taketurn_passthrough(monkeypatch: pytest.MonkeyPatch) 
     assert exc_info.value is sentinel
 
 
-def test_resolve_bounds_vanished_maps_to_not_found(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_resolve_bounds_vanished_maps_to_not_found(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     # Arrange
     adapter = FakeWindowAdapter()
-    _script(adapter, "h_rbv", "Bounds Vanish", 8203, _bounds_pair(0, 0, 100, 100, 0, 0, 120, 130))
+    _script(
+        adapter,
+        "h_rbv",
+        "Bounds Vanish",
+        8203,
+        _bounds_pair(0, 0, 100, 100, 0, 0, 120, 130),
+    )
     registry = WindowRegistry(adapter=adapter)
     session_id = SessionId("sess_rbv")
     registry.bind(session_id, WindowSelector(handle="h_rbv"))
@@ -416,7 +495,13 @@ def test_resolve_bounds_vanished_maps_to_not_found(monkeypatch: pytest.MonkeyPat
 def test_resolve_bounds_taketurn_passthrough(monkeypatch: pytest.MonkeyPatch) -> None:
     # Arrange
     adapter = FakeWindowAdapter()
-    _script(adapter, "h_rbp", "Bounds Pass", 8204, _bounds_pair(0, 0, 100, 100, 0, 0, 120, 130))
+    _script(
+        adapter,
+        "h_rbp",
+        "Bounds Pass",
+        8204,
+        _bounds_pair(0, 0, 100, 100, 0, 0, 120, 130),
+    )
     registry = WindowRegistry(adapter=adapter)
     session_id = SessionId("sess_rbp")
     registry.bind(session_id, WindowSelector(handle="h_rbp"))
@@ -436,7 +521,13 @@ def test_resolve_bounds_taketurn_passthrough(monkeypatch: pytest.MonkeyPatch) ->
 def test_resolve_bounds_wrap_preserves_origin(monkeypatch: pytest.MonkeyPatch) -> None:
     # Arrange
     adapter = FakeWindowAdapter()
-    _script(adapter, "h_rbw", "Bounds Wrap", 8205, _bounds_pair(0, 0, 100, 100, 0, 0, 120, 130))
+    _script(
+        adapter,
+        "h_rbw",
+        "Bounds Wrap",
+        8205,
+        _bounds_pair(0, 0, 100, 100, 0, 0, 120, 130),
+    )
     registry = WindowRegistry(adapter=adapter)
     session_id = SessionId("sess_rbw")
     registry.bind(session_id, WindowSelector(handle="h_rbw"))
@@ -471,10 +562,18 @@ def test_refresh_bounds_unbound_refusal_zero_dispatch() -> None:
     assert len(adapter.dispatch_log()) == 0
 
 
-def test_refresh_is_alive_wrap_preserves_origin(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_refresh_is_alive_wrap_preserves_origin(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     # Arrange
     adapter = FakeWindowAdapter()
-    _script(adapter, "h_fiw", "Refresh Alive Wrap", 8301, _bounds_pair(0, 0, 100, 100, 0, 0, 120, 130))
+    _script(
+        adapter,
+        "h_fiw",
+        "Refresh Alive Wrap",
+        8301,
+        _bounds_pair(0, 0, 100, 100, 0, 0, 120, 130),
+    )
     registry = WindowRegistry(adapter=adapter)
     session_id = SessionId("sess_fiw")
     registry.bind(session_id, WindowSelector(handle="h_fiw"))
@@ -496,7 +595,13 @@ def test_refresh_is_alive_wrap_preserves_origin(monkeypatch: pytest.MonkeyPatch)
 def test_refresh_is_alive_taketurn_passthrough(monkeypatch: pytest.MonkeyPatch) -> None:
     # Arrange
     adapter = FakeWindowAdapter()
-    _script(adapter, "h_fip", "Refresh Alive Pass", 8302, _bounds_pair(0, 0, 100, 100, 0, 0, 120, 130))
+    _script(
+        adapter,
+        "h_fip",
+        "Refresh Alive Pass",
+        8302,
+        _bounds_pair(0, 0, 100, 100, 0, 0, 120, 130),
+    )
     registry = WindowRegistry(adapter=adapter)
     session_id = SessionId("sess_fip")
     registry.bind(session_id, WindowSelector(handle="h_fip"))
@@ -516,7 +621,13 @@ def test_refresh_is_alive_taketurn_passthrough(monkeypatch: pytest.MonkeyPatch) 
 def test_refresh_vanished_window_raises_not_found() -> None:
     # Arrange
     adapter = FakeWindowAdapter()
-    _script(adapter, "h_fvan", "Vanish Refresh", 8303, _bounds_pair(0, 0, 100, 100, 0, 0, 120, 130))
+    _script(
+        adapter,
+        "h_fvan",
+        "Vanish Refresh",
+        8303,
+        _bounds_pair(0, 0, 100, 100, 0, 0, 120, 130),
+    )
     registry = WindowRegistry(adapter=adapter)
     session_id = SessionId("sess_fvan")
     registry.bind(session_id, WindowSelector(handle="h_fvan"))
@@ -531,10 +642,18 @@ def test_refresh_vanished_window_raises_not_found() -> None:
     assert exc_info.value.last_known_title == "Vanish Refresh"
 
 
-def test_refresh_bounds_vanished_maps_to_not_found(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_refresh_bounds_vanished_maps_to_not_found(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     # Arrange
     adapter = FakeWindowAdapter()
-    _script(adapter, "h_fbv", "Refresh Bounds Vanish", 8304, _bounds_pair(0, 0, 100, 100, 0, 0, 120, 130))
+    _script(
+        adapter,
+        "h_fbv",
+        "Refresh Bounds Vanish",
+        8304,
+        _bounds_pair(0, 0, 100, 100, 0, 0, 120, 130),
+    )
     registry = WindowRegistry(adapter=adapter)
     session_id = SessionId("sess_fbv")
     registry.bind(session_id, WindowSelector(handle="h_fbv"))
@@ -557,7 +676,13 @@ def test_refresh_bounds_vanished_maps_to_not_found(monkeypatch: pytest.MonkeyPat
 def test_refresh_bounds_taketurn_passthrough(monkeypatch: pytest.MonkeyPatch) -> None:
     # Arrange
     adapter = FakeWindowAdapter()
-    _script(adapter, "h_fbp", "Refresh Bounds Pass", 8305, _bounds_pair(0, 0, 100, 100, 0, 0, 120, 130))
+    _script(
+        adapter,
+        "h_fbp",
+        "Refresh Bounds Pass",
+        8305,
+        _bounds_pair(0, 0, 100, 100, 0, 0, 120, 130),
+    )
     registry = WindowRegistry(adapter=adapter)
     session_id = SessionId("sess_fbp")
     registry.bind(session_id, WindowSelector(handle="h_fbp"))
@@ -577,7 +702,13 @@ def test_refresh_bounds_taketurn_passthrough(monkeypatch: pytest.MonkeyPatch) ->
 def test_refresh_bounds_wrap_preserves_origin(monkeypatch: pytest.MonkeyPatch) -> None:
     # Arrange
     adapter = FakeWindowAdapter()
-    _script(adapter, "h_fbw", "Refresh Bounds Wrap", 8306, _bounds_pair(0, 0, 100, 100, 0, 0, 120, 130))
+    _script(
+        adapter,
+        "h_fbw",
+        "Refresh Bounds Wrap",
+        8306,
+        _bounds_pair(0, 0, 100, 100, 0, 0, 120, 130),
+    )
     registry = WindowRegistry(adapter=adapter)
     session_id = SessionId("sess_fbw")
     registry.bind(session_id, WindowSelector(handle="h_fbw"))

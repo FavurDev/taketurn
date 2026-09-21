@@ -297,9 +297,7 @@ def capture_window_client_area(hwnd: int) -> CaptureResult:
     width = rect.right - rect.left
     height = rect.bottom - rect.top
     if width <= 0 or height <= 0:
-        return CaptureResult(
-            ok=False, error=f"Invalid client dimensions: {width}x{height}"
-        )
+        return CaptureResult(ok=False, error=f"Invalid client dimensions: {width}x{height}")
     hdc_src = 0
     hdc_mem = 0
     hbm = 0
@@ -327,9 +325,7 @@ def capture_window_client_area(hwnd: int) -> CaptureResult:
         bmi.bmiHeader.biCompression = 0
         bmi.bmiHeader.biSizeImage = width * height * 4
         pixel_buffer = (ctypes.c_ubyte * (width * height * 4))()
-        lines = gdi32.GetDIBits(
-            hdc_mem, hbm, 0, height, pixel_buffer, ctypes.byref(bmi), 0
-        )
+        lines = gdi32.GetDIBits(hdc_mem, hbm, 0, height, pixel_buffer, ctypes.byref(bmi), 0)
         if lines != height:
             raise OSError("GetDIBits failed to copy all scanlines")
         elapsed_ms = (time.perf_counter() - start) * 1000.0
@@ -457,17 +453,11 @@ def run_probe() -> int:
             print(verdict)
             return 1
         print(
-            format_verdict(
-                API_CHAIN, "OK", result.elapsed_ms, modality, "none", "pattern verified"
-            )
+            format_verdict(API_CHAIN, "OK", result.elapsed_ms, modality, "none", "pattern verified")
         )
         return 0
     except Exception as err:
-        print(
-            format_verdict(
-                API_CHAIN, "FAIL", 0.0, modality, "none", f"Capture failed: {err}"
-            )
-        )
+        print(format_verdict(API_CHAIN, "FAIL", 0.0, modality, "none", f"Capture failed: {err}"))
         return 1
     finally:
         try:

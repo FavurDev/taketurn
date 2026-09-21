@@ -55,9 +55,7 @@ def test_cleanup_warning_round_trip_and_guards() -> None:
             {"schema_version": 9, "kind": "TASK", "handle": "h", "message": "m"}
         )
     with pytest.raises(ValueError):
-        CleanupWarning.from_dict(
-            {"schema_version": 1, "kind": 5, "handle": "h", "message": "m"}
-        )
+        CleanupWarning.from_dict({"schema_version": 1, "kind": 5, "handle": "h", "message": "m"})
     with pytest.raises(ValueError):
         CleanupWarning.from_dict(
             {"schema_version": 1, "kind": "NOPE", "handle": "h", "message": "m"}
@@ -67,9 +65,7 @@ def test_cleanup_warning_round_trip_and_guards() -> None:
             {"schema_version": 1, "kind": "TASK", "handle": "", "message": "m"}
         )
     with pytest.raises(ValueError):
-        CleanupWarning.from_dict(
-            {"schema_version": 1, "kind": "TASK", "handle": "h", "message": 7}
-        )
+        CleanupWarning.from_dict({"schema_version": 1, "kind": "TASK", "handle": "h", "message": 7})
 
 
 def test_session_summary_round_trip_and_guards() -> None:
@@ -219,21 +215,15 @@ def test_close_report_round_trip_and_guards() -> None:
     with pytest.raises(ValueError):
         CloseReport.from_dict({"schema_version": 1, "session_id": ""})
     with pytest.raises(ValueError):
-        CloseReport.from_dict(
-            {"schema_version": 1, "session_id": "s", "already_closed": "yes"}
-        )
+        CloseReport.from_dict({"schema_version": 1, "session_id": "s", "already_closed": "yes"})
     with pytest.raises(ValueError):
         CloseReport.from_dict({"schema_version": 1, "session_id": "s", "released": "a"})
     with pytest.raises(ValueError):
-        CloseReport.from_dict(
-            {"schema_version": 1, "session_id": "s", "released": ["a", 5]}
-        )
+        CloseReport.from_dict({"schema_version": 1, "session_id": "s", "released": ["a", 5]})
     with pytest.raises(ValueError):
         CloseReport.from_dict({"schema_version": 1, "session_id": "s", "warnings": "w"})
     with pytest.raises(ValueError):
-        CloseReport.from_dict(
-            {"schema_version": 1, "session_id": "s", "warnings": ["w"]}
-        )
+        CloseReport.from_dict({"schema_version": 1, "session_id": "s", "warnings": ["w"]})
 
 
 def test_getattr_operation_timing_and_error() -> None:

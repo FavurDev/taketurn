@@ -296,22 +296,16 @@ def enumerate_x11_windows(
                             ctypes.POINTER(_Attr),
                         ]
                         x11.XGetWindowAttributes.restype = ctypes.c_int
-                        status = x11.XGetWindowAttributes(
-                            display, win_handle, ctypes.byref(attr)
-                        )
+                        status = x11.XGetWindowAttributes(display, win_handle, ctypes.byref(attr))
                         if status == 0 or int(attr.map_state) != 2:  # 2 == IsViewable
                             return None
                     except Exception:
                         pass
                 title = ""
                 try:
-                    title = _get_text_prop(
-                        display, x11, win_handle, atom_net_name, atom_utf8
-                    )
+                    title = _get_text_prop(display, x11, win_handle, atom_net_name, atom_utf8)
                     if not title:
-                        title = _get_text_prop(
-                            display, x11, win_handle, atom_wm_name, 0
-                        )
+                        title = _get_text_prop(display, x11, win_handle, atom_wm_name, 0)
                 except Exception:
                     title = title or ""
                 class_name = ""
@@ -333,9 +327,7 @@ def enumerate_x11_windows(
                         x11.XGetClassHint.restype = ctypes.c_int
                         if x11.XGetClassHint(display, win_handle, ctypes.byref(hint)):
                             if hint.res_class:
-                                class_name = hint.res_class.decode(
-                                    "utf-8", errors="replace"
-                                )
+                                class_name = hint.res_class.decode("utf-8", errors="replace")
                             if hint.res_name:
                                 x11.XFree(hint.res_name)
                             if hint.res_class:
@@ -408,9 +400,7 @@ def enumerate_x11_windows(
             pass
 
 
-def _get_window_list_prop(
-    display: object, x11: object, root: int, atom: int
-) -> List[int]:
+def _get_window_list_prop(display: object, x11: object, root: int, atom: int) -> List[int]:
     actual_type = ctypes.c_ulong(0)
     actual_format = ctypes.c_int(0)
     n_items = ctypes.c_ulong(0)
@@ -445,9 +435,7 @@ def _get_window_list_prop(
             pass
 
 
-def _get_text_prop(
-    display: object, x11: object, win: int, atom: int, req_type: int
-) -> str:
+def _get_text_prop(display: object, x11: object, win: int, atom: int, req_type: int) -> str:
     actual_type = ctypes.c_ulong(0)
     actual_format = ctypes.c_int(0)
     n_items = ctypes.c_ulong(0)
@@ -594,10 +582,7 @@ def verify_identity_stability(
     except Exception as exc:
         return (
             False,
-            "Failed to apply new title to window handle "
-            + str(initial_handle)
-            + ": "
-            + str(exc),
+            "Failed to apply new title to window handle " + str(initial_handle) + ": " + str(exc),
         )
     matched = None
     for win in recheck:
@@ -645,9 +630,7 @@ def run_probe(argv: Optional[List[str]] = None) -> int:
         print(err_verdict, file=sys.stderr)
         return 3
     detected = (
-        config.session_override
-        if config.session_override is not None
-        else detect_session_type()
+        config.session_override if config.session_override is not None else detect_session_type()
     )
     is_windows = sys.platform == "win32"
     print("=== TakeTurn Phase 1: Linux Window Enumeration & Stable Identity Probe ===")

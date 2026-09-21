@@ -13,7 +13,13 @@ from typing import ClassVar, Literal, Protocol, runtime_checkable
 
 from taketurn.capabilities import Capability, CapabilityRecord
 from taketurn.errors import TakeTurnError
-from taketurn.window.models import Bounds, CapturedImage, MonitorInfo, WindowInfo, WindowSelector
+from taketurn.window.models import (
+    Bounds,
+    CapturedImage,
+    MonitorInfo,
+    WindowInfo,
+    WindowSelector,
+)
 
 
 class KeyAction(enum.Enum):
@@ -128,6 +134,7 @@ class WindowPlatformAdapter(Protocol):
 
     def capability_profile(self) -> AdapterCapabilityProfile:
         """Return the adapter honesty profile; never raises."""
+
     def enumerate_windows(self, selector: WindowSelector | None = None) -> list[WindowInfo]:
         """List visible windows matching the selector.
 
@@ -141,16 +148,22 @@ class WindowPlatformAdapter(Protocol):
             CapabilityUnavailableError: TT-090 refusal where enumeration is
                 unavailable on the backend (e.g. Wayland BLOCKED).
         """
+
     def get_bounds(self, handle: str) -> BoundsPair:
         """Return client/window bounds; raises WindowNotFoundError when stale."""
+
     def is_alive(self, handle: str) -> bool:
         """Report handle liveness; never raises, False when stale."""
+
     def is_renderable(self, handle: str) -> bool:
         """Report render readiness; never raises, False when stale."""
+
     def focus_once(self, handle: str) -> bool:
         """Attempt focus exactly once; never raises, no retry."""
+
     def send_key(self, handle: str, key: str, action: KeyAction) -> None:
         """Send one key action; no focus verification, no bounds check."""
+
     def send_pointer(
         self,
         handle: str,
@@ -160,14 +173,19 @@ class WindowPlatformAdapter(Protocol):
         scroll_delta: int = 0,
     ) -> None:
         """Send one pointer action; no focus verification, no bounds check."""
+
     def capture_client_area(self, handle: str, region: Bounds | None = None) -> CapturedImage:
         """Capture client pixels; raises ObservationError on backend failure."""
+
     def dpi_scale(self, handle: str) -> float:
         """Return DPI scale; raises WindowNotFoundError when stale."""
+
     def monitor_of(self, handle: str) -> MonitorInfo:
         """Return owning monitor; raises WindowNotFoundError when stale."""
+
     def desired_error_type(self) -> type[Exception]:
         """Return the base error class desired by this adapter backend."""
+
     def spawn_error_type(self, origin_type: type[Exception]) -> type[Exception]:
         """Spawn or return a derived error class combining WindowAdapterError and origin_type."""
 
@@ -213,7 +231,11 @@ def fresh_error_type(adapter: WindowPlatformAdapter, origin: Exception) -> type[
     spawned = adapter.spawn_error_type(type(origin))
     if spawned is not None:
         return spawned
-    return type(f"WindowAdapterError_{type(origin).__name__}", (WindowAdapterError, type(origin)), {})
+    return type(
+        f"WindowAdapterError_{type(origin).__name__}",
+        (WindowAdapterError, type(origin)),
+        {},
+    )
 
 
 def wrap_adapter_error(adapter: WindowPlatformAdapter, origin: Exception) -> Exception:

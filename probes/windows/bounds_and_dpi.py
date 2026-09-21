@@ -87,9 +87,7 @@ def _load_win32() -> tuple[typing.Any, typing.Any]:
             file=sys.stderr,
         )
         u32 = (
-            ctypes.windll.user32
-            if hasattr(ctypes, "windll")
-            else typing.cast(typing.Any, object())
+            ctypes.windll.user32 if hasattr(ctypes, "windll") else typing.cast(typing.Any, object())
         )
     try:
         shc = ctypes.WinDLL("shcore", use_last_error=True)  # type: ignore[attr-defined]
@@ -174,9 +172,7 @@ def init_dpi_awareness() -> str:
         Awareness mode description string.
     """
     try:
-        result = user32.SetProcessDpiAwarenessContext(
-            DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2
-        )
+        result = user32.SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2)
         if result:
             return "Per-Monitor v2 (SetProcessDpiAwarenessContext)"
         raise OSError("SetProcessDpiAwarenessContext returned False")
@@ -186,9 +182,7 @@ def init_dpi_awareness() -> str:
         shcore.SetProcessDpiAwareness(PROCESS_PER_MONITOR_DPI_AWARE)
         return "Per-Monitor v1 (shcore.SetProcessDpiAwareness)"
     except Exception as err:  # shcore missing; fall through to System aware
-        print(
-            f"NOTE: Per-Monitor v1 unavailable ({err}); trying System", file=sys.stderr
-        )
+        print(f"NOTE: Per-Monitor v1 unavailable ({err}); trying System", file=sys.stderr)
     try:
         user32.SetProcessDPIAware()
     except Exception as err:  # last resort failed; still return a mode string
@@ -365,9 +359,7 @@ def measure_dpi(hwnd: int) -> dict:
     if not dpi_value:
         dpi_value = 96
     scale = dpi_value / 96.0
-    verdict = (
-        f"DPI_AWARENESS: GetDpiForWindow -> OK (DPI={dpi_value}, scale={scale:.2f}x)"
-    )
+    verdict = f"DPI_AWARENESS: GetDpiForWindow -> OK (DPI={dpi_value}, scale={scale:.2f}x)"
     return {"dpi_value": dpi_value, "scale_factor": scale, "verdict": verdict}
 
 

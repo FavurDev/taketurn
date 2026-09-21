@@ -25,9 +25,7 @@ class RegressionAppTarget:
         """Return required capabilities (none)."""
         return frozenset()
 
-    async def execute(
-        self, op: str, payload: Mapping[str, object]
-    ) -> Mapping[str, object]:
+    async def execute(self, op: str, payload: Mapping[str, object]) -> Mapping[str, object]:
         """Execute a regression step and report OK status."""
         return {"status": "OK", "op": op, "step": payload.get("step")}
 
@@ -66,9 +64,7 @@ def main() -> int:
         # [PHASE 6 NOT YET AVAILABLE]: finalize run package
         # [PHASE 8 NOT YET AVAILABLE]: generate standalone pytest regression suite
         close_report = sessions.close(session_id=session_id)
-        print(
-            f"[WORKFLOW 4] Test session finalized. Warnings: {len(close_report.warnings)}"
-        )
+        print(f"[WORKFLOW 4] Test session finalized. Warnings: {len(close_report.warnings)}")
         client.shutdown()
     return 0
 

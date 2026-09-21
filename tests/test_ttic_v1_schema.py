@@ -46,9 +46,7 @@ def load_schema() -> dict:
 def get_def_validator(def_name: str):
     """Return a validator bound to schema $defs/def_name via $ref."""
     schema = load_schema()
-    assert (
-        Draft202012Validator is not None
-    ), "jsonschema Draft202012Validator unavailable"
+    assert Draft202012Validator is not None, "jsonschema Draft202012Validator unavailable"
     ref_schema = {"$ref": f"#/$defs/{def_name}", "$defs": schema.get("$defs", {})}
     # Merge root $schema dialect hint if present.
     if "$schema" in schema:
@@ -234,9 +232,7 @@ def test_09_error_envelopes_six_codes_enum():
     code_results = [
         len(
             list(
-                val.iter_errors(
-                    {"jsonrpc": "2.0", "id": 1, "error": {"code": c, "message": "msg"}}
-                )
+                val.iter_errors({"jsonrpc": "2.0", "id": 1, "error": {"code": c, "message": "msg"}})
             )
         )
         == 0

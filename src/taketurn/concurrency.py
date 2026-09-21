@@ -67,9 +67,7 @@ class _FifoLock:
 class CancelScope:
     """Session-scoped cancellation boundary handle."""
 
-    def __init__(
-        self, session_id: SessionId, coordinator: ConcurrencyCoordinator
-    ) -> None:
+    def __init__(self, session_id: SessionId, coordinator: ConcurrencyCoordinator) -> None:
         """Store session identity, coordinator back-reference, and empty task set.
 
         Args:
@@ -167,9 +165,7 @@ class ConcurrencyCoordinator:
         self._cancel_scopes: dict[SessionId, CancelScope] = {}
         self._table_lock: asyncio.Lock = asyncio.Lock()
 
-    def target_lock(
-        self, target_key: str
-    ) -> contextlib.AbstractAsyncContextManager[None]:
+    def target_lock(self, target_key: str) -> contextlib.AbstractAsyncContextManager[None]:
         """Serialize operations on equal target_key values in FIFO order.
 
         Args:
@@ -201,10 +197,7 @@ class ConcurrencyCoordinator:
             if acquired:
                 lock_entry.release()
                 async with self._table_lock:
-                    if (
-                        lock_entry.is_idle()
-                        and self._target_locks.get(target_key) is lock_entry
-                    ):
+                    if lock_entry.is_idle() and self._target_locks.get(target_key) is lock_entry:
                         del self._target_locks[target_key]
 
     def cancel_scope(
@@ -226,9 +219,7 @@ class ConcurrencyCoordinator:
         return self._cancel_scope_cm(session_id)
 
     @contextlib.asynccontextmanager
-    async def _cancel_scope_cm(
-        self, session_id: SessionId
-    ) -> AsyncIterator[CancelScope]:
+    async def _cancel_scope_cm(self, session_id: SessionId) -> AsyncIterator[CancelScope]:
         async with self._table_lock:
             scope = self._cancel_scopes.get(session_id)
             if scope is None:

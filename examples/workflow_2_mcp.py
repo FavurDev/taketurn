@@ -27,9 +27,7 @@ def main() -> int:
             secret_ref="env:MCP_API_KEY",
             protocol_version="2026-07-28",
         )
-        registered_id = client.connections.register(
-            definition=definition, replace=False
-        )
+        registered_id = client.connections.register(definition=definition, replace=False)
         print(f"[WORKFLOW 2] Registered MCP connection definition: {registered_id}")
         retrieved_def = client.connections.get(connection_id=registered_id)
         print(f"[WORKFLOW 2] Retrieved connection name: {retrieved_def.name}")

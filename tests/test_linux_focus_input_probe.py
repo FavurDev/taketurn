@@ -158,9 +158,7 @@ def test_wayland_definite_blocked_verdicts():
     probe = _load_probe()
     # Act / Assert
     for axis in ("FOCUS_MANAGEMENT", "KEYBOARD_INJECTION", "POINTER_INJECTION"):
-        v = probe.derive_verdict(
-            axis, "wayland", False, "Wayland compositor security policy"
-        )
+        v = probe.derive_verdict(axis, "wayland", False, "Wayland compositor security policy")
         assert v["verdict"] == "BLOCKED"
         assert "compositor" in v["limitations"].lower()
 

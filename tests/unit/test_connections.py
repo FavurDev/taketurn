@@ -136,9 +136,7 @@ def test_register_unknown_transport_raises_value_error_before_storage(
     bad_transport = cast("Literal['streamable_http', 'stdio']", "http_sse")
     bad_def = _make_definition(transport=bad_transport)
     # Act & Assert
-    with pytest.raises(
-        ValueError, match="transport must be 'streamable_http' or 'stdio'"
-    ):
+    with pytest.raises(ValueError, match="transport must be 'streamable_http' or 'stdio'"):
         reg.register(bad_def)
     assert mock_id_source.calls == 0
     assert storage.list_json("connections") == []

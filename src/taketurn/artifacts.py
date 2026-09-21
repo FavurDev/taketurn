@@ -56,9 +56,7 @@ class StorageManager:
         else:
             existing = self.read_json("layout.json")
             existing_version = existing.get("layout_version")
-            if not isinstance(existing_version, int) or isinstance(
-                existing_version, bool
-            ):
+            if not isinstance(existing_version, int) or isinstance(existing_version, bool):
                 raise SchemaVersionError(existing_version, self.LAYOUT_VERSION)  # type: ignore[arg-type]
             if existing_version > self.LAYOUT_VERSION:
                 raise SchemaVersionError(existing_version, self.LAYOUT_VERSION)
@@ -86,12 +84,8 @@ class StorageManager:
             StorageContainmentError: If the resolved path escapes storage_root.
         """
         if not isinstance(relative_path, (str, Path)):
-            raise StorageContainmentError(
-                cast("str", relative_path), self._storage_root
-            )
-        cand_path = (
-            relative_path if isinstance(relative_path, Path) else Path(relative_path)
-        )
+            raise StorageContainmentError(cast("str", relative_path), self._storage_root)
+        cand_path = relative_path if isinstance(relative_path, Path) else Path(relative_path)
         if cand_path.is_absolute():
             target_path = cand_path
         else:
@@ -102,9 +96,7 @@ class StorageManager:
             raise StorageContainmentError(relative_path, self._storage_root)
         return resolved_path
 
-    def write_json(
-        self, relative_path: Path | str, payload: Mapping[str, object]
-    ) -> Path:
+    def write_json(self, relative_path: Path | str, payload: Mapping[str, object]) -> Path:
         """Atomically write a JSON payload to a containment-checked path.
 
         Args:

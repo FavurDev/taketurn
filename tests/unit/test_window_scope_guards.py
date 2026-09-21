@@ -46,7 +46,12 @@ ALLOWED_ADAPTER_IMPORT_ROOTS = frozenset(
 FORBIDDEN_ADAPTER_IMPORTS = frozenset({"taketurn.window.registry", "taketurn.window.target"})
 
 FOREGROUND_TOKENS = frozenset(
-    {"get_foreground_window", "get_active_window", "foreground_fallback", "active_window_fallback"}
+    {
+        "get_foreground_window",
+        "get_active_window",
+        "foreground_fallback",
+        "active_window_fallback",
+    }
 )
 
 PHASE6_TOKENS = frozenset({"video_stream", "frame_sequence", "replay_session", "run_package"})
@@ -54,14 +59,18 @@ PHASE6_TOKENS = frozenset({"video_stream", "frame_sequence", "replay_session", "
 
 def _numeric_value(node: ast.AST) -> int | float | None:
     # Arrange/Act helpers: unwrap negative literals (UnaryOp) to values.
-    if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)) and not isinstance(
-        node.value, bool
+    if (
+        isinstance(node, ast.Constant)
+        and isinstance(node.value, (int, float))
+        and not isinstance(node.value, bool)
     ):
         return node.value
     if isinstance(node, ast.UnaryOp) and isinstance(node.op, (ast.UAdd, ast.USub)):
         inner = node.operand
-        if isinstance(inner, ast.Constant) and isinstance(inner.value, (int, float)) and not isinstance(
-            inner.value, bool
+        if (
+            isinstance(inner, ast.Constant)
+            and isinstance(inner.value, (int, float))
+            and not isinstance(inner.value, bool)
         ):
             return inner.value if isinstance(node.op, ast.UAdd) else -inner.value
     return None
@@ -86,7 +95,9 @@ def audit_no_mutable_globals(source_code: str, file_path: str) -> list[str]:
     for stmt in tree.body:
         if isinstance(stmt, ast.Assign):
             for target in stmt.targets:
-                if isinstance(target, ast.Name) and isinstance(stmt.value, (ast.Dict, ast.List, ast.Set)):
+                if isinstance(target, ast.Name) and isinstance(
+                    stmt.value, (ast.Dict, ast.List, ast.Set)
+                ):
                     if target.id.startswith("__") and target.id.endswith("__"):
                         continue
                     violations.append(f"{file_path}:{stmt.lineno}: mutable global '{target.id}'")
@@ -114,12 +125,16 @@ def scan_adapter_imports(py_file: Path) -> list[str]:
                     alias.name == root or alias.name.startswith(root + ".")
                     for root in FORBIDDEN_ADAPTER_IMPORTS
                 ):
-                    violations.append(f"{py_file}:{node.lineno}: forbidden adapter import '{alias.name}'")
+                    violations.append(
+                        f"{py_file}:{node.lineno}: forbidden adapter import '{alias.name}'"
+                    )
                 elif not any(
                     alias.name == root or alias.name.startswith(root + ".")
                     for root in ALLOWED_ADAPTER_IMPORT_ROOTS
                 ):
-                    violations.append(f"{py_file}:{node.lineno}: unapproved adapter import '{alias.name}'")
+                    violations.append(
+                        f"{py_file}:{node.lineno}: unapproved adapter import '{alias.name}'"
+                    )
         elif isinstance(node, ast.ImportFrom):
             if node.module is None:
                 continue
@@ -127,12 +142,16 @@ def scan_adapter_imports(py_file: Path) -> list[str]:
                 node.module == root or node.module.startswith(root + ".")
                 for root in FORBIDDEN_ADAPTER_IMPORTS
             ):
-                violations.append(f"{py_file}:{node.lineno}: forbidden adapter import from '{node.module}'")
+                violations.append(
+                    f"{py_file}:{node.lineno}: forbidden adapter import from '{node.module}'"
+                )
             elif not any(
                 node.module == root or node.module.startswith(root + ".")
                 for root in ALLOWED_ADAPTER_IMPORT_ROOTS
             ):
-                violations.append(f"{py_file}:{node.lineno}: unapproved adapter import from '{node.module}'")
+                violations.append(
+                    f"{py_file}:{node.lineno}: unapproved adapter import from '{node.module}'"
+                )
     return violations
 
 
@@ -155,7 +174,9 @@ def test_window_sources_no_hardcoded_numeric_constants() -> None:
     violations: list[str] = []
     for py_file in sorted(WINDOW_DIR.rglob("*.py")):
         violations.extend(
-            scan_window_source_for_numeric_constants(py_file.read_text(encoding="utf-8"), str(py_file))
+            scan_window_source_for_numeric_constants(
+                py_file.read_text(encoding="utf-8"), str(py_file)
+            )
         )
     # Assert
     assert violations == [], "Hardcoded numeric constants found:\n" + "\n".join(violations)
@@ -167,7 +188,9 @@ def test_window_package_no_mutable_globals() -> None:
     # Act
     violations: list[str] = []
     for py_file in sorted(WINDOW_DIR.rglob("*.py")):
-        violations.extend(audit_no_mutable_globals(py_file.read_text(encoding="utf-8"), str(py_file)))
+        violations.extend(
+            audit_no_mutable_globals(py_file.read_text(encoding="utf-8"), str(py_file))
+        )
     # Assert
     assert violations == [], "Mutable globals found:\n" + "\n".join(violations)
 
@@ -217,9 +240,13 @@ def test_probes_isolation() -> None:
             if isinstance(node, ast.Import):
                 for alias in node.names:
                     if alias.name == "taketurn" or alias.name.startswith("taketurn."):
-                        violations.append(f"{py_file}:{node.lineno}: probe imports src '{alias.name}'")
+                        violations.append(
+                            f"{py_file}:{node.lineno}: probe imports src '{alias.name}'"
+                        )
             elif isinstance(node, ast.ImportFrom):
-                if node.module == "taketurn" or (node.module is not None and node.module.startswith("taketurn.")):
+                if node.module == "taketurn" or (
+                    node.module is not None and node.module.startswith("taketurn.")
+                ):
                     violations.append(f"{py_file}:{node.lineno}: probe imports src '{node.module}'")
     for py_file in sorted(SRC_DIR.rglob("*.py")):
         tree = ast.parse(py_file.read_text(encoding="utf-8"), filename=str(py_file))
@@ -227,7 +254,9 @@ def test_probes_isolation() -> None:
             if isinstance(node, ast.Import):
                 for alias in node.names:
                     if alias.name == "probes" or alias.name.startswith("probes."):
-                        violations.append(f"{py_file}:{node.lineno}: src imports probe '{alias.name}'")
+                        violations.append(
+                            f"{py_file}:{node.lineno}: src imports probe '{alias.name}'"
+                        )
             elif isinstance(node, ast.ImportFrom):
                 if node.module == "probes" or (
                     node.module is not None and node.module.startswith("probes.")
@@ -242,7 +271,9 @@ def test_scope_guard_numeric_self_check(tmp_path: Path) -> None:
     scratch = tmp_path / "violated_numeric.py"
     scratch.write_text("MAGIC_DELTA = 999\n", encoding="utf-8")
     # Act
-    violations = scan_window_source_for_numeric_constants(scratch.read_text(encoding="utf-8"), str(scratch))
+    violations = scan_window_source_for_numeric_constants(
+        scratch.read_text(encoding="utf-8"), str(scratch)
+    )
     # Assert
     assert len(violations) >= 1
     assert "999" in violations[0]
@@ -253,9 +284,13 @@ def test_scope_guard_globals_and_vocab_self_check(tmp_path: Path) -> None:
     scratch_glob = tmp_path / "violated_global.py"
     scratch_glob.write_text("MUTABLE_MAP = {'a': 1}\n", encoding="utf-8")
     scratch_vocab = tmp_path / "violated_vocab.py"
-    scratch_vocab.write_text("def fallback():\n    return get_foreground_window()\n", encoding="utf-8")
+    scratch_vocab.write_text(
+        "def fallback():\n    return get_foreground_window()\n", encoding="utf-8"
+    )
     scratch_adapter = tmp_path / "violated_adapter.py"
-    scratch_adapter.write_text("from taketurn.window.registry import WindowRegistry\n", encoding="utf-8")
+    scratch_adapter.write_text(
+        "from taketurn.window.registry import WindowRegistry\n", encoding="utf-8"
+    )
     # Act
     v_glob = audit_no_mutable_globals(scratch_glob.read_text(encoding="utf-8"), str(scratch_glob))
     v_voc = scan_for_tokens(scratch_vocab, FOREGROUND_TOKENS | PHASE6_TOKENS)

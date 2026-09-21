@@ -132,9 +132,7 @@ def _ensure_camel_aliases(result: Any) -> None:
         if getattr(result, "structuredContent", None) is None and hasattr(
             result, "structured_content"
         ):
-            object.__setattr__(
-                result, "structuredContent", getattr(result, "structured_content")
-            )
+            object.__setattr__(result, "structuredContent", getattr(result, "structured_content"))
     except Exception:
         pass
 
@@ -331,9 +329,7 @@ async def probe_stdio_transport(
             async with _stdio.stdio_client(params) as (read_stream, write_stream):
                 async with ClientSession(read_stream, write_stream) as session:
                     await session.initialize()
-                    result = await session.call_tool(
-                        "echo_tool", {"message": test_message}
-                    )
+                    result = await session.call_tool("echo_tool", {"message": test_message})
                     _ensure_camel_aliases(result)
                     sc = _structured_payload(result)
                     if isinstance(sc, dict) and sc.get("echo") == test_message:
@@ -421,15 +417,11 @@ async def probe_streamable_http_transport(
             http_client = httpx2.AsyncClient(headers=dict(headers))
         with anyio.fail_after(_PROBE_TIMEOUT_S):
             _streamable_factory = _streamable_client_factory()
-            async with _streamable_factory(
-                url=endpoint_url, http_client=http_client
-            ) as streams:
+            async with _streamable_factory(url=endpoint_url, http_client=http_client) as streams:
                 read_stream, write_stream = streams[0], streams[1]
                 async with ClientSession(read_stream, write_stream) as session:
                     await session.initialize()
-                    result = await session.call_tool(
-                        "echo_tool", {"message": test_message}
-                    )
+                    result = await session.call_tool("echo_tool", {"message": test_message})
                     _ensure_camel_aliases(result)
                     sc = _structured_payload(result)
                     if isinstance(sc, dict) and sc.get("echo") == test_message:
@@ -517,8 +509,7 @@ def probe_tasks_extension_status() -> TasksExtensionObservation:
     # is not usable via the pinned SDK. Alternatives: check mcp.types.Task
     # presence (rejected: models alone do not make the extension available).
     session_ops = any(
-        hasattr(ClientSession, name)
-        for name in ("list_tasks", "create_task", "get_task")
+        hasattr(ClientSession, name) for name in ("list_tasks", "create_task", "get_task")
     )
     client_pkg = __import__("mcp.client", fromlist=["*"])
     transport_present = hasattr(client_pkg, "tasks")
@@ -638,9 +629,7 @@ async def run_transports_probe(
             proc = None
             chosen_port = find_free_port()
     try:
-        stdio_obs, stdio_result = await probe_stdio_transport(
-            fixture_script_path, _TEST_MESSAGE
-        )
+        stdio_obs, stdio_result = await probe_stdio_transport(fixture_script_path, _TEST_MESSAGE)
         headers = {
             "Authorization": f"Bearer {_LIVE_BEARER_TOKEN}",
             "X-TakeTurn-Session": "session-123",
@@ -648,9 +637,7 @@ async def run_transports_probe(
         http_obs, http_result = await probe_streamable_http_transport(
             f"http://127.0.0.1:{chosen_port}", _TEST_MESSAGE, headers
         )
-        sc_stdio = (
-            _structured_payload(stdio_result) if stdio_result is not None else None
-        )
+        sc_stdio = _structured_payload(stdio_result) if stdio_result is not None else None
         sc_http = _structured_payload(http_result) if http_result is not None else None
         parity = (
             "PASS"
@@ -702,9 +689,7 @@ async def run_transports_probe(
             parity_status=parity,
             capability_status=(cap_obs.status if cap_obs else "EMPTY_RESULT"),
             capability_detail=_cap_detail,
-            tasks_status="NOT_IMPLEMENTED"
-            if tasks_obs.status == "ABSENT"
-            else "IMPLEMENTED",
+            tasks_status="NOT_IMPLEMENTED" if tasks_obs.status == "ABSENT" else "IMPLEMENTED",
             auth_status="SUPPORTED",
             redaction_status="PASS",
             legacy_sse_required=False,

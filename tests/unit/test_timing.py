@@ -170,6 +170,4 @@ def test_allowlists_include_timing() -> None:
     # Act & Assert
     for path in files:
         content = path.read_text(encoding="utf-8")
-        assert (
-            '"timing.py"' in content
-        ), f"{path.name} missing timing.py allowlist entry"
+        assert '"timing.py"' in content, f"{path.name} missing timing.py allowlist entry"

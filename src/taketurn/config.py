@@ -59,9 +59,7 @@ def _resolve_and_validate_storage_root(raw_path: Path | str, create: bool) -> Pa
         with open(probe_file, "w", encoding="utf-8"):
             pass
     except OSError as exc:
-        raise StorageRootError(
-            resolved_path, "directory is not writable: " + str(exc)
-        ) from exc
+        raise StorageRootError(resolved_path, "directory is not writable: " + str(exc)) from exc
     finally:
         try:
             probe_file.unlink(missing_ok=True)
@@ -96,9 +94,7 @@ class RuntimeConfig:
             StorageRootError: If storage_root is invalid, uncreatable, or unwritable.
         """
         if self.evidence_retention not in VALID_EVIDENCE_RETENTION:
-            raise ValueError(
-                "evidence_retention must be one of 'off', 'on_failure', 'always'"
-            )
+            raise ValueError("evidence_retention must be one of 'off', 'on_failure', 'always'")
         if (
             isinstance(self.close_timeout_ms, bool)
             or not isinstance(self.close_timeout_ms, int)
@@ -109,7 +105,5 @@ class RuntimeConfig:
             raise ValueError("default_timing must be an OperationTiming instance")
         if not isinstance(self.create_storage_root, bool):
             raise ValueError("create_storage_root must be a boolean")
-        resolved = _resolve_and_validate_storage_root(
-            self.storage_root, self.create_storage_root
-        )
+        resolved = _resolve_and_validate_storage_root(self.storage_root, self.create_storage_root)
         object.__setattr__(self, "storage_root", resolved)

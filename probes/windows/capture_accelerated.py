@@ -310,9 +310,7 @@ class D3DFixture:
                 self.adapter_name = "GetAdapterIdentifier failed"
                 self.driver_version = "unknown"
                 return
-            desc = (
-                bytes(ident.Description).split(b"\x00", 1)[0].decode("ascii", "replace")
-            )
+            desc = bytes(ident.Description).split(b"\x00", 1)[0].decode("ascii", "replace")
             self.adapter_name = desc.strip() or "Unnamed adapter"
             self.driver_version = "%d.%d" % (
                 ident.DriverVersionHigh,
@@ -417,9 +415,7 @@ class D3DFixture:
                 [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p],
                 ctypes.c_long,
             )
-            set_fvf = _vtable_fn(
-                dev, 89, [ctypes.c_void_p, ctypes.c_uint], ctypes.c_long
-            )
+            set_fvf = _vtable_fn(dev, 89, [ctypes.c_void_p, ctypes.c_uint], ctypes.c_long)
             if begin(dev) != 0:
                 return
             clear(dev, 0, None, 1, 0xFF000000, 1.0, 0)
@@ -470,9 +466,7 @@ class D3DFixture:
             return self.device is not None
         try:
             dev = int(self.device)
-            coop = _vtable_fn(
-                dev, 3, [ctypes.c_void_p], ctypes.c_long
-            )  # TestCooperativeLevel
+            coop = _vtable_fn(dev, 3, [ctypes.c_void_p], ctypes.c_long)  # TestCooperativeLevel
             hr = coop(dev) & 0xFFFFFFFF
             if hr == 0:
                 return True  # operational
@@ -510,9 +504,7 @@ class D3DFixture:
                 user32 = ctypes.WinDLL("user32", use_last_error=True)  # type: ignore[attr-defined]
                 user32.DestroyWindow(self.hwnd)
             except OSError as err:
-                self.teardown_note = "teardown caveat: DestroyWindow failed (%s)" % (
-                    err,
-                )
+                self.teardown_note = "teardown caveat: DestroyWindow failed (%s)" % (err,)
         self.hwnd = 0
         self.device = None
         self.d3d = None
@@ -623,9 +615,7 @@ def capture_bitblt(hwnd: int) -> CaptureResult:
                     "compatible DC/bitmap failed",
                 )
             hbmp_old = gdi32.SelectObject(hdc_mem, hbmp)
-            blt_ok = gdi32.BitBlt(
-                hdc_mem, 0, 0, width, height, hdc_win, 0, 0, 0x00CC0020
-            )
+            blt_ok = gdi32.BitBlt(hdc_mem, 0, 0, width, height, hdc_win, 0, 0, 0x00CC0020)
             raw = _read_dibits(hdc_mem, hbmp, width, height)
             if not blt_ok:
                 return CaptureResult(
@@ -646,19 +636,13 @@ def capture_bitblt(hwnd: int) -> CaptureResult:
             except OSError:
                 pass
         if is_black_frame(raw):
-            return CaptureResult(
-                "BitBlt", False, "BLACK_FRAME_REJECTED", width, height, raw, ""
-            )
+            return CaptureResult("BitBlt", False, "BLACK_FRAME_REJECTED", width, height, raw, "")
         ok, _ = verify_captured_pattern(raw, width, height, _default_quadrants())
         if ok:
             return CaptureResult("BitBlt", True, "VERIFIED", width, height, raw, "")
-        return CaptureResult(
-            "BitBlt", False, "CONTENT_MISMATCH", width, height, raw, ""
-        )
+        return CaptureResult("BitBlt", False, "CONTENT_MISMATCH", width, height, raw, "")
     except OSError as err:
-        return CaptureResult(
-            "BitBlt", False, "ENVIRONMENT_LIMITED", width, height, b"", str(err)
-        )
+        return CaptureResult("BitBlt", False, "ENVIRONMENT_LIMITED", width, height, b"", str(err))
 
 
 def capture_printwindow(hwnd: int) -> CaptureResult:
@@ -673,9 +657,7 @@ def capture_printwindow(hwnd: int) -> CaptureResult:
     name = "PrintWindow_PW_RENDERFULLCONTENT"
     width, height = _client_size(hwnd, 400, 300)
     if sys.platform != "win32" or not hwnd:
-        return CaptureResult(
-            name, False, "ENVIRONMENT_LIMITED", width, height, b"", "no window"
-        )
+        return CaptureResult(name, False, "ENVIRONMENT_LIMITED", width, height, b"", "no window")
     try:
         user32 = ctypes.WinDLL("user32", use_last_error=True)  # type: ignore[attr-defined]
         gdi32 = ctypes.WinDLL("gdi32", use_last_error=True)  # type: ignore[attr-defined]
@@ -718,17 +700,13 @@ def capture_printwindow(hwnd: int) -> CaptureResult:
             except OSError:
                 pass
         if is_black_frame(raw):
-            return CaptureResult(
-                name, False, "BLACK_FRAME_REJECTED", width, height, raw, ""
-            )
+            return CaptureResult(name, False, "BLACK_FRAME_REJECTED", width, height, raw, "")
         ok, _ = verify_captured_pattern(raw, width, height, _default_quadrants())
         if ok:
             return CaptureResult(name, True, "VERIFIED", width, height, raw, "")
         return CaptureResult(name, False, "CONTENT_MISMATCH", width, height, raw, "")
     except OSError as err:
-        return CaptureResult(
-            name, False, "ENVIRONMENT_LIMITED", width, height, b"", str(err)
-        )
+        return CaptureResult(name, False, "ENVIRONMENT_LIMITED", width, height, b"", str(err))
 
 
 def capture_wgc(hwnd: int) -> CaptureResult:
@@ -742,15 +720,11 @@ def capture_wgc(hwnd: int) -> CaptureResult:
     """
     name = "Windows.Graphics.Capture"
     if sys.platform != "win32":
-        return CaptureResult(
-            name, False, "UNSUPPORTED_OS_BUILD", 400, 300, b"", "non-Windows"
-        )
+        return CaptureResult(name, False, "UNSUPPORTED_OS_BUILD", 400, 300, b"", "non-Windows")
     try:
         build = sys.getwindowsversion().build  # type: ignore[attr-defined]
     except AttributeError:
-        return CaptureResult(
-            name, False, "UNSUPPORTED_OS_BUILD", 400, 300, b"", "unknown build"
-        )
+        return CaptureResult(name, False, "UNSUPPORTED_OS_BUILD", 400, 300, b"", "unknown build")
     if build < 17134:
         return CaptureResult(
             name, False, "UNSUPPORTED_OS_BUILD", 400, 300, b"", "build %s" % (build,)
@@ -800,11 +774,7 @@ def is_black_frame(pixel_bytes: bytes, threshold_ratio: float = 0.99) -> bool:
     black = 0
     for i in range(total):
         off = i * 4
-        if (
-            pixel_bytes[off] == 0
-            and pixel_bytes[off + 1] == 0
-            and pixel_bytes[off + 2] == 0
-        ):
+        if pixel_bytes[off] == 0 and pixel_bytes[off + 1] == 0 and pixel_bytes[off + 2] == 0:
             black += 1
     return (black / total) >= threshold_ratio
 
@@ -985,9 +955,7 @@ def format_verdict_lines(
     device_created = bool(working_backend) or any(
         getattr(r, "success", False) for r in backend_results.values()
     )
-    lines.append(
-        format_fixture_line(device_created, "unknown adapter", "unknown driver")
-    )
+    lines.append(format_fixture_line(device_created, "unknown adapter", "unknown driver"))
     for backend in [
         "BitBlt",
         "PrintWindow_PW_RENDERFULLCONTENT",
@@ -1001,10 +969,7 @@ def format_verdict_lines(
                 "(M1 VC5 negative result recorded)" % (backend,)
             )
         elif status == "VERIFIED":
-            lines.append(
-                "CAPTURE_BACKEND: %s -> OK (pattern verified, M1 VC5 match)"
-                % (backend,)
-            )
+            lines.append("CAPTURE_BACKEND: %s -> OK (pattern verified, M1 VC5 match)" % (backend,))
         else:
             lines.append(
                 "CAPTURE_BACKEND: %s -> NEGATIVE_RESULT (%s, M1 VC5 negative result recorded)"
@@ -1023,9 +988,7 @@ def format_verdict_lines(
             )
         )
     else:
-        lines.append(
-            "WORKING_BACKEND: NONE (All probed backends rejected or unsupported)"
-        )
+        lines.append("WORKING_BACKEND: NONE (All probed backends rejected or unsupported)")
     lines.append("EXECUTION_MODALITY: %s" % (modality,))
     for caveat in gpu_caveats:
         lines.append("ENVIRONMENT_CAVEAT: %s" % (caveat,))
@@ -1077,9 +1040,7 @@ def run_probe() -> int:
                 adapter = fixture.adapter_name or adapter
                 driver = fixture.driver_version or driver
                 caveats.append("GPU: %s; Driver: %s" % (adapter, driver))
-                if fixture.adapter_name.endswith(
-                    "(software vertex processing fallback)"
-                ):
+                if fixture.adapter_name.endswith("(software vertex processing fallback)"):
                     caveats.append("software vertex processing fallback used")
                 fixture.render_known_pattern()
                 fixture.show_window()
@@ -1091,14 +1052,12 @@ def run_probe() -> int:
                     time.sleep(0.1)
                     fixture.pump_messages()
                 else:
-                    caveats.append(
-                        "D3D9 device lost and not resettable in this session"
-                    )
+                    caveats.append("D3D9 device lost and not resettable in this session")
                 fixture.render_known_pattern()
                 fixture.pump_messages()
                 backend_results["BitBlt"] = capture_bitblt(fixture.hwnd)
-                backend_results["PrintWindow_PW_RENDERFULLCONTENT"] = (
-                    capture_printwindow(fixture.hwnd)
+                backend_results["PrintWindow_PW_RENDERFULLCONTENT"] = capture_printwindow(
+                    fixture.hwnd
                 )
                 backend_results["Windows.Graphics.Capture"] = capture_wgc(fixture.hwnd)
                 for name in [
@@ -1111,20 +1070,14 @@ def run_probe() -> int:
                         working = name
                         break
                 if working == "BitBlt":
-                    stats = benchmark_capture_cost(
-                        lambda: capture_bitblt(fixture.hwnd), 20
-                    )
+                    stats = benchmark_capture_cost(lambda: capture_bitblt(fixture.hwnd), 20)
                 elif working == "PrintWindow_PW_RENDERFULLCONTENT":
-                    stats = benchmark_capture_cost(
-                        lambda: capture_printwindow(fixture.hwnd), 20
-                    )
+                    stats = benchmark_capture_cost(lambda: capture_printwindow(fixture.hwnd), 20)
                 fixture.teardown()
                 if fixture.teardown_note:
                     caveats.append(fixture.teardown_note)
             else:
-                caveats.append(
-                    "ENVIRONMENT_LIMITED: D3D9 fixture unavailable (headless or no GPU)"
-                )
+                caveats.append("ENVIRONMENT_LIMITED: D3D9 fixture unavailable (headless or no GPU)")
                 backend_results = {
                     "BitBlt": CaptureResult("BitBlt", False, "ENVIRONMENT_LIMITED"),
                     "PrintWindow_PW_RENDERFULLCONTENT": CaptureResult(

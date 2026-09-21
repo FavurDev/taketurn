@@ -25,9 +25,7 @@ class TticMockTarget:
         """Return required capabilities (none)."""
         return frozenset()
 
-    async def execute(
-        self, op: str, payload: Mapping[str, object]
-    ) -> Mapping[str, object]:
+    async def execute(self, op: str, payload: Mapping[str, object]) -> Mapping[str, object]:
         """Execute an operation and report success."""
         return {"status": "SUCCESS", "op": op, "received_payload": dict(payload)}
 
@@ -60,9 +58,7 @@ def main() -> int:
         )
         print(f"[WORKFLOW 3] Executed operation under TTIC session: {result['status']}")
         close_report = sessions.close(session_id=session_id)
-        print(
-            f"[WORKFLOW 3] Closed TTIC session: already_closed={close_report.already_closed}"
-        )
+        print(f"[WORKFLOW 3] Closed TTIC session: already_closed={close_report.already_closed}")
         client.shutdown()
     return 0
 

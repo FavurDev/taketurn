@@ -123,9 +123,7 @@ def parse_arguments(args: list[str]) -> ClientConfig:
     try:
         parsed = parser.parse_args(args)
     except SystemExit as exc:
-        raise ArgumentValidationError(
-            f"argument parsing failed: exit {exc.code}"
-        ) from exc
+        raise ArgumentValidationError(f"argument parsing failed: exit {exc.code}") from exc
     if parsed.port is None or not 1 <= parsed.port <= 65535:
         raise ArgumentValidationError("port must be between 1 and 65535")
     if not parsed.token:
@@ -342,9 +340,7 @@ def parse_response(raw_message: str | bytes) -> ParsedResponse:
         )
     if "result" in obj:
         result = obj.get("result") or {}
-        is_err = (
-            bool(result.get("isError", False)) if isinstance(result, dict) else False
-        )
+        is_err = bool(result.get("isError", False)) if isinstance(result, dict) else False
         return ParsedResponse(
             is_protocol_error=False,
             is_tool_error=is_err,
@@ -398,9 +394,7 @@ def classify_verdict(
     """
     if expected_status == "happy_path":
         if not parsed.is_protocol_error and not parsed.is_tool_error:
-            return Verdict(
-                case=case_name, method=method, observed="SUCCESS", status="PASS"
-            )
+            return Verdict(case=case_name, method=method, observed="SUCCESS", status="PASS")
         observed = sanitize_token(parsed.error_message, fallback="FAILURE")
         return Verdict(case=case_name, method=method, observed=observed, status="FAIL")
     expected_code = EXPECTED_CODES.get(expected_status)
@@ -411,9 +405,7 @@ def classify_verdict(
             observed=sanitize_token(f"REJECTED_CODE_{abs(parsed.error_code)}"),
             status="PASS",
         )
-    return Verdict(
-        case=case_name, method=method, observed="UNEXPECTED_RESPONSE", status="FAIL"
-    )
+    return Verdict(case=case_name, method=method, observed="UNEXPECTED_RESPONSE", status="FAIL")
 
 
 def emit_verdict(verdict: Verdict) -> None:
@@ -431,9 +423,7 @@ def emit_verdict(verdict: Verdict) -> None:
     )
 
 
-async def _send_receive(
-    transport: Any, payload: str | bytes, timeout: float
-) -> ParsedResponse:
+async def _send_receive(transport: Any, payload: str | bytes, timeout: float) -> ParsedResponse:
     await transport.send(payload)
     raw = await asyncio.wait_for(transport.receive(), timeout=timeout)
     return parse_response(raw)
@@ -489,9 +479,7 @@ async def run_client(config: ClientConfig, transport: Any | None = None) -> int:
                 return 1
             lst = build_tools_list_request(2)
             parsed = await _send_receive(transport, json.dumps(lst), config.timeout)
-            verdict = classify_verdict(
-                "happy_path_tools_list", "tools/list", parsed, "happy_path"
-            )
+            verdict = classify_verdict("happy_path_tools_list", "tools/list", parsed, "happy_path")
             emit_verdict(verdict)
             if verdict.status != "PASS":
                 return 1
@@ -507,9 +495,7 @@ async def run_client(config: ClientConfig, transport: Any | None = None) -> int:
                     error_code=-32600,
                     error_message="missing structuredContent",
                 )
-            verdict = classify_verdict(
-                "happy_path_tools_call", "tools/call", parsed, "happy_path"
-            )
+            verdict = classify_verdict("happy_path_tools_call", "tools/call", parsed, "happy_path")
             emit_verdict(verdict)
             return 0 if verdict.status == "PASS" else 1
         payload = build_failure_mode_payload(config.mode, config, request_id=1)

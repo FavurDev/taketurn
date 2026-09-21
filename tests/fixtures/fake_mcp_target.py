@@ -48,9 +48,7 @@ class FakeMcpTarget:
         """Return required capabilities (empty frozenset)."""
         return frozenset()
 
-    async def execute(
-        self, op: str, payload: Mapping[str, object]
-    ) -> Mapping[str, object]:
+    async def execute(self, op: str, payload: Mapping[str, object]) -> Mapping[str, object]:
         """Simulate MCP operation execution without network or process creation."""
         self.call_log.append((op, dict(payload)))
         marker = f"mcp_execute:{op}:{len(self.call_log)}"

@@ -18,9 +18,7 @@ def _load_probe():
     # Arrange helper: load standalone probe script (ADR-013).
     if not PROBE.exists():
         raise FileNotFoundError(f"probe not yet implemented: {PROBE.as_posix()}")
-    for mod in [
-        m for m in sys.modules if m in ("focus_and_input", "focus_and_input_probe")
-    ]:
+    for mod in [m for m in sys.modules if m in ("focus_and_input", "focus_and_input_probe")]:
         del sys.modules[mod]
     spec = importlib.util.spec_from_file_location("focus_and_input", str(PROBE))
     assert spec is not None and spec.loader is not None
@@ -314,10 +312,7 @@ def test_verdict_output_format_contract():
     assert any("POINTER_INJECTION:" in line for line in lines)
     assert any("BOUNDS_REJECTION:" in line for line in lines)
     assert any("HELD_INPUT_CLEANUP:" in line for line in lines)
-    assert any(
-        "ENVIRONMENT_CAVEAT: Session is elevated Administrator" in line
-        for line in lines
-    )
+    assert any("ENVIRONMENT_CAVEAT: Session is elevated Administrator" in line for line in lines)
     assert lines[-1] == "VERDICT: ALL_AXES_PASSED"
 
 

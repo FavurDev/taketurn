@@ -51,9 +51,7 @@ class Escalation(str, Enum):
 class RevisionObservation:
     """Outcome of the current-revision inspection."""
 
-    def __init__(
-        self, status: str, version: str | None = None, evidence: str = ""
-    ) -> None:
+    def __init__(self, status: str, version: str | None = None, evidence: str = "") -> None:
         self.status = status
         self.version = version
         self.evidence = evidence
@@ -97,20 +95,12 @@ class EvidenceRecord:
         sdk_version: str = "",
         notes: list[str] | None = None,
     ) -> None:
-        self.current = (
-            current
-            if current is not None
-            else RevisionObservation(status="NOT_EXPOSED")
-        )
+        self.current = current if current is not None else RevisionObservation(status="NOT_EXPOSED")
         self.older = (
-            older
-            if older is not None
-            else DowngradeObservation(status="COULD_NOT_DETERMINE")
+            older if older is not None else DowngradeObservation(status="COULD_NOT_DETERMINE")
         )
         self.workaround_a = (
-            workaround_a
-            if workaround_a is not None
-            else WorkaroundResult(status="NOT_VIABLE")
+            workaround_a if workaround_a is not None else WorkaroundResult(status="NOT_VIABLE")
         )
         self.workaround_b = (
             workaround_b
@@ -199,9 +189,7 @@ async def inspect_current_revision(fixture_script_path: str) -> RevisionObservat
             try:
                 async with _stdio.stdio_client(params) as (read_stream, write_stream):
                     try:
-                        async with _session_mod.ClientSession(
-                            read_stream, write_stream
-                        ) as session:
+                        async with _session_mod.ClientSession(read_stream, write_stream) as session:
                             try:
                                 await session.initialize()
                             except Exception:
@@ -268,9 +256,7 @@ async def inspect_older_revision(fixture_script_path: str) -> DowngradeObservati
             try:
                 async with _stdio.stdio_client(params) as (read_stream, write_stream):
                     try:
-                        async with _session_mod.ClientSession(
-                            read_stream, write_stream
-                        ) as session:
+                        async with _session_mod.ClientSession(read_stream, write_stream) as session:
                             try:
                                 await session.initialize()
                             except Exception as init_exc:
@@ -280,8 +266,7 @@ async def inspect_older_revision(fixture_script_path: str) -> DowngradeObservati
                                         status="DETECTED",
                                         reason="era_lock_-32022",
                                         evidence=(
-                                            "initialize rejected with era-lock "
-                                            "error code -32022"
+                                            "initialize rejected with era-lock " "error code -32022"
                                         ),
                                     )
                                 raise
@@ -421,9 +406,7 @@ def derive_verdict(
     del workaround_b
     if current_obs == "OBSERVED" and older_obs == "DETECTED":
         return Verdict.FEASIBLE, Escalation.NONE
-    if (
-        current_obs == "OBSERVED" or workaround_a == "VIABLE"
-    ) and older_obs == "DETECTED":
+    if (current_obs == "OBSERVED" or workaround_a == "VIABLE") and older_obs == "DETECTED":
         return Verdict.FEASIBLE_WITH_CAVEATS, Escalation.REQUIRED_FOR_BLOCKER_REGISTER
     if older_obs in ("UNDETECTED", "COULD_NOT_DETERMINE"):
         if workaround_a == "VIABLE":

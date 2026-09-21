@@ -42,9 +42,7 @@ class AsyncRuntime:
                 for task in tasks:
                     task.cancel()
                 if tasks:
-                    new_loop.run_until_complete(
-                        asyncio.gather(*tasks, return_exceptions=True)
-                    )
+                    new_loop.run_until_complete(asyncio.gather(*tasks, return_exceptions=True))
                 new_loop.run_until_complete(new_loop.shutdown_asyncgens())
                 new_loop.run_until_complete(new_loop.shutdown_default_executor())
                 new_loop.close()
@@ -93,9 +91,7 @@ class AsyncRuntime:
             pass
         loop = self._loop
         assert loop is not None
-        future: concurrent.futures.Future[T] = asyncio.run_coroutine_threadsafe(
-            coro, loop
-        )
+        future: concurrent.futures.Future[T] = asyncio.run_coroutine_threadsafe(coro, loop)
         return future.result()
 
     def submit[T](
@@ -143,11 +139,7 @@ class AsyncRuntime:
 
             loop.call_soon_threadsafe(_stop_callback)
         thread = self._thread
-        if (
-            thread is not None
-            and thread.is_alive()
-            and threading.current_thread() is not thread
-        ):
+        if thread is not None and thread.is_alive() and threading.current_thread() is not thread:
             thread.join(timeout=timeout_s)
             if thread.is_alive():
                 get_logger().warning(

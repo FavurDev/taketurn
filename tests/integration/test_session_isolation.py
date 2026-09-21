@@ -107,9 +107,7 @@ def test_concurrent_closed_session_empties_ledger_target_alive_and_answers_execu
         target_1 = FakeTarget(target_key="iso_ledger_1")
         sid_1 = registry.create(target_1)
         sid_2 = registry.create(FakeTarget(target_key="iso_ledger_2"))
-        ledger = registry._ledgers[
-            sid_1
-        ]  # narrowest route: no public resources accessor
+        ledger = registry._ledgers[sid_1]  # narrowest route: no public resources accessor
         released: list[str] = []
 
         async def _releaser(name: str) -> None:

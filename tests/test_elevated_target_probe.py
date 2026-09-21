@@ -75,12 +75,8 @@ def test_focus_verdict_blocked_and_allowed():
         modality="interactive",
     )
     # Act
-    verdict_blocked = probe.ElevatedTargetVerdictDeriver.derive_axis_verdict(
-        **blocked_kwargs
-    )
-    verdict_allowed = probe.ElevatedTargetVerdictDeriver.derive_axis_verdict(
-        **allowed_kwargs
-    )
+    verdict_blocked = probe.ElevatedTargetVerdictDeriver.derive_axis_verdict(**blocked_kwargs)
+    verdict_allowed = probe.ElevatedTargetVerdictDeriver.derive_axis_verdict(**allowed_kwargs)
     # Assert
     assert verdict_blocked.status == probe.VerdictStatus.BLOCKED
     assert "UIPI / focus steal restriction" in (verdict_blocked.capability_limit or "")
@@ -112,9 +108,7 @@ def test_keyboard_verdict_blocked_and_allowed():
     )
     # Assert
     assert v_blocked.status == probe.VerdictStatus.BLOCKED
-    assert "SendInput blocked across integrity level" in (
-        v_blocked.capability_limit or ""
-    )
+    assert "SendInput blocked across integrity level" in (v_blocked.capability_limit or "")
     assert v_allowed.status == probe.VerdictStatus.ALLOWED
 
 
@@ -142,9 +136,7 @@ def test_pointer_verdict_blocked_and_allowed():
     )
     # Assert
     assert v_blocked.status == probe.VerdictStatus.BLOCKED
-    assert "SendInput blocked across integrity level" in (
-        v_blocked.capability_limit or ""
-    )
+    assert "SendInput blocked across integrity level" in (v_blocked.capability_limit or "")
     assert v_allowed.status == probe.VerdictStatus.ALLOWED
 
 
@@ -234,10 +226,7 @@ def test_adr013_probe_import_boundary():
     forbidden = [
         i
         for i in imports
-        if "taketurn" in i
-        or "src" in i.split(".")
-        or "focus_and_input" in i
-        or "probes" in i
+        if "taketurn" in i or "src" in i.split(".") or "focus_and_input" in i or "probes" in i
     ]
     assert forbidden == []
     allowed_roots = {"ctypes", "subprocess", "sys", "dataclasses", "enum", "os", "re"}

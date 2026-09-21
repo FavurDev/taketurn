@@ -214,9 +214,7 @@ def convert_coordinates(
     Returns:
         Screen-space point.
     """
-    return CoordinatePoint(
-        client_point.x + client_origin.x, client_point.y + client_origin.y
-    )
+    return CoordinatePoint(client_point.x + client_origin.x, client_point.y + client_origin.y)
 
 
 def invert_coordinates(
@@ -231,9 +229,7 @@ def invert_coordinates(
     Returns:
         Client-space point.
     """
-    return CoordinatePoint(
-        screen_point.x - client_origin.x, screen_point.y - client_origin.y
-    )
+    return CoordinatePoint(screen_point.x - client_origin.x, screen_point.y - client_origin.y)
 
 
 def calculate_roundtrip(
@@ -277,9 +273,7 @@ def calculate_roundtrip(
     }
 
 
-def query_scaling_and_dpi(
-    session_type: str, dpy: typing.Any = None
-) -> dict[str, typing.Any]:
+def query_scaling_and_dpi(session_type: str, dpy: typing.Any = None) -> dict[str, typing.Any]:
     """Query DPI value and calculate scaling factor.
 
     Args:
@@ -331,7 +325,9 @@ def query_monitors(session_type: str, dpy: typing.Any = None) -> dict[str, typin
     if session_type == SessionType.X11:
         monitors: list = []
         if len(monitors) == 0:
-            verdict = "MULTI_MONITOR: X11 XRandR -> ENVIRONMENT_LIMITED (no monitors enumerated, count=0)"
+            verdict = (
+                "MULTI_MONITOR: X11 XRandR -> ENVIRONMENT_LIMITED (no monitors enumerated, count=0)"
+            )
             return {
                 "monitors": monitors,
                 "count": 0,
@@ -411,12 +407,8 @@ def run_probe(argv: list[str] | None = None) -> int:
         print(
             "COORDINATE_ROUNDTRIP: LinuxDesktop -> ENVIRONMENT_LIMITED (No display connection for live roundtrip)"
         )
-        print(
-            "SCALING_FACTOR: LinuxDesktop -> ENVIRONMENT_LIMITED (No display server active)"
-        )
-        print(
-            "MULTI_MONITOR: LinuxDesktop -> ENVIRONMENT_LIMITED (No display server active)"
-        )
+        print("SCALING_FACTOR: LinuxDesktop -> ENVIRONMENT_LIMITED (No display server active)")
+        print("MULTI_MONITOR: LinuxDesktop -> ENVIRONMENT_LIMITED (No display server active)")
         print(
             render_findings(
                 {
@@ -439,9 +431,7 @@ def run_probe(argv: list[str] | None = None) -> int:
         print(
             "COORDINATE_ROUNDTRIP: Wayland -> UNSUPPORTED (Global coordinate space hidden by Wayland security architecture)"
         )
-        print(
-            "SCALING_FACTOR: Wayland/wl_output -> UNSUPPORTED (Global DPI inaccessible)"
-        )
+        print("SCALING_FACTOR: Wayland/wl_output -> UNSUPPORTED (Global DPI inaccessible)")
         print("MULTI_MONITOR: Wayland -> UNSUPPORTED (Topology private to compositor)")
         print(
             render_findings(
@@ -461,9 +451,7 @@ def run_probe(argv: list[str] | None = None) -> int:
     bounds_res = measure_x11_bounds(args.fixture_window_id)
     print(bounds_res["verdict"])
     if bounds_res.get("status") == "OK":
-        client_origin = CoordinatePoint(
-            bounds_res["client"].left, bounds_res["client"].top
-        )
+        client_origin = CoordinatePoint(bounds_res["client"].left, bounds_res["client"].top)
         client_test_pt = CoordinatePoint(args.point_x, args.point_y)
         rt_res = calculate_roundtrip(client_test_pt, client_origin)
         print(rt_res["verdict"])

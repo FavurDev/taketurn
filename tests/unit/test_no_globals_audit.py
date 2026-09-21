@@ -6,9 +6,7 @@ import ast
 from pathlib import Path
 
 _ALLOWED_CALL_NAMES = frozenset({"NewType", "TypeVar", "cast", "frozenset"})
-_ALLOWED_SUBSCRIPT_ROOTS = frozenset(
-    {"Callable", "Awaitable", "Union", "Literal", "Optional"}
-)
+_ALLOWED_SUBSCRIPT_ROOTS = frozenset({"Callable", "Awaitable", "Union", "Literal", "Optional"})
 _ALLOWED_SINGLETON_CALLS = frozenset({"compile", "frozenset"})
 # Immutable evidence containers: module-level UPPER_CASE construction calls whose
 # instances block every mutation path (all mutators raise TypeError), making them
@@ -69,15 +67,9 @@ def _check_assign(var_name: str, value: ast.AST, location: str) -> str | None:
     if var_name == var_name.upper():
         if isinstance(value, ast.List | ast.Dict | ast.Set):
             return f"Mutable collection assigned to constant '{var_name}' in {location}"
-        if (
-            isinstance(value, ast.Call)
-            and _func_name(value.func) in _ALLOWED_SINGLETON_CALLS
-        ):
+        if isinstance(value, ast.Call) and _func_name(value.func) in _ALLOWED_SINGLETON_CALLS:
             return None
-        if (
-            isinstance(value, ast.Call)
-            and _func_name(value.func) in _IMMUTABLE_CONTAINER_CALLS
-        ):
+        if isinstance(value, ast.Call) and _func_name(value.func) in _IMMUTABLE_CONTAINER_CALLS:
             return None
         if not _is_safe_constant(value):
             return f"Non-constant value for constant '{var_name}' in {location}"
@@ -99,18 +91,14 @@ def find_mutable_globals(tree: ast.Module, location: str) -> list[str]:
         if isinstance(stmt, ast.Assign):
             for target in stmt.targets:
                 if isinstance(target, ast.Name):
-                    msg = _check_assign(
-                        target.id, stmt.value, f"{location}:{stmt.lineno}"
-                    )
+                    msg = _check_assign(target.id, stmt.value, f"{location}:{stmt.lineno}")
                     if msg is not None:
                         violations.append(msg)
         elif isinstance(stmt, ast.AnnAssign):
             if isinstance(stmt.target, ast.Name):
                 if stmt.value is None:
                     return
-                msg = _check_assign(
-                    stmt.target.id, stmt.value, f"{location}:{stmt.lineno}"
-                )
+                msg = _check_assign(stmt.target.id, stmt.value, f"{location}:{stmt.lineno}")
                 if msg is not None:
                     violations.append(msg)
 
@@ -141,9 +129,7 @@ def test_no_mutable_module_level_state_in_src_taketurn() -> None:
         violations.extend(scan_file(py_file, src_root))
     # Assert
     assert len(python_files) >= 7, f"Expected >= 7 modules, found {len(python_files)}"
-    assert violations == [], "Mutable module-level state found:\n" + "\n".join(
-        violations
-    )
+    assert violations == [], "Mutable module-level state found:\n" + "\n".join(violations)
 
 
 def test_ast_audit_flags_synthetic_mutable_assignment() -> None:

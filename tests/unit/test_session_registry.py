@@ -29,9 +29,7 @@ class DummyTarget:
         """Return no required capabilities."""
         return frozenset()
 
-    async def execute(
-        self, op: str, payload: Mapping[str, object]
-    ) -> Mapping[str, object]:
+    async def execute(self, op: str, payload: Mapping[str, object]) -> Mapping[str, object]:
         """Return an empty result mapping."""
         return {}
 
@@ -161,9 +159,7 @@ def test_empty_target_key_raises_session_target_error_before_side_effects() -> N
         reg.create(bad_target)
     # Assert
     assert exc_info.value.code == "TT-082"
-    assert (
-        "target_key() must return a non-empty string" in exc_info.value.contract_clause
-    )
+    assert "target_key() must return a non-empty string" in exc_info.value.contract_clause
     assert id_source.calls == 0
     assert token_source.calls == 0
     assert len(reg._sessions) == 0
@@ -265,13 +261,8 @@ def test_birth_sequence_side_effects_symmetry() -> None:
     assert reg._ledgers[s_create].resource_count == 0
     assert isinstance(reg._ledgers[s_attach], ResourceLedger) is True
     assert reg._ledgers[s_attach].resource_count == 0
-    assert (
-        reg._cancel_callbacks[s_create] == [] and reg._cancel_callbacks[s_attach] == []
-    )
-    assert (
-        reg._in_flight_tasks[s_create] == set()
-        and reg._in_flight_tasks[s_attach] == set()
-    )
+    assert reg._cancel_callbacks[s_create] == [] and reg._cancel_callbacks[s_attach] == []
+    assert reg._in_flight_tasks[s_create] == set() and reg._in_flight_tasks[s_attach] == set()
     assert hasattr(reg, "_resources") is False
 
 

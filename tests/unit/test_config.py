@@ -111,9 +111,7 @@ def test_storage_root_unwritable_error(tmp_path: Path) -> None:
     target_dir = tmp_path / "unwritable_dir"
     target_dir.mkdir()
     # Act & Assert
-    with mock.patch(
-        "builtins.open", side_effect=PermissionError("Read-only file system")
-    ):
+    with mock.patch("builtins.open", side_effect=PermissionError("Read-only file system")):
         with pytest.raises(StorageRootError) as exc_info:
             RuntimeConfig(storage_root=target_dir)
     assert exc_info.value.code == "TT-070"
@@ -175,8 +173,7 @@ def test_no_ambient_env_reads() -> None:
         or (
             isinstance(node, (ast.Import, ast.ImportFrom))
             and any(
-                "dotenv"
-                in (a.name if isinstance(node, ast.Import) else (node.module or ""))
+                "dotenv" in (a.name if isinstance(node, ast.Import) else (node.module or ""))
                 for a in node.names
             )
         )

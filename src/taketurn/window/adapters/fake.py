@@ -22,7 +22,14 @@ from taketurn.window.adapters.base import (
     ScreenPoint,
     WindowAdapterError,
 )
-from taketurn.window.models import Bounds, CapturedImage, CoordinateSpace, MonitorInfo, WindowInfo, WindowSelector
+from taketurn.window.models import (
+    Bounds,
+    CapturedImage,
+    CoordinateSpace,
+    MonitorInfo,
+    WindowInfo,
+    WindowSelector,
+)
 
 
 @dataclass(frozen=True)
@@ -72,7 +79,9 @@ class FakeWindowAdapter:
         self._focus_refusals: set[str] = set()
         self._capture_modes: dict[str, str] = {}
         self._last_captures: dict[str, CapturedImage] = {}
-        self._profile: AdapterCapabilityProfile = initial_profile if initial_profile is not None else _default_profile()
+        self._profile: AdapterCapabilityProfile = (
+            initial_profile if initial_profile is not None else _default_profile()
+        )
         self._desired_error_type: type[Exception] = WindowAdapterError
         if initial_windows:
             for info in initial_windows:
@@ -87,7 +96,12 @@ class FakeWindowAdapter:
         """Append a timestamped dispatch record."""
         now = time.monotonic()
         self._dispatch_log.append(
-            FakeDispatchRecord(timestamp=now, operation=operation, handle=handle, arguments=dict(kwargs))
+            FakeDispatchRecord(
+                timestamp=now,
+                operation=operation,
+                handle=handle,
+                arguments=dict(kwargs),
+            )
         )
 
     def dispatch_log(self) -> list[FakeDispatchRecord]:
@@ -213,7 +227,12 @@ class FakeWindowAdapter:
     ) -> None:
         """Send one pointer action; raises on stale handle."""
         self._record_dispatch(
-            "send_pointer", handle, point=point, action=action, button=button, scroll_delta=scroll_delta
+            "send_pointer",
+            handle,
+            point=point,
+            action=action,
+            button=button,
+            scroll_delta=scroll_delta,
         )
         if handle not in self._windows:
             raise WindowNotFoundError(handle=handle)
@@ -276,7 +295,11 @@ class FakeWindowAdapter:
 
     def spawn_error_type(self, origin_type: type[Exception]) -> type[Exception]:
         """Spawn a derived error class combining WindowAdapterError and origin_type."""
-        return type(f"WindowAdapterError_{origin_type.__name__}", (WindowAdapterError, origin_type), {})
+        return type(
+            f"WindowAdapterError_{origin_type.__name__}",
+            (WindowAdapterError, origin_type),
+            {},
+        )
 
     def script_focus_refusal(self, handle: str, refuse: bool = True) -> None:
         """Script focus refusal for a handle.

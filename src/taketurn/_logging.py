@@ -84,11 +84,7 @@ def _central_redact_patcher(record: Any) -> None:
     extra = record.get("extra")
     if isinstance(extra, dict):
         for key, val in list(extra.items()):
-            if (
-                key == "session_id"
-                and isinstance(val, str)
-                and _OPAQUE_ID_PATTERN.fullmatch(val)
-            ):
+            if key == "session_id" and isinstance(val, str) and _OPAQUE_ID_PATTERN.fullmatch(val):
                 continue
             extra[key] = _redact_value(val)
 
@@ -241,9 +237,7 @@ def configure_logging(
         Sink identifier for the newly added sink.
     """
     logger.remove()
-    target: TextIO | Callable[[str], None] | str = (
-        sink if sink is not None else sys.stderr
-    )
+    target: TextIO | Callable[[str], None] | str = sink if sink is not None else sys.stderr
     return add_sink(sink=target, level=level, format_string=format_string)
 
 

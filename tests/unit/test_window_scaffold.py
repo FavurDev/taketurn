@@ -60,7 +60,13 @@ def test_make_bounds_dict_validation_and_spaces() -> None:
     screen_bounds = make_bounds_dict(x=0, y=0, width=1920, height=1080, space="SCREEN")
     window_bounds = make_bounds_dict(x=5, y=5, width=500, height=400, space="WINDOW")
     # Assert
-    assert client_bounds == {"x": 10, "y": 20, "width": 800, "height": 600, "space": "CLIENT"}
+    assert client_bounds == {
+        "x": 10,
+        "y": 20,
+        "width": 800,
+        "height": 600,
+        "space": "CLIENT",
+    }
     assert screen_bounds["space"] == "SCREEN"
     assert window_bounds["space"] == "WINDOW"
     with pytest.raises(ValueError, match="positive"):
@@ -95,7 +101,9 @@ def test_make_decoration_delta_dict_values() -> None:
     # Arrange
     # Act
     default_delta = make_decoration_delta_dict()
-    custom_delta = make_decoration_delta_dict(dx=20, dy=50, border_x=10, titlebar_y=40, derived_at_ms=5000)
+    custom_delta = make_decoration_delta_dict(
+        dx=20, dy=50, border_x=10, titlebar_y=40, derived_at_ms=5000
+    )
     # Assert
     assert default_delta["dx"] == 22
     assert default_delta["dy"] == 56

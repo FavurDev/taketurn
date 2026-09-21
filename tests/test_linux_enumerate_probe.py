@@ -56,9 +56,7 @@ def _load_probe():
     # Arrange helper: standalone script — load via spec_from_file_location.
     if not PROBE_PATH.exists():
         raise FileNotFoundError(f"probe not found: {PROBE_PATH}")
-    spec = importlib.util.spec_from_file_location(
-        "linux_enumerate_windows_probe", str(PROBE_PATH)
-    )
+    spec = importlib.util.spec_from_file_location("linux_enumerate_windows_probe", str(PROBE_PATH))
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
@@ -70,9 +68,7 @@ def test_session_detection_wayland_primary():
     # Arrange
     probe = _load_probe()
     # Act
-    result = probe.detect_session_type(
-        {"WAYLAND_DISPLAY": "wayland-0", "DISPLAY": ":0"}
-    )
+    result = probe.detect_session_type({"WAYLAND_DISPLAY": "wayland-0", "DISPLAY": ":0"})
     # Assert
     assert result == "wayland"
 
@@ -268,9 +264,7 @@ def test_verdict_format_regex_contract():
     ]
     # Act & Assert
     for axis in axes:
-        line = probe.format_verdict(
-            axis, "x11", "libX11.so.6", "OK", "none", "native_linux"
-        )
+        line = probe.format_verdict(axis, "x11", "libX11.so.6", "OK", "none", "native_linux")
         assert VERDICT_RE.match(line), f"line {line!r} does not match schema"
 
 
@@ -312,12 +306,8 @@ def test_probe_imports_strictly_stdlib_and_ctypes():
             if node.module:
                 roots.add(node.module.split(".")[0])
     # Assert
-    assert not (
-        roots & DISALLOWED_MODULES
-    ), f"disallowed imports: {roots & DISALLOWED_MODULES}"
-    assert (
-        roots <= ALLOWED_ROOT_MODULES
-    ), f"non-stdlib imports: {roots - ALLOWED_ROOT_MODULES}"
+    assert not (roots & DISALLOWED_MODULES), f"disallowed imports: {roots & DISALLOWED_MODULES}"
+    assert roots <= ALLOWED_ROOT_MODULES, f"non-stdlib imports: {roots - ALLOWED_ROOT_MODULES}"
 
 
 def test_probe_defines_required_signatures():
@@ -325,9 +315,7 @@ def test_probe_defines_required_signatures():
     source = _read_probe_source()
     tree = ast.parse(source, filename=str(PROBE_PATH))
     # Act
-    names = {
-        n.name for n in ast.walk(tree) if isinstance(n, (ast.FunctionDef, ast.ClassDef))
-    }
+    names = {n.name for n in ast.walk(tree) if isinstance(n, (ast.FunctionDef, ast.ClassDef))}
     # Assert
     for required in REQUIRED_NAMES:
         assert required in names, f"missing required: {required}"

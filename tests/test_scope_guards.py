@@ -34,7 +34,14 @@ PHASE2_ALLOWED = frozenset(
 
 
 PHASE3_ALLOWED = frozenset(
-    {"window", "ScreenPoint", "BoundsPair", "KeyAction", "PointerAction", "WindowPlatformAdapter"}
+    {
+        "window",
+        "ScreenPoint",
+        "BoundsPair",
+        "KeyAction",
+        "PointerAction",
+        "WindowPlatformAdapter",
+    }
 )
 
 _PHASE3_WINDOW_PREFIXES = ("src/taketurn/window", "src\	aketurn\\window")
@@ -55,9 +62,7 @@ def scan_source_for_scope_violations(source_code: str, file_path: str) -> list[s
             for alias in node.names:
                 root = alias.name.split(".")[0]
                 if root in FORBIDDEN_IMPORT_ROOTS:
-                    violations.append(
-                        f"{file_path}:{node.lineno}: forbidden import '{alias.name}'"
-                    )
+                    violations.append(f"{file_path}:{node.lineno}: forbidden import '{alias.name}'")
         elif isinstance(node, ast.ImportFrom):
             if node.module is not None:
                 root = node.module.split(".")[0]
@@ -81,9 +86,7 @@ def scan_source_for_scope_violations(source_code: str, file_path: str) -> list[s
                 if id_name in PHASE3_ALLOWED and in_phase3_window:
                     continue
                 if id_name not in PHASE2_ALLOWED:
-                    violations.append(
-                        f"{file_path}:{node.lineno}: forbidden name '{id_name}'"
-                    )
+                    violations.append(f"{file_path}:{node.lineno}: forbidden name '{id_name}'")
     return violations
 
 
@@ -100,9 +103,7 @@ def test_source_scan_no_out_of_scope_apis() -> None:
         file_rel = str(py_file)
         all_violations.extend(scan_source_for_scope_violations(content, file_rel))
     # Assert
-    assert all_violations == [], "Out-of-scope API references found:\n" + "\n".join(
-        all_violations
-    )
+    assert all_violations == [], "Out-of-scope API references found:\n" + "\n".join(all_violations)
 
 
 def test_import_surface_cleanliness() -> None:
@@ -142,9 +143,7 @@ def test_import_graph_boundary() -> None:
                         f"{py_file}:{node.lineno}: forbidden import from '{node.module}'"
                     )
     # Assert
-    assert violations == [], "Import graph boundary violations:\n" + "\n".join(
-        violations
-    )
+    assert violations == [], "Import graph boundary violations:\n" + "\n".join(violations)
 
 
 def test_ast_scanner_flags_forbidden_websocket_import() -> None:
@@ -195,18 +194,12 @@ def test_examples_no_later_phase_namespace() -> None:
     example_files = sorted(examples_dir.glob("*.py"))
     if len(example_files) == 0:
         pytest.skip("No example python files present in examples/ yet")
-    forbidden_attrs = frozenset(
-        {"window", "observe", "instrument", "runs", "regression"}
-    )
+    forbidden_attrs = frozenset({"window", "observe", "instrument", "runs", "regression"})
     violations: list[str] = []
     for ex_file in example_files:
         content = ex_file.read_text(encoding="utf-8")
         tree = ast.parse(content, filename=str(ex_file))
         for node in ast.walk(tree):
             if isinstance(node, ast.Attribute) and node.attr in forbidden_attrs:
-                violations.append(
-                    f"{ex_file}:{node.lineno}: forbidden attribute '{node.attr}'"
-                )
-    assert violations == [], "Later-phase namespace references found:\n" + "\n".join(
-        violations
-    )
+                violations.append(f"{ex_file}:{node.lineno}: forbidden attribute '{node.attr}'")
+    assert violations == [], "Later-phase namespace references found:\n" + "\n".join(violations)

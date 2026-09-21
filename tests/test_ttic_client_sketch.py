@@ -219,11 +219,7 @@ def test_hybrid_error_model_response_parsing():
     p2 = probe.parse_response(env2)
     p3 = probe.parse_response(env3)
     # Assert
-    assert (
-        p1.is_protocol_error is True
-        and p1.error_code == -32000
-        and p1.is_tool_error is False
-    )
+    assert p1.is_protocol_error is True and p1.error_code == -32000 and p1.is_tool_error is False
     assert p2.is_protocol_error is False and p2.is_tool_error is False
     assert p2.structured_content == {"state": "ready"}
     assert p3.is_protocol_error is False and p3.is_tool_error is True
@@ -263,16 +259,12 @@ def test_failure_mode_payload_derivation(mode):
             else "foreign_session_999" in str(payload)
         )
     elif mode == "unsupported_version":
-        text = (
-            json.dumps(payload) if isinstance(payload, (dict, list)) else str(payload)
-        )
+        text = json.dumps(payload) if isinstance(payload, (dict, list)) else str(payload)
         assert '"protocolVersion": 2' in text or '"protocolVersion":2' in text
     elif mode == "malformed_json":
         assert isinstance(payload, (str, bytes))
         with pytest.raises(json.JSONDecodeError):
-            json.loads(
-                payload if isinstance(payload, str) else bytes(payload).decode("utf-8")
-            )
+            json.loads(payload if isinstance(payload, str) else bytes(payload).decode("utf-8"))
     elif mode == "unknown_request_id":
         obj = json.loads(payload) if isinstance(payload, (str, bytes)) else payload
         assert obj["id"] == 999999
@@ -425,9 +417,7 @@ def test_readme_ttic_client_cli_and_output_consistency():
     assert "VERDICT: case=" in section
     assert "status=<PASS|FAIL>" in section or "status=PASS" in section
     # TRANSCRIPT output belongs to listener_sketch.py, not client_sketch.py:
-    assert (
-        "TRANSCRIPT" in section
-    ), "TRANSCRIPT attribution note missing from client section"
+    assert "TRANSCRIPT" in section, "TRANSCRIPT attribution note missing from client section"
     assert "listener_sketch.py" in section
 
 
@@ -444,12 +434,8 @@ def test_adr013_boundary_statement_enforcement():
             for alias in node.names:
                 assert "listener_sketch" not in alias.name
                 assert "probes" not in alias.name
-                assert alias.name != "taketurn" and not alias.name.startswith(
-                    "taketurn."
-                )
-                assert alias.name != "src.taketurn" and not alias.name.startswith(
-                    "src."
-                )
+                assert alias.name != "taketurn" and not alias.name.startswith("taketurn.")
+                assert alias.name != "src.taketurn" and not alias.name.startswith("src.")
         elif isinstance(node, ast.ImportFrom):
             mod = node.module or ""
             assert "listener_sketch" not in mod

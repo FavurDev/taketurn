@@ -46,9 +46,7 @@ def _state(**kw):
 def _frame(method: str, params: dict, rid=1) -> bytes:
     """Encode one JSON-RPC frame."""
     # Arrange helper: encode one JSON-RPC frame.
-    return json.dumps(
-        {"jsonrpc": "2.0", "id": rid, "method": method, "params": params}
-    ).encode()
+    return json.dumps({"jsonrpc": "2.0", "id": rid, "method": method, "params": params}).encode()
 
 
 def _resp(result) -> dict:
@@ -73,12 +71,8 @@ def _reg_params(token="SECRET", session="sess-123", version=1):
 
 def test_m3_case1_schema_conformance():
     # Arrange
-    doc = json.loads(
-        (ROOT / "protocol" / "ttic-v1.examples.json").read_text(encoding="utf-8")
-    )
-    schema = json.loads(
-        (ROOT / "protocol" / "ttic-v1.schema.json").read_text(encoding="utf-8")
-    )
+    doc = json.loads((ROOT / "protocol" / "ttic-v1.examples.json").read_text(encoding="utf-8"))
+    schema = json.loads((ROOT / "protocol" / "ttic-v1.schema.json").read_text(encoding="utf-8"))
     examples = doc.get("examples", {})
     # Act
     failures = []
@@ -172,9 +166,7 @@ def test_m3_case5_malformed_input_resilience_and_aliveness():
     ]
     # Act
     codes = [_resp(listener.handle_frame(state, f))["error"]["code"] for f in frames]
-    alive = _resp(
-        listener.handle_frame(state, _frame("taketurn/register", _reg_params(), rid=9))
-    )
+    alive = _resp(listener.handle_frame(state, _frame("taketurn/register", _reg_params(), rid=9)))
     # Assert
     assert codes == [-32700, -32600, -32000, -32002], codes
     assert alive["result"]["status"] == "registered", alive
@@ -183,9 +175,7 @@ def test_m3_case5_malformed_input_resilience_and_aliveness():
 def test_m3_case6_roundtrip_tool_call_conforming_schema():
     # Arrange
     state = _state()
-    schema = json.loads(
-        (ROOT / "protocol" / "ttic-v1.schema.json").read_text(encoding="utf-8")
-    )
+    schema = json.loads((ROOT / "protocol" / "ttic-v1.schema.json").read_text(encoding="utf-8"))
     listener.handle_frame(state, _frame("taketurn/register", _reg_params(), rid=1))
     # Act
     listed = _resp(listener.handle_frame(state, _frame("tools/list", {}, rid=2)))
@@ -221,17 +211,11 @@ def test_loopback_websocket_wire_exchange():
     async def ws_handler(ws):
         # Mirror run_server handler: dispatch each frame via handle_frame.
         async for message in ws:
-            frame = (
-                message.encode("utf-8") if isinstance(message, str) else bytes(message)
-            )
+            frame = message.encode("utf-8") if isinstance(message, str) else bytes(message)
             fr = listener.handle_frame(state, frame)
             if fr.response is not None:
                 raw = fr.response
-                text = (
-                    raw.decode("utf-8")
-                    if isinstance(raw, (bytes, bytearray))
-                    else str(raw)
-                )
+                text = raw.decode("utf-8") if isinstance(raw, (bytes, bytearray)) else str(raw)
                 await asyncio.wait_for(ws.send(text), timeout=5)
             if fr.close_connection:
                 await ws.close()
@@ -252,9 +236,7 @@ def test_loopback_websocket_wire_exchange():
                     tool_args={"message": "wire_hello"},
                     timeout=5.0,
                 )
-                exit_code = await asyncio.wait_for(
-                    client.run_client(config), timeout=10
-                )
+                exit_code = await asyncio.wait_for(client.run_client(config), timeout=10)
                 # Assert
                 assert exit_code == 0, exit_code
                 return True
@@ -270,11 +252,7 @@ def test_loopback_websocket_wire_exchange():
                 async for line in reader:
                     fr = listener.handle_frame(state, line.strip())
                     raw = fr.response
-                    blob = (
-                        raw
-                        if isinstance(raw, (bytes, bytearray))
-                        else str(raw).encode()
-                    )
+                    blob = raw if isinstance(raw, (bytes, bytearray)) else str(raw).encode()
                     writer.write(bytes(blob) + b"\n")
                     await asyncio.wait_for(writer.drain(), timeout=5)
                     if fr.close_connection:
@@ -293,9 +271,7 @@ def test_loopback_websocket_wire_exchange():
                 class _StreamTransport:
                     async def send(self, message):
                         blob = (
-                            message.encode("utf-8")
-                            if isinstance(message, str)
-                            else bytes(message)
+                            message.encode("utf-8") if isinstance(message, str) else bytes(message)
                         )
                         writer.write(blob + b"\n")
                         await asyncio.wait_for(writer.drain(), timeout=5)
@@ -341,16 +317,12 @@ def test_verdict_definiteness_and_schema():
     fr = listener.handle_frame(state, _frame("taketurn/register", _reg_params(), rid=1))
     parsed = client.parse_response(fr.response)
     # Act
-    verdict = client.classify_verdict(
-        "case1", "taketurn/register", parsed, "happy_path"
-    )
+    verdict = client.classify_verdict("case1", "taketurn/register", parsed, "happy_path")
     line = f"VERDICT: case={verdict.case} method={verdict.method} observed={verdict.observed} status={verdict.status}"
     tline = listener.format_transcript("REGISTER_SUCCESS", "taketurn/register", fr)
     # Assert
     assert verdict.status == "PASS", verdict
-    assert re.match(
-        r"VERDICT: case=\S+ method=\S+ observed=\S+ status=(PASS|FAIL)", line
-    ), line
+    assert re.match(r"VERDICT: case=\S+ method=\S+ observed=\S+ status=(PASS|FAIL)", line), line
     assert "verdict=" in tline and ("PASS" in tline or "FAIL" in tline), tline
 
 
@@ -361,9 +333,7 @@ def test_probes_readme_contains_m3_verification_run_commands():
     has_suite = "test_ttic_v1_verification_cases" in text
     has_pytest = "pytest tests/test_ttic_v1_verification_cases.py" in text
     # Assert
-    assert (
-        has_suite and has_pytest
-    ), "README missing M3 verification run commands (expected red)"
+    assert has_suite and has_pytest, "README missing M3 verification run commands (expected red)"
 
 
 def test_adr013_boundary_and_probe_isolation():
@@ -386,11 +356,13 @@ def test_adr013_boundary_and_probe_isolation():
     }
     src = ROOT / "src" / "taketurn"
     py_files = (
-        [p for p in src.rglob("*.py") if "__pycache__" not in p.parts]
-        if src.exists()
-        else []
+        [p for p in src.rglob("*.py") if "__pycache__" not in p.parts] if src.exists() else []
     )
-    non_init = [p for p in py_files if p.name not in PHASE2_ALLOWED and p.relative_to(src).parts[0] != "window"]
+    non_init = [
+        p
+        for p in py_files
+        if p.name not in PHASE2_ALLOWED and p.relative_to(src).parts[0] != "window"
+    ]
     sketch_texts = [
         (ROOT / "probes" / "ttic" / "listener_sketch.py").read_text(encoding="utf-8"),
         (ROOT / "probes" / "ttic" / "client_sketch.py").read_text(encoding="utf-8"),

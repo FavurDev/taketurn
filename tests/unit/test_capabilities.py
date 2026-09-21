@@ -19,7 +19,9 @@ from taketurn.capabilities import (
 )
 
 
-def test_require_unavailable_raises_tt090_with_all_fields(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_require_unavailable_raises_tt090_with_all_fields(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     # Arrange
     import sys as _sys
 
@@ -83,7 +85,9 @@ def test_table_integrity_phase1_verdict_pinning() -> None:
         assert record.available is available
 
 
-def test_detached_focus_raises_tt090_without_retry(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_detached_focus_raises_tt090_without_retry(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     # Arrange
     import sys as _sys
 
@@ -99,7 +103,9 @@ def test_detached_focus_raises_tt090_without_retry(monkeypatch: pytest.MonkeyPat
     assert "interactive desktop" in exc.evidence
 
 
-def test_supports_unknown_returns_false_and_snapshot_never_raises(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_supports_unknown_returns_false_and_snapshot_never_raises(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     # Arrange
     import sys as _sys
 
@@ -219,7 +225,16 @@ def test_no_os_probing_ast_guard() -> None:
             if node.module:
                 imported.append(node.module.split(".")[0])
     # Assert
-    permitted = {"enum", "dataclasses", "typing", "taketurn", "collections", "types", "sys", "os"}
+    permitted = {
+        "enum",
+        "dataclasses",
+        "typing",
+        "taketurn",
+        "collections",
+        "types",
+        "sys",
+        "os",
+    }
     for name in imported:
         assert name in permitted, f"forbidden import: {name}"
     for banned in (
@@ -294,7 +309,9 @@ def test_t7_06_explicit_evidence_tables_exported_and_populated() -> None:
     assert not hasattr(cap_module, "_init_evidence_tables")
 
 
-def test_t7_07_default_snapshot_provider_binds_windows_constant(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_t7_07_default_snapshot_provider_binds_windows_constant(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     # Arrange
     import sys as _sys
 

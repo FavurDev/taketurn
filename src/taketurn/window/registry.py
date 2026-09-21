@@ -24,8 +24,17 @@ from datetime import datetime, timezone
 
 from taketurn.errors import TakeTurnError, WindowNotFoundError, WindowOwnershipError
 from taketurn.models import SessionId
-from taketurn.window.adapters.base import BoundsPair, WindowPlatformAdapter, wrap_adapter_error
-from taketurn.window.models import DecorationDelta, WindowBinding, WindowInfo, WindowSelector
+from taketurn.window.adapters.base import (
+    BoundsPair,
+    WindowPlatformAdapter,
+    wrap_adapter_error,
+)
+from taketurn.window.models import (
+    DecorationDelta,
+    WindowBinding,
+    WindowInfo,
+    WindowSelector,
+)
 
 
 class WindowRegistry:
@@ -243,4 +252,10 @@ def _derive_decoration(bounds_pair: BoundsPair) -> DecorationDelta:
     border_x = bounds_pair.client.x - bounds_pair.window.x
     titlebar_y = bounds_pair.client.y - bounds_pair.window.y
     derived_at_ms = int(time.monotonic() * 1000)
-    return DecorationDelta(dx=dx, dy=dy, border_x=border_x, titlebar_y=titlebar_y, derived_at_ms=derived_at_ms)
+    return DecorationDelta(
+        dx=dx,
+        dy=dy,
+        border_x=border_x,
+        titlebar_y=titlebar_y,
+        derived_at_ms=derived_at_ms,
+    )

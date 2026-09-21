@@ -90,9 +90,7 @@ def derive_verdict(
         else:
             verdict = "UNSUPPORTED"
             if not limitation_msg:
-                limitation_msg = (
-                    "Capability unsupported by Wayland compositor interface"
-                )
+                limitation_msg = "Capability unsupported by Wayland compositor interface"
     else:  # x11
         if action_success:
             verdict = "ALLOWED"
@@ -186,9 +184,7 @@ class LinuxBindings:
         self.is_headless = is_headless
         self._mock_keymap: bytes = kwargs.get("mock_keymap", bytes(32))
         self._mock_focus_window: int = kwargs.get("mock_focus_window", 0)
-        self._mock_geometry: tuple[int, int] = kwargs.get(
-            "mock_window_geometry", (400, 300)
-        )
+        self._mock_geometry: tuple[int, int] = kwargs.get("mock_window_geometry", (400, 300))
         for k, v in kwargs.items():
             if k not in ("mock_keymap", "mock_focus_window", "mock_window_geometry"):
                 setattr(self, k, v)
@@ -270,9 +266,7 @@ class LinuxBindings:
             return int(self._real_x11.XCloseDisplay(display))
         return 0
 
-    def XSetInputFocus(
-        self, display: typing.Any, focus: int, revert_to: int, time: int
-    ) -> int:
+    def XSetInputFocus(self, display: typing.Any, focus: int, revert_to: int, time: int) -> int:
         """Set input focus; stub records mock focus window."""
         if self._real_x11 is not None:
             return int(self._real_x11.XSetInputFocus(display, focus, revert_to, time))
@@ -308,9 +302,7 @@ class LinuxBindings:
         """Inject fake key event."""
         if self._real_xtest is not None:
             return int(
-                self._real_xtest.XTestFakeKeyEvent(
-                    display, keycode, 1 if is_press else 0, delay
-                )
+                self._real_xtest.XTestFakeKeyEvent(display, keycode, 1 if is_press else 0, delay)
             )
         return 1
 
@@ -320,9 +312,7 @@ class LinuxBindings:
         """Inject fake button event."""
         if self._real_xtest is not None:
             return int(
-                self._real_xtest.XTestFakeButtonEvent(
-                    display, button, 1 if is_press else 0, delay
-                )
+                self._real_xtest.XTestFakeButtonEvent(display, button, 1 if is_press else 0, delay)
             )
         return 1
 
@@ -331,9 +321,7 @@ class LinuxBindings:
     ) -> int:
         """Inject fake motion event."""
         if self._real_xtest is not None:
-            return int(
-                self._real_xtest.XTestFakeMotionEvent(display, screen, x, y, delay)
-            )
+            return int(self._real_xtest.XTestFakeMotionEvent(display, screen, x, y, delay))
         return 1
 
     def XFlush(self, display: typing.Any) -> int:
@@ -396,9 +384,7 @@ class LinuxFocusManager:
 class LinuxPointerInjector:
     """Pointer injection with pre-dispatch bounds validation."""
 
-    def __init__(
-        self, bindings: typing.Any, target_window: int, session_type: str
-    ) -> None:
+    def __init__(self, bindings: typing.Any, target_window: int, session_type: str) -> None:
         self.bindings = bindings
         self.target_window = target_window
         self.session_type = session_type
@@ -494,16 +480,10 @@ class LinuxKeyboardInjector:
             raise RuntimeError(
                 "Cannot inject keyboard on Wayland: focus steering blocked by compositor"
             )
-        if self.focus_manager is not None and not self.focus_manager.is_focused(
-            self.target_window
-        ):
-            success, _, msg = self.focus_manager.acquire_and_verify_focus(
-                self.target_window
-            )
+        if self.focus_manager is not None and not self.focus_manager.is_focused(self.target_window):
+            success, _, msg = self.focus_manager.acquire_and_verify_focus(self.target_window)
             if not success:
-                raise RuntimeError(
-                    "Focus prerequisite failed before keyboard dispatch: " + msg
-                )
+                raise RuntimeError("Focus prerequisite failed before keyboard dispatch: " + msg)
 
     def inject_key_press(self, keycode: int) -> bool:
         """Inject key down+up press."""
@@ -619,9 +599,7 @@ def run_probe(argv: list[str] | None = None) -> int:
     session_type, detail = detect_session_type()
     print("SESSION_DETECTION: type=" + session_type + " detail=" + detail)
     if sys.platform != "linux" or session_type == "headless":
-        print(
-            "ENVIRONMENT_CAVEAT: Interactive Linux desktop session not available on current host"
-        )
+        print("ENVIRONMENT_CAVEAT: Interactive Linux desktop session not available on current host")
         backends = {
             "FOCUS_MANAGEMENT": "XSetInputFocus",
             "KEYBOARD_INJECTION": "XTestFakeKeyEvent",
@@ -629,16 +607,11 @@ def run_probe(argv: list[str] | None = None) -> int:
             "BOUNDS_REJECTION": "XGetWindowAttributes",
             "HELD_INPUT_CLEANUP": "XQueryKeymap",
         }
-        records = [
-            derive_verdict(axis, "headless", False, backends[axis]) for axis in AXES
-        ]
+        records = [derive_verdict(axis, "headless", False, backends[axis]) for axis in AXES]
         for line in LinuxProbeReporter().format_all_verdicts(records):
             print(line)
         print("VERDICT: ENVIRONMENT_LIMITED")
-        print(
-            "RE_RUN_INSTRUCTION: Execute under native Linux with active display: "
-            + RE_RUN
-        )
+        print("RE_RUN_INSTRUCTION: Execute under native Linux with active display: " + RE_RUN)
         return 0
     if session_type == "wayland":
         records = [

@@ -69,9 +69,7 @@ class SessionTarget(Protocol):
         """Return required capability names; empty set means no gating."""
         ...
 
-    async def execute(
-        self, op: str, payload: Mapping[str, object]
-    ) -> Mapping[str, object]:
+    async def execute(self, op: str, payload: Mapping[str, object]) -> Mapping[str, object]:
         """Execute op with payload; terminal leaf, context via payload only."""
         ...
 
@@ -119,9 +117,7 @@ class ResourceLedger:
             RuntimeError: If called after the ledger has been released.
         """
         if self._released:
-            raise RuntimeError(
-                "Cannot register resource on already-released ResourceLedger"
-            )
+            raise RuntimeError("Cannot register resource on already-released ResourceLedger")
         if not isinstance(handle, str) or not handle:
             raise ValueError("handle must be a non-empty string")
         if not callable(releaser):
@@ -240,12 +236,8 @@ class SessionRegistry:
         else:
             self._runtime = runtime
             self._owns_runtime = False
-        self._coordinator = (
-            coordinator if coordinator is not None else ConcurrencyCoordinator()
-        )
-        self._capability_gate = (
-            capability_gate if capability_gate is not None else CapabilityGate()
-        )
+        self._coordinator = coordinator if coordinator is not None else ConcurrencyCoordinator()
+        self._capability_gate = capability_gate if capability_gate is not None else CapabilityGate()
         self._clock: Clock = clock if clock is not None else SystemClock()
 
     def _validate_target(self, target: SessionTarget) -> str:
@@ -300,9 +292,7 @@ class SessionRegistry:
             cancel_scope_id=str(session_id),
         )
 
-    def create(
-        self, target: SessionTarget, timing: OperationTiming | None = None
-    ) -> SessionId:
+    def create(self, target: SessionTarget, timing: OperationTiming | None = None) -> SessionId:
         """Create and register a new session against a target.
 
         Args:
@@ -315,9 +305,7 @@ class SessionRegistry:
         _ = timing
         return self._birth(target, "created")
 
-    def _birth(
-        self, target: SessionTarget, origin: Literal["created", "attached"]
-    ) -> SessionId:
+    def _birth(self, target: SessionTarget, origin: Literal["created", "attached"]) -> SessionId:
         """Run the shared session birth sequence for create and attach.
 
         Fail-fast capability gating runs before any ID or token is minted,
@@ -347,9 +335,7 @@ class SessionRegistry:
         session_id = SessionId(self._id_source())
         token = self._token_source()
         now = datetime.now(timezone.utc)
-        record = self._build_record(
-            session_id, valid_key, origin, token, now, capabilities
-        )
+        record = self._build_record(session_id, valid_key, origin, token, now, capabilities)
         self._sessions[session_id] = record
         self._targets[session_id] = target
         self._ledgers[session_id] = ResourceLedger()
@@ -357,9 +343,7 @@ class SessionRegistry:
         self._in_flight_tasks[session_id] = set()
         return session_id
 
-    def attach(
-        self, target: SessionTarget, timing: OperationTiming | None = None
-    ) -> SessionId:
+    def attach(self, target: SessionTarget, timing: OperationTiming | None = None) -> SessionId:
         """Attach and register an existing target.
 
         Args:
@@ -428,14 +412,10 @@ class SessionRegistry:
             raise SessionNotFoundError(str(session_id))
         record = self._sessions[session_id]
         if record.status == SessionStatus.CLOSED:
-            return CloseReport(
-                session_id=session_id, already_closed=True, released=(), warnings=()
-            )
+            return CloseReport(session_id=session_id, already_closed=True, released=(), warnings=())
         target = self._targets[session_id]
         ledger = self._ledgers[session_id]
-        report = self._runtime.run(
-            self._close_session_async(session_id, record, ledger, target)
-        )
+        report = self._runtime.run(self._close_session_async(session_id, record, ledger, target))
         # Settle foreign-loop in-flight tasks so test doubles observe done/cancelled.
         for task in list(self._in_flight_tasks.get(session_id, set())):
             try:
@@ -517,9 +497,7 @@ class SessionRegistry:
             warnings.extend(ledger_warnings)
         except Exception as exc:
             warnings.append(
-                CleanupWarning(
-                    kind=ResourceKind.TASK, handle="ledger", message=str(exc)
-                )
+                CleanupWarning(kind=ResourceKind.TASK, handle="ledger", message=str(exc))
             )
         try:
             await target.release()
@@ -532,9 +510,7 @@ class SessionRegistry:
                 )
             )
         closed_now = datetime.now(timezone.utc)
-        closed_timestamp = (
-            record.closed_at if record.closed_at is not None else closed_now
-        )
+        closed_timestamp = record.closed_at if record.closed_at is not None else closed_now
         final_record = SessionRecord(
             session_id=record.session_id,
             status=SessionStatus.CLOSED,
@@ -639,9 +615,7 @@ class SessionRegistry:
         if record.status in (SessionStatus.CLOSED, SessionStatus.CANCELLING):
             raise SessionClosedError(str(session_id), record.status.value)
 
-        return self._runtime.run(
-            self._coordinated_execute(session_id, op, payload, timing)
-        )
+        return self._runtime.run(self._coordinated_execute(session_id, op, payload, timing))
 
     async def _coordinated_execute(
         self,

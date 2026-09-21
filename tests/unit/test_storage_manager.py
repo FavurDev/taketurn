@@ -63,10 +63,7 @@ def test_layout_initialization_idempotent(storage_dir: Path) -> None:
     # Assert
     assert (storage_dir / "sessions" / "session_1.json").is_file()
     assert (
-        json.loads((storage_dir / "layout.json").read_text(encoding="utf-8"))[
-            "layout_version"
-        ]
-        == 1
+        json.loads((storage_dir / "layout.json").read_text(encoding="utf-8"))["layout_version"] == 1
     )
     assert sm2.read_json("sessions/session_1.json") == {"hello": "world"}
 

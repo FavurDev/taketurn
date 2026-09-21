@@ -24,9 +24,7 @@ def _recorder(log: list[str], label: str) -> Callable[[], Awaitable[None]]:
     return _release
 
 
-def _failing(
-    log: list[str], label: str, error: BaseException
-) -> Callable[[], Awaitable[None]]:
+def _failing(log: list[str], label: str, error: BaseException) -> Callable[[], Awaitable[None]]:
     async def _release() -> None:
         log.append(label)
         raise error
@@ -41,9 +39,7 @@ async def test_release_all_reverse_order_and_exact_invocation() -> None:
     call_log: list[str] = []
     ledger.register(ResourceKind.TASK, "task_1", _recorder(call_log, "release_a"))
     ledger.register(ResourceKind.LOCK, "lock_1", _recorder(call_log, "release_b"))
-    ledger.register(
-        ResourceKind.FILE_HANDLE, "file_1", _recorder(call_log, "release_c")
-    )
+    ledger.register(ResourceKind.FILE_HANDLE, "file_1", _recorder(call_log, "release_c"))
     # Act
     warnings = await ledger.release_all()
     # Assert
@@ -167,9 +163,7 @@ async def test_cancelled_error_propagates_not_captured() -> None:
     # Arrange
     ledger = ResourceLedger()
     call_log: list[str] = []
-    ledger.register(
-        ResourceKind.TASK, "t1", _failing([], "t1", asyncio.CancelledError())
-    )
+    ledger.register(ResourceKind.TASK, "t1", _failing([], "t1", asyncio.CancelledError()))
     ledger.register(ResourceKind.LOCK, "l2", _recorder(call_log, "l2"))
     # Act & Assert
     with pytest.raises(asyncio.CancelledError):

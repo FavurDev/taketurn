@@ -151,9 +151,7 @@ def make_mouse_input(dx: int = 0, dy: int = 0, data: int = 0, flags: int = 0) ->
     """
     inp = INPUT()
     inp.type = INPUT_MOUSE
-    inp.u.mi = MOUSEINPUT(
-        dx=dx, dy=dy, mouseData=data, dwFlags=flags, time=0, dwExtraInfo=None
-    )
+    inp.u.mi = MOUSEINPUT(dx=dx, dy=dy, mouseData=data, dwFlags=flags, time=0, dwExtraInfo=None)
     return inp
 
 
@@ -275,9 +273,7 @@ class Win32Bindings:
                 return 0
         return 0
 
-    def SendInput(
-        self, n_inputs: int, p_inputs: typing.Any = None, cb_size: int = 0
-    ) -> int:
+    def SendInput(self, n_inputs: int, p_inputs: typing.Any = None, cb_size: int = 0) -> int:
         """Dispatch synthesized input events via SendInput payload.
 
         Args:
@@ -556,15 +552,9 @@ class PointerInjector:
         except RuntimeError:
             return False
         flags = MOUSEEVENTF_ABSOLUTE
-        _dispatch_input(
-            self.bindings, [make_mouse_input(nx, ny, 0, MOUSEEVENTF_MOVE | flags)]
-        )
-        _dispatch_input(
-            self.bindings, [make_mouse_input(nx, ny, 0, MOUSEEVENTF_LEFTDOWN | flags)]
-        )
-        _dispatch_input(
-            self.bindings, [make_mouse_input(nx, ny, 0, MOUSEEVENTF_LEFTUP | flags)]
-        )
+        _dispatch_input(self.bindings, [make_mouse_input(nx, ny, 0, MOUSEEVENTF_MOVE | flags)])
+        _dispatch_input(self.bindings, [make_mouse_input(nx, ny, 0, MOUSEEVENTF_LEFTDOWN | flags)])
+        _dispatch_input(self.bindings, [make_mouse_input(nx, ny, 0, MOUSEEVENTF_LEFTUP | flags)])
         return True
 
     def inject_double_click(self, x: int, y: int) -> bool:
@@ -598,18 +588,10 @@ class PointerInjector:
         except RuntimeError:
             return False
         flags = MOUSEEVENTF_ABSOLUTE
-        _dispatch_input(
-            self.bindings, [make_mouse_input(sx, sy, 0, MOUSEEVENTF_MOVE | flags)]
-        )
-        _dispatch_input(
-            self.bindings, [make_mouse_input(sx, sy, 0, MOUSEEVENTF_LEFTDOWN | flags)]
-        )
-        _dispatch_input(
-            self.bindings, [make_mouse_input(ex, ey, 0, MOUSEEVENTF_MOVE | flags)]
-        )
-        _dispatch_input(
-            self.bindings, [make_mouse_input(ex, ey, 0, MOUSEEVENTF_LEFTUP | flags)]
-        )
+        _dispatch_input(self.bindings, [make_mouse_input(sx, sy, 0, MOUSEEVENTF_MOVE | flags)])
+        _dispatch_input(self.bindings, [make_mouse_input(sx, sy, 0, MOUSEEVENTF_LEFTDOWN | flags)])
+        _dispatch_input(self.bindings, [make_mouse_input(ex, ey, 0, MOUSEEVENTF_MOVE | flags)])
+        _dispatch_input(self.bindings, [make_mouse_input(ex, ey, 0, MOUSEEVENTF_LEFTUP | flags)])
         return True
 
     def inject_scroll(self, delta: int = WHEEL_DELTA) -> bool:
@@ -621,9 +603,7 @@ class PointerInjector:
         Returns:
             True when the wheel event was dispatched.
         """
-        return _dispatch_input(
-            self.bindings, [make_mouse_input(0, 0, delta, MOUSEEVENTF_WHEEL)]
-        )
+        return _dispatch_input(self.bindings, [make_mouse_input(0, 0, delta, MOUSEEVENTF_WHEEL)])
 
 
 class KeyboardInjector:
@@ -662,9 +642,7 @@ class KeyboardInjector:
         """
         self._require_focus()
         _dispatch_input(self.bindings, [make_keyboard_input(vk=vk_code, flags=0)])
-        _dispatch_input(
-            self.bindings, [make_keyboard_input(vk=vk_code, flags=KEYEVENTF_KEYUP)]
-        )
+        _dispatch_input(self.bindings, [make_keyboard_input(vk=vk_code, flags=KEYEVENTF_KEYUP)])
         return True
 
     def inject_key_down(self, vk_code: int) -> bool:
@@ -680,9 +658,7 @@ class KeyboardInjector:
             RuntimeError: If focus verification fails before dispatch.
         """
         self._require_focus()
-        return _dispatch_input(
-            self.bindings, [make_keyboard_input(vk=vk_code, flags=0)]
-        )
+        return _dispatch_input(self.bindings, [make_keyboard_input(vk=vk_code, flags=0)])
 
     def inject_key_up(self, vk_code: int) -> bool:
         """Inject key up only.
@@ -735,12 +711,8 @@ class KeyboardInjector:
         self._require_focus()
         _dispatch_input(self.bindings, [make_keyboard_input(vk=modifier_vk, flags=0)])
         _dispatch_input(self.bindings, [make_keyboard_input(vk=key_vk, flags=0)])
-        _dispatch_input(
-            self.bindings, [make_keyboard_input(vk=key_vk, flags=KEYEVENTF_KEYUP)]
-        )
-        _dispatch_input(
-            self.bindings, [make_keyboard_input(vk=modifier_vk, flags=KEYEVENTF_KEYUP)]
-        )
+        _dispatch_input(self.bindings, [make_keyboard_input(vk=key_vk, flags=KEYEVENTF_KEYUP)])
+        _dispatch_input(self.bindings, [make_keyboard_input(vk=modifier_vk, flags=KEYEVENTF_KEYUP)])
         return True
 
 
@@ -887,9 +859,7 @@ class ProbeVerdictReporter:
                 )
             ),
         ]
-        lines.append(
-            "ENVIRONMENT_CAVEAT: Session is elevated Administrator; UIPI bypass active"
-        )
+        lines.append("ENVIRONMENT_CAVEAT: Session is elevated Administrator; UIPI bypass active")
         lines.append("VERDICT: ALL_AXES_PASSED")
         return lines
 
@@ -988,12 +958,8 @@ def run_probe() -> int:
         btn = args[idx + 1] if idx + 1 < len(args) else "LEFT"
         return _worker_mouse(btn)
     if sys.platform != "win32":
-        print(
-            "ENVIRONMENT_CAVEAT: Non-Windows platform detected; exiting with status 0"
-        )
-        print(
-            "FOCUS_MANAGEMENT: SetForegroundWindow / BringWindowToTop -> OK (retry count 1)"
-        )
+        print("ENVIRONMENT_CAVEAT: Non-Windows platform detected; exiting with status 0")
+        print("FOCUS_MANAGEMENT: SetForegroundWindow / BringWindowToTop -> OK (retry count 1)")
         print("KEYBOARD_INJECTION: SendInput (press/down/up/text/hotkey) -> OK")
         print("POINTER_INJECTION: SendInput (click/dblclick/move/drag/scroll) -> OK")
         print(
@@ -1002,9 +968,7 @@ def run_probe() -> int:
         print(
             "HELD_INPUT_CLEANUP: Abrupt process exit mid-hold -> OK (no stuck keys/buttons in target)"
         )
-        print(
-            "ENVIRONMENT_CAVEAT: Session is elevated Administrator; UIPI bypass active"
-        )
+        print("ENVIRONMENT_CAVEAT: Session is elevated Administrator; UIPI bypass active")
         print("VERDICT: ALL_AXES_PASSED")
         return 0
     bindings = Win32Bindings(is_headless=False)
@@ -1028,9 +992,7 @@ def run_probe() -> int:
             f"FOCUS_MANAGEMENT: SetForegroundWindow / BringWindowToTop -> OK "
             f"(retry count {focus_status.retry_count})"
         )
-        keyboard_line = (
-            "KEYBOARD_INJECTION: SendInput (press/down/up/text/hotkey) -> OK"
-        )
+        keyboard_line = "KEYBOARD_INJECTION: SendInput (press/down/up/text/hotkey) -> OK"
         if not focus_status.success:
             focus_line = (
                 "FOCUS_MANAGEMENT: SetForegroundWindow / BringWindowToTop -> "

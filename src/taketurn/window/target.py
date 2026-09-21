@@ -63,8 +63,7 @@ def parse_window_target_key(target_key: str) -> tuple[str, int, str]:
     parts = target_key.split(":")
     if len(parts) != 4:
         raise ValueError(
-            "target_key must have format 'window:{platform}:{pid}:{handle}', got "
-            + target_key
+            "target_key must have format 'window:{platform}:{pid}:{handle}', got " + target_key
         )
     if parts[0] != "window":
         raise ValueError("target_key prefix must be 'window', got " + parts[0])
@@ -172,9 +171,7 @@ class WindowSessionTarget:
                 caps.add(capability.value)
         return frozenset(caps)
 
-    async def execute(
-        self, op: str, payload: Mapping[str, object]
-    ) -> Mapping[str, object]:
+    async def execute(self, op: str, payload: Mapping[str, object]) -> Mapping[str, object]:
         """Execute op through registry and adapter with zero-dispatch refusal.
 
         Args:
@@ -192,9 +189,7 @@ class WindowSessionTarget:
             TakeTurnError: Adapter-derived error carrying the origin.
         """
         if self._released:
-            raise RuntimeError(
-                "Cannot execute operation on released WindowSessionTarget"
-            )
+            raise RuntimeError("Cannot execute operation on released WindowSessionTarget")
         self._registry.resolve(session_id=self._session_id, handle=self._handle)
         if op == "get_bounds":
             try:
@@ -244,9 +239,7 @@ class WindowSessionTarget:
         if op == "capture_client_area":
             region = cast("Bounds | None", payload.get("region", None))
             try:
-                img = self._adapter.capture_client_area(
-                    handle=self._handle, region=region
-                )
+                img = self._adapter.capture_client_area(handle=self._handle, region=region)
                 return {
                     "width": img.width,
                     "height": img.height,

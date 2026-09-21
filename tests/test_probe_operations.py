@@ -100,9 +100,7 @@ def _run_probe_fn(probe, session: FakeSession, fn_name: str, *args):
                 return run_async(lambda: getattr(probe, fn_name)(*args))
         except (AttributeError, ModuleNotFoundError):
             pass
-        with mock.patch.object(
-            probe, "ClientSession", return_value=session, create=True
-        ):
+        with mock.patch.object(probe, "ClientSession", return_value=session, create=True):
             return run_async(lambda: getattr(probe, fn_name)(*args))
 
 
@@ -199,9 +197,7 @@ def test_probe_resources_read_returns_contents():
     )
     session = FakeSession(read_result=read_result)
     # Act
-    obs, result = _run_probe_fn(
-        probe, session, "probe_resources_read", session, "fixture://info"
-    )
+    obs, result = _run_probe_fn(probe, session, "probe_resources_read", session, "fixture://info")
     # Assert
     assert obs.status == "PASS"
     raw = json.dumps(obs.raw_response)
@@ -280,11 +276,7 @@ def test_probe_verdict_record_and_exit_zero():
     msg = "Hello TakeTurn Protocol"
     session = FakeSession(
         tools_result=types.ListToolsResult(
-            tools=[
-                types.Tool(
-                    name="echo_tool", description="d", inputSchema={"type": "object"}
-                )
-            ]
+            tools=[types.Tool(name="echo_tool", description="d", inputSchema={"type": "object"})]
         ),
         call_result=_echo_call_result(msg),
         resources_result=types.ListResourcesResult(
@@ -313,12 +305,8 @@ def test_probe_verdict_record_and_exit_zero():
     )
     # Act
     with mock.patch("mcp.client.stdio.stdio_client", _make_stdio_ctx()):
-        with mock.patch.object(
-            probe, "ClientSession", return_value=session, create=True
-        ):
-            evidence = run_async(
-                lambda: probe.run_operations_probe("fake/path/fixture_server.py")
-            )
+        with mock.patch.object(probe, "ClientSession", return_value=session, create=True):
+            evidence = run_async(lambda: probe.run_operations_probe("fake/path/fixture_server.py"))
     output = probe.format_probe_output(evidence)
     # Assert
     assert evidence.overall_verdict == "PASS"
