@@ -10,16 +10,19 @@ ADAPTERS_DIR = WINDOW_DIR / "adapters"
 PROBES_DIR = Path("probes")
 SRC_DIR = Path("src/taketurn")
 
-# Minimal documented numeric allowlist: small counters/flags (0, 1, -1, 2, 3, 4, 6, 8)
+# Minimal documented numeric allowlist: small counters/flags (0, 1, -1, 2, 3, 4, 5, 6, 8)
 # plus real literals present in current window sources — dims (100, 120,
 # 130, 600, 800, 1000), factors/buffer math (16, 17, 31, 255, 40000),
 # float sentinels (0.0, 1.0), the default 10x10 observation grid dimension
 # (Task 9 polish: literal default grid size, not a runtime measurement),
-# and PNG byte-format constants (3, 6, 8,
+# PNG byte-format constants (3, 6, 8,
 # 4294967295): PNG-spec format constants (CRC32 mask 0xFFFFFFFF, alpha
 # channel index 3, zlib level / color type 6, bit depth 8) exempt from the
 # no-hardcoded-measurement rule per ADR-305 — they specify wire format,
-# not runtime decoration/DPI measurements.
+# not runtime decoration/DPI measurements,
+# and X11 wire-protocol constant 5: XGetGeometry minimum return tuple length
+# (5 elements: root, x, y, width, height) and XTest scroll button 5 —
+# likewise a wire-protocol invariant, exempt per the PNG-spec precedent.
 ALLOWED_NUMERIC_CONSTANTS = frozenset(
     {
         0,
@@ -28,6 +31,7 @@ ALLOWED_NUMERIC_CONSTANTS = frozenset(
         2,
         3,
         4,
+        5,
         6,
         8,
         10,
@@ -51,16 +55,21 @@ ALLOWED_NUMERIC_CONSTANTS = frozenset(
 # Adapter boundary rationale: stdlib roots cover enum/time/typing/collections
 # needs; taketurn.models is allowed for handle types, and the fake adapter
 # legitimately imports its base seam for structural conformance.
+# ADR-307 mandates stdlib ctypes as the X11 adapter mechanism (lazy libX11/
+# libXtst/libXcomposite bindings); shutil.which is the X-server/Xvfb
+# detection seam — both are permitted adapter imports.
 ALLOWED_ADAPTER_IMPORT_ROOTS = frozenset(
     {
         "__future__",
         "abc",
         "collections",
+        "ctypes",
         "dataclasses",
         "enum",
         "inspect",
         "math",
         "os",
+        "shutil",
         "sys",
         "time",
         "typing",
