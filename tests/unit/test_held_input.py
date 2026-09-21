@@ -214,7 +214,11 @@ async def test_release_unknown_record_is_silent_noop() -> None:
     ledger = ResourceLedger()
     tracker = HeldInputTracker(ledger=ledger)
     untracked = HoldRecord(
-        kind=HoldKind.KEY, code="X", handle="w99", ledger_handle="input_hold_999", acquired_at_ms=100
+        kind=HoldKind.KEY,
+        code="X",
+        handle="w99",
+        ledger_handle="input_hold_999",
+        acquired_at_ms=100,
     )
     # Act
     await tracker.release(untracked)

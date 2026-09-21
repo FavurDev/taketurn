@@ -1,0 +1,340 @@
+"""Red-phase unit tests for WindowController (Phase 3 Sprint 2 Task 4).
+
+Covers UT-2.1, UT-2.2, UT-2.5, UT-2.6, UT-2.7, UT-2.14, UT-2.19, UT-2.20,
+ownership refusals, error wrapping, wait clock-only, double-click dispatch,
+and timeout_ms docstring inspection.
+Expected to FAIL (red) until WindowController exists in window/control.py.
+"""
+
+from __future__ import annotations
+
+import asyncio
+
+import pytest
+
+from taketurn.errors import (
+    InputRejectedError,
+    WindowFocusError,
+    WindowOwnershipError,
+)
+from taketurn.models import SessionId
+from taketurn.session import ResourceLedger
+from taketurn.timing import OperationTiming
+from taketurn.window.adapters.base import (
+    BoundsPair,
+    KeyAction,
+    PointerAction,
+    WindowAdapterError,
+)
+from taketurn.window.adapters.fake import FakeWindowAdapter
+from taketurn.window.control import WindowController
+from taketurn.window.held_input import HeldInputTracker
+from taketurn.window.management import WindowManagementService
+from taketurn.window.models import (
+    Bounds,
+    Coordinate,
+    CoordinateSpace,
+    HoldKind,
+    MonitorInfo,
+    Size,
+    WindowInfo,
+    WindowSelector,
+)
+from taketurn.window.registry import WindowRegistry
+from tests.fixtures.manual_clock import ManualClock
+
+_SESSION = "s-1111222233334444aaaabbbbccccdddd"
+_HANDLE = "win-1"
+_CLIENT = Bounds(x=10, y=20, width=500, height=400, space=CoordinateSpace.CLIENT)
+_WINDOW = Bounds(x=10, y=20, width=520, height=460, space=CoordinateSpace.SCREEN)
+
+
+def _info(handle: str = _HANDLE) -> WindowInfo:
+    return WindowInfo(
+        handle=handle,
+        process_id=1001,
+        process_name="proc",
+        title="App",
+        client_size=Size(width=500, height=400),
+        is_visible=True,
+        is_minimized=False,
+    )
+
+
+def _monitor() -> MonitorInfo:
+    return MonitorInfo(
+        monitor_id="m0",
+        bounds=Bounds(x=0, y=0, width=800, height=600, space=CoordinateSpace.SCREEN),
+    )
+
+
+def _harness(
+    **kwargs: object,
+) -> tuple[
+    ManualClock,
+    FakeWindowAdapter,
+    WindowRegistry,
+    WindowManagementService,
+    HeldInputTracker,
+    WindowController,
+    SessionId,
+]:
+    clock = ManualClock(current_ms=1000)
+    adapter = FakeWindowAdapter()
+    adapter.add_window(_info(), BoundsPair(client=_CLIENT, window=_WINDOW), monitor=_monitor())
+    registry = WindowRegistry(adapter)
+    session_id = SessionId(_SESSION)
+    registry.bind(session_id, WindowSelector(handle=_HANDLE))
+    management = WindowManagementService(registry=registry, adapter=adapter, clock=clock)
+    ledger = ResourceLedger()
+    tracker = HeldInputTracker(ledger=ledger)
+    controller = WindowController(
+        registry=registry,
+        management=management,
+        tracker=tracker,
+        adapter=adapter,
+        clock=clock,
+        **kwargs,  # type: ignore[arg-type]
+    )
+    return clock, adapter, registry, management, tracker, controller, session_id
+
+
+def _at(x: float, y: float) -> Coordinate:
+    return Coordinate(space=CoordinateSpace.CLIENT, x=x, y=y)
+
+
+@pytest.mark.asyncio
+async def test_control_verbs_wait_execute_wait_timing_ut_2_5() -> None:
+    # Arrange
+    clock, adapter, _, _, _, controller, session_id = _harness()
+    timing = OperationTiming(before_ms=50, after_ms=100)
+    # Act
+    await controller.key_press(session_id, "a", timing=timing, handle=_HANDLE)
+    # Assert
+    assert clock.sleeps == [50, 100]
+    assert clock.events == ["sleep:50", "sleep:100"]
+    keys = [r for r in adapter.dispatch_log() if r.operation == "send_key"]
+    assert len(keys) == 1
+    assert keys[0].arguments["key"] == "a"
+    assert keys[0].arguments["action"] == KeyAction.PRESS
+
+
+@pytest.mark.asyncio
+async def test_type_text_per_char_and_unmappable_key_ut_2_20() -> None:
+    # Arrange
+    _, adapter, _, _, _, controller, session_id = _harness()
+    # Act
+    await controller.type_text(session_id, "Hello", handle=_HANDLE)
+    # Assert
+    keys = [r for r in adapter.dispatch_log() if r.operation == "send_key"]
+    assert [r.arguments["key"] for r in keys] == ["H", "e", "l", "l", "o"]
+    # Arrange (refusal)
+    adapter.clear_dispatch_log()
+    # Act & Assert
+    with pytest.raises(InputRejectedError) as exc_info:
+        await controller.type_text(session_id, "A\x00B", handle=_HANDLE)
+    assert exc_info.value.key_repr == "\\x00"
+    assert "unmappable" in exc_info.value.reason.lower()
+    assert adapter.dispatch_log() == []
+
+
+@pytest.mark.asyncio
+async def test_hotkey_dangerous_combinations_rejected_ut_2_19() -> None:
+    # Arrange
+    _, adapter, _, _, _, controller, session_id = _harness(allow_dangerous_hotkeys=False)
+    # Act & Assert (refusal)
+    with pytest.raises(InputRejectedError) as exc_info:
+        await controller.hotkey(session_id, ["Alt", "F4"], handle=_HANDLE)
+    assert "dangerous" in exc_info.value.reason.lower()
+    assert [r for r in adapter.dispatch_log() if r.operation in ("send_key", "send_pointer")] == []
+    # Arrange (permissive harness is fully bound to win-1)
+    clock2, adapter2, reg2, mgmt2, trk2, _, session2 = _harness(allow_dangerous_hotkeys=True)
+    c2 = WindowController(
+        registry=reg2,
+        management=mgmt2,
+        tracker=trk2,
+        adapter=adapter2,
+        clock=clock2,
+        allow_dangerous_hotkeys=True,
+    )
+    adapter2.clear_dispatch_log()
+    # Act
+    await c2.hotkey(session2, ["Alt", "F4"], handle=_HANDLE)
+    # Assert
+    keys = [r for r in adapter2.dispatch_log() if r.operation == "send_key"]
+    actions = [(r.arguments["key"], r.arguments["action"]) for r in keys]
+    assert actions == [
+        ("Alt", KeyAction.DOWN),
+        ("F4", KeyAction.DOWN),
+        ("F4", KeyAction.UP),
+        ("Alt", KeyAction.UP),
+    ]
+
+
+@pytest.mark.asyncio
+async def test_keyboard_verbs_focus_gate_failure_ut_2_1() -> None:
+    # Arrange
+    _, adapter, _, _, _, controller, session_id = _harness()
+    adapter.script_focus_refusal(_HANDLE)
+    adapter.clear_dispatch_log()
+    # Act & Assert
+    with pytest.raises(WindowFocusError):
+        await controller.key_press(session_id, "Return", handle=_HANDLE)
+    assert [r for r in adapter.dispatch_log() if r.operation == "send_key"] == []
+
+
+@pytest.mark.asyncio
+async def test_pointer_verbs_ungated_focus_ut_2_2() -> None:
+    # Arrange
+    _, adapter, _, _, _, controller, session_id = _harness()
+    adapter.script_focus_refusal(_HANDLE)
+    adapter.clear_dispatch_log()
+    # Act
+    await controller.click(session_id, _at(50, 50), handle=_HANDLE)
+    # Assert
+    ptrs = [r for r in adapter.dispatch_log() if r.operation == "send_pointer"]
+    assert len(ptrs) == 1
+    assert ptrs[0].arguments["action"] == PointerAction.CLICK
+
+
+@pytest.mark.asyncio
+async def test_pointer_bounds_refusal_raises_input_rejected_error_ut_2_6() -> None:
+    # Arrange
+    _, adapter, _, _, _, controller, session_id = _harness()
+    # Act & Assert
+    with pytest.raises(InputRejectedError) as exc_info:
+        await controller.click(session_id, _at(600, 100), handle=_HANDLE)
+    assert exc_info.value.bounds == _CLIENT
+    assert [r for r in adapter.dispatch_log() if r.operation in ("send_key", "send_pointer")] == []
+
+
+@pytest.mark.asyncio
+async def test_drag_checks_both_endpoints_ut_2_7() -> None:
+    # Arrange
+    _, adapter, _, _, _, controller, session_id = _harness()
+    # Act & Assert
+    with pytest.raises(InputRejectedError) as exc_info:
+        await controller.drag(session_id, _at(50, 50), _at(700, 50), handle=_HANDLE)
+    assert "end" in exc_info.value.reason.lower() or "bound" in exc_info.value.reason.lower()
+    assert [r for r in adapter.dispatch_log() if r.operation in ("send_key", "send_pointer")] == []
+
+
+@pytest.mark.asyncio
+async def test_hold_lifecycle_and_max_duration_ut_2_14() -> None:
+    # Arrange
+    clock, adapter, _, _, tracker, controller, session_id = _harness()
+    # Act & Assert (refusal)
+    with pytest.raises(InputRejectedError) as exc_info:
+        await controller.hold(session_id, HoldKind.KEY, "Shift", duration_ms=40000, handle=_HANDLE)
+    assert "max" in exc_info.value.reason.lower()
+    assert tracker.held() == frozenset()
+    assert [r for r in adapter.dispatch_log() if r.operation in ("send_key", "send_pointer")] == []
+    # Act (happy path)
+    adapter.clear_dispatch_log()
+    await controller.hold(session_id, HoldKind.KEY, "Control", duration_ms=1000, handle=_HANDLE)
+    # Assert
+    keys = [r for r in adapter.dispatch_log() if r.operation == "send_key"]
+    assert [(r.arguments["key"], r.arguments["action"]) for r in keys] == [
+        ("Control", KeyAction.DOWN),
+        ("Control", KeyAction.UP),
+    ]
+    assert 1000 in clock.sleeps
+    assert tracker.held() == frozenset()
+
+
+@pytest.mark.asyncio
+async def test_hold_release_on_cancellation_ut_2_14() -> None:
+    # Arrange
+    _, adapter, _, _, tracker, controller, session_id = _harness()
+    task = asyncio.ensure_future(
+        controller.hold(session_id, HoldKind.KEY, "Shift", duration_ms=5000, handle=_HANDLE)
+    )
+    await asyncio.sleep(0)
+    # Act
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    # Assert
+    keys = [r for r in adapter.dispatch_log() if r.operation == "send_key"]
+    assert ("Shift", KeyAction.UP) in [(r.arguments["key"], r.arguments["action"]) for r in keys]
+    assert tracker.held() == frozenset()
+
+
+@pytest.mark.asyncio
+async def test_wait_clock_only_timing() -> None:
+    # Arrange
+    clock, adapter, _, _, _, controller, session_id = _harness()
+    before = clock.monotonic_ms()
+    # Act
+    await controller.wait(session_id, 250)
+    # Assert
+    assert clock.sleeps == [250]
+    assert clock.monotonic_ms() == before + 250
+    assert [r for r in adapter.dispatch_log() if r.operation in ("send_key", "send_pointer")] == []
+
+
+@pytest.mark.asyncio
+async def test_adapter_error_wrapping_preserves_origin(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Arrange
+    _, adapter, _, _, _, controller, session_id = _harness()
+    origin = OSError("hardware disconnected")
+
+    def _boom(handle: str, key: str, action: KeyAction) -> None:
+        raise origin
+
+    monkeypatch.setattr(adapter, "send_key", _boom)
+    # Act & Assert
+    with pytest.raises(WindowAdapterError) as exc_info:
+        await controller.key_press(session_id, "x", handle=_HANDLE)
+    assert exc_info.value.__cause__ is origin
+
+
+@pytest.mark.asyncio
+async def test_ownership_first_refusal_with_zero_dispatches() -> None:
+    # Arrange
+    _, adapter, _, _, _, controller, session_id = _harness()
+    adapter.clear_dispatch_log()
+    # Act & Assert
+    with pytest.raises(WindowOwnershipError):
+        await controller.key_press(session_id, "a", handle="foreign-win")
+    assert adapter.dispatch_log() == []
+
+
+@pytest.mark.asyncio
+async def test_double_click_dispatches_double_click_action() -> None:
+    # Arrange
+    _, adapter, _, _, _, controller, session_id = _harness()
+    # Act
+    await controller.double_click(session_id, _at(20, 30), handle=_HANDLE)
+    # Assert
+    ptrs = [r for r in adapter.dispatch_log() if r.operation == "send_pointer"]
+    assert len(ptrs) == 1
+    assert ptrs[0].arguments["action"] == PointerAction.DOUBLE_CLICK
+
+
+def test_timeout_ms_docstring_semantics_present() -> None:
+    # Arrange
+    verbs = [
+        "key_press",
+        "key_down",
+        "key_up",
+        "type_text",
+        "hotkey",
+        "click",
+        "double_click",
+        "move",
+        "pointer_down",
+        "pointer_up",
+        "drag",
+        "scroll",
+        "hold",
+    ]
+    # Act & Assert
+    for name in verbs:
+        doc = getattr(WindowController, name).__doc__ or ""
+        lowered = doc.lower()
+        assert "timeout_ms" in lowered, name
+        assert "execution" in lowered and "bound" in lowered, name
+        assert "fifo" in lowered and "lock" in lowered, name
