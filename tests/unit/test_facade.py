@@ -57,10 +57,10 @@ def test_facade_absent_namespaces_raise_attribute_error(tmp_path: Path) -> None:
     # Note: 'capabilities' is deliberately excluded from absent_namespaces because
     # docs/phase-2-architecture.md (TakeTurnFacade) sanctions .sessions, .connections,
     # .capabilities, and .config, and Task 5 wired the capabilities property.
+    # Note: 'window' and 'observe' are excluded because Phase 3 Sprint 4 Task 3
+    # landed them as sanctioned namespaces (WindowFacade/ObserveFacade).
     absent_namespaces = [
         "sessions",
-        "window",
-        "observe",
         "instrument",
         "runs",
         "regression",
@@ -80,6 +80,8 @@ def test_facade_all_export_consistency() -> None:
 
     expected_exports = {
         "TakeTurn",
+        "WindowFacade",
+        "ObserveFacade",
         "__version__",
         "RuntimeConfig",
         "StorageManager",
