@@ -7,7 +7,7 @@ before caller dispatch (ADR-302). No dispatch, no background cleanup.
 Public interface:
     HeldInputTracker: per-session active hold tracking.
     HeldInputTracker.__init__(ledger): bind to a session ResourceLedger.
-    HeldInputTracker.acquire(kind, code, handle, releaser): register + record.
+    HeldInputTracker.acquire(kind, code, handle, releaser, point=None): register + record.
     HeldInputTracker.release(record): idempotently release one hold.
     HeldInputTracker.release_all(): reverse-order teardown, never raises.
     HeldInputTracker.held(): immutable snapshot of active holds.
@@ -15,6 +15,7 @@ Public interface:
 
 # CHANGELOG:
 # - Phase 3 Sprint 2 Task 3: Created HeldInputTracker with ledger-backed held input tracking.
+# - Phase 3 Sprint 2 Task 5: acquire() accepts optional pointer hold coordinate recorded on HoldRecord.
 
 from __future__ import annotations
 
@@ -25,7 +26,7 @@ from collections.abc import Awaitable, Callable
 from taketurn.errors import InputRejectedError
 from taketurn.models import CleanupWarning, ResourceKind
 from taketurn.session import ResourceLedger
-from taketurn.window.models import HoldKind, HoldRecord
+from taketurn.window.models import Coordinate, HoldKind, HoldRecord
 
 
 class HeldInputTracker:
@@ -55,6 +56,7 @@ class HeldInputTracker:
         code: str,
         handle: str,
         releaser: Callable[[], Awaitable[None]],
+        point: Coordinate | None = None,
     ) -> HoldRecord:
         """Register INPUT_HOLD on session ledger before caller dispatch; return HoldRecord.
 
@@ -63,6 +65,7 @@ class HeldInputTracker:
             code: Input code; must be a non-empty string.
             handle: Window handle; must be a non-empty string.
             releaser: Zero-argument async callable releasing the hold.
+            point: Optional pointer hold coordinate; None for key holds.
 
         Returns:
             New HoldRecord for the tracked hold.
@@ -93,6 +96,7 @@ class HeldInputTracker:
             handle=handle,
             ledger_handle=ledger_handle,
             acquired_at_ms=current_ms,
+            point=point,
         )
 
         async def ledger_releaser() -> None:

@@ -24,6 +24,7 @@ from taketurn.window.adapters.base import (
     BoundsPair,
     KeyAction,
     PointerAction,
+    ScreenPoint,
     WindowAdapterError,
 )
 from taketurn.window.adapters.fake import FakeWindowAdapter
@@ -35,6 +36,7 @@ from taketurn.window.models import (
     Coordinate,
     CoordinateSpace,
     HoldKind,
+    HoldRecord,
     MonitorInfo,
     Size,
     WindowInfo,
@@ -338,3 +340,201 @@ def test_timeout_ms_docstring_semantics_present() -> None:
         assert "timeout_ms" in lowered, name
         assert "execution" in lowered and "bound" in lowered, name
         assert "fifo" in lowered and "lock" in lowered, name
+
+
+@pytest.mark.asyncio
+async def test_drag_acquires_hold_before_down_dispatch(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Arrange
+    _, adapter, _, _, tracker, controller, session_id = _harness()
+    events: list[str] = []
+    orig_acquire = tracker.acquire
+    orig_send = adapter.send_pointer
+
+    def spy_acquire(*args: object, **kwargs: object) -> HoldRecord:
+        events.append("acquire")
+        return orig_acquire(*args, **kwargs)  # type: ignore[arg-type]
+
+    def spy_send(handle: str, point: ScreenPoint, action: PointerAction, **kw: object) -> None:
+        if action is PointerAction.DOWN:
+            events.append("down")
+        return orig_send(handle, point, action, **kw)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(tracker, "acquire", spy_acquire)
+    monkeypatch.setattr(adapter, "send_pointer", spy_send)
+    # Act
+    await controller.drag(session_id, _at(100.0, 100.0), _at(120.0, 120.0), button="left")
+    # Assert
+    assert "acquire" in events, "drag must acquire a tracker hold"
+    assert "down" in events, "drag must dispatch DOWN"
+    assert events.index("acquire") < events.index("down")
+    assert tracker.held() == frozenset()
+    ptrs = [r for r in adapter.dispatch_log() if r.operation == "send_pointer"]
+    assert ptrs[-1].arguments["action"] is PointerAction.UP
+
+
+@pytest.mark.asyncio
+async def test_drag_mid_drag_adapter_failure_releases_hold(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Arrange
+    _, adapter, _, _, tracker, controller, session_id = _harness()
+    orig_send = adapter.send_pointer
+
+    def boom(handle: str, point: ScreenPoint, action: PointerAction, **kw: object) -> None:
+        if action is PointerAction.MOVE:
+            raise RuntimeError("adapter failure on MOVE")
+        return orig_send(handle, point, action, **kw)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(adapter, "send_pointer", boom)
+    # Act
+    with pytest.raises(Exception):
+        await controller.drag(session_id, _at(100.0, 100.0), _at(120.0, 120.0), button="left")
+    # Assert
+    assert tracker.held() == frozenset(), "mid-drag failure must release the hold"
+    ups = [
+        r
+        for r in adapter.dispatch_log()
+        if r.operation == "send_pointer" and r.arguments["action"] is PointerAction.UP
+    ]
+    assert len(ups) >= 1, "releaser must dispatch matching pointer UP"
+
+
+@pytest.mark.asyncio
+async def test_drag_cancellation_releases_hold_and_propagates() -> None:
+    # Arrange
+    _, adapter, _, _, tracker, controller, session_id = _harness()
+    timing = OperationTiming(before_ms=100)
+    task = asyncio.ensure_future(
+        controller.drag(session_id, _at(100.0, 100.0), _at(120.0, 120.0), timing=timing)
+    )
+    await asyncio.sleep(0)
+    # Act
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    # Assert
+    assert tracker.held() == frozenset(), "cancellation must release the hold"
+    ups = [
+        r
+        for r in adapter.dispatch_log()
+        if r.operation == "send_pointer" and r.arguments["action"] is PointerAction.UP
+    ]
+    assert len(ups) >= 1, "cancellation must release the pointer button cleanly"
+
+
+def test_hold_record_point_field_additive() -> None:
+    # Arrange
+    # Act
+    legacy = HoldRecord(
+        kind=HoldKind.KEY, code="a", handle="w1", ledger_handle="l1", acquired_at_ms=1000
+    )
+    pointed = HoldRecord(
+        kind=HoldKind.POINTER_BUTTON,
+        code="left",
+        handle="w1",
+        ledger_handle="l2",
+        acquired_at_ms=1000,
+        point=_at(100.0, 100.0),
+    )
+    # Assert
+    assert legacy.point is None
+    assert pointed.point == _at(100.0, 100.0)
+
+
+@pytest.mark.asyncio
+async def test_hold_pointer_uses_actual_point_and_records_point(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Arrange
+    _, adapter, _, _, tracker, controller, session_id = _harness()
+    seen: list[HoldRecord] = []
+    orig_acquire = tracker.acquire
+
+    def spy_acquire(*args: object, **kwargs: object) -> HoldRecord:
+        rec = orig_acquire(*args, **kwargs)  # type: ignore[arg-type]
+        seen.append(rec)
+        return rec
+
+    monkeypatch.setattr(tracker, "acquire", spy_acquire)
+    # Act
+    await controller.hold(
+        session_id, HoldKind.POINTER_BUTTON, "left", duration_ms=100, point=_at(100.0, 100.0)
+    )
+    # Assert
+    ptrs = [r for r in adapter.dispatch_log() if r.operation == "send_pointer"]
+    downs = [r for r in ptrs if r.arguments["action"] is PointerAction.DOWN]
+    ups = [r for r in ptrs if r.arguments["action"] is PointerAction.UP]
+    assert len(downs) == 1 and len(ups) == 1
+    assert downs[0].arguments["point"] == ScreenPoint(x=100, y=100)
+    assert ups[0].arguments["point"] == ScreenPoint(x=100, y=100)
+    assert ScreenPoint(x=0, y=0) not in [r.arguments["point"] for r in ptrs]
+    assert len(seen) == 1 and seen[0].point == _at(100.0, 100.0)
+
+
+@pytest.mark.asyncio
+async def test_focus_gate_zero_dispatch_on_failure_ut_2_1() -> None:
+    # Arrange
+    _, adapter, _, _, _, controller, session_id = _harness()
+    adapter.script_focus_refusal(_HANDLE)
+    adapter.clear_dispatch_log()
+    # Act & Assert
+    with pytest.raises(WindowFocusError) as exc_info:
+        await controller.key_press(session_id, "a", handle=_HANDLE)
+    assert exc_info.value.attempts == 4 + 1
+    assert exc_info.value.interval_ms == 100
+    assert [r for r in adapter.dispatch_log() if r.operation == "send_key"] == []
+
+
+@pytest.mark.asyncio
+async def test_pointer_ungated_on_focus_failure_ut_2_2() -> None:
+    # Arrange
+    _, adapter, _, _, _, controller, session_id = _harness()
+    adapter.script_focus_refusal(_HANDLE)
+    adapter.clear_dispatch_log()
+    # Act
+    await controller.click(session_id, _at(100.0, 100.0), button="left")
+    # Assert
+    ptrs = [r for r in adapter.dispatch_log() if r.operation == "send_pointer"]
+    assert len(ptrs) == 1
+    assert (
+        ptrs[0].arguments["action"] is PointerAction.DOWN
+        or ptrs[0].arguments["action"] is PointerAction.CLICK
+    )
+
+
+@pytest.mark.asyncio
+async def test_pointer_click_out_of_bounds_ut_2_6() -> None:
+    # Arrange
+    _, adapter, _, _, _, controller, session_id = _harness()
+    # Act & Assert
+    with pytest.raises(InputRejectedError) as exc_info:
+        await controller.click(session_id, _at(600.0, 600.0))
+    assert exc_info.value.bounds == _CLIENT
+    assert [r for r in adapter.dispatch_log() if r.operation in ("send_key", "send_pointer")] == []
+
+
+@pytest.mark.asyncio
+async def test_drag_bounds_check_both_endpoints_ut_2_7() -> None:
+    # Arrange
+    _, adapter, _, _, _, controller, session_id = _harness()
+    # Act & Assert
+    with pytest.raises(InputRejectedError):
+        await controller.drag(session_id, _at(100.0, 100.0), _at(600.0, 600.0))
+    # Assert
+    assert [r for r in adapter.dispatch_log() if r.operation in ("send_key", "send_pointer")] == []
+
+
+@pytest.mark.asyncio
+async def test_hold_duration_timing_and_max_duration_ut_2_14() -> None:
+    # Arrange
+    clock, adapter, _, _, tracker, controller, session_id = _harness()
+    # Act & Assert (refusal before dispatch)
+    with pytest.raises(InputRejectedError):
+        await controller.hold(session_id, HoldKind.KEY, "shift", duration_ms=40000)
+    assert [r for r in adapter.dispatch_log() if r.operation in ("send_key", "send_pointer")] == []
+    # Act (happy path advances clock)
+    adapter.clear_dispatch_log()
+    before = clock.monotonic_ms()
+    await controller.hold(session_id, HoldKind.KEY, "shift", duration_ms=100)
+    # Assert
+    assert clock.monotonic_ms() == before + 100
+    assert 100 in clock.sleeps
+    assert tracker.held() == frozenset()

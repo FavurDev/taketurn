@@ -234,13 +234,23 @@ class WindowBinding:
 
 @dataclass(frozen=True)
 class HoldRecord:
-    """Held input resource record."""
+    """Held input resource record.
+
+    Attributes:
+        kind: Kind of hold (key or pointer button).
+        code: Input code held.
+        handle: Window handle the hold belongs to.
+        ledger_handle: Session ledger handle for the INPUT_HOLD resource.
+        acquired_at_ms: Acquisition timestamp in milliseconds.
+        point: Optional pointer hold coordinate; None for key holds.
+    """
 
     kind: HoldKind
     code: str
     handle: str
     ledger_handle: str
     acquired_at_ms: int
+    point: Coordinate | None = None
 
     def __post_init__(self) -> None:
         if not self.code:

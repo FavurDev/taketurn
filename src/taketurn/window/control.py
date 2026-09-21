@@ -1,8 +1,13 @@
-"""Window controller facade with the 14 control verbs (Phase 3 Sprint 2 Task 4).
+"""Window controller facade with the 14 control verbs (Phase 3 Sprint 2 Tasks 4 and 5).
 
 Orchestrates ownership resolution, focus gating, bounds checking,
 wait-execute-wait timing, and ledger-backed hold lifecycle over the
 shipped registry, management, tracker, adapter, and clock seams.
+
+Task 5 extension: drag() acquires a HeldInputTracker hold for its
+button-down strictly before DOWN dispatch (ADR-302) and releases it
+in a finally block; hold() accepts an optional pointer point used for
+pointer DOWN/UP dispatch and recorded on the HoldRecord.
 
 Public interface:
     WindowController: 14-verb physical control facade.
@@ -612,32 +617,50 @@ class WindowController:
         start_pt = ScreenPoint(x=int(start.x), y=int(start.y))
         end_pt = ScreenPoint(x=int(end.x), y=int(end.y))
 
-        async def op() -> None:
-            def down_call() -> None:
-                self._adapter.send_pointer(
-                    handle=binding.handle,
-                    point=start_pt,
-                    action=PointerAction.DOWN,
-                    button=button,
-                )
-
-            self._dispatch_adapter(down_call)
-
-            def move_call() -> None:
-                self._adapter.send_pointer(
-                    handle=binding.handle, point=end_pt, action=PointerAction.MOVE, button=button
-                )
-
-            self._dispatch_adapter(move_call)
-
-            def up_call() -> None:
+        async def releaser() -> None:
+            def adapter_up() -> None:
                 self._adapter.send_pointer(
                     handle=binding.handle, point=end_pt, action=PointerAction.UP, button=button
                 )
 
-            self._dispatch_adapter(up_call)
+            self._dispatch_adapter(adapter_up)
 
-        await apply(active, op, self._clock)
+        record: HoldRecord = self._tracker.acquire(
+            HoldKind.POINTER_BUTTON, button, binding.handle, releaser, point=start
+        )
+        try:
+
+            async def op() -> None:
+                def down_call() -> None:
+                    self._adapter.send_pointer(
+                        handle=binding.handle,
+                        point=start_pt,
+                        action=PointerAction.DOWN,
+                        button=button,
+                    )
+
+                self._dispatch_adapter(down_call)
+
+                def move_call() -> None:
+                    self._adapter.send_pointer(
+                        handle=binding.handle,
+                        point=end_pt,
+                        action=PointerAction.MOVE,
+                        button=button,
+                    )
+
+                self._dispatch_adapter(move_call)
+
+                def up_call() -> None:
+                    self._adapter.send_pointer(
+                        handle=binding.handle, point=end_pt, action=PointerAction.UP, button=button
+                    )
+
+                self._dispatch_adapter(up_call)
+
+            await apply(active, op, self._clock)
+        finally:
+            await self._tracker.release(record)
         return None
 
     async def scroll(
@@ -719,6 +742,7 @@ class WindowController:
         duration_ms: int,
         timing: OperationTiming | None = None,
         handle: str | None = None,
+        point: Coordinate | None = None,
     ) -> None:
         """Hold a key or pointer button for a duration with ledger-backed cleanup.
 
@@ -732,6 +756,9 @@ class WindowController:
             duration_ms: Positive hold duration in milliseconds on the injected clock.
             timing: Wait-execute-wait delays; defaults to zero delays.
             handle: Optional explicit window handle; resolved binding used otherwise.
+            point: Optional CLIENT-space pointer coordinate for pointer holds;
+                bounds-checked and used for DOWN/UP dispatch. None for key
+                holds (or legacy placeholder behavior).
 
         Returns:
             None after DOWN, clock wait, UP, and ledger release complete.
@@ -755,6 +782,13 @@ class WindowController:
         binding = self._resolve_owned(session_id, handle)
         if kind is HoldKind.KEY:
             await self._ensure_focus_gate(session_id, binding.handle)
+        else:
+            if point is not None:
+                self._check_bounds(binding, point)
+        if point is not None:
+            target_screen_pt = ScreenPoint(x=int(point.x), y=int(point.y))
+        else:
+            target_screen_pt = ScreenPoint(x=0, y=0)
 
         async def releaser() -> None:
             if kind is HoldKind.KEY:
@@ -768,14 +802,16 @@ class WindowController:
                 def adapter_ptr_up() -> None:
                     self._adapter.send_pointer(
                         handle=binding.handle,
-                        point=ScreenPoint(x=0, y=0),
+                        point=target_screen_pt,
                         action=PointerAction.UP,
                         button=code,
                     )
 
                 self._dispatch_adapter(adapter_ptr_up)
 
-        record: HoldRecord = self._tracker.acquire(kind, code, binding.handle, releaser)
+        record: HoldRecord = self._tracker.acquire(
+            kind, code, binding.handle, releaser, point=point
+        )
         # IMPLEMENTATION DECISION: DOWN is dispatched synchronously right after
         # acquire, before timing.apply's first clock await.
         # Rationale: ManualClock.sleep_ms yields even for 0 ms, so a DOWN inside
@@ -796,7 +832,7 @@ class WindowController:
                 def adapter_ptr_down() -> None:
                     self._adapter.send_pointer(
                         handle=binding.handle,
-                        point=ScreenPoint(x=0, y=0),
+                        point=target_screen_pt,
                         action=PointerAction.DOWN,
                         button=code,
                     )
