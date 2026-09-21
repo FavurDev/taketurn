@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ast
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -126,3 +127,90 @@ def test_examples_no_facade_sessions_namespace() -> None:
             violations.append(f"{py_file}: references unsanctioned 'client.sessions' namespace")
     # Assert
     assert violations == [], "Unsanctioned facade namespace found:\n" + "\n".join(violations)
+
+
+def test_workflow_5_window_execution() -> None:
+    # Arrange
+    script = Path("examples/workflow_5_window.py")
+    # Act
+    proc = _run_script(script)
+    # Assert
+    assert proc.returncode == 0, f"workflow_5 failed: {proc.stderr}"
+    assert "[WORKFLOW 5] TakeTurn facade initialized" in proc.stdout
+    assert "[WORKFLOW 5] Attached session for window target: ses_" in proc.stdout
+    assert "[WORKFLOW 5] Window bound to session" in proc.stdout
+    assert "[WORKFLOW 5] Window focus acquired: True" in proc.stdout
+    assert "[WORKFLOW 5] Captured observation: obs_" in proc.stdout
+    assert "[WORKFLOW 5] Session closed: already_closed=False" in proc.stdout
+
+
+def test_workflow_5_no_adapter_imports() -> None:
+    # Arrange
+    script = Path("examples/workflow_5_window.py")
+    # Act
+    assert script.is_file(), "examples/workflow_5_window.py does not exist yet"
+    tree = ast.parse(script.read_text(encoding="utf-8"), filename=str(script))
+    violations: list[str] = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom):
+            module = node.module or ""
+            if module.startswith("taketurn.window.adapters") or "adapters" in module:
+                violations.append(f"{script}:{node.lineno}: adapter import '{module}'")
+            if module.startswith("taketurn._"):
+                violations.append(f"{script}:{node.lineno}: private module import '{module}'")
+            if module.startswith(("tests.", "tests", "probes.")):
+                violations.append(f"{script}:{node.lineno}: forbidden import '{module}'")
+        elif isinstance(node, ast.Import):
+            for alias in node.names:
+                if "adapters" in alias.name or alias.name.startswith("taketurn.window.adapters"):
+                    violations.append(f"{script}:{node.lineno}: adapter import '{alias.name}'")
+                if alias.name.startswith("taketurn._"):
+                    violations.append(f"{script}:{node.lineno}: private import '{alias.name}'")
+                if alias.name.startswith(("tests.", "tests", "probes.")):
+                    violations.append(f"{script}:{node.lineno}: forbidden import '{alias.name}'")
+    # Assert
+    assert violations == [], "Forbidden adapter/private imports found:\n" + "\n".join(violations)
+
+
+def test_workflow_5_no_direct_session_registry() -> None:
+    # Arrange
+    script = Path("examples/workflow_5_window.py")
+    # Act
+    assert script.is_file(), "examples/workflow_5_window.py does not exist yet"
+    tree = ast.parse(script.read_text(encoding="utf-8"), filename=str(script))
+    violations: list[str] = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call):
+            func = node.func
+            name = ""
+            if isinstance(func, ast.Name):
+                name = func.id
+            elif isinstance(func, ast.Attribute):
+                name = func.attr
+            if name in ("SessionRegistry", "WindowRegistry"):
+                violations.append(f"{script}:{node.lineno}: direct construction '{name}'")
+    # Assert
+    assert violations == [], "Direct registry construction found:\n" + "\n".join(violations)
+
+
+def test_workflow_5_output_contract() -> None:
+    # Arrange
+    script = Path("examples/workflow_5_window.py")
+    # Act
+    proc = _run_script(script)
+    # Assert
+    assert proc.returncode == 0, f"workflow_5 failed: {proc.stderr}"
+    markers = [line for line in proc.stdout.splitlines() if line.startswith("[WORKFLOW 5]")]
+    assert len(markers) == 7, f"Expected 7 [WORKFLOW 5] checkpoints, got {len(markers)}"
+    assert re.search(r"obs_[0-9a-f]{32}", proc.stdout), "observation id pattern obs_[0-9a-f]{32} missing"
+    assert re.search(r"ses_[0-9a-f]{32}", proc.stdout), "session id pattern ses_[0-9a-f]{32} missing"
+
+
+def test_workflow_5_exit_code_zero_and_clean_stderr() -> None:
+    # Arrange
+    script = Path("examples/workflow_5_window.py")
+    # Act
+    proc = _run_script(script)
+    # Assert
+    assert proc.returncode == 0, f"workflow_5 failed: {proc.stderr}"
+    assert proc.stderr == "", f"workflow_5 stderr not empty:\n{proc.stderr}"
