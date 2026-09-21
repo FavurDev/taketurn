@@ -104,9 +104,7 @@ def test_schema_version_error_diagnostic_fields() -> None:
     payload_ver = 2
     supported_ver = 1
     # Act
-    err = SchemaVersionError(
-        payload_version=payload_ver, supported_version=supported_ver
-    )
+    err = SchemaVersionError(payload_version=payload_ver, supported_version=supported_ver)
     # Assert
     assert isinstance(err, TakeTurnError) is True
     assert err.code == "TT-073"
@@ -149,6 +147,7 @@ def test_m1_error_reachability_exhaustiveness() -> None:
         "WindowOwnershipError",
         "InputRejectedError",
         "ObservationError",
+        "WindowFocusError",
     }
     for unreachable in ("TakeTurnTimeoutError",):
         assert unreachable not in names
@@ -162,11 +161,7 @@ def test_errors_module_is_leaf_no_taketurn_imports() -> None:
     source = (_REPO_ROOT / "src" / "taketurn" / "errors.py").read_text(encoding="utf-8")
     tree = ast.parse(source)
     # Act
-    imports = [
-        node
-        for node in ast.walk(tree)
-        if isinstance(node, (ast.Import, ast.ImportFrom))
-    ]
+    imports = [node for node in ast.walk(tree) if isinstance(node, (ast.Import, ast.ImportFrom))]
     # Assert
     assert len(imports) > 0
     for node in imports:
@@ -188,7 +183,10 @@ def test_window_not_found_error_diagnostic_fields() -> None:
     selector = "title='Demo App'"
     # Act
     err = window_not_found_cls(
-        selector=selector, candidate_count=0, pid=1024, last_known_title="Demo App"  # type: ignore[call-arg]
+        selector=selector,
+        candidate_count=0,
+        pid=1024,
+        last_known_title="Demo App",  # type: ignore[call-arg]
     )
     # Assert
     assert isinstance(err, TakeTurnError) is True
@@ -240,6 +238,126 @@ def test_error_code_uniqueness_includes_tt010_tt011() -> None:
         and cls.__module__ == errors_module.__name__
     ]
     # Assert
+    assert "TT-010" in codes
+    assert "TT-011" in codes
+    assert "TT-012" in codes
+    assert "TT-013" in codes
+    assert len(codes) == len(set(codes))
+
+
+def test_window_focus_error_diagnostic_fields() -> None:
+    # Arrange
+    window_focus_cls: type[TakeTurnError] = getattr(errors_module, "WindowFocusError")
+    attempts = 5
+    interval_ms = 100
+    handle = "0x00120ABC"
+    # Act
+    err = window_focus_cls(attempts=attempts, interval_ms=interval_ms, handle=handle)  # type: ignore[call-arg]
+    # Assert
+    assert isinstance(err, TakeTurnError) is True
+    assert isinstance(err, Exception) is True
+    assert err.code == "TT-012"
+    assert getattr(err, "attempts") == 5
+    assert getattr(err, "interval_ms") == 100
+    assert getattr(err, "handle") == "0x00120ABC"
+    assert "[TT-012]" in str(err)
+    assert "5 attempts at 100 ms" in str(err)
+    assert "0x00120ABC" in str(err)
+
+
+def test_window_focus_error_default_handle() -> None:
+    # Arrange
+    window_focus_cls: type[TakeTurnError] = getattr(errors_module, "WindowFocusError")
+    # Act
+    err = window_focus_cls(attempts=3, interval_ms=50)  # type: ignore[call-arg]
+    # Assert
+    assert getattr(err, "handle") is None
+    assert getattr(err, "attempts") == 3
+    assert getattr(err, "interval_ms") == 50
+    assert "[TT-012]" in str(err)
+    assert "3 attempts at 50 ms" in str(err)
+    assert "observed foreground handle" not in str(err)
+
+
+def test_input_rejected_error_safe_client_bounds() -> None:
+    # Arrange
+    input_rejected_cls: type[TakeTurnError] = getattr(errors_module, "InputRejectedError")
+    bounds = {"x": 0, "y": 0, "width": 800, "height": 600}
+    key_repr = "Coordinate(x=900, y=100)"
+    # Act
+    err = input_rejected_cls(key_repr=key_repr, bounds=bounds)  # type: ignore[call-arg]
+    # Assert
+    assert isinstance(err, TakeTurnError) is True
+    assert err.code == "TT-013"
+    assert getattr(err, "bounds") is bounds
+    assert getattr(err, "key_repr") == key_repr
+    assert "[TT-013]" in str(err)
+    assert "coordinate outside safe client bounds" in str(err)
+    assert str(bounds) in str(err)
+
+
+def test_input_rejected_error_backward_compatibility() -> None:
+    # Arrange
+    input_rejected_cls: type[TakeTurnError] = getattr(errors_module, "InputRejectedError")
+    key_repr = "ctrl+alt+del"
+    reason = "Dangerous hotkey restricted"
+    # Act
+    err = input_rejected_cls(key_repr=key_repr, reason=reason)  # type: ignore[call-arg]
+    # Assert
+    assert getattr(err, "bounds") is None
+    assert getattr(err, "key_repr") == "ctrl+alt+del"
+    assert getattr(err, "reason") == "Dangerous hotkey restricted"
+    assert "[TT-013]" in str(err)
+    assert "Input rejected for key 'ctrl+alt+del': Dangerous hotkey restricted" in str(err)
+
+
+def test_input_rejected_error_bounds_with_custom_reason() -> None:
+    # Arrange
+    input_rejected_cls: type[TakeTurnError] = getattr(errors_module, "InputRejectedError")
+    bounds = "Bounds(0, 0, 1024, 768)"
+    key_repr = "click(1200, 500)"
+    reason = "Target click outside viewport"
+    # Act
+    err = input_rejected_cls(key_repr=key_repr, reason=reason, bounds=bounds)  # type: ignore[call-arg]
+    # Assert
+    assert getattr(err, "bounds") == bounds
+    assert getattr(err, "reason") == reason
+    assert "Target click outside viewport" in str(err)
+    assert "safe bounds: Bounds(0, 0, 1024, 768)" in str(err)
+
+
+def test_new_errors_inherit_from_taketurn_error() -> None:
+    # Arrange
+    window_focus_cls: type[TakeTurnError] = getattr(errors_module, "WindowFocusError")
+    input_rejected_cls: type[TakeTurnError] = getattr(errors_module, "InputRejectedError")
+    e1 = window_focus_cls(attempts=1, interval_ms=10)  # type: ignore[call-arg]
+    e2 = input_rejected_cls(reason="test")  # type: ignore[call-arg]
+    # Act
+    focus_sub = issubclass(window_focus_cls, TakeTurnError)
+    rejected_sub = issubclass(input_rejected_cls, TakeTurnError)
+    # Assert
+    assert focus_sub is True
+    assert rejected_sub is True
+    assert isinstance(e1, TakeTurnError) is True
+    assert isinstance(e2, TakeTurnError) is True
+    assert isinstance(e1, Exception) is True
+    assert isinstance(e2, Exception) is True
+
+
+def test_error_code_uniqueness_includes_tt012_tt013() -> None:
+    # Arrange
+    members = inspect.getmembers(errors_module, inspect.isclass)
+    # Act
+    codes = [
+        cls.code
+        for _, cls in members
+        if issubclass(cls, TakeTurnError)
+        and cls is not TakeTurnError
+        and cls.__module__ == errors_module.__name__
+    ]
+    # Assert
+    assert "TT-012" in codes
+    assert "TT-013" in codes
     assert "TT-010" in codes
     assert "TT-011" in codes
     assert len(codes) == len(set(codes))

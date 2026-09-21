@@ -1,4 +1,4 @@
-"""TakeTurn typed exception taxonomy (TT-001, TT-010..TT-011, TT-013..TT-014, TT-070..TT-073, TT-080..TT-083, TT-090, TT-110..TT-111).
+"""TakeTurn typed exception taxonomy (TT-001, TT-010..TT-014, TT-070..TT-073, TT-080..TT-083, TT-090, TT-110..TT-111).
 
 Leaf module: imports standard library only; nothing from taketurn.
 """
@@ -14,6 +14,8 @@ Leaf module: imports standard library only; nothing from taketurn.
 #   TT-100, ConnectionExistsError TT-101).
 # - Phase 3 Sprint 1 Task 3: Added window errors (WindowNotFoundError TT-010,
 #   WindowOwnershipError TT-011, InputRejectedError TT-013, ObservationError TT-014).
+# - Phase 3 Sprint 2 Task 1: Added WindowFocusError TT-012 and extended
+#   InputRejectedError TT-013 with optional safe client bounds.
 
 from __future__ import annotations
 
@@ -341,7 +343,38 @@ class WindowOwnershipError(TakeTurnError):
         """
         self.requested_handle: object = requested_handle
         self.owned_handle: object | None = owned_handle
-        diagnostic = f"Operation requested handle '{requested_handle}' but session owns '{owned_handle}'"
+        diagnostic = (
+            f"Operation requested handle '{requested_handle}' but session owns '{owned_handle}'"
+        )
+        self.message: str = diagnostic
+        super().__init__(diagnostic)
+
+
+class WindowFocusError(TakeTurnError):
+    """Raised when window focus acquisition fails after retries."""
+
+    code: ClassVar[str] = "TT-012"
+
+    def __init__(self, attempts: int, interval_ms: int, handle: str | None = None) -> None:
+        """Initialise with focus retry diagnostics.
+
+        Args:
+            attempts: Number of focus attempts made before giving up.
+            interval_ms: Delay interval between attempts in milliseconds.
+            handle: Observed foreground or target window handle for diagnostic triage.
+        """
+        self.attempts: int = attempts
+        self.interval_ms: int = interval_ms
+        self.handle: str | None = handle
+        if handle is not None:
+            diagnostic = (
+                f"Window focus acquisition failed after {attempts} attempts at "
+                f"{interval_ms} ms (observed foreground handle: '{handle}')"
+            )
+        else:
+            diagnostic = (
+                f"Window focus acquisition failed after {attempts} attempts at {interval_ms} ms"
+            )
         self.message: str = diagnostic
         super().__init__(diagnostic)
 
@@ -351,16 +384,37 @@ class InputRejectedError(TakeTurnError):
 
     code: ClassVar[str] = "TT-013"
 
-    def __init__(self, key_repr: str = "", reason: str = "") -> None:
-        """Initialise with key and reason diagnostics.
+    def __init__(self, key_repr: str = "", reason: str = "", bounds: object | None = None) -> None:
+        """Initialise with key, reason, and optional safe bounds diagnostics.
 
         Args:
             key_repr: Key or coordinate representation that was rejected.
             reason: Explanation of the rejection.
+            bounds: Safe client bounds rectangle for out-of-bounds pointer refusals.
         """
         self.key_repr: str = key_repr
         self.reason: str = reason
-        diagnostic = f"Input rejected for key '{key_repr}': {reason}"
+        self.bounds: object | None = bounds
+        if bounds is not None and not reason:
+            if key_repr:
+                diagnostic = (
+                    f"Input rejected for coordinate '{key_repr}': "
+                    f"coordinate outside safe client bounds {bounds}"
+                )
+            else:
+                diagnostic = f"Input rejected: coordinate outside safe client bounds {bounds}"
+        elif bounds is not None:
+            if key_repr:
+                diagnostic = (
+                    f"Input rejected for key '{key_repr}': {reason} (safe bounds: {bounds})"
+                )
+            else:
+                diagnostic = f"Input rejected: {reason} (safe bounds: {bounds})"
+        else:
+            if key_repr:
+                diagnostic = f"Input rejected for key '{key_repr}': {reason}"
+            else:
+                diagnostic = f"Input rejected: {reason}"
         self.message: str = diagnostic
         super().__init__(diagnostic)
 
