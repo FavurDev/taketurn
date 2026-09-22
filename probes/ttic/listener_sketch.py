@@ -405,7 +405,8 @@ async def run_server(
     # so oversized frames reach handle_frame, which rejects them with -32002
     # instead of the transport dropping the connection with close code 1009.
     async with websockets.serve(handler, host, port, max_size=4194304) as server:
-        actual = server.sockets[0].getsockname()[1] if server.sockets else port
+        sockets = list(server.sockets)
+        actual = sockets[0].getsockname()[1] if sockets else port
         print(
             f"TTIC_LISTENER: Listening on ws://{host}:{actual} (session={session_id})",
             flush=True,
