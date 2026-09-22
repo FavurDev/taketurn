@@ -59,7 +59,9 @@ def _make_bounds_pair(width: int = 800, height: int = 600) -> BoundsPair:
     """Build a scripted client/window bounds pair."""
     return BoundsPair(
         client=Bounds(x=0, y=0, width=width, height=height, space=CoordinateSpace.CLIENT),
-        window=Bounds(x=10, y=30, width=width + 20, height=height + 30, space=CoordinateSpace.SCREEN),
+        window=Bounds(
+            x=10, y=30, width=width + 20, height=height + 30, space=CoordinateSpace.SCREEN
+        ),
     )
 
 
@@ -266,7 +268,9 @@ def test_window_facade_payload_shapes_are_plain_mappings(tmp_path: Path) -> None
     # Arrange
     payload: Mapping[str, Any] = {"space": "client", "x": 1, "y": 2}
     # Act
-    bounds = Bounds(x=int(payload["x"]), y=int(payload["y"]), width=10, height=10, space=CoordinateSpace.CLIENT)
+    bounds = Bounds(
+        x=int(payload["x"]), y=int(payload["y"]), width=10, height=10, space=CoordinateSpace.CLIENT
+    )
     # Assert
     assert bounds.space == CoordinateSpace.CLIENT
     assert dict(payload)["x"] == 1

@@ -5,6 +5,7 @@ Pure host identification; no platform calls, no probing, no import-time side eff
 
 # CHANGELOG:
 # - Phase 3 Sprint 1 Task 3: Created select_adapter host selection.
+# - Phase 3 Sprint 4 Task 7: win32 branch returns WindowsAdapter (linux keeps FakeWindowAdapter).
 
 from __future__ import annotations
 
@@ -45,16 +46,16 @@ def select_adapter(
             pure host identification.
 
     Returns:
-        The FakeWindowAdapter class for win32 and all linux branches.
+        The WindowsAdapter class for win32; the FakeWindowAdapter class for linux.
 
     Raises:
         TakeTurnError: If the platform is unknown.
     """
     host = platform_override if platform_override is not None else sys.platform
     if host == "win32":
-        from taketurn.window.adapters.fake import FakeWindowAdapter
+        from taketurn.window.adapters.windows import WindowsAdapter
 
-        return cast("type[WindowPlatformAdapter]", FakeWindowAdapter)
+        return cast("type[WindowPlatformAdapter]", WindowsAdapter)
     if host.startswith("linux"):
         from taketurn.window.adapters.fake import FakeWindowAdapter
 

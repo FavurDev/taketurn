@@ -198,6 +198,9 @@ def test_examples_no_later_phase_namespace() -> None:
     forbidden_attrs = frozenset({"window", "observe", "instrument", "runs", "regression"})
     violations: list[str] = []
     for ex_file in example_files:
+        # Phase 3 Sprint 4 Task 4: workflow_5_window.py is the sanctioned facade demo.
+        if ex_file.name == "workflow_5_window.py":
+            continue
         content = ex_file.read_text(encoding="utf-8")
         tree = ast.parse(content, filename=str(ex_file))
         for node in ast.walk(tree):

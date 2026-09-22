@@ -99,6 +99,7 @@ class TkinterFixture:
         self._elements = _pattern_spec()
         self._pattern_hash = _pattern_hash(self._elements)
         self._sync_entry_from_cache: Any = lambda: None
+        self._button_client: tuple[int, int] | None = None
 
     def _run_loop(self) -> None:
         import tkinter  # lazy: keeps module import headless-safe
@@ -131,6 +132,37 @@ class TkinterFixture:
                     pass
 
         entry.bind("<KeyRelease>", _on_text_changed)
+
+        def _refocus_entry(_event: Any = None) -> None:
+            try:
+                entry.focus_set()
+            except Exception:
+                pass
+
+        root.bind("<FocusIn>", _refocus_entry)
+        try:
+            entry.focus_set()
+        except Exception:
+            pass
+
+        def _capture_button_point() -> None:
+            try:
+                root.update_idletasks()
+                # winfo_x/y are parent-relative (= client-area relative for a
+                # child of root), so this is exact with no decoration offset.
+                bx = int(button.winfo_x())
+                by = int(button.winfo_y())
+                bw = int(button.winfo_width())
+                bh = int(button.winfo_height())
+                if bw > 0 and bh > 0:
+                    with self._lock:
+                        self._button_client = (bx + bw // 2, by + bh // 2)
+                else:
+                    root.after(100, _capture_button_point)
+            except Exception:
+                pass
+
+        root.after(50, _capture_button_point)
 
         def _poll_entry() -> None:
             try:
@@ -344,6 +376,33 @@ class TkinterFixture:
         """
         with self._lock:
             return self._window_handle
+
+    def get_button_client_point(self) -> tuple[int, int]:
+        """Return the Button center in CLIENT coordinates (thread-safe).
+
+        Returns:
+            Cached (x, y) ints, or (10, 10) when geometry is unavailable.
+        """
+        with self._lock:
+            root = self._root
+            button = self._button
+            cached = self._button_client
+        if cached is not None:
+            return (int(cached[0]), int(cached[1]))
+        if root is not None and button is not None:
+            try:
+                bx = int(button.winfo_x())
+                by = int(button.winfo_y())
+                bw = int(button.winfo_width())
+                bh = int(button.winfo_height())
+                if bw > 0 and bh > 0:
+                    point = (bx + bw // 2, by + bh // 2)
+                    with self._lock:
+                        self._button_client = point
+                    return (int(point[0]), int(point[1]))
+            except Exception:
+                pass
+        return (10, 10)
 
     def get_client_geometry(self) -> tuple[int, int, int, int]:
         """Return client area geometry (x, y, width, height) relative to screen.

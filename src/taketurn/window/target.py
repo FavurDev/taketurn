@@ -293,6 +293,13 @@ def _make_key_handler(
     ) -> Mapping[str, object]:
         key = payload.get("key")
         target._adapter.send_key(handle=target._handle, key=cast(str, key), action=action)
+        if action is KeyAction.DOWN:
+            target._held_keys.append(cast(str, key))
+        elif action is KeyAction.UP:
+            try:
+                target._held_keys.remove(cast(str, key))
+            except ValueError:
+                pass
 
         return {"dispatched": op_name}
 
@@ -810,6 +817,8 @@ class WindowSessionTarget:
 
         self._released: bool = False
 
+        self._held_keys: list[str] = []
+
         self._observer: WindowObserver | None = observer
 
         self._storage_manager: StorageManager | None = storage_manager
@@ -947,5 +956,18 @@ class WindowSessionTarget:
             return None
 
         self._released = True
+
+        held = list(reversed(self._held_keys))
+        self._held_keys.clear()
+        first_error: Exception | None = None
+        for key in held:
+            try:
+                self._adapter.send_key(handle=self._handle, key=key, action=KeyAction.UP)
+            # Intentional best-effort sweep: release every held key, preserve first error.
+            except Exception as exc:
+                if first_error is None:
+                    first_error = exc
+        if first_error is not None:
+            raise first_error
 
         return None

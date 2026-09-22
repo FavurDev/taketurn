@@ -202,8 +202,12 @@ def test_workflow_5_output_contract() -> None:
     assert proc.returncode == 0, f"workflow_5 failed: {proc.stderr}"
     markers = [line for line in proc.stdout.splitlines() if line.startswith("[WORKFLOW 5]")]
     assert len(markers) == 7, f"Expected 7 [WORKFLOW 5] checkpoints, got {len(markers)}"
-    assert re.search(r"obs_[0-9a-f]{32}", proc.stdout), "observation id pattern obs_[0-9a-f]{32} missing"
-    assert re.search(r"ses_[0-9a-f]{32}", proc.stdout), "session id pattern ses_[0-9a-f]{32} missing"
+    assert re.search(
+        r"obs_[0-9a-f]{32}", proc.stdout
+    ), "observation id pattern obs_[0-9a-f]{32} missing"
+    assert re.search(
+        r"ses_[0-9a-f]{32}", proc.stdout
+    ), "session id pattern ses_[0-9a-f]{32} missing"
 
 
 def test_workflow_5_exit_code_zero_and_clean_stderr() -> None:
