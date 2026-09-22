@@ -563,11 +563,22 @@ class LinuxX11Adapter:
             action: PRESS, DOWN, or UP key action.
 
         Raises:
+            CapabilityUnavailableError: Non-Linux host (TT-090,
+                ENVIRONMENT_LIMITED verdict with DISPLAY=:0 / xvfb-run -a
+                re-run evidence).
             InputRejectedError: Display unavailable, unmappable key, or no
-                keycode mapping. No-op (returns None) on non-Linux hosts.
+                keycode mapping.
         """
-        if sys.platform != "linux":
-            return None
+        session = _detect_session(os.environ, sys.platform)
+        if sys.platform != "linux" or session.startswith("unsupported"):
+            raise CapabilityUnavailableError(
+                Capability.INPUT_BASIC,
+                sys.platform,
+                "x11",
+                "send_key",
+                "ENVIRONMENT_LIMITED",
+                _environment_limited_verdict(),
+            )
         xtst = _load_xtst()
         x11 = _load_x11()
         try:
@@ -618,11 +629,21 @@ class LinuxX11Adapter:
             scroll_delta: Positive scrolls up (button 4), else down (button 5).
 
         Raises:
-            InputRejectedError: Display unavailable. No-op (returns None) on
-                non-Linux hosts.
+            CapabilityUnavailableError: Non-Linux host (TT-090,
+                ENVIRONMENT_LIMITED verdict with DISPLAY=:0 / xvfb-run -a
+                re-run evidence).
+            InputRejectedError: Display unavailable.
         """
-        if sys.platform != "linux":
-            return None
+        session = _detect_session(os.environ, sys.platform)
+        if sys.platform != "linux" or session.startswith("unsupported"):
+            raise CapabilityUnavailableError(
+                Capability.INPUT_BASIC,
+                sys.platform,
+                "x11",
+                "send_pointer",
+                "ENVIRONMENT_LIMITED",
+                _environment_limited_verdict(),
+            )
         xtst = _load_xtst()
         x11 = _load_x11()
         try:

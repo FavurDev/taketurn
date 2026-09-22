@@ -208,8 +208,25 @@ def test_spike_c_closed_verdict_vocabulary_and_extensions() -> None:
 
 
 def test_spike_c_zero_src_diff_invariant() -> None:
+    # Sprint 2 scope (all of src/) narrowed to Sprint 3 substrate-only scope:
+    # Phase 4 Sprint 3 permits the four sanctioned src/ change categories
+    # (window-surface honesty/facade/split/LOW), so the invariant now guards
+    # the Phase 2 substrate modules only (session, timing, runtime,
+    # concurrency, artifacts, config, connections), which must stay untouched.
     # Arrange
-    cmd = ["git", "diff", "--stat", "--", "src/"]
+    cmd = [
+        "git",
+        "diff",
+        "--stat",
+        "--",
+        "src/taketurn/session.py",
+        "src/taketurn/timing.py",
+        "src/taketurn/runtime.py",
+        "src/taketurn/concurrency.py",
+        "src/taketurn/artifacts.py",
+        "src/taketurn/config.py",
+        "src/taketurn/connections.py",
+    ]
     # Act
     proc = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
     # Assert

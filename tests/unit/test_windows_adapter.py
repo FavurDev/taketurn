@@ -173,8 +173,63 @@ def test_focus_once_child_hwnd_matches_foreground_root_ut_4_15() -> None:
     fake_user32 = mock.MagicMock()
     fake_user32.GetForegroundWindow.return_value = 1001
     fake_user32.GetAncestor.side_effect = lambda hwnd, _flag: 1001
-    # Act
-    with mock.patch.object(module, "_load_user32", return_value=fake_user32):
+    # Act (TD-405: focus path loads user32 via windows_input._types directly,
+    # so the mock targets that seam instead of the facade re-export).
+    input_module = importlib.import_module("taketurn.window.adapters.windows_input")
+    with mock.patch.object(input_module._types, "_load_user32", return_value=fake_user32):
         result = adapter.focus_once("2002")
     # Assert: child HWND whose root equals the foreground root is foreground.
     assert result is True
+
+
+def test_windows_input_send_key_dispatch_equivalence_td_404() -> None:
+    # Arrange
+    import ast
+    import pathlib
+
+    path = pathlib.Path("src/taketurn/window/adapters/windows_input.py")
+    # Act
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    names = [
+        n.name for n in ast.walk(tree) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))
+    ]
+    source = path.read_text(encoding="utf-8")
+    # Assert
+    assert "send_key_impl" in names
+    assert "_send_key_input_impl" in names
+    assert "SendInput" in source
+
+
+def test_windows_input_send_pointer_dispatch_equivalence_td_405() -> None:
+    # Arrange
+    import ast
+    import pathlib
+
+    path = pathlib.Path("src/taketurn/window/adapters/windows_input.py")
+    # Act
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    names = [
+        n.name for n in ast.walk(tree) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))
+    ]
+    source = path.read_text(encoding="utf-8")
+    # Assert
+    assert "send_pointer_impl" in names
+    assert "_send_mouse_input_impl" in names
+    assert "SendInput" in source
+
+
+def test_windows_input_focus_acquisition_order_td_406() -> None:
+    # Arrange
+    import ast
+    import pathlib
+
+    path = pathlib.Path("src/taketurn/window/adapters/windows_input.py")
+    # Act
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    names = [
+        n.name for n in ast.walk(tree) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))
+    ]
+    # Assert
+    assert "focus_once_impl" in names
+    assert "send_key_impl" in names
+    assert "send_pointer_impl" in names

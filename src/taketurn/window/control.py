@@ -263,7 +263,7 @@ class WindowController:
 
         Args:
             session_id: Owning session used for ownership resolution.
-            text: Source text; newline, tab, and carriage return are skipped.
+            text: Source text; newline and carriage return map to ENTER, tab maps to TAB.
             timing: Wait-execute-wait delays; defaults to zero delays.
             handle: Optional explicit window handle; resolved binding used otherwise.
 
@@ -279,21 +279,36 @@ class WindowController:
         # Rationale: the contract requires zero dispatches on unmappable input,
         # and resolve/focus themselves record adapter touches on the fake.
         # Alternatives: validate after focus (records read-path touches, fails).
-        for char in text:
-            if char in ("\n", "\t", "\r"):
+        tokens: list[str] = []
+        index = 0
+        while index < len(text):
+            char = text[index]
+            if char == "\r" and text[index + 1 : index + 2] == "\n":
+                tokens.append("ENTER")
+                index += 2
+                continue
+            if char == "\n" or char == "\r":
+                tokens.append("ENTER")
+                index += 1
+                continue
+            if char == "	":
+                tokens.append("TAB")
+                index += 1
                 continue
             if not char.isprintable():
                 safe = char.encode("unicode_escape").decode("ascii")
                 raise InputRejectedError(key_repr=safe, reason="unmappable key")
+            tokens.append(char)
+            index += 1
         active = OperationTiming() if timing is None else timing
         binding = self._resolve_owned(session_id, handle)
         await self._ensure_focus_gate(session_id, binding.handle)
 
         async def op() -> None:
-            for char in text:
+            for token in tokens:
 
-                def adapter_call(char: str = char) -> None:
-                    self._adapter.send_key(handle=binding.handle, key=char, action=KeyAction.PRESS)
+                def adapter_call(token: str = token) -> None:
+                    self._adapter.send_key(handle=binding.handle, key=token, action=KeyAction.PRESS)
 
                 self._dispatch_adapter(adapter_call)
 

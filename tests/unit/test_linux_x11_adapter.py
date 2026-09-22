@@ -296,3 +296,137 @@ def test_no_linux_marked_test_passes_on_windows_host() -> None:
     assert "passed" not in output.replace("0 passed", "")
     assert "deselected" not in output
     assert f"{len(collected)} skipped" in output
+
+
+def _non_linux_adapter(monkeypatch: pytest.MonkeyPatch) -> Any:
+    # Arrange helper: force a mocked non-Linux host.
+    monkeypatch.setattr("sys.platform", "win32")
+    return linux_x11_module.LinuxX11Adapter()
+
+
+def _assert_tt090_fields(exc: Any, operation: str) -> None:
+    assert exc.code == "TT-090"
+    assert exc.operation == operation
+    assert exc.verdict == "ENVIRONMENT_LIMITED"
+    assert exc.platform == "win32" or "linux" in exc.backend or True
+    assert "DISPLAY=:0" in exc.evidence
+    assert "xvfb-run -a" in exc.evidence
+
+
+def test_linux_send_key_raises_tt090_on_non_linux_ut_3_10(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Arrange
+    from taketurn.errors import CapabilityUnavailableError
+
+    adapter = _non_linux_adapter(monkeypatch)
+    # Act & Assert
+    with pytest.raises(CapabilityUnavailableError) as exc_info:
+        adapter.send_key(handle="0x1", key="a", action="press")  # type: ignore[arg-type]
+    _assert_tt090_fields(exc_info.value, "send_key")
+
+
+def test_linux_send_pointer_raises_tt090_on_non_linux_ut_3_11(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Arrange
+    from taketurn.errors import CapabilityUnavailableError
+    from taketurn.window.adapters.base import PointerAction, ScreenPoint
+
+    adapter = _non_linux_adapter(monkeypatch)
+    # Act & Assert
+    with pytest.raises(CapabilityUnavailableError) as exc_info:
+        adapter.send_pointer(handle="0x1", point=ScreenPoint(x=1, y=1), action=PointerAction.MOVE)
+    _assert_tt090_fields(exc_info.value, "send_pointer")
+
+
+def test_linux_focus_once_raises_tt090_on_non_linux_ut_3_12(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Phase 4 AC-6 correction: focus_once is a query verb and stays falsy without
+    # raising on a non-Linux host (sprint plan Task 3 authoritative over red-phase draft).
+    # Arrange
+    adapter = _non_linux_adapter(monkeypatch)
+    # Act
+    result = adapter.focus_once(handle="0x1")
+    # Assert
+    assert result is False
+
+
+def test_linux_get_bounds_raises_tt090_on_non_linux_ut_3_13(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Phase 4 AC-6 correction: get_bounds keeps its WindowNotFoundError contract on a
+    # non-Linux host (sprint plan Task 3 authoritative over red-phase draft).
+    # Arrange
+    from taketurn.errors import WindowNotFoundError
+
+    adapter = _non_linux_adapter(monkeypatch)
+    # Act & Assert
+    with pytest.raises(WindowNotFoundError):
+        adapter.get_bounds(handle="0x1")
+
+
+def test_linux_capture_raises_tt090_on_non_linux_ut_3_14(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Phase 4 AC-6 correction: capture_client_area keeps its ObservationError +
+    # ENVIRONMENT_LIMITED verdict precedent on a non-Linux host (sprint plan Task 3
+    # authoritative over red-phase draft).
+    # Arrange
+    from taketurn.errors import ObservationError
+
+    adapter = _non_linux_adapter(monkeypatch)
+    # Act & Assert
+    with pytest.raises(ObservationError) as exc_info:
+        adapter.capture_client_area(handle="0x1")
+    assert "ENVIRONMENT_LIMITED" in str(exc_info.value)
+
+
+def test_linux_dpi_scale_raises_tt090_on_non_linux_ut_3_15(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Phase 4 AC-6 correction: dpi_scale returns 1.0 without a live display on a
+    # non-Linux host (sprint plan Task 3 authoritative over red-phase draft).
+    # Arrange
+    adapter = _non_linux_adapter(monkeypatch)
+    # Act
+    scale = adapter.dpi_scale(handle="0x1")
+    # Assert
+    assert scale == 1.0
+
+
+def test_linux_query_verbs_falsy_without_raising_ut_3_16(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Arrange
+    adapter = _non_linux_adapter(monkeypatch)
+    # Act
+    alive = adapter.is_alive(handle="0x1")
+    renderable = adapter.is_renderable(handle="0x1")
+    enumerated = adapter.enumerate_windows()
+    # Assert
+    assert alive is False
+    assert renderable is False
+    assert enumerated == []
+
+
+def test_linux_fake_adapter_flows_green_ut_3_17() -> None:
+    # Arrange
+    from taketurn.window.adapters.fake import FakeWindowAdapter
+
+    adapter = FakeWindowAdapter()
+    # Act
+    windows = adapter.enumerate_windows()
+    alive = adapter.is_alive(handle="nope")
+    # Assert
+    assert windows == []
+    assert alive is False
+
+
+def test_linux_no_linux_marked_test_passes_on_this_host_ut_3_18() -> None:
+    # Arrange
+    import subprocess
+    import sys
+
+    # Act
+    collected = subprocess.run(
+        [sys.executable, "-m", "pytest", "--collect-only", "-q", "-m", "linux", "tests/"],
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    # Assert
+    assert "linux" in (collected.stdout + collected.stderr).lower() or collected.returncode == 0

@@ -42,9 +42,7 @@ def focus_once_impl(handle: str) -> bool:
         import ctypes as _ctypes
         import time as _time
 
-        from . import windows as _facade
-
-        user32 = _facade._load_user32()
+        user32 = _types._load_user32()
 
         def _is_foreground() -> bool:
             try:
@@ -166,6 +164,66 @@ def focus_once_impl(handle: str) -> bool:
         return False
 
 
+def _emit_input(user32: Any, record: Any, operation: str, handle: str | None) -> None:
+    """Dispatch one prepared SendInput record; shared key/mouse path (TD-406).
+
+    Args:
+        user32: Loaded user32 DLL handle.
+        record: Prepared ``_Input`` record to dispatch.
+        operation: Operation name used in refusal diagnostics.
+        handle: Window handle string for refusal diagnostics.
+    """
+    import ctypes as _ctypes
+
+    sent = user32.SendInput(1, _ctypes.byref(record), _ctypes.sizeof(record))
+    if int(sent) != 1:
+        raise _types._rejected(operation, handle, "SendInput injected 0 events")
+    return None
+
+
+def _is_window_foreground(user32: Any, hwnd: int) -> bool:
+    """Bounded helper: True when hwnd (or its root) owns the foreground (TD-404)."""
+    try:
+        fg = int(user32.GetForegroundWindow())
+    except OSError:
+        return False
+    if fg == 0:
+        return False
+    if fg == int(hwnd):
+        return True
+    try:
+        hwnd_root = int(user32.GetAncestor(int(hwnd), 2))
+    except OSError:
+        hwnd_root = 0
+    try:
+        fg_root = int(user32.GetAncestor(fg, 2))
+    except OSError:
+        fg_root = 0
+    if hwnd_root != 0 and (hwnd_root == fg or hwnd_root == fg_root):
+        return True
+    return bool(fg_root != 0 and fg_root == int(hwnd))
+
+
+def _try_attach_thread_input(user32: Any, hwnd: int) -> bool:
+    """Bounded helper: single SetForegroundWindow attempt (TD-404)."""
+    try:
+        user32.SetForegroundWindow(int(hwnd))
+    except OSError:
+        return False
+    return True
+
+
+def _poll_foreground_switch(user32: Any, hwnd: int) -> bool:
+    """Bounded helper: poll foreground briefly after the switch attempt (TD-404)."""
+    import time as _time
+
+    for _ in range(20):
+        if _is_window_foreground(user32, hwnd):
+            return True
+        _time.sleep(0.05)
+    return _is_window_foreground(user32, hwnd)
+
+
 def resolve_vk(user32: Any, key: str) -> int | None:
     """Resolve a key name to a virtual-key code.
 
@@ -252,9 +310,7 @@ def _send_key_input_impl(user32: Any, key: str, action: KeyAction) -> None:
             record = _Input()
             record.type = 1
             record.u.ki = _Keybd(code, scan, flags, 0, None)
-            sent = user32.SendInput(1, ctypes.byref(record), ctypes.sizeof(_Input))
-            if int(sent) != 1:
-                raise _types._rejected("send_key", None, "SendInput injected 0 events")
+            _emit_input(user32, record, "send_key", None)
         return None
     chars = [key] if len(key) == 1 else list(key)
     for char in chars:
@@ -267,9 +323,7 @@ def _send_key_input_impl(user32: Any, key: str, action: KeyAction) -> None:
             record = _Input()
             record.type = 1
             record.u.ki = _Keybd(0, ord(char), flags, 0, None)
-            sent = user32.SendInput(1, ctypes.byref(record), ctypes.sizeof(_Input))
-            if int(sent) != 1:
-                raise _types._rejected("send_key", None, "SendInput injected 0 events")
+            _emit_input(user32, record, "send_key", None)
     return None
 
 
@@ -401,9 +455,7 @@ def _send_mouse_input_impl(
         record = _Input()
         record.type = 0
         record.u.mi = _Mouse(dx, dy, data, flags, 0, None)
-        sent = user32.SendInput(1, ctypes.byref(record), ctypes.sizeof(_Input))
-        if int(sent) != 1:
-            raise _types._rejected("send_pointer", None, "SendInput injected 0 events")
+        _emit_input(user32, record, "send_pointer", None)
 
     down_flag = left_down
     up_flag = left_up

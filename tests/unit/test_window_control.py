@@ -1170,13 +1170,15 @@ async def test_gap_key_up_dispatches_up_action() -> None:
 
 @pytest.mark.asyncio
 async def test_gap_type_text_skips_newline_tab_cr() -> None:
+    # Phase 3 discard behavior superseded by Phase 4 AC-6 honesty: newline/CR map
+    # to ENTER and TAB maps to TAB instead of being skipped.
     # Arrange
     _, adapter, _, _, _, controller, session_id = _harness()
     # Act
     await controller.type_text(session_id, "a\nb	c\rd", handle=_HANDLE)
     # Assert
     keys = [r for r in adapter.dispatch_log() if r.operation == "send_key"]
-    assert [r.arguments["key"] for r in keys] == ["a", "\n", "b", "	", "c", "\r", "d"]
+    assert [r.arguments["key"] for r in keys] == ["a", "ENTER", "b", "TAB", "c", "ENTER", "d"]
 
 
 @pytest.mark.asyncio
@@ -1319,3 +1321,126 @@ async def test_gap_hold_pointer_no_point_uses_placeholder() -> None:
     assert len(downs) == 1 and len(ups) >= 1
     assert downs[0].arguments["point"] == ScreenPoint(x=0, y=0)
     assert tracker.held() == frozenset()
+
+
+@pytest.mark.asyncio
+async def test_type_text_newline_dispatches_enter_ut_3_1() -> None:
+    # Arrange
+    _, adapter, _, _, _, controller, session_id = _harness()
+    # Act
+    await controller.type_text(session_id, "hello\nworld", handle=_HANDLE)
+    # Assert
+    keys = [r for r in adapter.dispatch_log() if r.operation == "send_key"]
+    assert [r.arguments["key"] for r in keys] == [
+        "h",
+        "e",
+        "l",
+        "l",
+        "o",
+        "ENTER",
+        "w",
+        "o",
+        "r",
+        "l",
+        "d",
+    ]
+    assert all(r.arguments["action"] == KeyAction.PRESS for r in keys)
+
+
+@pytest.mark.asyncio
+async def test_type_text_crlf_single_enter_ut_3_2() -> None:
+    # Arrange
+    _, adapter, _, _, _, controller, session_id = _harness()
+    # Act
+    await controller.type_text(session_id, "a\r\nb", handle=_HANDLE)
+    # Assert
+    keys = [r for r in adapter.dispatch_log() if r.operation == "send_key"]
+    assert [r.arguments["key"] for r in keys] == ["a", "ENTER", "b"]
+
+
+@pytest.mark.asyncio
+async def test_type_text_lone_cr_single_enter_ut_3_3() -> None:
+    # Arrange
+    _, adapter, _, _, _, controller, session_id = _harness()
+    # Act
+    await controller.type_text(session_id, "a\rb", handle=_HANDLE)
+    # Assert
+    keys = [r for r in adapter.dispatch_log() if r.operation == "send_key"]
+    assert [r.arguments["key"] for r in keys] == ["a", "ENTER", "b"]
+
+
+@pytest.mark.asyncio
+async def test_type_text_tab_dispatches_tab_ut_3_4() -> None:
+    # Arrange
+    _, adapter, _, _, _, controller, session_id = _harness()
+    # Act
+    await controller.type_text(session_id, "a\tb", handle=_HANDLE)
+    # Assert
+    keys = [r for r in adapter.dispatch_log() if r.operation == "send_key"]
+    assert [r.arguments["key"] for r in keys] == ["a", "TAB", "b"]
+
+
+@pytest.mark.asyncio
+async def test_type_text_mixed_separators_in_order_ut_3_5() -> None:
+    # Arrange
+    _, adapter, _, _, _, controller, session_id = _harness()
+    # Act
+    await controller.type_text(session_id, "a\nb\rc\td", handle=_HANDLE)
+    # Assert
+    keys = [r for r in adapter.dispatch_log() if r.operation == "send_key"]
+    assert [r.arguments["key"] for r in keys] == ["a", "ENTER", "b", "ENTER", "c", "TAB", "d"]
+
+
+@pytest.mark.asyncio
+async def test_type_text_other_nonprintable_rejected_tt013_zero_dispatch_ut_3_6() -> None:
+    # Arrange (clear setup touches from registry.bind so the zero-dispatch assert is exact)
+    _, adapter, _, _, _, controller, session_id = _harness()
+    adapter.clear_dispatch_log()
+    # Act & Assert
+    with pytest.raises(InputRejectedError) as exc_info:
+        await controller.type_text(session_id, "A\x07B", handle=_HANDLE)
+    assert exc_info.value.code == "TT-013"
+    assert adapter.dispatch_log() == []
+
+
+@pytest.mark.asyncio
+async def test_type_text_exhaustive_control_chars_ut_3_7() -> None:
+    # Arrange
+    _, adapter, _, _, _, controller, session_id = _harness()
+    allowed = {"\n": "ENTER", "\r": "ENTER", "\t": "TAB"}
+    # Act & Assert
+    for code in list(range(0x00, 0x20)) + [0x7F]:
+        char = chr(code)
+        adapter.clear_dispatch_log()
+        if char in allowed:
+            await controller.type_text(session_id, f"a{char}b", handle=_HANDLE)
+            keys = [r for r in adapter.dispatch_log() if r.operation == "send_key"]
+            assert [r.arguments["key"] for r in keys] == ["a", allowed[char], "b"]
+        else:
+            with pytest.raises(InputRejectedError):
+                await controller.type_text(session_id, f"a{char}b", handle=_HANDLE)
+            assert adapter.dispatch_log() == []
+
+
+@pytest.mark.asyncio
+async def test_type_text_wait_execute_wait_ut_3_8() -> None:
+    # Arrange
+    clock, adapter, _, _, _, controller, session_id = _harness()
+    timing = OperationTiming(before_ms=10, after_ms=20)
+    # Act
+    await controller.type_text(session_id, "a\nb", timing=timing, handle=_HANDLE)
+    # Assert
+    assert clock.sleeps == [10, 20]
+    keys = [r for r in adapter.dispatch_log() if r.operation == "send_key"]
+    assert [r.arguments["key"] for r in keys] == ["a", "ENTER", "b"]
+
+
+@pytest.mark.asyncio
+async def test_type_text_focus_gate_unchanged_ut_3_9() -> None:
+    # Arrange (refusal must target _HANDLE per script_focus_refusal(handle) contract)
+    _, adapter, _, _, _, controller, session_id = _harness()
+    adapter.script_focus_refusal(_HANDLE)
+    # Act & Assert
+    with pytest.raises(WindowFocusError):
+        await controller.type_text(session_id, "a\nb", handle=_HANDLE)
+    assert [r for r in adapter.dispatch_log() if r.operation == "send_key"] == []

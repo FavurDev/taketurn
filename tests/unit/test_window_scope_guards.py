@@ -818,3 +818,50 @@ def test_spikes_surface_guards_mutation(tmp_path: Path) -> None:
     assert any("hardcoded verdict" in v for v in violations)
     assert len(contract_violations) >= 1
     assert "_contract.py imports non-stdlib" in contract_violations[0]
+
+
+def test_adapter_no_bare_success_audit_passes_on_real_tree_ut_3_29() -> None:
+    # Arrange
+    import taketurn.window.adapters.linux_x11  # noqa: F401
+    import taketurn.window.adapters.windows_input  # noqa: F401
+
+    # Act
+    violations: list[str] = []
+    for name in ("linux_x11.py", "windows.py", "windows_input.py", "fake.py", "base.py"):
+        candidate = ADAPTERS_DIR / name
+        if candidate.exists():
+            violations.extend(audit_adapter_command_verbs_no_bare_success(candidate))
+    # Assert
+    assert violations == [], f"bare-success verbs remain: {violations}"
+
+
+def test_adapter_no_bare_success_audit_fails_on_injected_verb_ut_3_30(tmp_path: Path) -> None:
+    # Arrange
+    injected = tmp_path / "injected_adapter.py"
+    injected.write_text(
+        "class InjectedAdapter:\n    def send_key(self, handle: str) -> None:\n        return None\n",
+        encoding="utf-8",
+    )
+    # Act
+    violations = audit_adapter_command_verbs_no_bare_success(injected)
+    # Assert
+    assert len(violations) == 1
+    assert "injected_adapter.py" in violations[0]
+    assert "send_key" in violations[0]
+
+
+def test_adapter_no_bare_success_audit_excludes_query_verbs_ut_3_31(tmp_path: Path) -> None:
+    # Arrange
+    queries = tmp_path / "query_adapter.py"
+    queries.write_text(
+        "class QueryAdapter:\n"
+        "    def is_alive(self, handle: str) -> bool:\n"
+        "        return False\n"
+        "    def enumerate_windows(self) -> list:\n"
+        "        return []\n",
+        encoding="utf-8",
+    )
+    # Act
+    violations = audit_adapter_command_verbs_no_bare_success(queries)
+    # Assert
+    assert violations == []
