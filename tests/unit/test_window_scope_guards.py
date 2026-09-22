@@ -1,8 +1,10 @@
-"""Phase 3 window-package scope-guard source-scan suite (Sprint 1 Task 8, red phase)."""
+"""Window-package scope-guard source-scan suite (Phase 3 Sprint 1 Task 8, red phase; Phase 4 Sprint 1 Task 3 spike-surface extension)."""
 
 from __future__ import annotations
 
 import ast
+import re
+import sys
 from pathlib import Path
 
 WINDOW_DIR = Path("src/taketurn/window")
@@ -294,40 +296,281 @@ def test_window_sources_no_phase6_vocabulary() -> None:
     assert violations == [], "Phase 6 vocabulary found:\n" + "\n".join(violations)
 
 
+COMMAND_VERBS = frozenset({"send_key", "send_pointer", "capture_client_area"})
+
+_GUARD_BRANCH_TOKENS = frozenset(
+    {"startswith", "display", "session", "headless", "unsupported", "wayland", "platform"}
+)
+
+_VERDICT_LITERAL_RE = re.compile(r"VERDICT\s+.*?result=[A-Z_]+")
+
+
+def _is_bare_none_return(stmt: ast.stmt) -> bool:
+    # Arrange/Act helper: True for bare `return` or `return None`.
+    return isinstance(stmt, ast.Return) and (
+        stmt.value is None or (isinstance(stmt.value, ast.Constant) and stmt.value.value is None)
+    )
+
+
+def _branch_has_raise(stmts: list[ast.stmt]) -> bool:
+    # Arrange/Act helper: True when any statement raises (or returns a raise call).
+    for stmt in ast.walk(ast.Module(body=stmts, type_ignores=[])):
+        if isinstance(stmt, ast.Raise):
+            return True
+    return False
+
+
+def _is_unsupported_host_guard(test: ast.expr) -> bool:
+    # Arrange/Act helper: guard test mentioning platform/display/session tokens.
+    try:
+        dumped = ast.dump(test).lower()
+    except Exception:
+        return False
+    return any(token in dumped for token in _GUARD_BRANCH_TOKENS)
+
+
+def _guard_branch_bare_success(body: list[ast.stmt]) -> bool:
+    # Arrange/Act helper: bare return/pass in a guard branch with no raise.
+    if _branch_has_raise(body):
+        return False
+    for stmt in body:
+        if isinstance(stmt, ast.Pass) or _is_bare_none_return(stmt):
+            return True
+    return False
+
+
+def _function_raises_somewhere(func_def: ast.FunctionDef | ast.AsyncFunctionDef) -> bool:
+    # Arrange/Act helper: True when the function body contains a raise.
+    for node in ast.walk(func_def):
+        if isinstance(node, ast.Raise):
+            return True
+    return False
+
+
+def scan_src_for_probes_dependency(py_file: Path) -> list[str]:
+    """Scan one src file for ADR-013 directional violations (src imports probes)."""
+    source = py_file.read_text(encoding="utf-8")
+    tree = ast.parse(source, filename=str(py_file))
+    violations: list[str] = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                if alias.name == "probes" or alias.name.startswith("probes."):
+                    violations.append(
+                        f"{py_file}:{node.lineno}: ADR-013 directional violation: "
+                        f"src imports probe '{alias.name}'"
+                    )
+        elif isinstance(node, ast.ImportFrom):
+            if node.module is not None and (
+                node.module == "probes" or node.module.startswith("probes.")
+            ):
+                imported = ", ".join(a.name for a in node.names)
+                violations.append(
+                    f"{py_file}:{node.lineno}: ADR-013 directional violation: "
+                    f"src imports probe '{node.module}' (names: {imported})"
+                )
+            elif node.level > 0:  # pragma: no cover - defensive relative-import evasion check
+                # IMPLEMENTATION DECISION: resolve relative import against file
+                # location; flag only when it escapes into a probes tree.
+                # Rationale: catches `from .. import probes` evasion shapes.
+                # Alternatives: skip relative imports (weaker guard).
+                base = py_file.parent
+                for _ in range(node.level - 1):
+                    base = base.parent
+                target = base if node.module is None else base / Path(*node.module.split("."))
+                try:
+                    target_resolved = target.resolve()
+                    probes_resolved = (Path.cwd() / "probes").resolve()
+                    if (
+                        target_resolved == probes_resolved
+                        or probes_resolved in target_resolved.parents
+                    ):
+                        violations.append(
+                            f"{py_file}:{node.lineno}: ADR-013 directional violation: "
+                            "relative import resolves to probes"
+                        )
+                except OSError:
+                    continue
+    return violations
+
+
+def audit_adapter_command_verbs_no_bare_success(py_file: Path) -> list[str]:
+    """Audit adapter command verbs for AC-6 bare-success exits on unsupported hosts."""
+    source = py_file.read_text(encoding="utf-8")
+    tree = ast.parse(source, filename=str(py_file))
+    violations: list[str] = []
+    for class_def in [n for n in tree.body if isinstance(n, ast.ClassDef)]:
+        for func_def in [
+            n
+            for n in class_def.body
+            if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name in COMMAND_VERBS
+        ]:
+            # IMPLEMENTATION DECISION: flag bare success only in command verbs
+            # that never raise anywhere (totally silent verbs). Shipped verbs
+            # raise typed errors on failure paths and return None only after a
+            # successful dispatch or a documented no-op guard, so they pass;
+            # injected silent verbs (bare return/pass, no raise anywhere) fail.
+            # Alternatives: flag every bare return (false-positives on shipped tree).
+            if _function_raises_somewhere(func_def):
+                continue
+            for stmt in func_def.body:
+                if isinstance(stmt, ast.Pass):
+                    violations.append(
+                        f"{py_file}:{stmt.lineno}: AC-6 violation: command verb "
+                        f"'{func_def.name}' contains bare pass"
+                    )
+                elif _is_bare_none_return(stmt):
+                    violations.append(
+                        f"{py_file}:{stmt.lineno}: AC-6 violation: command verb "
+                        f"'{func_def.name}' returns bare None"
+                    )
+                elif isinstance(stmt, ast.If) and _is_unsupported_host_guard(stmt.test):
+                    if _guard_branch_bare_success(stmt.body) or _guard_branch_bare_success(
+                        stmt.orelse
+                    ):
+                        violations.append(
+                            f"{py_file}:{stmt.lineno}: AC-6 violation: command verb "
+                            f"'{func_def.name}' returns bare success in guard branch"
+                        )
+    return violations
+
+
+def scan_spikes_surface(py_file: Path) -> list[str]:
+    """Scan one spikes harness file for ADR-401/402 surface violations."""
+    source = py_file.read_text(encoding="utf-8")
+    tree = ast.parse(source, filename=str(py_file))
+    violations: list[str] = []
+    is_contract = py_file.name == "_contract.py"
+    # Collect docstring line ranges to exclude from the verdict-literal scan.
+    docstring_lines: set[int] = set()
+    if ast.get_docstring(tree) is not None and tree.body:
+        first = tree.body[0]
+        if isinstance(first, ast.Expr) and isinstance(first.value, ast.Constant):
+            docstring_lines.update(range(first.lineno, first.end_lineno or first.lineno + 1))
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            doc = ast.get_docstring(node)
+            if doc is not None:
+                for child in node.body:
+                    if isinstance(child, ast.Expr) and isinstance(child.value, ast.Constant):
+                        docstring_lines.update(
+                            range(child.lineno, child.end_lineno or child.lineno + 1)
+                        )
+                        break
+        if isinstance(node, ast.ClassDef):
+            if ast.get_docstring(node) is not None:
+                for child in node.body:
+                    if isinstance(child, ast.Expr) and isinstance(child.value, ast.Constant):
+                        docstring_lines.update(
+                            range(child.lineno, child.end_lineno or child.lineno + 1)
+                        )
+                        break
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                if alias.name == "pytest" or alias.name.startswith("pytest."):
+                    violations.append(
+                        f"{py_file}:{node.lineno}: spike imports pytest (ADR-401 forbidden)"
+                    )
+                elif is_contract:
+                    root = alias.name.split(".")[0]
+                    if (
+                        alias.name not in sys.stdlib_module_names
+                        and root not in sys.stdlib_module_names
+                        and alias.name != "__future__"
+                    ):
+                        violations.append(
+                            f"{py_file}:{node.lineno}: _contract.py imports "
+                            f"non-stdlib module '{alias.name}'"
+                        )
+        elif isinstance(node, ast.ImportFrom):
+            if node.module is not None and (
+                node.module == "pytest" or node.module.startswith("pytest.")
+            ):
+                violations.append(
+                    f"{py_file}:{node.lineno}: spike imports pytest (ADR-401 forbidden)"
+                )
+            elif is_contract and node.module is not None:
+                root = node.module.split(".")[0]
+                if (
+                    root not in sys.stdlib_module_names
+                    and node.module != "__future__"
+                    and not (node.level > 0 and root == "_contract")
+                ):
+                    violations.append(
+                        f"{py_file}:{node.lineno}: _contract.py imports "
+                        f"non-stdlib module '{node.module}'"
+                    )
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            if node.name.startswith("test_"):
+                violations.append(
+                    f"{py_file}:{node.lineno}: spike defines test function "
+                    f"'{node.name}' (ADR-401 forbidden)"
+                )
+        if isinstance(node, ast.Constant) and isinstance(node.value, str):
+            lineno = getattr(node, "lineno", 0)
+            if lineno in docstring_lines:
+                continue
+            if _VERDICT_LITERAL_RE.search(node.value):
+                violations.append(
+                    f"{py_file}:{lineno}: hardcoded verdict literal "
+                    f"'{node.value}' found (ADR-402 forbidden)"
+                )
+    return violations
+
+
 def test_probes_isolation() -> None:
     # Arrange
     assert PROBES_DIR.is_dir()
     assert SRC_DIR.is_dir()
     # Act
     violations: list[str] = []
-    for py_file in sorted(PROBES_DIR.rglob("*.py")):
+    spikes_dir = PROBES_DIR / "spikes"
+    legacy_files = [
+        f
+        for f in sorted(PROBES_DIR.rglob("*.py"))
+        if not (spikes_dir.exists() and f.is_relative_to(spikes_dir))
+    ]
+    for py_file in legacy_files:
         tree = ast.parse(py_file.read_text(encoding="utf-8"), filename=str(py_file))
         for node in ast.walk(tree):
             if isinstance(node, ast.Import):
                 for alias in node.names:
                     if alias.name == "taketurn" or alias.name.startswith("taketurn."):
                         violations.append(
-                            f"{py_file}:{node.lineno}: probe imports src '{alias.name}'"
+                            f"{py_file}:{node.lineno}: legacy probe imports src '{alias.name}'"
                         )
             elif isinstance(node, ast.ImportFrom):
                 if node.module == "taketurn" or (
                     node.module is not None and node.module.startswith("taketurn.")
                 ):
-                    violations.append(f"{py_file}:{node.lineno}: probe imports src '{node.module}'")
-    for py_file in sorted(SRC_DIR.rglob("*.py")):
-        tree = ast.parse(py_file.read_text(encoding="utf-8"), filename=str(py_file))
-        for node in ast.walk(tree):
-            if isinstance(node, ast.Import):
-                for alias in node.names:
-                    if alias.name == "probes" or alias.name.startswith("probes."):
+                    violations.append(
+                        f"{py_file}:{node.lineno}: legacy probe imports src '{node.module}'"
+                    )
+    if spikes_dir.exists() and spikes_dir.is_dir():
+        for py_file in sorted(spikes_dir.rglob("*.py")):
+            tree = ast.parse(py_file.read_text(encoding="utf-8"), filename=str(py_file))
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Import):
+                    for alias in node.names:
+                        if alias.name.startswith("taketurn._") or alias.name.startswith(
+                            "taketurn.window.adapters."
+                        ):
+                            violations.append(
+                                f"{py_file}:{node.lineno}: spike imports private "
+                                f"taketurn internal '{alias.name}'"
+                            )
+                elif isinstance(node, ast.ImportFrom):
+                    if node.module is not None and (
+                        node.module.startswith("taketurn._")
+                        or node.module.startswith("taketurn.window.adapters.")
+                    ):
                         violations.append(
-                            f"{py_file}:{node.lineno}: src imports probe '{alias.name}'"
+                            f"{py_file}:{node.lineno}: spike imports private "
+                            f"taketurn internal '{node.module}'"
                         )
-            elif isinstance(node, ast.ImportFrom):
-                if node.module == "probes" or (
-                    node.module is not None and node.module.startswith("probes.")
-                ):
-                    violations.append(f"{py_file}:{node.lineno}: src imports probe '{node.module}'")
+    for py_file in sorted(SRC_DIR.rglob("*.py")):
+        violations.extend(scan_src_for_probes_dependency(py_file))
     # Assert
     assert violations == [], "Probes isolation violations:\n" + "\n".join(violations)
 
@@ -365,3 +608,112 @@ def test_scope_guard_globals_and_vocab_self_check(tmp_path: Path) -> None:
     assert len(v_glob) >= 1 and "MUTABLE_MAP" in v_glob[0]
     assert len(v_voc) >= 1 and "get_foreground_window" in v_voc[0]
     assert len(v_imp) >= 1 and "taketurn.window.registry" in v_imp[0]
+
+
+def test_src_to_probes_isolation() -> None:
+    # Arrange
+    assert SRC_DIR.is_dir()
+    # Act
+    violations: list[str] = []
+    for py_file in sorted(SRC_DIR.rglob("*.py")):
+        violations.extend(scan_src_for_probes_dependency(py_file))
+    # Assert
+    assert violations == [], "ADR-013 directional violations found in src/taketurn:\n" + "\n".join(
+        violations
+    )
+
+
+def test_src_to_probes_isolation_mutation(tmp_path: Path) -> None:
+    # Arrange
+    scratch_src = tmp_path / "violated_src.py"
+    scratch_src.write_text(
+        "import probes.linux.capture\nfrom probes.spikes import _contract\n", encoding="utf-8"
+    )
+    # Act
+    violations = scan_src_for_probes_dependency(scratch_src)
+    # Assert
+    assert len(violations) == 2
+    assert "violated_src.py:1" in violations[0]
+    assert "ADR-013" in violations[0]
+    assert "probes.linux.capture" in violations[0]
+    assert "violated_src.py:2" in violations[1]
+    assert "ADR-013" in violations[1]
+    assert "_contract" in violations[1]
+
+
+def test_adapter_no_bare_success_audit() -> None:
+    # Arrange
+    assert ADAPTERS_DIR.is_dir()
+    # Act
+    violations: list[str] = []
+    for py_file in sorted(ADAPTERS_DIR.glob("*.py")):
+        if py_file.name in ("base.py", "fake.py"):
+            continue
+        violations.extend(audit_adapter_command_verbs_no_bare_success(py_file))
+    # Assert
+    assert violations == [], "AC-6 bare success violations in adapter command verbs:\n" + "\n".join(
+        violations
+    )
+
+
+def test_adapter_no_bare_success_audit_mutation(tmp_path: Path) -> None:
+    # Arrange
+    scratch_adapter = tmp_path / "violated_adapter.py"
+    scratch_adapter.write_text(
+        "class BadAdapter(WindowPlatformAdapter):\n"
+        "    def send_key(self, handle, key, action):\n"
+        "        return None\n"
+        "    def send_pointer(self, handle, point, action):\n"
+        "        pass\n"
+        "    def focus_once(self, handle):\n"
+        "        return False\n"
+        "    def is_alive(self, handle):\n"
+        "        return False\n",
+        encoding="utf-8",
+    )
+    # Act
+    violations = audit_adapter_command_verbs_no_bare_success(scratch_adapter)
+    # Assert
+    assert len(violations) == 2
+    assert "send_key" in violations[0] and "bare None" in violations[0] and "AC-6" in violations[0]
+    assert (
+        "send_pointer" in violations[1] and "bare pass" in violations[1] and "AC-6" in violations[1]
+    )
+    assert "focus_once" not in str(violations)
+    assert "is_alive" not in str(violations)
+
+
+def test_spikes_surface_guards() -> None:
+    # Arrange
+    spikes_dir = PROBES_DIR / "spikes"
+    if not spikes_dir.exists() or not spikes_dir.is_dir():
+        return
+    # Act
+    violations: list[str] = []
+    for py_file in sorted(spikes_dir.rglob("*.py")):
+        violations.extend(scan_spikes_surface(py_file))
+    # Assert
+    assert violations == [], "Spikes surface violations:\n" + "\n".join(violations)
+
+
+def test_spikes_surface_guards_mutation(tmp_path: Path) -> None:
+    # Arrange
+    scratch_spike = tmp_path / "violated_spike.py"
+    scratch_spike.write_text(
+        "import pytest\n"
+        "def test_simulated():\n"
+        "    v = 'VERDICT spike=A question=A1 result=CONFIRMED'\n",
+        encoding="utf-8",
+    )
+    scratch_contract = tmp_path / "_contract.py"
+    scratch_contract.write_text("import taketurn\n", encoding="utf-8")
+    # Act
+    violations = scan_spikes_surface(scratch_spike)
+    contract_violations = scan_spikes_surface(scratch_contract)
+    # Assert
+    assert len(violations) >= 3
+    assert any("imports pytest" in v for v in violations)
+    assert any("test_simulated" in v for v in violations)
+    assert any("hardcoded verdict" in v for v in violations)
+    assert len(contract_violations) >= 1
+    assert "_contract.py imports non-stdlib" in contract_violations[0]
