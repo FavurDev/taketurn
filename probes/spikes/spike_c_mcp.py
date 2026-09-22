@@ -20,6 +20,9 @@ Public interface:
     write_spike_c_transcripts, run_spike_c, main.
 """
 
+# CHANGELOG:
+# - Phase 4 Sprint 2 Task 4: Created Spike C MCP integration harness (C1-C5).
+
 from __future__ import annotations
 
 import asyncio

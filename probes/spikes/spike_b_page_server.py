@@ -15,6 +15,9 @@ Public interface:
     ConditionServer, ThreeConditionHarness.
 """
 
+# CHANGELOG:
+# - Phase 4 Sprint 2 Task 2: Created three-condition local page server (B1/B2/B3).
+
 from __future__ import annotations
 
 import html

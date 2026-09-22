@@ -19,6 +19,9 @@ Public interface:
     evaluate_condition_result, write_spike_b_evidence, execute_spike_b, main.
 """
 
+# CHANGELOG:
+# - Phase 4 Sprint 2 Task 1: Created Spike B TTIC browser loopback harness.
+
 from __future__ import annotations
 
 import argparse
