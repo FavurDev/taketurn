@@ -1,5 +1,9 @@
 """Real-desktop GUI E2E suite (Sprint 4 Task 7, UT-4.15..UT-4.19 + UT-4.21). RED phase."""
 
+# CHANGELOG:
+# - Phase 3 Sprint 4 remediation: focus-before-input hardening (_focus_and_settle),
+#   resolving the UT-4.19 full-suite-load flake.
+
 from __future__ import annotations
 
 import os

@@ -13,6 +13,10 @@ Public functions (imported by tests/gui/test_visual_proof_artifacts.py):
     draw_text(buffer, stride, x, y, text, color_rgba, scale=1)
 """
 
+# CHANGELOG:
+# - Phase 3 Sprint 4 remediation: new stdlib-only visual-proof generator producing
+#   side-by-side-observation.png and d3d-refusal.png.
+
 from __future__ import annotations
 
 import os

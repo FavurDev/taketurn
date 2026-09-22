@@ -1,5 +1,8 @@
 """Visual-proof artifact generation tests (Sprint 4 remediation, TEST 4..6). RED phase."""
 
+# CHANGELOG:
+# - Phase 3 Sprint 4 remediation: new artifact regression tests (TEST 4/5/6).
+
 from __future__ import annotations
 
 import struct
