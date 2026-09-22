@@ -44,7 +44,7 @@ class CaptureResult:
     elapsed_ms: float = 0.0
     width: int = 0
     height: int = 0
-    cost_stats: dict | None = None
+    cost_stats: dict[str, typing.Any] | None = None
     buffer: bytes | None = None
     content_status: str = "untested"
     error: str | None = None
@@ -52,7 +52,7 @@ class CaptureResult:
     environment_marker: str = "native"
 
 
-def detect_session(env_map: dict, platform_name: str) -> str:
+def detect_session(env_map: dict[str, str], platform_name: str) -> str:
     """Detect session type from environment and platform."""
     if platform_name != "linux":
         return "unsupported_platform: " + platform_name
@@ -92,15 +92,15 @@ def verify_rendered_pattern(
     buffer: bytes,
     width: int,
     height: int,
-    expected_bg: tuple,
-    expected_fg: tuple,
+    expected_bg: tuple[int, int, int],
+    expected_fg: tuple[int, int, int],
     tolerance: int = 15,
 ) -> bool:
     """Verify synthetic pattern (bg corners + fg center)."""
     if is_black_frame(buffer, width, height):
         return False
 
-    def check_pixel_color(x: int, y: int, target: tuple) -> bool:
+    def check_pixel_color(x: int, y: int, target: tuple[int, int, int]) -> bool:
         idx = (y * width + x) * 4
         b, g, r = buffer[idx], buffer[idx + 1], buffer[idx + 2]
         if (
@@ -120,7 +120,9 @@ def verify_rendered_pattern(
     return True
 
 
-def measure_capture_cost(capture_callable: typing.Any, iterations: int = 5) -> dict:
+def measure_capture_cost(
+    capture_callable: typing.Any, iterations: int = 5
+) -> dict[str, typing.Any]:
     """Benchmark capture latency over repeated samples."""
     timings_ms: list[float] = []
     capture_callable()
@@ -245,7 +247,7 @@ def capture_wayland(portal_client: typing.Any = None) -> CaptureResult:
 
 
 def check_headless_capability(
-    shutil_which: typing.Any = None, env_map: dict | None = None
+    shutil_which: typing.Any = None, env_map: dict[str, str] | None = None
 ) -> CaptureResult:
     """Determine headless Xvfb capture feasibility."""
     which = shutil_which or shutil.which

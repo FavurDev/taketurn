@@ -136,7 +136,7 @@ class _BitmapInfo(ctypes.Structure):
     _fields_ = [("bmiHeader", _BitmapInfoHeader), ("bmiColors", ctypes.c_uint32 * 3)]
 
 
-def _vtable_fn(ptr: int, index: int, argtypes: list, restype):
+def _vtable_fn(ptr: int, index: int, argtypes: list[typing.Any], restype: typing.Any) -> typing.Any:
     """Build a stdcall callable for a COM vtable slot.
 
     Args:
@@ -150,7 +150,7 @@ def _vtable_fn(ptr: int, index: int, argtypes: list, restype):
     """
     vtbl = ctypes.cast(ptr, ctypes.POINTER(ctypes.POINTER(ctypes.c_void_p)))
     addr = vtbl.contents[index]
-    proto = ctypes.WINFUNCTYPE(restype, *argtypes)  # type: ignore[attr-defined]
+    proto = ctypes.WINFUNCTYPE(restype, *argtypes)
     return proto(addr)
 
 
@@ -180,8 +180,8 @@ class D3DFixture:
         if sys.platform != "win32":
             return False
         try:
-            user32 = ctypes.WinDLL("user32", use_last_error=True)  # type: ignore[attr-defined]
-            d3d9 = ctypes.WinDLL("d3d9")  # type: ignore[attr-defined]
+            user32 = ctypes.WinDLL("user32", use_last_error=True)
+            d3d9 = ctypes.WinDLL("d3d9")
         except OSError:
             return False
         try:
@@ -223,7 +223,7 @@ class D3DFixture:
         WNDPROC = ctypes.WINFUNCTYPE(
             ctypes.c_ssize_t,
             ctypes.c_void_p,
-            ctypes.c_uint,  # type: ignore[attr-defined]
+            ctypes.c_uint,
             ctypes.c_size_t,
             ctypes.c_ssize_t,
         )
@@ -252,7 +252,7 @@ class D3DFixture:
                     ("hIconSm", ctypes.c_void_p),
                 ]
 
-            kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)  # type: ignore[attr-defined]
+            kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
             kernel32.GetModuleHandleW.argtypes = [ctypes.c_wchar_p]
             kernel32.GetModuleHandleW.restype = ctypes.c_void_p
             hinst = kernel32.GetModuleHandleW(None)
@@ -450,7 +450,7 @@ class D3DFixture:
         if not self.hwnd or sys.platform != "win32":
             return
         try:
-            user32 = ctypes.WinDLL("user32", use_last_error=True)  # type: ignore[attr-defined]
+            user32 = ctypes.WinDLL("user32", use_last_error=True)
             user32.ShowWindow.argtypes = [ctypes.c_void_p, ctypes.c_int]
             user32.ShowWindow.restype = ctypes.c_int
             user32.UpdateWindow.argtypes = [ctypes.c_void_p]
@@ -481,7 +481,7 @@ class D3DFixture:
                 ],
                 ctypes.c_long,
             )
-            return reset(dev, ctypes.byref(self._pp)) == 0
+            return bool(reset(dev, ctypes.byref(self._pp)) == 0)
         except OSError:
             return False
 
@@ -490,7 +490,7 @@ class D3DFixture:
         if sys.platform != "win32":
             return
         try:
-            user32 = ctypes.WinDLL("user32", use_last_error=True)  # type: ignore[attr-defined]
+            user32 = ctypes.WinDLL("user32", use_last_error=True)
             msg = (ctypes.c_byte * 48)()
             while user32.PeekMessageW(msg, None, 0, 0, 1):
                 user32.DispatchMessageW(msg)
@@ -501,7 +501,7 @@ class D3DFixture:
         """Destroy fixture window; never raises (failure recorded as caveat note)."""
         if self.hwnd and sys.platform == "win32":
             try:
-                user32 = ctypes.WinDLL("user32", use_last_error=True)  # type: ignore[attr-defined]
+                user32 = ctypes.WinDLL("user32", use_last_error=True)
                 user32.DestroyWindow(self.hwnd)
             except OSError as err:
                 self.teardown_note = "teardown caveat: DestroyWindow failed (%s)" % (err,)
@@ -524,7 +524,7 @@ def _client_size(hwnd: int, fallback_w: int, fallback_h: int) -> tuple[int, int]
     if sys.platform != "win32" or not hwnd:
         return (fallback_w, fallback_h)
     try:
-        user32 = ctypes.WinDLL("user32", use_last_error=True)  # type: ignore[attr-defined]
+        user32 = ctypes.WinDLL("user32", use_last_error=True)
         rect = _Rect()
         user32.GetClientRect.argtypes = [ctypes.c_void_p, ctypes.POINTER(_Rect)]
         user32.GetClientRect.restype = ctypes.c_int
@@ -552,7 +552,7 @@ def _read_dibits(hdc_mem: int, hbmp: int, width: int, height: int) -> bytes:
     """
     buf = (ctypes.c_byte * (width * height * 4))()
     try:
-        gdi32 = ctypes.WinDLL("gdi32", use_last_error=True)  # type: ignore[attr-defined]
+        gdi32 = ctypes.WinDLL("gdi32", use_last_error=True)
         bmi = _BitmapInfo()
         bmi.bmiHeader.biSize = ctypes.sizeof(_BitmapInfoHeader)
         bmi.bmiHeader.biWidth = width
@@ -591,8 +591,8 @@ def capture_bitblt(hwnd: int) -> CaptureResult:
             "BitBlt", False, "ENVIRONMENT_LIMITED", width, height, b"", "no window"
         )
     try:
-        user32 = ctypes.WinDLL("user32", use_last_error=True)  # type: ignore[attr-defined]
-        gdi32 = ctypes.WinDLL("gdi32", use_last_error=True)  # type: ignore[attr-defined]
+        user32 = ctypes.WinDLL("user32", use_last_error=True)
+        gdi32 = ctypes.WinDLL("gdi32", use_last_error=True)
         hdc_win = user32.GetDC(hwnd)
         if not hdc_win:
             return CaptureResult(
@@ -659,8 +659,8 @@ def capture_printwindow(hwnd: int) -> CaptureResult:
     if sys.platform != "win32" or not hwnd:
         return CaptureResult(name, False, "ENVIRONMENT_LIMITED", width, height, b"", "no window")
     try:
-        user32 = ctypes.WinDLL("user32", use_last_error=True)  # type: ignore[attr-defined]
-        gdi32 = ctypes.WinDLL("gdi32", use_last_error=True)  # type: ignore[attr-defined]
+        user32 = ctypes.WinDLL("user32", use_last_error=True)
+        gdi32 = ctypes.WinDLL("gdi32", use_last_error=True)
         hdc_screen = user32.GetDC(None)
         hdc_mem = 0
         hbmp = 0
@@ -722,7 +722,7 @@ def capture_wgc(hwnd: int) -> CaptureResult:
     if sys.platform != "win32":
         return CaptureResult(name, False, "UNSUPPORTED_OS_BUILD", 400, 300, b"", "non-Windows")
     try:
-        build = sys.getwindowsversion().build  # type: ignore[attr-defined]
+        build = sys.getwindowsversion().build
     except AttributeError:
         return CaptureResult(name, False, "UNSUPPORTED_OS_BUILD", 400, 300, b"", "unknown build")
     if build < 17134:
@@ -854,7 +854,8 @@ def verify_captured_pattern(
         if expected is None:
             return (False, "QUADRANT_MISMATCH")
         actual = _pixel_at(pixel_bytes, width, x, y)
-        if not _close(actual, tuple(expected)):
+        exp_tuple = (expected[0], expected[1], expected[2])
+        if not _close(actual, exp_tuple):
             return (False, "QUADRANT_MISMATCH")
     return (True, "ALL_QUADRANTS_AND_CENTER_MATCHED")
 
@@ -1008,7 +1009,7 @@ def detect_modality() -> str:
     if sys.platform != "win32":
         return "detached"
     try:
-        user32 = ctypes.WinDLL("user32", use_last_error=True)  # type: ignore[attr-defined]
+        user32 = ctypes.WinDLL("user32", use_last_error=True)
         user32.GetSystemMetrics.argtypes = [ctypes.c_int]
         user32.GetSystemMetrics.restype = ctypes.c_int
         remote = int(user32.GetSystemMetrics(0x1000))

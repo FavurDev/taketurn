@@ -15,7 +15,7 @@ import asyncio
 import json
 import sys
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, cast
 
 
 class ArgumentValidationError(ValueError):
@@ -400,7 +400,11 @@ def classify_verdict(
         observed = sanitize_token(parsed.error_message, fallback="FAILURE")
         return Verdict(case=case_name, method=method, observed=observed, status="FAIL")
     expected_code = EXPECTED_CODES.get(expected_status)
-    if parsed.is_protocol_error and parsed.error_code == expected_code:
+    if (
+        parsed.is_protocol_error
+        and parsed.error_code is not None
+        and parsed.error_code == expected_code
+    ):
         return Verdict(
             case=case_name,
             method=method,
@@ -456,7 +460,8 @@ async def run_client(config: ClientConfig, transport: Any | None = None) -> int:
                 )
 
             async def receive(self) -> str:
-                return await self._ws.recv()
+                raw_message = await self._ws.recv()
+                return cast(str, raw_message)
 
             async def close(self) -> None:
                 await self._ws.close()
@@ -501,7 +506,8 @@ async def run_client(config: ClientConfig, transport: Any | None = None) -> int:
             emit_verdict(verdict)
             return 0 if verdict.status == "PASS" else 1
         payload = build_failure_mode_payload(config.mode, config, request_id=1)
-        parsed = await _send_receive(transport, payload, config.timeout)
+        wire_payload = json.dumps(payload) if isinstance(payload, dict) else payload
+        parsed = await _send_receive(transport, wire_payload, config.timeout)
         verdict = classify_verdict(
             config.mode,
             FAILURE_METHOD.get(config.mode, "taketurn/register"),

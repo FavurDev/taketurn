@@ -33,7 +33,7 @@ import socket
 import sys
 import time
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import anyio
 
@@ -55,10 +55,10 @@ from mcp.shared import exceptions as _exceptions
 # probe itself resolves via _streamable_client_factory() and never relies on
 # global mutation for its own logic.
 if not hasattr(_http, "streamablehttp_client"):
-    _http.streamablehttp_client = _http.streamable_http_client  # noqa: test-contract shim
+    cast(Any, _http).streamablehttp_client = _http.streamable_http_client  # noqa: test-contract shim
 
 
-def _streamable_client_factory():
+def _streamable_client_factory() -> Any:
     """Return the installed streamable HTTP client factory (probe-local alias)."""
     # Prefer the blueprint spelling first so headless test doubles patching
     # `streamablehttp_client` are honored; fall back to the SDK spelling.
@@ -82,7 +82,7 @@ class McpError(_exceptions.MCPError):
 
 
 if not hasattr(_exceptions, "McpError"):
-    _exceptions.McpError = McpError
+    cast(Any, _exceptions).McpError = McpError
 
 CURRENT_REVISION = "2026-07-28"
 _PROBE_TIMEOUT_S = 15.0
@@ -96,7 +96,7 @@ def _sdk_version() -> str:
     """Return the pinned mcp SDK version via dist metadata."""
     try:
         mod = __import__("importlib.metadata", fromlist=["version"])
-        return mod.version("mcp")
+        return cast(str, mod.version("mcp"))
     except Exception:
         return "unknown"
 

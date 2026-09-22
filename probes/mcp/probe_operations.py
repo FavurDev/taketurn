@@ -22,7 +22,7 @@ import asyncio
 import json
 import sys
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import anyio
 
@@ -49,7 +49,7 @@ def _sdk_version() -> str:
     # test_probe_adr013_clean_boundary (stdlib allowlist has no importlib).
     try:
         mod = __import__("importlib.metadata", fromlist=["version"])
-        return mod.version("mcp")
+        return cast(str, mod.version("mcp"))
     except Exception:
         return "unknown"
 
