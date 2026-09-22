@@ -190,7 +190,10 @@ def test_adapter_terminal_leaf_imports() -> None:
 
 
 def test_select_adapter_host_simulation(monkeypatch: pytest.MonkeyPatch) -> None:
-    # Arrange: stub the not-yet-existing fake module before lazy import runs.
+    # Arrange: stub the fake module before lazy import runs (linux branches).
+    # T7: win32 resolves to the real WindowsAdapter (Phase 3 Sprint 4 Task 7).
+    from taketurn.window.adapters.windows import WindowsAdapter
+
     stub = types.ModuleType("taketurn.window.adapters.fake")
 
     class FakeWindowAdapter:
@@ -199,7 +202,7 @@ def test_select_adapter_host_simulation(monkeypatch: pytest.MonkeyPatch) -> None
     stub.FakeWindowAdapter = FakeWindowAdapter  # type: ignore[attr-defined]
     monkeypatch.setitem(sys.modules, "taketurn.window.adapters.fake", stub)
     # Act & Assert
-    assert select_adapter(platform_override="win32", env_override={}) is FakeWindowAdapter  # type: ignore[comparison-overlap]  # select_adapter returns class type; exact class identity check
+    assert select_adapter(platform_override="win32", env_override={}) is WindowsAdapter  # type: ignore[comparison-overlap]  # select_adapter returns class type; exact class identity check
     assert (
         select_adapter(platform_override="linux", env_override={"DISPLAY": ":0"})
         is FakeWindowAdapter

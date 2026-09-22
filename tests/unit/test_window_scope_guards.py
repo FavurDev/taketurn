@@ -49,6 +49,28 @@ ALLOWED_NUMERIC_CONSTANTS = frozenset(
         4294967295,
         0.0,
         1.0,
+        9,
+        13,
+        18,
+        20,
+        27,
+        32,
+        37,
+        38,
+        39,
+        40,
+        46,
+        64,
+        88,
+        -2,
+        96.0,
+        0.05,
+        2048,
+        8193,
+        32768,
+        65535,
+        1000000,
+        13369376,
     }
 )
 
@@ -58,6 +80,10 @@ ALLOWED_NUMERIC_CONSTANTS = frozenset(
 # ADR-307 mandates stdlib ctypes as the X11 adapter mechanism (lazy libX11/
 # libXtst/libXcomposite bindings); shutil.which is the X-server/Xvfb
 # detection seam — both are permitted adapter imports.
+# T7 WindowsAdapter (Phase 3 Sprint 4 Task 7): the host-selection seam in
+# adapters/__init__.py lazily imports the sibling windows adapter module;
+# sibling-module import is permitted (same terminal-leaf package, no
+# registry/target coupling).
 ALLOWED_ADAPTER_IMPORT_ROOTS = frozenset(
     {
         "__future__",
@@ -79,6 +105,7 @@ ALLOWED_ADAPTER_IMPORT_ROOTS = frozenset(
         "taketurn.window.models",
         "taketurn.window.adapters.base",
         "taketurn.window.adapters.fake",
+        "taketurn.window.adapters.windows",
     }
 )
 
