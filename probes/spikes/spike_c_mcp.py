@@ -49,6 +49,8 @@ from taketurn.artifacts import StorageManager  # noqa: E402
 from taketurn.connections import ConnectionRegistry  # noqa: E402
 from taketurn.models import ConnectionDefinition, ConnectionId  # noqa: E402
 
+__test__ = False  # ADR-401: never pytest-collect spike harnesses.
+
 EXPECTED_REVISION: str = "2026-07-28"
 QUESTION_IDS: tuple[str, ...] = (
     "C1-tool-discovery",
