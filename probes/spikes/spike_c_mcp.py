@@ -34,9 +34,9 @@ from typing import Any, Literal
 
 if __name__ == "__main__" and __package__ in (None, ""):
     _probe_file = Path(__file__).resolve()
-    _repo_root = _probe_file.parent.parent.parent
-    if str(_repo_root) not in sys.path:
-        sys.path.insert(0, str(_repo_root))
+    _script_repo_root = _probe_file.parent.parent.parent
+    if str(_script_repo_root) not in sys.path:
+        sys.path.insert(0, str(_script_repo_root))
 
 from probes.spikes._contract import (  # noqa: E402
     EvidenceBundle,
@@ -629,6 +629,7 @@ async def probe_c5_unadvertised_capability(
         asyncio.TimeoutError: Converted internally to NEGATIVE_RESULT, not raised.
     """
     start = time.perf_counter()
+    transcript: dict[str, Any]
     try:
         raw_result = await asyncio.wait_for(
             session.send_request("custom/discover", {}), timeout=timeout_seconds
@@ -636,7 +637,7 @@ async def probe_c5_unadvertised_capability(
         elapsed_ms = (time.perf_counter() - start) * 1000.0
         text = str(_serialize(raw_result)).lower()
         if "-32601" in text or any(k in text for k in _REFUSAL_KEYWORDS):
-            transcript: dict[str, Any] = {
+            transcript = {
                 "operation": "C5-unadvertised-capability",
                 "outcome": "EXPLICIT_REFUSAL",
                 "raw_response": _serialize(raw_result),
@@ -720,7 +721,7 @@ async def probe_c5_unadvertised_capability(
             for t in ("transport", "connection", "broken pipe", "eof", "spawn", "subprocess")
         ) or isinstance(err, OSError)
         if is_refusal and not is_transport:
-            transcript: dict[str, Any] = {
+            transcript = {
                 "operation": "C5-unadvertised-capability",
                 "outcome": "EXPLICIT_REFUSAL",
                 "raw_response": err_text,
