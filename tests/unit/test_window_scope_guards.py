@@ -298,6 +298,10 @@ def test_window_sources_no_phase6_vocabulary() -> None:
 
 COMMAND_VERBS = frozenset({"send_key", "send_pointer", "capture_client_area"})
 
+COMMAND_VERB_IMPL_NAMES: frozenset[str] = frozenset(
+    {"send_key_impl", "send_pointer_impl", "capture_client_area_impl"}
+)
+
 _GUARD_BRANCH_TOKENS = frozenset(
     {"startswith", "display", "session", "headless", "unsupported", "wayland", "platform"}
 )
@@ -345,6 +349,54 @@ def _function_raises_somewhere(func_def: ast.FunctionDef | ast.AsyncFunctionDef)
         if isinstance(node, ast.Raise):
             return True
     return False
+
+
+def _is_documented_noop(func_def: ast.FunctionDef | ast.AsyncFunctionDef) -> bool:
+    """Return True if the function docstring explicitly documents a no-op return."""
+    docstring = ast.get_docstring(func_def)
+    if not docstring:
+        return False
+    docstring_lower = docstring.lower()
+    if "no-op" in docstring_lower:
+        return True
+    if "returns none on non-" in docstring_lower:
+        return True
+    return False
+
+
+def _audit_function_node(
+    func_def: ast.FunctionDef | ast.AsyncFunctionDef,
+    py_file: Path,
+    scope_label: str,
+) -> list[str]:
+    """Audit one candidate function/method AST node for AC-6 violations."""
+    violations: list[str] = []
+    function_has_raise = _function_raises_somewhere(func_def)
+    is_documented_noop = _is_documented_noop(func_def)
+    for node in ast.walk(func_def):
+        if isinstance(node, ast.If):
+            if _is_unsupported_host_guard(node.test):
+                if not is_documented_noop:
+                    body_bare_success = _guard_branch_bare_success(node.body)
+                    orelse_bare_success = _guard_branch_bare_success(node.orelse)
+                    if body_bare_success or orelse_bare_success:
+                        violations.append(
+                            f"{py_file}:{node.lineno}: AC-6 violation: {scope_label} "
+                            f"'{func_def.name}' returns bare success in guard branch"
+                        )
+    if not function_has_raise and not is_documented_noop:
+        for stmt in func_def.body:
+            if isinstance(stmt, ast.Pass):
+                violations.append(
+                    f"{py_file}:{stmt.lineno}: AC-6 violation: {scope_label} "
+                    f"'{func_def.name}' contains bare pass"
+                )
+            elif _is_bare_none_return(stmt):
+                violations.append(
+                    f"{py_file}:{stmt.lineno}: AC-6 violation: {scope_label} "
+                    f"'{func_def.name}' returns bare None"
+                )
+    return violations
 
 
 def scan_src_for_probes_dependency(py_file: Path) -> list[str]:
@@ -395,43 +447,28 @@ def scan_src_for_probes_dependency(py_file: Path) -> list[str]:
 
 
 def audit_adapter_command_verbs_no_bare_success(py_file: Path) -> list[str]:
-    """Audit adapter command verbs for AC-6 bare-success exits on unsupported hosts."""
+    """Audit adapter command verbs (methods and module-level functions) for AC-6 bare-success exits."""
     source = py_file.read_text(encoding="utf-8")
     tree = ast.parse(source, filename=str(py_file))
     violations: list[str] = []
-    for class_def in [n for n in tree.body if isinstance(n, ast.ClassDef)]:
-        for func_def in [
-            n
-            for n in class_def.body
-            if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name in COMMAND_VERBS
-        ]:
-            # IMPLEMENTATION DECISION: flag bare success only in command verbs
-            # that never raise anywhere (totally silent verbs). Shipped verbs
-            # raise typed errors on failure paths and return None only after a
-            # successful dispatch or a documented no-op guard, so they pass;
-            # injected silent verbs (bare return/pass, no raise anywhere) fail.
-            # Alternatives: flag every bare return (false-positives on shipped tree).
-            if _function_raises_somewhere(func_def):
-                continue
-            for stmt in func_def.body:
-                if isinstance(stmt, ast.Pass):
-                    violations.append(
-                        f"{py_file}:{stmt.lineno}: AC-6 violation: command verb "
-                        f"'{func_def.name}' contains bare pass"
-                    )
-                elif _is_bare_none_return(stmt):
-                    violations.append(
-                        f"{py_file}:{stmt.lineno}: AC-6 violation: command verb "
-                        f"'{func_def.name}' returns bare None"
-                    )
-                elif isinstance(stmt, ast.If) and _is_unsupported_host_guard(stmt.test):
-                    if _guard_branch_bare_success(stmt.body) or _guard_branch_bare_success(
-                        stmt.orelse
-                    ):
-                        violations.append(
-                            f"{py_file}:{stmt.lineno}: AC-6 violation: command verb "
-                            f"'{func_def.name}' returns bare success in guard branch"
-                        )
+    for node in tree.body:
+        if isinstance(node, ast.ClassDef):
+            for func_def in node.body:
+                if (
+                    isinstance(func_def, (ast.FunctionDef, ast.AsyncFunctionDef))
+                    and func_def.name in COMMAND_VERBS
+                ):
+                    # IMPLEMENTATION DECISION: delegate guard-branch (TD-401)
+                    # inspection to _audit_function_node so bare-success guard
+                    # branches are flagged even when the verb raises elsewhere;
+                    # documented no-op guards (shipped linux_x11.py) pass.
+                    # Alternatives: blanket skip on any raise (TD-401 gap).
+                    violations.extend(_audit_function_node(func_def, py_file, "command verb"))
+    for func_def in tree.body:
+        if isinstance(func_def, (ast.FunctionDef, ast.AsyncFunctionDef)) and (
+            func_def.name in COMMAND_VERBS or func_def.name in COMMAND_VERB_IMPL_NAMES
+        ):
+            violations.extend(_audit_function_node(func_def, py_file, "module command verb"))
     return violations
 
 
@@ -681,6 +718,70 @@ def test_adapter_no_bare_success_audit_mutation(tmp_path: Path) -> None:
     )
     assert "focus_once" not in str(violations)
     assert "is_alive" not in str(violations)
+
+
+def test_adapter_no_bare_success_audit_td401_mutation(tmp_path: Path) -> None:
+    # Arrange
+    scratch_adapter = tmp_path / "td401_violated_adapter.py"
+    scratch_adapter.write_text(
+        "import sys\n"
+        "class TD401Adapter:\n"
+        "    def send_key(self, handle, key, action):\n"
+        "        if not handle:\n"
+        "            raise ValueError('empty handle')\n"
+        "        if sys.platform != 'linux':\n"
+        "            return None\n"
+        "        return 'dispatched'\n",
+        encoding="utf-8",
+    )
+    # Act
+    violations = audit_adapter_command_verbs_no_bare_success(scratch_adapter)
+    # Assert
+    assert len(violations) >= 1
+    assert any(
+        "send_key" in v and "bare success in guard branch" in v and "AC-6" in v for v in violations
+    )
+
+
+def test_adapter_no_bare_success_audit_td402_mutation(tmp_path: Path) -> None:
+    # Arrange
+    scratch_module = tmp_path / "td402_violated_module.py"
+    scratch_module.write_text(
+        "import sys\n"
+        "def send_key_impl(handle, key, action):\n"
+        "    return None\n"
+        "def send_pointer_impl(handle, point, action):\n"
+        "    pass\n"
+        "def capture_client_area_impl(handle, region):\n"
+        "    if sys.platform != 'win32':\n"
+        "        return None\n"
+        "    raise RuntimeError('err')\n",
+        encoding="utf-8",
+    )
+    # Act
+    violations = audit_adapter_command_verbs_no_bare_success(scratch_module)
+    # Assert
+    assert len(violations) >= 3
+    assert any("send_key_impl" in v and "bare None" in v for v in violations)
+    assert any("send_pointer_impl" in v and "bare pass" in v for v in violations)
+    assert any("capture_client_area_impl" in v and "guard branch" in v for v in violations)
+
+
+def test_adapter_no_bare_success_conforming_module_function(tmp_path: Path) -> None:
+    # Arrange
+    scratch_module = tmp_path / "conforming_module.py"
+    scratch_module.write_text(
+        "def send_key_impl(handle, key, action):\n"
+        "    if not handle:\n"
+        "        raise ValueError('bad handle')\n"
+        "    _send_input(key)\n"
+        "    return None\n",
+        encoding="utf-8",
+    )
+    # Act
+    violations = audit_adapter_command_verbs_no_bare_success(scratch_module)
+    # Assert
+    assert violations == []
 
 
 def test_spikes_surface_guards() -> None:
