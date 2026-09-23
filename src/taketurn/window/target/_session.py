@@ -1,0 +1,252 @@
+"""WindowSessionTarget session-target class for the window runtime.
+
+# CHANGELOG:
+# - Phase 4 Sprint 3 Task 5: Moved verbatim from window/target.py (move-only split).
+"""
+
+from __future__ import annotations
+
+from collections.abc import Awaitable, Mapping
+from typing import TYPE_CHECKING
+
+from taketurn.errors import TakeTurnError
+from taketurn.models import SessionId
+from taketurn.window.adapters.base import (
+    KeyAction,
+    PointerAction,
+    WindowPlatformAdapter,
+    wrap_adapter_error,
+)
+from taketurn.window.registry import WindowRegistry
+
+from taketurn.window.target._keys import format_window_target_key
+from taketurn.window.target._observation import (
+    _handle_crop_observation,
+    _handle_grid_cell_bounds,
+    _handle_observe,
+    _validate_crop_observation,
+    _validate_grid_cell_bounds,
+    _validate_observe,
+)
+from taketurn.window.target._ops import (
+    _OpDescriptor,
+    _handle_capture_client_area,
+    _handle_drag,
+    _handle_focus_once,
+    _handle_get_bounds,
+    _handle_hotkey,
+    _handle_is_alive,
+    _handle_is_renderable,
+    _handle_refresh_bounds,
+    _handle_scroll,
+    _handle_type_text,
+    _make_key_handler,
+    _make_pointer_handler,
+    _validate_drag,
+    _validate_hotkey,
+    _validate_key,
+    _validate_pointer,
+    _validate_scroll,
+    _validate_type_text,
+)
+
+if TYPE_CHECKING:
+    from taketurn.artifacts import StorageManager
+    from taketurn.window.observer import WindowObserver
+
+
+class WindowSessionTarget:
+    """SessionTarget implementation backed by WindowRegistry and WindowPlatformAdapter."""
+
+    _OP_DESCRIPTORS = {
+        "get_bounds": _OpDescriptor(handler=_handle_get_bounds),
+        "refresh_bounds": _OpDescriptor(handler=_handle_refresh_bounds),
+        "is_alive": _OpDescriptor(handler=_handle_is_alive),
+        "is_renderable": _OpDescriptor(handler=_handle_is_renderable),
+        "focus_once": _OpDescriptor(handler=_handle_focus_once),
+        "capture_client_area": _OpDescriptor(handler=_handle_capture_client_area),
+        "key_press": _OpDescriptor(
+            handler=_make_key_handler(KeyAction.PRESS, "key_press"), validator=_validate_key
+        ),
+        "key_down": _OpDescriptor(
+            handler=_make_key_handler(KeyAction.DOWN, "key_down"), validator=_validate_key
+        ),
+        "key_up": _OpDescriptor(
+            handler=_make_key_handler(KeyAction.UP, "key_up"), validator=_validate_key
+        ),
+        "type_text": _OpDescriptor(handler=_handle_type_text, validator=_validate_type_text),
+        "hotkey": _OpDescriptor(handler=_handle_hotkey, validator=_validate_hotkey),
+        "click": _OpDescriptor(
+            handler=_make_pointer_handler(PointerAction.CLICK, "click"), validator=_validate_pointer
+        ),
+        "double_click": _OpDescriptor(
+            handler=_make_pointer_handler(PointerAction.DOUBLE_CLICK, "double_click"),
+            validator=_validate_pointer,
+        ),
+        "move": _OpDescriptor(
+            handler=_make_pointer_handler(PointerAction.MOVE, "move"), validator=_validate_pointer
+        ),
+        "pointer_down": _OpDescriptor(
+            handler=_make_pointer_handler(PointerAction.DOWN, "pointer_down"),
+            validator=_validate_pointer,
+        ),
+        "pointer_up": _OpDescriptor(
+            handler=_make_pointer_handler(PointerAction.UP, "pointer_up"),
+            validator=_validate_pointer,
+        ),
+        "drag": _OpDescriptor(handler=_handle_drag, validator=_validate_drag),
+        "scroll": _OpDescriptor(handler=_handle_scroll, validator=_validate_scroll),
+        "observe": _OpDescriptor(handler=_handle_observe, validator=_validate_observe),
+        "crop_observation": _OpDescriptor(
+            handler=_handle_crop_observation, validator=_validate_crop_observation
+        ),
+        "grid_cell_bounds": _OpDescriptor(
+            handler=_handle_grid_cell_bounds, validator=_validate_grid_cell_bounds
+        ),
+    }
+
+    def __init__(
+        self,
+        session_id: SessionId,
+        platform: str,
+        pid: int,
+        handle: str,
+        registry: WindowRegistry,
+        adapter: WindowPlatformAdapter,
+        required_caps: frozenset[str] | None = None,
+        observer: WindowObserver | None = None,
+        storage_manager: StorageManager | None = None,
+    ) -> None:
+        """Initialize target with identity components, registry, and adapter."""
+
+        if not isinstance(session_id, str) or not session_id:
+            raise ValueError("session_id must be a non-empty SessionId")
+
+        if not isinstance(platform, str) or not platform:
+            raise ValueError("platform must be a non-empty string")
+
+        if isinstance(pid, bool) or not isinstance(pid, int) or pid <= 0:
+            raise ValueError("pid must be a positive integer")
+
+        if not isinstance(handle, str) or not handle:
+            raise ValueError("handle must be a non-empty string")
+
+        if not isinstance(registry, WindowRegistry):
+            raise ValueError("registry must be a WindowRegistry")
+
+        if not isinstance(adapter, WindowPlatformAdapter):
+            raise ValueError("adapter must conform to WindowPlatformAdapter")
+
+        self._session_id: SessionId = session_id
+
+        self._platform: str = platform
+
+        self._pid: int = pid
+
+        self._handle: str = handle
+
+        self._registry: WindowRegistry = registry
+
+        self._adapter: WindowPlatformAdapter = adapter
+
+        self._required_caps: frozenset[str] | None = (
+            frozenset(required_caps) if required_caps is not None else None
+        )
+
+        self._target_key: str = format_window_target_key(platform, pid, handle)
+
+        self._released: bool = False
+
+        self._held_keys: list[str] = []
+
+        self._observer: WindowObserver | None = observer
+
+        self._storage_manager: StorageManager | None = storage_manager
+
+    def get_observer(self) -> WindowObserver:
+        """Return the injected or lazily constructed WindowObserver instance."""
+        if self._observer is not None:
+            return self._observer
+        if self._storage_manager is None:
+            raise RuntimeError("WindowObserver requires an injected observer or storage_manager")
+        from taketurn.window.management import WindowManagementService
+        from taketurn.window.observer import WindowObserver
+
+        management = WindowManagementService(self._registry, self._adapter)
+        self._observer = WindowObserver(
+            registry=self._registry,
+            management=management,
+            adapter=self._adapter,
+            storage_manager=self._storage_manager,
+        )
+        return self._observer
+
+    def target_key(self) -> str:
+        """Return ADR-304 stable target key."""
+
+        return self._target_key
+
+    def required_capabilities(self) -> frozenset[str]:
+        """Return derived or explicit required capabilities set."""
+
+        if self._required_caps is not None:
+            return self._required_caps
+
+        profile = self._adapter.capability_profile()
+
+        caps: set[str] = set()
+
+        for capability, record in profile.records.items():
+            if record.available is True:
+                caps.add(capability.value)
+
+        return frozenset(caps)
+
+    async def _dispatch_op(
+        self, descriptor: _OpDescriptor, payload: Mapping[str, object]
+    ) -> Mapping[str, object]:
+        """Execute an op handler under the TT-015 exception wrapping boundary."""
+        try:
+            result = descriptor.handler(self, payload)
+            if isinstance(result, Awaitable):
+                return await result
+            return result
+        except TakeTurnError:
+            raise
+        except Exception as exc:
+            raise wrap_adapter_error(self._adapter, exc) from exc
+
+    async def execute(self, op: str, payload: Mapping[str, object]) -> Mapping[str, object]:
+        """Execute op through registry and adapter with zero-dispatch refusal."""
+        if self._released:
+            raise RuntimeError("Cannot execute operation on released WindowSessionTarget")
+        self._registry.resolve(session_id=self._session_id, handle=self._handle)
+        descriptor = self._OP_DESCRIPTORS.get(op)
+        if descriptor is None:
+            raise ValueError("Unsupported operation: " + op)
+        if descriptor.validator is not None:
+            descriptor.validator(payload)
+        return await self._dispatch_op(descriptor, payload)
+
+    async def release(self) -> None:
+        """Idempotently release target holds without terminating the target process."""
+
+        if self._released:
+            return None
+
+        self._released = True
+
+        held = list(reversed(self._held_keys))
+        self._held_keys.clear()
+        first_error: Exception | None = None
+        for key in held:
+            try:
+                self._adapter.send_key(handle=self._handle, key=key, action=KeyAction.UP)
+            # Intentional best-effort sweep: release every held key, preserve first error.
+            except Exception as exc:
+                if first_error is None:
+                    first_error = exc
+        if first_error is not None:
+            raise first_error
+
+        return None

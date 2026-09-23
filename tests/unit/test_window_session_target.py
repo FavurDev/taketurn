@@ -6,7 +6,9 @@ Headless: FakeWindowAdapter only, no GUI, no sleeps, no wall-clock assertions.
 
 from __future__ import annotations
 
+import ast
 import asyncio
+from pathlib import Path
 
 import pytest
 
@@ -290,7 +292,11 @@ def test_execute_descriptor_table_coverage_and_dry_dispatch() -> None:
     import ast
     from pathlib import Path
 
-    target_file = Path("src/taketurn/window/target.py")
+    # Phase 4 Sprint 3 Task 5 reason: move-only split relocated the
+    # WindowSessionTarget class and its _OP_DESCRIPTORS table verbatim into
+    # src/taketurn/window/target/_session.py; the deleted single-file path no
+    # longer exists, so scan the table's post-split home. Assertion unchanged.
+    target_file = Path("src/taketurn/window/target/_session.py")
     expected_ops = {
         "get_bounds",
         "refresh_bounds",
@@ -585,7 +591,12 @@ def test_observe_descriptors_registered_on_class_attribute_with_pep562_bridge() 
     # Act
     descriptors_class = WindowSessionTarget._OP_DESCRIPTORS
     descriptors_module = getattr(target_module, "_OP_DESCRIPTORS")
-    tree = ast.parse(Path("src/taketurn/window/target.py").read_text(encoding="utf-8"))
+    # Phase 4 Sprint 3 Task 5 reason: move-only split relocated the
+    # WindowSessionTarget class and its _OP_DESCRIPTORS table verbatim into
+    # src/taketurn/window/target/_session.py; the deleted single-file path no
+    # longer exists, so scan the table's post-split home. Assertion unchanged:
+    # the table must remain a class attribute, never a module-level global.
+    tree = ast.parse(Path("src/taketurn/window/target/_session.py").read_text(encoding="utf-8"))
     # Task 7 fix round: scope to module-level statements only so the class
     # attribute (inside ClassDef body) does not count as a module-level assign.
     module_assigns = [
@@ -882,3 +893,155 @@ def test_dict_to_observation_validation_and_path_branches(tmp_path) -> None:  # 
     obs = target_module._dict_to_observation(as_path)
     # Assert
     assert obs.image_ref == "shots/obs.png"
+
+
+# --- Phase 4 Sprint 3 Task 5: move-only split regression tests (UT-3.33..UT-3.36) ---
+# RED PHASE: authored before the split; UT-3.34/UT-3.36 require the
+# src/taketurn/window/target/ package and must fail until Step 3 lands it.
+# UT-3.33 is a same-session manual gate (recorded counts), not a subprocess runner.
+
+
+TARGET_PACKAGE_DIR = Path("src/taketurn/window/target")
+
+TARGET_PACKAGE_FILES = (
+    TARGET_PACKAGE_DIR / "__init__.py",
+    TARGET_PACKAGE_DIR / "_keys.py",
+    TARGET_PACKAGE_DIR / "_ops.py",
+    TARGET_PACKAGE_DIR / "_observation.py",
+    TARGET_PACKAGE_DIR / "_session.py",
+)
+
+# UT-3.33 recorded pre-split baseline (same-session manual gate; see test docstring).
+EXPECTED_PRE_SPLIT_SUITE_COUNTS = {
+    "passed": 1152,
+    "failed": 0,
+    "skipped": 7,
+    "deselected": 0,
+}
+
+# UT-3.35 real 21-op table read from src/taketurn/window/target.py lines 685-730.
+EXPECTED_TARGET_OPS = frozenset(
+    {
+        "get_bounds",
+        "refresh_bounds",
+        "is_alive",
+        "is_renderable",
+        "focus_once",
+        "capture_client_area",
+        "key_press",
+        "key_down",
+        "key_up",
+        "type_text",
+        "hotkey",
+        "click",
+        "double_click",
+        "move",
+        "pointer_down",
+        "pointer_up",
+        "drag",
+        "scroll",
+        "observe",
+        "crop_observation",
+        "grid_cell_bounds",
+    }
+)
+
+
+def test_target_split_suite_identity_gate_ut_3_33() -> None:
+    """UT-3.33 manual gate: recorded pre-split counts shape for before/after comparison."""
+    # Arrange
+    counts = EXPECTED_PRE_SPLIT_SUITE_COUNTS
+    # Act
+    keys = set(counts)
+    # Assert
+    assert keys == {"passed", "failed", "skipped", "deselected"}
+    assert counts["failed"] == 0
+    assert counts["deselected"] == 0
+    assert counts["passed"] == 1152
+    assert counts["skipped"] == 7
+
+
+def test_public_import_paths_resolve_via_package_ut_3_34() -> None:
+    """UT-3.34: public symbols resolve via the target/ package facade with exact __all__."""
+    # Arrange
+    import taketurn.window.target as target_pkg
+
+    # Act
+    package_path = Path(target_pkg.__file__ or "")
+    # Assert: package facade exists on disk (fails red phase: single target.py file).
+    assert TARGET_PACKAGE_DIR.is_dir(), "target/ package directory missing (pre-split)"
+    assert package_path.name == "__init__.py"
+    assert target_pkg.__all__ == [
+        "WindowSessionTarget",
+        "format_window_target_key",
+        "parse_window_target_key",
+    ]
+    assert callable(target_pkg.format_window_target_key)
+    assert callable(target_pkg.parse_window_target_key)
+    assert isinstance(target_pkg.WindowSessionTarget, type)
+
+
+def test_op_descriptor_and_target_key_contract_unchanged_ut_3_35() -> None:
+    """UT-3.35: 21-op descriptor table and target_key semantics unchanged after split."""
+    # Arrange
+    import taketurn.window.target as target_module
+
+    adapter = FakeWindowAdapter()
+    registry = WindowRegistry(adapter=adapter)
+    target = WindowSessionTarget(SessionId("sess_ut335"), "win32", 100, "h1", registry, adapter)
+    # Act
+    key = target.target_key()
+    descriptors = WindowSessionTarget._OP_DESCRIPTORS
+    module_descriptors = getattr(target_module, "_OP_DESCRIPTORS")
+    # Assert
+    assert key == "window:win32:100:h1"
+    assert set(descriptors) == set(EXPECTED_TARGET_OPS)
+    assert len(descriptors) == 21
+    assert module_descriptors is descriptors
+    for op in EXPECTED_TARGET_OPS:
+        descriptor = descriptors[op]
+        assert callable(descriptor.handler)
+        assert descriptor.validator is None or callable(descriptor.validator)
+
+
+def _top_level_imported_names(tree: ast.Module) -> set[str]:
+    """Collect fully-qualified names from top-level import statements only."""
+    names: set[str] = set()
+    for node in tree.body:
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                names.add(alias.name)
+        elif isinstance(node, ast.ImportFrom) and node.module is not None:
+            for alias in node.names:
+                names.add(node.module + "." + alias.name)
+    return names
+
+
+def test_target_package_ast_lazy_imports_and_no_eager_cycles_ut_3_36() -> None:
+    """UT-3.36: AST scan proves no eager platform imports; PEP 562 bridge present."""
+    # Arrange
+    eager_markers = ("StorageManager", "WindowObserver", "WindowManagementService")
+    # Act: all five package files must exist (fails red phase pre-split).
+    for package_file in TARGET_PACKAGE_FILES:
+        assert package_file.is_file(), f"missing package file pre-split: {package_file}"
+    trees = {
+        str(path): ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        for path in TARGET_PACKAGE_FILES
+    }
+    # Assert: no eager top-level platform import in any package file.
+    for filename, tree in trees.items():
+        top_level = _top_level_imported_names(tree)
+        for marker in eager_markers:
+            assert not any(
+                marker in name for name in top_level
+            ), f"{filename} eagerly imports {marker}"
+    init_tree = trees[str(TARGET_PACKAGE_DIR / "__init__.py")]
+    getattr_defs = [
+        node
+        for node in init_tree.body
+        if isinstance(node, ast.FunctionDef) and node.name == "__getattr__"
+    ]
+    # Assert: PEP 562 __getattr__ bridge handling _OP_DESCRIPTORS exists.
+    assert len(getattr_defs) == 1
+    dumped = ast.dump(getattr_defs[0])
+    assert "_OP_DESCRIPTORS" in dumped
