@@ -1,4 +1,4 @@
-"""TakeTurn typed exception taxonomy (TT-001, TT-010..TT-014, TT-070..TT-073, TT-080..TT-083, TT-090, TT-110..TT-111).
+"""TakeTurn typed exception taxonomy (TT-001, TT-010..TT-014, TT-070..TT-073, TT-080..TT-083, TT-090, TT-100..TT-101, TT-110..TT-111, TT-130..TT-139).
 
 Leaf module: imports standard library only; nothing from taketurn.
 """
@@ -16,6 +16,12 @@ Leaf module: imports standard library only; nothing from taketurn.
 #   WindowOwnershipError TT-011, InputRejectedError TT-013, ObservationError TT-014).
 # - Phase 3 Sprint 2 Task 1: Added WindowFocusError TT-012 and extended
 #   InputRejectedError TT-013 with optional safe client bounds.
+# - Phase 5 Sprint 1 Task 4: Added instrumentation error band (InstrumentationError base,
+#   InstrumentUnavailableError TT-130, EndpointPolicyError TT-131,
+#   ProtocolVersionUnsupportedError TT-132, SchemaInvalidError TT-133,
+#   TticAuthRejectedError TT-134, ProtocolViolationError TT-135,
+#   PayloadTooLargeError TT-136, InstrumentTimeoutError TT-137,
+#   ToolCallFailedError TT-138, CapabilityNotAdvertisedError TT-139).
 
 from __future__ import annotations
 
@@ -443,3 +449,258 @@ class ObservationError(TakeTurnError):
         diagnostic = f"Observation failed on backend '{backend}': {reason}"
         self.message: str = diagnostic
         super().__init__(diagnostic)
+
+
+class InstrumentationError(TakeTurnError):
+    """Shared intermediate base for the TT-130..TT-139 instrumentation band."""
+
+    def __init__(self, message: str = "Instrumentation error occurred") -> None:
+        """Initialise with a diagnostic message.
+
+        Args:
+            message: Human-readable explanation.
+        """
+        super().__init__(message)
+
+
+class InstrumentUnavailableError(InstrumentationError):
+    """Raised when no binding exists or the endpoint is unreachable."""
+
+    code: ClassVar[str] = "TT-130"
+
+    def __init__(self, session_id: str, kind: str, endpoint: str = "", reason: str = "") -> None:
+        """Initialise with session, kind, endpoint, and optional reason.
+
+        Args:
+            session_id: Session identifier.
+            kind: Instrument provider kind.
+            endpoint: Endpoint address (redact credentials before passing).
+            reason: Optional hint (e.g. missing extra).
+        """
+        self.session_id: str = session_id
+        self.kind: str = kind
+        self.endpoint: str = endpoint
+        self.reason: str = reason
+        if reason and endpoint:
+            msg = f"Instrument '{kind}' unavailable for session '{session_id}' at endpoint '{endpoint}': {reason}"
+        elif reason:
+            msg = f"Instrument '{kind}' unavailable for session '{session_id}': {reason}"
+        elif endpoint:
+            msg = f"Instrument '{kind}' unavailable for session '{session_id}' at endpoint '{endpoint}'"
+        else:
+            msg = f"Instrument '{kind}' unavailable for session '{session_id}'"
+        super().__init__(msg)
+
+
+class EndpointPolicyError(InstrumentationError):
+    """Raised when a non-loopback host is rejected before any socket opens."""
+
+    code: ClassVar[str] = "TT-131"
+
+    def __init__(self, host: str, opt_in_flag: str = "allow_remote", message: str = "") -> None:
+        """Initialise with host diagnostics.
+
+        Args:
+            host: Rejected host.
+            opt_in_flag: Opt-in flag name required to permit remote hosts.
+            message: Optional additional detail.
+        """
+        self.host: str = host
+        self.opt_in_flag: str = opt_in_flag
+        if message:
+            msg = f"Endpoint policy rejected host '{host}' (requires {opt_in_flag}=True): {message}"
+        else:
+            msg = f"Endpoint policy rejected non-loopback host '{host}' (set {opt_in_flag}=True to permit remote connections)"
+        super().__init__(msg)
+
+
+class ProtocolVersionUnsupportedError(InstrumentationError):
+    """Raised on protocol revision/version mismatch."""
+
+    code: ClassVar[str] = "TT-132"
+
+    def __init__(
+        self,
+        provider: str,
+        offered: str | list[int] | list[str],
+        required: str | set[int] | list[int],
+    ) -> None:
+        """Initialise with provider and version diagnostics.
+
+        Args:
+            provider: Provider kind.
+            offered: Offered revision(s).
+            required: Required revision(s).
+        """
+        self.provider: str = provider
+        self.offered: str | list[int] | list[str] = offered
+        self.required: str | set[int] | list[int] = required
+        msg = f"Unsupported protocol version for provider '{provider}': offered {offered}, required {required}"
+        super().__init__(msg)
+
+
+class SchemaInvalidError(InstrumentationError):
+    """Raised when a tool/resource schema cannot be canonicalized."""
+
+    code: ClassVar[str] = "TT-133"
+
+    def __init__(self, subject_name: str, json_path: str, reason: str = "") -> None:
+        """Initialise with schema diagnostics.
+
+        Args:
+            subject_name: Tool/resource subject name.
+            json_path: JSON path of the failure.
+            reason: Optional explanation.
+        """
+        self.subject_name: str = subject_name
+        self.json_path: str = json_path
+        self.reason: str = reason
+        if reason:
+            msg = f"Invalid schema for subject '{subject_name}' at path '{json_path}': {reason}"
+        else:
+            msg = f"Invalid schema for subject '{subject_name}' at path '{json_path}'"
+        super().__init__(msg)
+
+
+class TticAuthRejectedError(InstrumentationError):
+    """Raised on TTIC authentication rejection; never carries a token."""
+
+    code: ClassVar[str] = "TT-134"
+
+    def __init__(self, session_id: str, attempt_count: int = 1, message: str = "") -> None:
+        """Initialise with session and attempt diagnostics.
+
+        Args:
+            session_id: Session identifier.
+            attempt_count: Authentication attempt number.
+            message: Optional additional detail.
+        """
+        self.session_id: str = session_id
+        self.attempt_count: int = attempt_count
+        if message:
+            msg = f"TTIC authentication rejected for session '{session_id}' (attempt {attempt_count}): {message}"
+        else:
+            msg = (
+                f"TTIC authentication rejected for session '{session_id}' (attempt {attempt_count})"
+            )
+        super().__init__(msg)
+
+
+class ProtocolViolationError(InstrumentationError):
+    """Raised on protocol envelope violations or mismatched call IDs."""
+
+    code: ClassVar[str] = "TT-135"
+
+    def __init__(
+        self,
+        operation: str,
+        detail: str,
+        attributable: bool = True,
+        call_info: str | None = None,
+    ) -> None:
+        """Initialise with violation diagnostics.
+
+        Args:
+            operation: Operation name.
+            detail: Violation detail.
+            attributable: Whether the violation is attributable.
+            call_info: Optional call identifier info.
+        """
+        self.operation: str = operation
+        self.detail: str = detail
+        self.attributable: bool = attributable
+        self.call_info: str | None = call_info
+        if call_info is not None:
+            msg = f"Protocol violation in operation '{operation}' ({call_info}): {detail}"
+        else:
+            msg = f"Protocol violation in operation '{operation}': {detail}"
+        super().__init__(msg)
+
+
+class PayloadTooLargeError(InstrumentationError):
+    """Raised when a payload exceeds the byte size threshold."""
+
+    code: ClassVar[str] = "TT-136"
+
+    def __init__(self, size: int, limit: int, context: str = "") -> None:
+        """Initialise with size diagnostics.
+
+        Args:
+            size: Payload size in bytes.
+            limit: Limit in bytes.
+            context: Optional context label.
+        """
+        self.size: int = size
+        self.limit: int = limit
+        self.context: str = context
+        if context:
+            msg = f"Payload size {size} bytes exceeds limit of {limit} bytes ({context})"
+        else:
+            msg = f"Payload size {size} bytes exceeds limit of {limit} bytes"
+        super().__init__(msg)
+
+
+class InstrumentTimeoutError(InstrumentationError):
+    """Raised when a response-wait timeout expires."""
+
+    code: ClassVar[str] = "TT-137"
+
+    def __init__(self, operation: str, elapsed_ms: float, timeout_ms: int) -> None:
+        """Initialise with timeout diagnostics.
+
+        Args:
+            operation: Operation name.
+            elapsed_ms: Elapsed response wait time in milliseconds.
+            timeout_ms: Timeout threshold in milliseconds.
+        """
+        self.operation: str = operation
+        self.elapsed_ms: float = elapsed_ms
+        self.timeout_ms: int = timeout_ms
+        msg = f"Operation '{operation}' timed out after {elapsed_ms:.1f} ms (threshold: {timeout_ms} ms)"
+        super().__init__(msg)
+
+
+class ToolCallFailedError(InstrumentationError):
+    """Raised on application tool failure; content bounded to 2 KiB."""
+
+    code: ClassVar[str] = "TT-138"
+
+    def __init__(self, tool_name: str, content: str, is_error: bool = True) -> None:
+        """Initialise with tool failure diagnostics.
+
+        Args:
+            tool_name: Tool name.
+            content: Application error text (bounded to 2048 chars).
+            is_error: Whether the result is an error.
+        """
+        self.tool_name: str = tool_name
+        self.is_error: bool = is_error
+        if len(content) > 2048:
+            self.content: str = content[:2045] + "..."
+        else:
+            self.content = content
+        msg = f"Tool '{tool_name}' execution failed: {self.content}"
+        super().__init__(msg)
+
+
+class CapabilityNotAdvertisedError(InstrumentationError):
+    """Raised when an operation requires an unadvertised capability."""
+
+    code: ClassVar[str] = "TT-139"
+
+    def __init__(self, capability: str, provider: str, operation: str = "") -> None:
+        """Initialise with capability diagnostics.
+
+        Args:
+            capability: Capability token.
+            provider: Provider kind.
+            operation: Optional requested operation.
+        """
+        self.capability: str = capability
+        self.provider: str = provider
+        self.operation: str = operation
+        if operation:
+            msg = f"Capability '{capability}' not advertised by provider '{provider}' for operation '{operation}'"
+        else:
+            msg = f"Capability '{capability}' not advertised by provider '{provider}'"
+        super().__init__(msg)

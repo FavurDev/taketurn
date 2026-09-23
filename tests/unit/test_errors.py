@@ -129,6 +129,7 @@ def test_m1_error_reachability_exhaustiveness() -> None:
         and cls.__module__ == errors_module.__name__
     }
     # Assert
+    # Phase 5 Sprint 1 Task 4 additive band extension: TT-130..TT-139 classes added to expected set.
     assert names == {
         "StorageRootError",
         "StorageContainmentError",
@@ -148,6 +149,17 @@ def test_m1_error_reachability_exhaustiveness() -> None:
         "InputRejectedError",
         "ObservationError",
         "WindowFocusError",
+        "InstrumentationError",
+        "InstrumentUnavailableError",
+        "EndpointPolicyError",
+        "ProtocolVersionUnsupportedError",
+        "SchemaInvalidError",
+        "TticAuthRejectedError",
+        "ProtocolViolationError",
+        "PayloadTooLargeError",
+        "InstrumentTimeoutError",
+        "ToolCallFailedError",
+        "CapabilityNotAdvertisedError",
     }
     for unreachable in ("TakeTurnTimeoutError",):
         assert unreachable not in names
