@@ -20,6 +20,8 @@ if TYPE_CHECKING:
     from taketurn.models import ConnectionDefinition
 
 JsonValue = None | bool | int | float | str | list["JsonValue"] | dict[str, "JsonValue"]
+# Single-member Union retained per blueprint for strict blueprint/AST compatibility;
+# future revisions may widen JsonObject without breaking call sites.
 JsonObject = Union[dict[str, JsonValue]]
 
 

@@ -50,7 +50,12 @@ class InstrumentBindingRegistry:
     """In-memory session-to-provider binding tracker."""
 
     def __init__(self) -> None:
-        """Initialize empty bindings with a guard lock."""
+        """Initialize empty bindings with a guard lock.
+
+        Note: self._lock is reserved for future concurrent multi-threaded
+        provider lifecycle mutations; current synchronous operations do not
+        acquire the lock by design.
+        """
         self._bindings: dict[SessionId, dict[str, InstrumentBinding]] = {}
         self._lock: asyncio.Lock = asyncio.Lock()
 

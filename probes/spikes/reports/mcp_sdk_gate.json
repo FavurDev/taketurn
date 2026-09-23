@@ -1,4 +1,9 @@
 {
-  "error": "Loopback unavailable: ConnectionRefusedError: refused. Run on a host with full loopback networking enabled: python probes/mcp/sdk_gate.py",
-  "installed_sdk_version": "2.2.0"
+  "disposition": "ACCEPT_PIN",
+  "installed_sdk_version": "2.2.0",
+  "negotiated_results": {
+    "2025-11-25": "2025-11-25",
+    "2026-07-28": "2026-07-28"
+  },
+  "provenance": "live_sdk_client"
 }

@@ -686,9 +686,11 @@ class InstrumentFacade:
 
         Args:
             session_id: Session to instrument.
-            endpoint: Optional endpoint value.
-            provider: Explicit provider instance.
+            endpoint: Accepted types: None, str URL, or dict/ConnectionDefinition.
+            provider: Accepted types: None or InstrumentProvider instance.
             timeout_ms: Per-call timeout in milliseconds.
+
+        Omitting provider/endpoint on an unsupported runtime triggers TT-090 refusal.
 
         Returns:
             The negotiated ProviderHandshake.
