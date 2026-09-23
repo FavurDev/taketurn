@@ -1,0 +1,27 @@
+{
+  "provider": "mcp",
+  "transport": "stdio",
+  "command": [
+    "C:\\Projects\\taketurn\\.venv\\Scripts\\python.exe",
+    "-u",
+    "C:\\Projects\\taketurn\\probes\\mcp\\fixture_server.py",
+    "--revision",
+    "2026-07-28",
+    "--transport",
+    "stdio"
+  ],
+  "handshake_revision": "2026-07-28",
+  "operations_verified": [
+    "list_tools",
+    "call_tool",
+    "list_resources",
+    "read_resource"
+  ],
+  "fingerprints_v1": {
+    "list_tools": "sha256:e67de82bb6101d73d83a0283c0becacc1284ab9b91fdddf4ab766399748821f9",
+    "call_tool": "55",
+    "list_resources": "sha256:ab8dbfb0f08a2bc0fa73621a54b8d416b49d826cf25373ec97363c48014ded2d",
+    "read_resource": "116"
+  },
+  "timestamp": "2026-09-23T20:27:36.012539+00:00"
+}
