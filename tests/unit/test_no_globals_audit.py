@@ -14,6 +14,10 @@ _ALLOWED_SINGLETON_CALLS = frozenset({"compile", "frozenset"})
 # PHASE1_*_EVIDENCE_TABLE constants in taketurn/capabilities.py, which replaced
 # dynamic globals() publication (the audit still rejects genuinely mutable state).
 _IMMUTABLE_CONTAINER_CALLS = frozenset({"_EvidenceTable"})
+# Frozen architectural integer constants (Phase 5 Sprint 1 Task 3): lowercase
+# names holding a single immutable int literal (e.g. fingerprint_version = 1
+# per ADR-507). Additive only; genuinely mutable state is still rejected.
+_FROZEN_INT_CONSTANTS = frozenset({"fingerprint_version"})
 
 
 def _func_name(value: ast.AST) -> str | None:
@@ -63,6 +67,12 @@ def _is_allowed_singleton(name: str, value: ast.AST) -> bool:
 
 def _check_assign(var_name: str, value: ast.AST, location: str) -> str | None:
     if var_name.startswith("__") and var_name.endswith("__"):
+        return None
+    if (
+        var_name in _FROZEN_INT_CONSTANTS
+        and isinstance(value, ast.Constant)
+        and isinstance(value.value, int)
+    ):
         return None
     if var_name == var_name.upper():
         if isinstance(value, ast.List | ast.Dict | ast.Set):
