@@ -373,3 +373,62 @@ def test_models_import_surface_is_leaf() -> None:
     text = source_path.read_text(encoding="utf-8")
     assert "pydantic" not in text
     assert "marshmallow" not in text
+
+
+def test_resource_kind_enum_members_and_values() -> None:
+    # Arrange
+    from taketurn.models import ResourceKind
+
+    expected = ["TASK", "LOCK", "FILE_HANDLE", "TOKEN", "INPUT_HOLD", "CONNECTION"]
+    # Act
+    names = [m.name for m in ResourceKind]
+    values = [m.value for m in ResourceKind]
+    # Assert
+    assert names == expected
+    assert values == expected
+    assert ResourceKind.CONNECTION.value == "CONNECTION"
+    assert isinstance(ResourceKind.CONNECTION, str)
+    assert len(list(ResourceKind)) == 6
+
+
+def test_cleanup_warning_round_trip_with_all_kinds() -> None:
+    # Arrange
+    from taketurn.models import CleanupWarning, ResourceKind
+
+    # Act & Assert (one observable outcome per kind: exact round-trip identity)
+    for kind in ResourceKind:
+        payload = {
+            "schema_version": 1,
+            "kind": kind.value,
+            "handle": f"handle_{kind.value.lower()}",
+            "message": f"err_{kind.value.lower()}",
+        }
+        # Act
+        warning = CleanupWarning.from_dict(payload)
+        serialized = warning.to_dict()
+        # Assert
+        assert warning.kind == kind
+        assert serialized == payload
+
+
+def test_session_record_round_trip_with_cleanup_warning_non_connection() -> None:
+    # Arrange
+    from taketurn.models import CloseReport, ResourceKind
+
+    payload: dict[str, object] = {
+        "schema_version": 1,
+        "session_id": "ses_abcdef1234567890",
+        "already_closed": False,
+        "released": ["h1"],
+        "warnings": [
+            {"schema_version": 1, "kind": "FILE_HANDLE", "handle": "h1", "message": "m1"},
+            {"schema_version": 1, "kind": "TASK", "handle": "t1", "message": "m2"},
+        ],
+    }
+    # Act
+    report = CloseReport.from_dict(payload)
+    serialized = report.to_dict()
+    # Assert
+    assert report.warnings[0].kind is ResourceKind.FILE_HANDLE
+    assert report.warnings[1].kind is ResourceKind.TASK
+    assert serialized == payload

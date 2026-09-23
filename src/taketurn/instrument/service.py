@@ -275,7 +275,7 @@ class InstrumentService:
                 ledger = self._sessions._ledgers.get(sid)
                 if ledger is not None:
                     ledger.register(
-                        ResourceKind.FILE_HANDLE, f"instrument:mcp:{sid}", provider.close
+                        ResourceKind.CONNECTION, f"instrument:mcp:{sid}", provider.close
                     )
             except Exception:
                 pass

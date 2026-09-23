@@ -260,3 +260,163 @@ def test_binding_registry_bind_get_remove() -> None:
     removed = reg.remove("ses_00000000000000000000000000000001", "mcp")  # type: ignore[arg-type]
     assert len(removed) == 1
     assert reg.remove("ses_00000000000000000000000000000001", "mcp") == []  # type: ignore[arg-type]
+
+
+def test_attach_mcp_registers_resource_kind_connection(tmp_path: Path) -> None:
+    # Arrange
+    from taketurn import TakeTurn
+    from taketurn.instrument.service import InstrumentService
+    from taketurn.models import ResourceKind
+
+    tt = TakeTurn(storage_root=tmp_path)
+    sid = _make_session_id(tt)
+    svc = InstrumentService(sessions=tt._sessions, coordinator=tt._coordinator, runtime=tt._runtime)
+    fake = FakeInstrumentProvider()
+    # Act
+    tt._runtime.run(svc.attach_mcp(sid, provider=fake))
+    ledger = tt._sessions._ledgers[sid]
+    entry = ledger._entries[-1]
+    # Assert
+    assert ledger.resource_count == 1
+    assert entry.kind == ResourceKind.CONNECTION
+    assert entry.handle == f"instrument:mcp:{sid}"
+    assert fake.close_calls == 0
+
+
+def test_session_close_releases_connection_and_reaps_provider(tmp_path: Path) -> None:
+    # Arrange
+    from taketurn import TakeTurn
+    from taketurn.instrument.service import InstrumentService
+    from taketurn.models import ResourceKind
+
+    tt = TakeTurn(storage_root=tmp_path)
+    sid = _make_session_id(tt)
+    svc = InstrumentService(sessions=tt._sessions, coordinator=tt._coordinator, runtime=tt._runtime)
+    fake = FakeInstrumentProvider()
+    tt._runtime.run(svc.attach_mcp(sid, provider=fake))
+    ledger = tt._sessions._ledgers[sid]
+    assert ledger._entries[-1].kind == ResourceKind.CONNECTION
+    # Act
+    report = tt._sessions.close(sid)
+    # Assert
+    assert report.already_closed is False
+    assert fake.close_calls == 1
+    assert ledger.resource_count == 0
+
+
+def test_session_close_idempotent_no_duplicate_reap(tmp_path: Path) -> None:
+    # Arrange
+    from taketurn import TakeTurn
+    from taketurn.instrument.service import InstrumentService
+
+    tt = TakeTurn(storage_root=tmp_path)
+    sid = _make_session_id(tt)
+    svc = InstrumentService(sessions=tt._sessions, coordinator=tt._coordinator, runtime=tt._runtime)
+    fake = FakeInstrumentProvider()
+    tt._runtime.run(svc.attach_mcp(sid, provider=fake))
+    tt._sessions.close(sid)
+    assert fake.close_calls == 1
+    # Act
+    report2 = tt._sessions.close(sid)
+    # Assert
+    assert report2.already_closed is True
+    assert fake.close_calls == 1
+
+
+def test_detach_then_session_close_idempotent(tmp_path: Path) -> None:
+    # Arrange
+    from taketurn import TakeTurn
+    from taketurn.instrument.service import InstrumentService
+
+    tt = TakeTurn(storage_root=tmp_path)
+    sid = _make_session_id(tt)
+    svc = InstrumentService(sessions=tt._sessions, coordinator=tt._coordinator, runtime=tt._runtime)
+    fake = FakeInstrumentProvider()
+    tt._runtime.run(svc.attach_mcp(sid, provider=fake))
+    # Act
+    tt._runtime.run(svc.detach(sid))
+    # Assert
+    assert fake.close_calls == 1
+    # Act
+    tt._sessions.close(sid)
+    # Assert: close succeeds without error; no double-reap exception
+    assert fake.close_calls >= 1
+
+
+def test_attach_mcp_remote_url_refusal_tt131(tmp_path: Path) -> None:
+    # Arrange
+    from taketurn import TakeTurn
+    from taketurn.errors import EndpointPolicyError
+    from taketurn.instrument.models import HttpEndpoint
+    from taketurn.instrument.providers.mcp import McpProvider
+    from taketurn.instrument.service import InstrumentService
+
+    tt = TakeTurn(storage_root=tmp_path)
+    sid = _make_session_id(tt)
+    svc = InstrumentService(sessions=tt._sessions, coordinator=tt._coordinator, runtime=tt._runtime)
+    endpoint = HttpEndpoint(url="http://10.0.0.5:8000/mcp", allow_remote=False)
+    provider = McpProvider(endpoint=endpoint)
+    # Act & Assert
+    with pytest.raises(EndpointPolicyError) as exc_info:
+        tt._runtime.run(svc.attach_mcp(sid, provider=provider))
+    err = exc_info.value
+    assert err.code == "TT-131"
+    assert "10.0.0.5" in str(err) or err.host == "10.0.0.5"
+    assert "allow_remote" in str(err) or err.opt_in_flag == "allow_remote"
+    assert svc.bindings.has_binding(sid, "mcp") is False
+
+
+def test_stdio_child_terminated_on_session_close(tmp_path: Path) -> None:
+    # Arrange
+    from contextlib import asynccontextmanager
+
+    from taketurn import TakeTurn
+    from taketurn.instrument.models import StdioEndpoint
+    from taketurn.instrument.providers.mcp import McpProvider
+    from taketurn.instrument.service import InstrumentService
+
+    class _MockProcess:
+        def __init__(self) -> None:
+            self._alive = True
+            self.terminate_calls = 0
+            self.kill_calls = 0
+
+        def poll(self) -> int | None:
+            return None if self._alive else 0
+
+        def terminate(self) -> None:
+            self.terminate_calls += 1
+            self._alive = False
+
+        def kill(self) -> None:
+            self.kill_calls += 1
+            self._alive = False
+
+    class _MockSession:
+        def __init__(self) -> None:
+            self.protocol_version = "2026-07-28"
+
+        async def discover(self) -> dict[str, object]:
+            return {"supported_versions": ["2026-07-28"]}
+
+    mock_process = _MockProcess()
+
+    @asynccontextmanager
+    async def _fake_factory(endpoint: object) -> Any:
+        _ = endpoint
+        yield (_MockSession(), mock_process)
+
+    tt = TakeTurn(storage_root=tmp_path)
+    sid = _make_session_id(tt)
+    svc = InstrumentService(sessions=tt._sessions, coordinator=tt._coordinator, runtime=tt._runtime)
+    endpoint = StdioEndpoint(command=("python", "-m", "my_mcp_server"))
+    provider = McpProvider(endpoint=endpoint, session_factory=_fake_factory)  # type: ignore[arg-type]
+    tt._runtime.run(svc.attach_mcp(sid, provider=provider))
+    # Act
+    assert mock_process.poll() is None
+    report = tt._sessions.close(sid)
+    # Assert
+    assert report.already_closed is False
+    assert mock_process.poll() is not None or mock_process.terminate_calls >= 1
+    ledger = tt._sessions._ledgers[sid]
+    assert ledger.resource_count == 0

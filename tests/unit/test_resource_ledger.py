@@ -153,7 +153,7 @@ def test_target_process_not_in_resource_kind() -> None:
     # Arrange & Act
     names = {member.name for member in ResourceKind}
     # Assert
-    assert names == {"TASK", "LOCK", "FILE_HANDLE", "TOKEN", "INPUT_HOLD"}
+    assert names == {"TASK", "LOCK", "FILE_HANDLE", "TOKEN", "INPUT_HOLD", "CONNECTION"}
     for forbidden in ("PROCESS", "TARGET", "TARGET_PROCESS", "PID"):
         assert forbidden not in names
 

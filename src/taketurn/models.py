@@ -85,6 +85,7 @@ class ResourceKind(str, Enum):
     FILE_HANDLE = "FILE_HANDLE"
     TOKEN = "TOKEN"
     INPUT_HOLD = "INPUT_HOLD"
+    CONNECTION = "CONNECTION"
 
 
 @dataclass(frozen=True)
