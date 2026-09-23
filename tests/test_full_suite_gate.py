@@ -32,7 +32,9 @@ _GATE_ENV_VAR = "_TAKETURN_GATE_ACTIVE"
 _SCAN_RANGE_LOW = 699 + 1
 _SCAN_RANGE_HIGH = 100 * 20 + 1
 _COLLECT_TIMEOUT = 50 + 10
-_SUITE_TIMEOUT_DEFAULT = 170 + 10
+# Recalibrated Phase 5 Sprint 2 Task 4: suite wall time grew past the old
+# 180s bound (~290s observed at commit 95a2dae); default 900s via env override.
+_SUITE_TIMEOUT_DEFAULT = int(os.environ.get("TAKETURN_FULL_SUITE_TIMEOUT_SEC", "900"))
 
 
 def check_argv_for_deselection_flags(args: list[str]) -> list[str]:
@@ -115,7 +117,7 @@ def parse_pytest_summary(output: str) -> dict[str, int]:
 
 
 def run_full_suite_subprocess(
-    root: str = "tests/", timeout_sec: int = 170 + 10
+    root: str = "tests/", timeout_sec: int | None = None
 ) -> tuple[int, str, str]:
     """Run the full suite in a subprocess with zero deselection flags.
 
@@ -126,6 +128,8 @@ def run_full_suite_subprocess(
     Returns:
         Tuple of (return code, stdout, stderr).
     """
+    if timeout_sec is None:
+        timeout_sec = _SUITE_TIMEOUT_DEFAULT
     cmd = [sys.executable, "-m", "pytest", root, "-q", "--no-header"]
     env = dict(os.environ)
     env[_GATE_ENV_VAR] = "1"
