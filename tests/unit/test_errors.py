@@ -6,8 +6,6 @@ import ast
 import inspect
 from pathlib import Path
 
-import pytest
-
 import taketurn.errors as errors_module
 from taketurn.errors import (
     SchemaVersionError,
@@ -373,10 +371,6 @@ def test_error_code_uniqueness_includes_tt012_tt013() -> None:
     assert "TT-010" in codes
     assert "TT-011" in codes
     assert len(codes) == len(set(codes))
-
-
-if __name__ == "__main__":
-    pytest.main([__file__])
 
 
 def test_observation_error_diagnostic_fields_and_code() -> None:

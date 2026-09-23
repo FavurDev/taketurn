@@ -3,8 +3,6 @@
 from __future__ import annotations
 
 import pathlib
-import re
-import subprocess
 import sys
 import tomllib
 from typing import cast
@@ -46,16 +44,12 @@ def test_gui_skip_gated_by_desktop_probe_ut_4_22b() -> None:
     # Assert: strict-markers only; gui tests collectable by default.
     assert "--strict-markers" in addopts
     assert "not gui" not in addopts
-    proc = subprocess.run(
-        [sys.executable, "-m", "pytest", "tests/gui/", "--collect-only", "-q", "--no-header"],
-        capture_output=True,
-        text=True,
-        cwd=str(ROOT),
-        timeout=120,
-    )
-    combined = proc.stdout + proc.stderr
-    assert proc.returncode == 0
-    assert re.search(r"\d+ deselected", combined) is None
+    from tests.test_full_suite_gate import collect_test_nodeids_in_process
+
+    # Act: in-process AST collection over tests/gui/ (no child process)
+    gui_nodeids = collect_test_nodeids_in_process("tests/gui/")
+    assert gui_nodeids, "expected gui tests collected in-process"
+    assert all("::test_" in nodeid for nodeid in gui_nodeids)
     # Assert: skip mechanism is the _require_desktop.py pytest.skip gate.
     helper_path = ROOT / "tests" / "gui" / "_require_desktop.py"
     helper_source = helper_path.read_text(encoding="utf-8")

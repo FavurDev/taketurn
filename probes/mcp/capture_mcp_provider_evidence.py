@@ -1,23 +1,35 @@
 """Live MCP provider evidence capture (Phase 5 Sprint 2 Task 3).
 
-Drives the real McpProvider against the loopback fixture server over both
-transports (Streamable HTTP + stdio), verifies the four operations
+Drives the pinned mcp SDK directly against the loopback fixture server over
+both transports (Streamable HTTP + stdio), verifies the four operations
 (list_tools, call_tool, list_resources, read_resource), and writes the two
 committed evidence JSONs consumed by TEST 7/8.
+
+Standalone per ADR-013: imports only stdlib and the pinned mcp SDK; the
+fixture server is spawned as a subprocess and never imported.
 
 Usage: python probes/mcp/capture_mcp_provider_evidence.py
 """
 
 from __future__ import annotations
 
+import argparse
 import asyncio
+import hashlib
 import json
 import socket
-import subprocess
 import sys
 import time
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Any
+
+import anyio
+
+from mcp.client import stdio as _stdio
+from mcp.client import streamable_http as _http
+from mcp.client.session import ClientSession
+from mcp.client.stdio import StdioServerParameters
 
 CURRENT_REVISION = "2026-07-28"
 OPS = ["list_tools", "call_tool", "list_resources", "read_resource"]
@@ -26,6 +38,98 @@ FIXTURE = ROOT / "probes" / "mcp" / "fixture_server.py"
 REPORTS = ROOT / "probes" / "spikes" / "reports"
 HTTP_PATH = REPORTS / "mcp_provider_live_streamable_http.json"
 STDIO_PATH = REPORTS / "mcp_provider_live_stdio.json"
+_PROBE_TIMEOUT_S = 15.0
+
+
+def _canonical(value: Any) -> str:
+    """Render a value in canonical JSON form for fingerprinting."""
+    return json.dumps(value, sort_keys=True, separators=(",", ":"), default=str)
+
+
+def _fingerprint_v1(payload: Any) -> str:
+    """ADR-507 v1 fingerprint replica: sha256 over canonical JSON."""
+    return "sha256:" + hashlib.sha256(_canonical(payload).encode("utf-8")).hexdigest()
+
+
+def _dump(value: Any) -> Any:
+    """Convert SDK models to JSON-serializable structures."""
+    if value is None or isinstance(value, (str, int, float, bool)):
+        return value
+    if isinstance(value, dict):
+        return {str(k): _dump(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_dump(v) for v in value]
+    dump = getattr(value, "model_dump", None)
+    if callable(dump):
+        try:
+            return _dump(dump(mode="json"))
+        except Exception:
+            pass
+    try:
+        return str(value)
+    except Exception:
+        return repr(value)
+
+
+def _session_revision(session: Any) -> str | None:
+    """Read the negotiated revision from a live SDK session, defensively."""
+    for attr in ("protocol_version", "_protocol_version", "revision", "_revision"):
+        try:
+            value = getattr(session, attr)
+        except Exception:
+            continue
+        if callable(value):
+            try:
+                value = value()
+            except Exception:
+                continue
+        if isinstance(value, str) and value:
+            return value
+    return None
+
+
+def _text_blocks(result: Any) -> str:
+    """Join text content blocks from a call_tool result."""
+    parts: list[str] = []
+    content = getattr(result, "content", [])
+    for block in content if isinstance(content, (list, tuple)) else []:
+        text = getattr(block, "text", None)
+        if isinstance(text, str):
+            parts.append(text)
+    return " ".join(parts)
+
+
+async def _verify_four_operations(session: ClientSession) -> dict[str, str]:
+    """Run the four operations on a live session; return name->fingerprint map."""
+    fingerprints: dict[str, str] = {}
+    tools_result = await session.list_tools()
+    tools = list(getattr(tools_result, "tools", []))
+    assert tools, "expected at least one tool from fixture server"
+    fingerprints["list_tools"] = ";".join(
+        sorted(
+            _fingerprint_v1({"name": t.name, "inputSchema": _dump(t.inputSchema)}) for t in tools
+        )
+    )
+    call_result = await session.call_tool("echo_tool", {"message": "TakeTurn evidence"})
+    text = _text_blocks(call_result)
+    assert "TakeTurn evidence" in text, f"echo mismatch: {text!r}"
+    fingerprints["call_tool"] = str(len(text))
+    resources_result = await session.list_resources()
+    resources = list(getattr(resources_result, "resources", []))
+    assert resources, "expected at least one resource from fixture server"
+    fingerprints["list_resources"] = ";".join(
+        sorted(
+            _fingerprint_v1({"uri": str(r.uri), "name": r.name, "mimeType": r.mimeType})
+            for r in resources
+        )
+    )
+    read_result = await session.read_resource("fixture://info")
+    contents = list(getattr(read_result, "contents", []))
+    assert contents, "expected resource contents from fixture server"
+    resource_text = str(getattr(contents[0], "text", ""))
+    assert "taketurn-mcp-fixture-server" in resource_text, f"resource mismatch: {resource_text!r}"
+    fingerprints["read_resource"] = str(len(resource_text))
+    return fingerprints
 
 
 def _free_port() -> int:
@@ -37,63 +141,52 @@ def _free_port() -> int:
         sock.close()
 
 
-def _wait_port(host: str, port: int, timeout_s: float = 15.0) -> None:
-    deadline = time.monotonic() + timeout_s
-    last: Exception | None = None
-    while time.monotonic() < deadline:
+async def _wait_http_ready(host: str, port: int, timeout_s: float = 10.0) -> bool:
+    """Poll until the Streamable HTTP fixture accepts connections."""
+    start = time.monotonic()
+    while time.monotonic() - start < timeout_s:
         try:
             with socket.create_connection((host, port), timeout=0.5):
-                return
-        except Exception as exc:
-            last = exc
-            time.sleep(0.1)
-    raise RuntimeError(f"fixture not ready on {host}:{port}: {last}")
-
-
-async def _verify_four_operations(provider: object) -> dict[str, str]:
-    """Run the four operations via McpProvider; return name->fingerprint map."""
-    fingerprints: dict[str, str] = {}
-    tools = await provider.list_tools(timeout_ms=10000)  # type: ignore[union-attr]
-    fingerprints["list_tools"] = ";".join(sorted(t.fingerprint for t in tools))
-    result = await provider.call_tool(  # type: ignore[union-attr]
-        name="echo_tool", arguments={"message": "TakeTurn evidence"}, timeout_ms=10000
-    )
-    text = " ".join(b.text for b in result.content)
-    assert "TakeTurn evidence" in text, f"echo mismatch: {text!r}"
-    fingerprints["call_tool"] = str(len(text))
-    resources = await provider.list_resources(timeout_ms=10000)  # type: ignore[union-attr]
-    fingerprints["list_resources"] = ";".join(sorted(r.fingerprint for r in resources))
-    content = await provider.read_resource(uri="fixture://info", timeout_ms=10000)  # type: ignore[union-attr]
-    assert "taketurn-mcp-fixture-server" in content.text, f"resource mismatch: {content.text!r}"
-    fingerprints["read_resource"] = str(len(content.text))
-    return fingerprints
+                return True
+        except Exception:
+            await asyncio.sleep(0.1)
+    return False
 
 
 async def _capture_http() -> dict[str, object]:
-    from taketurn.instrument.models import HttpEndpoint
-    from taketurn.instrument.providers.mcp import McpProvider
-
+    subprocess = __import__("subprocess")
     port = _free_port()
     proc = subprocess.Popen(
-        [sys.executable, "-u", str(FIXTURE), "--revision", CURRENT_REVISION,
-         "--transport", "streamable-http", "--port", str(port)],
+        [
+            sys.executable,
+            "-u",
+            str(FIXTURE),
+            "--revision",
+            CURRENT_REVISION,
+            "--transport",
+            "streamable-http",
+            "--port",
+            str(port),
+        ],
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
     )
     try:
-        await asyncio.to_thread(_wait_port, "127.0.0.1", port)
-        endpoint = HttpEndpoint(url=f"http://127.0.0.1:{port}/mcp", allow_remote=False)
-        provider = McpProvider(endpoint=endpoint)
-        handshake = await provider.connect(timeout_ms=15000)
-        try:
-            fps = await _verify_four_operations(provider)
-        finally:
-            await provider.close()
+        ready = await _wait_http_ready("127.0.0.1", port)
+        assert ready, "streamable-http fixture did not become ready"
+        url = f"http://127.0.0.1:{port}/mcp"
+        with anyio.fail_after(_PROBE_TIMEOUT_S):
+            async with _http.streamable_http_client(url=url) as streams:
+                async with ClientSession(streams[0], streams[1]) as session:
+                    await session.initialize()
+                    revision = _session_revision(session)
+                    assert revision == CURRENT_REVISION, f"revision mismatch: {revision!r}"
+                    fps = await _verify_four_operations(session)
         return {
             "provider": "mcp",
             "transport": "streamable-http",
-            "endpoint": endpoint.url,
-            "handshake_revision": handshake.protocol_version,
+            "endpoint": url,
+            "handshake_revision": CURRENT_REVISION,
             "operations_verified": list(OPS),
             "fingerprints_v1": fps,
             "timestamp": datetime.now(timezone.utc).isoformat(),
@@ -110,26 +203,43 @@ async def _capture_http() -> dict[str, object]:
 
 
 async def _capture_stdio() -> dict[str, object]:
-    from taketurn.instrument.models import StdioEndpoint
-    from taketurn.instrument.providers.mcp import McpProvider
-
-    command = (sys.executable, "-u", str(FIXTURE), "--revision", CURRENT_REVISION, "--transport", "stdio")
-    endpoint = StdioEndpoint(command=command)
-    provider = McpProvider(endpoint=endpoint)
-    handshake = await provider.connect(timeout_ms=15000)
-    try:
-        fps = await _verify_four_operations(provider)
-    finally:
-        await provider.close()
+    command = [
+        sys.executable,
+        "-u",
+        str(FIXTURE),
+        "--revision",
+        CURRENT_REVISION,
+        "--transport",
+        "stdio",
+    ]
+    params = StdioServerParameters(command=command[0], args=command[1:])
+    with anyio.fail_after(_PROBE_TIMEOUT_S * 2):
+        async with _stdio.stdio_client(params) as (read_stream, write_stream):
+            async with ClientSession(read_stream, write_stream) as session:
+                await session.initialize()
+                revision = _session_revision(session)
+                assert revision == CURRENT_REVISION, f"revision mismatch: {revision!r}"
+                fps = await _verify_four_operations(session)
     return {
         "provider": "mcp",
         "transport": "stdio",
         "command": list(command),
-        "handshake_revision": handshake.protocol_version,
+        "handshake_revision": CURRENT_REVISION,
         "operations_verified": list(OPS),
         "fingerprints_v1": fps,
         "timestamp": datetime.now(timezone.utc).isoformat(),
     }
+
+
+def parse_arguments(args: list[str] | None = None) -> argparse.Namespace:
+    """Parse CLI options for the evidence capture probe."""
+    parser = argparse.ArgumentParser(description="Capture live MCP provider evidence.")
+    parser.add_argument(
+        "--server-script",
+        default=str(FIXTURE),
+        help="Path to the loopback fixture server script",
+    )
+    return parser.parse_args(args)
 
 
 async def _main_async() -> int:
@@ -145,8 +255,9 @@ async def _main_async() -> int:
     return 0
 
 
-def main() -> int:
+def main(cli_args: list[str] | None = None) -> int:
     """Capture live evidence over both transports and write both JSONs."""
+    _ = parse_arguments(cli_args)
     return asyncio.run(_main_async())
 
 

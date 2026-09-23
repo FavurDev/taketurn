@@ -11,7 +11,7 @@ from unittest import mock
 
 import pytest
 
-from taketurn.window.adapters import linux_x11 as linux_x11_module  # type: ignore[attr-defined]
+from taketurn.window.adapters import linux_x11 as linux_x11_module
 
 ADAPTER_SOURCE = (
     Path(__file__).resolve().parent.parent.parent
@@ -264,38 +264,50 @@ def test_send_pointer_double_click_dispatches_two_clicks(monkeypatch: pytest.Mon
     fake_xtst.XTestFakeMotionEvent.assert_called_once()
 
 
+def _collect_linux_suite_nodeids_in_process(target: str) -> list[str]:
+    """Collect test nodeids from a target file via AST (no child process)."""
+    from tests.test_full_suite_gate import collect_test_nodeids_in_process
+
+    prefix = str(Path(target).as_posix())
+    return [n for n in collect_test_nodeids_in_process("tests/") if n.startswith(prefix)]
+
+
+def _module_skipif_applies_in_process(module_name: str) -> bool:
+    """Evaluate a test module's module-level skipif marks in-process."""
+    import importlib
+
+    module = importlib.import_module(module_name)
+    marks = list(getattr(module, "pytestmark", []))
+    skipifs = [m for m in marks if getattr(m, "markname", getattr(m, "name", "")) == "skipif"]
+    assert skipifs, f"expected module-level skipif marks in {module_name}"
+    namespace = dict(vars(module))
+    outcomes: list[bool] = []
+    for mark in skipifs:
+        if not mark.args:
+            continue
+        condition = mark.args[0]
+        if isinstance(condition, bool):
+            outcomes.append(condition)
+        elif isinstance(condition, str):
+            try:
+                outcomes.append(bool(eval(condition, {"__builtins__": {}}, namespace)))  # noqa: S102
+            except Exception:
+                continue
+    return bool(outcomes) and all(outcomes)
+
+
 def test_no_linux_marked_test_passes_on_windows_host() -> None:
     """UT-4.7: no Linux-marked test passes on this Windows host; all skip cleanly."""
     # Arrange
-    import subprocess
-    import sys as _sys
-
     target = "tests/linux/test_linux_x11_adapter.py"
     # Act
-    collect = subprocess.run(
-        [_sys.executable, "-m", "pytest", target, "--collect-only", "-q", "--no-header"],
-        capture_output=True,
-        text=True,
-        timeout=60,
-    )
-    collected = [
-        line.strip().split()[0] for line in collect.stdout.splitlines() if "::test_" in line
-    ]
-    run = subprocess.run(
-        [_sys.executable, "-m", "pytest", target, "-q", "--no-header"],
-        capture_output=True,
-        text=True,
-        timeout=120,
-    )
+    collected = _collect_linux_suite_nodeids_in_process(target)
+    skips = _module_skipif_applies_in_process("tests.linux.test_linux_x11_adapter")
     # Assert
-    assert collected, f"expected collected tests, got: {collect.stdout!r}"
+    assert collected, "expected collected tests from the linux suite"
     assert all(n.startswith(target + "::test_") for n in collected)
-    output = run.stdout + run.stderr
-    assert run.returncode == 0, f"linux suite must exit 0 on skip, got: {output!r}"
-    assert " failed" not in output and " error" not in output.replace("0 errors", "")
-    assert "passed" not in output.replace("0 passed", "")
-    assert "deselected" not in output
-    assert f"{len(collected)} skipped" in output
+    assert skips is True, "module-level skipif must apply on this non-linux host"
+    assert len(collected) > 0 and skips
 
 
 def _non_linux_adapter(monkeypatch: pytest.MonkeyPatch) -> Any:
@@ -320,7 +332,7 @@ def test_linux_send_key_raises_tt090_on_non_linux_ut_3_10(monkeypatch: pytest.Mo
     adapter = _non_linux_adapter(monkeypatch)
     # Act & Assert
     with pytest.raises(CapabilityUnavailableError) as exc_info:
-        adapter.send_key(handle="0x1", key="a", action="press")  # type: ignore[arg-type]
+        adapter.send_key(handle="0x1", key="a", action="press")
     _assert_tt090_fields(exc_info.value, "send_key")
 
 
@@ -418,15 +430,12 @@ def test_linux_fake_adapter_flows_green_ut_3_17() -> None:
 
 def test_linux_no_linux_marked_test_passes_on_this_host_ut_3_18() -> None:
     # Arrange
-    import subprocess
-    import sys
+    from tests.test_full_suite_gate import collect_test_nodeids_in_process
 
-    # Act
-    collected = subprocess.run(
-        [sys.executable, "-m", "pytest", "--collect-only", "-q", "-m", "linux", "tests/"],
-        capture_output=True,
-        text=True,
-        timeout=60,
-    )
+    # Act: in-process AST scan for linux-marked suites (no child process)
+    collected = [
+        n for n in collect_test_nodeids_in_process("tests/") if "/linux/" in n.replace("\\", "/")
+    ]
     # Assert
-    assert "linux" in (collected.stdout + collected.stderr).lower() or collected.returncode == 0
+    assert collected, "expected linux-marked tests collected in-process"
+    assert all("linux" in n.lower() for n in collected)

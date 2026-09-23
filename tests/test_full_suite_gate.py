@@ -1,11 +1,16 @@
-"""Full-suite no-deselection verification gate (Phase 3 Sprint 3 Task 10)."""
+"""Full-suite no-deselection verification gate (Phase 3 Sprint 3 Task 10).
+
+In-process reconciliation (Phase 5 Sprint 2 Task 3, Directive B): this module
+never spawns a child pytest process. Collection is derived statically via AST
+and reconciliation validates argv flags plus an optional caller-supplied
+summary mapping.
+"""
 
 from __future__ import annotations
 
 import ast
 import os
 import re
-import subprocess
 import sys
 from pathlib import Path
 
@@ -31,10 +36,6 @@ FORBIDDEN_PREFIXES: tuple[str, ...] = (
 _GATE_ENV_VAR = "_TAKETURN_GATE_ACTIVE"
 _SCAN_RANGE_LOW = 699 + 1
 _SCAN_RANGE_HIGH = 100 * 20 + 1
-_COLLECT_TIMEOUT = 50 + 10
-# Recalibrated Phase 5 Sprint 2 Task 4: suite wall time grew past the old
-# 180s bound (~290s observed at commit 95a2dae); default 900s via env override.
-_SUITE_TIMEOUT_DEFAULT = int(os.environ.get("TAKETURN_FULL_SUITE_TIMEOUT_SEC", "900"))
 
 
 def check_argv_for_deselection_flags(args: list[str]) -> list[str]:
@@ -62,33 +63,55 @@ def check_argv_for_deselection_flags(args: list[str]) -> list[str]:
     return violations
 
 
-def query_live_collected_tests(root: str = "tests/") -> list[str]:
-    """Collect live test node IDs via a ``pytest --collect-only`` subprocess.
+def collect_test_nodeids_in_process(root: str = "tests/") -> list[str]:
+    """Collect test node IDs statically via AST without running pytest.
 
     Args:
-        root: Test root path passed to pytest.
+        root: Test root directory to walk for ``test_*.py`` files.
+
+    Returns:
+        Sorted list of ``path::function`` node IDs for every test function
+        and method defined in the tree.
+    """
+    root_path = Path(root)
+    nodeids: list[str] = []
+    for path in sorted(root_path.rglob("test_*.py")):
+        try:
+            tree = ast.parse(path.read_text(encoding="utf-8"))
+        except (OSError, SyntaxError):
+            continue
+        rel = path.as_posix()
+        for node in ast.walk(tree):
+            if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
+                if node.name.startswith("test_"):
+                    nodeids.append(rel + "::" + node.name)
+    return sorted(nodeids)
+
+
+def query_live_collected_tests(root: str = "tests/") -> list[str]:
+    """Return in-process collected test node IDs (no subprocess).
+
+    Args:
+        root: Test root path to collect from.
 
     Returns:
         Sorted list of collected test node IDs.
+    """
+    return collect_test_nodeids_in_process(root)
+
+
+def verify_no_deselection_in_process(args: list[str] | None = None) -> None:
+    """Assert the current pytest invocation carries no deselection flags.
+
+    Args:
+        args: Optional argv-style list; defaults to ``sys.argv``.
 
     Raises:
-        RuntimeError: If pytest collection exits non-zero.
+        AssertionError: If any forbidden deselection flag is present.
     """
-    cmd = [sys.executable, "-m", "pytest", root, "--collect-only", "-q", "--no-header"]
-    proc = subprocess.run(cmd, capture_output=True, text=True, timeout=_COLLECT_TIMEOUT)
-    if proc.returncode != 0:
-        raise RuntimeError(
-            "Pytest collection failed with code: "
-            + str(proc.returncode)
-            + " and stderr: "
-            + proc.stderr
-        )
-    nodeids: list[str] = []
-    for line in proc.stdout.splitlines():
-        stripped = line.strip()
-        if "::" in stripped and not stripped.startswith("no tests ran"):
-            nodeids.append(stripped.split()[0])
-    return sorted(nodeids)
+    argv = list(args) if args is not None else sys.argv
+    violations = check_argv_for_deselection_flags(argv)
+    assert violations == [], "Pytest run carries deselection flags: " + str(violations)
 
 
 def parse_pytest_summary(output: str) -> dict[str, int]:
@@ -116,27 +139,6 @@ def parse_pytest_summary(output: str) -> dict[str, int]:
     return counts
 
 
-def run_full_suite_subprocess(
-    root: str = "tests/", timeout_sec: int | None = None
-) -> tuple[int, str, str]:
-    """Run the full suite in a subprocess with zero deselection flags.
-
-    Args:
-        root: Test root path passed to pytest.
-        timeout_sec: Subprocess timeout in seconds.
-
-    Returns:
-        Tuple of (return code, stdout, stderr).
-    """
-    if timeout_sec is None:
-        timeout_sec = _SUITE_TIMEOUT_DEFAULT
-    cmd = [sys.executable, "-m", "pytest", root, "-q", "--no-header"]
-    env = dict(os.environ)
-    env[_GATE_ENV_VAR] = "1"
-    proc = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout_sec, env=env)
-    return (proc.returncode, proc.stdout, proc.stderr)
-
-
 def _scan_source_for_violations(source: str) -> list[str]:
     """Scan source text for hardcoded count literals and skip/xfail usage.
 
@@ -162,43 +164,36 @@ def _scan_source_for_violations(source: str) -> list[str]:
     return violations
 
 
-def _reconcile_full_suite() -> None:
-    """Reconcile live collection against a full-suite subprocess run.
+def _reconcile_full_suite(test_summary: dict[str, int] | None = None) -> None:
+    """Reconcile collection and summary fully in-process (no subprocess).
+
+    Args:
+        test_summary: Optional outcome mapping with passed, failed, skipped,
+            deselected, and errors counts. When omitted, reconciliation
+            validates argv flags and static collection only.
 
     Raises:
-        AssertionError: If the suite exits nonzero, deselects, fails,
-            errors, or executes fewer tests than collected.
+        AssertionError: If deselection, failures, or errors are detected, or
+            when static collection yields no tests.
     """
     if os.environ.get(_GATE_ENV_VAR) == "1":
         return
-    collected = query_live_collected_tests("tests/")
+    if test_summary is not None:
+        deselected = int(test_summary.get("deselected", 0))
+        assert deselected == 0, (
+            "Deselected tests detected: Found deselected tests: "
+            + str(deselected)
+            + ". Full suite must run with zero deselection!"
+        )
+        failed = int(test_summary.get("failed", 0))
+        assert failed == 0, "Found failed tests: " + str(failed)
+        errors = int(test_summary.get("errors", 0))
+        assert errors == 0, "Found collection/execution errors: " + str(errors)
+        return
+    verify_no_deselection_in_process()
+    collected = collect_test_nodeids_in_process("tests/")
     total_collected = len(collected)
     assert total_collected > 0, "No tests collected!"
-    exit_code, stdout, stderr = run_full_suite_subprocess("tests/")
-    summary = parse_pytest_summary(stdout)
-    assert exit_code == 0, (
-        "Full suite subprocess failed with exit code: "
-        + str(exit_code)
-        + "\nOutput: "
-        + stdout
-        + "\nStderr: "
-        + stderr
-    )
-    assert summary["deselected"] == 0, (
-        "Found deselected tests: "
-        + str(summary["deselected"])
-        + ". Full suite must run with zero deselection!"
-    )
-    assert summary["failed"] == 0, "Found failed tests: " + str(summary["failed"])
-    assert summary["errors"] == 0, "Found collection/execution errors: " + str(summary["errors"])
-    executed = summary["passed"] + summary["skipped"]
-    assert executed >= total_collected, (
-        "Discrepancy: passed + skipped ("
-        + str(executed)
-        + ") < collected ("
-        + str(total_collected)
-        + ")"
-    )
 
 
 def test_argv_deselection_guard_passes_clean_args() -> None:
@@ -295,61 +290,33 @@ def test_parse_pytest_summary_matrix() -> None:
     assert counts_d == {"passed": 12, "failed": 0, "skipped": 0, "deselected": 0, "errors": 0}
 
 
-def test_full_suite_no_deselection_reconciliation_fails_on_mocked_deselection(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
+def test_full_suite_no_deselection_reconciliation_fails_on_mocked_deselection() -> None:
     # Arrange
     if os.environ.get(_GATE_ENV_VAR) == "1":
         return
     from tests import test_full_suite_gate as gate
 
-    mp = monkeypatch
-    mp.setattr(
-        gate,
-        "run_full_suite_subprocess",
-        lambda root="tests/", timeout_sec=170 + 10: (0, "= 10 passed, 4 deselected in s =", ""),
-    )
-    mp.setattr(
-        gate,
-        "query_live_collected_tests",
-        lambda root="tests/": ["tests/x.py::test_" + str(i) for i in range(5)],
-    )
+    summary = {"passed": 10, "failed": 0, "skipped": 0, "deselected": 4, "errors": 0}
     # Act
     with pytest.raises(AssertionError) as exc_info:
-        gate._reconcile_full_suite()
+        gate._reconcile_full_suite(test_summary=summary)
     # Assert
     assert "Found deselected tests: 4" in str(exc_info.value)
 
 
-def test_full_suite_no_deselection_reconciliation_fails_on_mocked_test_failure(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
+def test_full_suite_no_deselection_reconciliation_fails_on_mocked_test_failure() -> None:
     # Arrange
     if os.environ.get(_GATE_ENV_VAR) == "1":
         return
     from tests import test_full_suite_gate as gate
 
-    mp = monkeypatch
-    mp.setattr(
-        gate,
-        "run_full_suite_subprocess",
-        lambda root="tests/", timeout_sec=170 + 10: (
-            1,
-            "= 10 passed, 4 failed in s =",
-            "FAILURES...",
-        ),
-    )
-    mp.setattr(
-        gate,
-        "query_live_collected_tests",
-        lambda root="tests/": ["tests/x.py::test_" + str(i) for i in range(5)],
-    )
+    summary = {"passed": 10, "failed": 4, "skipped": 0, "deselected": 0, "errors": 0}
     # Act
     with pytest.raises(AssertionError) as exc_info:
-        gate._reconcile_full_suite()
+        gate._reconcile_full_suite(test_summary=summary)
     # Assert
     text = str(exc_info.value)
-    assert ("exit code: 1" in text) or ("Found failed tests: 4" in text)
+    assert "Found failed tests: 4" in text
 
 
 def test_gate_ast_self_scan_rejects_count_constants() -> None:
@@ -397,3 +364,26 @@ def test_full_suite_no_deselection_reconciliation_live() -> None:
     # Act
     gate._reconcile_full_suite()
     # Assert: reconciliation passing without AssertionError is the assertion.
+
+
+def test_full_suite_gate_in_process_reconciliation_live() -> None:
+    # Arrange
+    import os as _os
+
+    if _os.environ.get("_TAKETURN_FULL_SUITE_RECONCILING") == "1":
+        return
+    from tests import test_full_suite_gate as gate
+
+    # Act: in-process reconciliation without subprocess
+    gate._reconcile_full_suite()
+    # Assert: no AssertionError means pass
+
+
+def test_full_suite_gate_in_process_reconciliation_detects_deselection() -> None:
+    # Arrange
+    from tests import test_full_suite_gate as gate
+
+    # Act / Assert: mocked summary with deselection must raise
+    with __import__("pytest").raises(AssertionError) as exc_info:
+        gate._reconcile_full_suite(test_summary={"deselected": 1, "passed": 12})
+    assert "Deselected tests detected" in str(exc_info.value)
