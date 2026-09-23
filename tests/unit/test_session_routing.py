@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import dataclasses
 from collections.abc import Mapping
 
 import pytest
@@ -50,8 +49,9 @@ def test_execute_closed_session_raises_session_closed_error() -> None:
     registry = SessionRegistry()
     target = FakeTarget(target_key="valid_target")
     session_id = registry.create(target)
-    record = registry.get(session_id)
-    registry._sessions[session_id] = dataclasses.replace(record, status=SessionStatus.CLOSED)
+    close_report = registry.close(session_id)
+    assert close_report.session_id == session_id
+    assert close_report.already_closed is False
     # Act
     with pytest.raises(SessionClosedError) as exc_info:
         registry.execute(session_id, op="test_op", payload={})
@@ -67,14 +67,15 @@ def test_execute_cancelling_session_raises_session_closed_error() -> None:
     registry = SessionRegistry()
     target = FakeTarget(target_key="valid_target")
     session_id = registry.create(target)
-    record = registry.get(session_id)
-    registry._sessions[session_id] = dataclasses.replace(record, status=SessionStatus.CANCELLING)
+    registry.cancel(session_id)
     # Act
     with pytest.raises(SessionClosedError) as exc_info:
         registry.execute(session_id, op="test_op", payload={})
     # Assert
     assert exc_info.value.code == "TT-081"
+    assert exc_info.value.session_id == session_id
     assert exc_info.value.status == "CANCELLING"
+    assert len(target.call_log) == 0
 
 
 def test_list_active_empty_registry_returns_empty_list() -> None:
