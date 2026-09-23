@@ -11,7 +11,10 @@ from importlib.metadata import version as _pkg_version
 from collections.abc import Mapping
 from dataclasses import replace
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from taketurn.window.models import WindowInfo
 
 from taketurn.artifacts import StorageManager
 from taketurn.capabilities import CapabilityGate
@@ -146,6 +149,116 @@ class WindowFacade:
         self._attached_handles[session_id] = handle
         return session_id
 
+    def find_windows(
+        self,
+        title_contains: str | None = None,
+        process_name: str | None = None,
+        process_id: int | None = None,
+        adapter: Any = None,
+    ) -> list[WindowInfo]:
+        """Discover visible windows matching selector criteria.
+
+        Args:
+            title_contains: Substring to match against window titles.
+            process_name: Process image name to match.
+            process_id: Process ID to match.
+            adapter: Optional platform adapter override; if None, calls select_adapter().
+
+        Returns:
+            List of matching WindowInfo snapshot records.
+
+        Raises:
+            ValueError: If all selector parameters are None.
+            CapabilityUnavailableError: If the platform cannot enumerate windows (TT-090).
+        """
+        from taketurn.capabilities import Capability
+        from taketurn.errors import CapabilityUnavailableError
+        from taketurn.window.adapters import select_adapter
+        from taketurn.window.models import WindowSelector
+
+        selector = WindowSelector(
+            title_contains=title_contains,
+            process_name=process_name,
+            process_id=process_id,
+        )
+        resolved_adapter: Any = select_adapter()() if adapter is None else adapter
+        profile = resolved_adapter.capability_profile()
+        record = profile.records.get(Capability.ENUMERATE_WINDOWS)
+        if record is not None and not record.available:
+            raise CapabilityUnavailableError(
+                "window_enumeration",
+                profile.platform,
+                profile.backend,
+                "enumerate_windows",
+                str(record.verdict),
+                record.evidence,
+            )
+        results: list[WindowInfo] = resolved_adapter.enumerate_windows(selector=selector)
+        return results
+
+    def attach_window(
+        self,
+        title_contains: str | None = None,
+        process_name: str | None = None,
+        process_id: int | None = None,
+        adapter: Any = None,
+        required_caps: frozenset[str] | None = None,
+        timing: OperationTiming | None = None,
+    ) -> SessionId:
+        """Discover a unique window matching selector criteria and attach a session to it.
+
+        Args:
+            title_contains: Substring to match against window titles.
+            process_name: Process image name to match.
+            process_id: Process ID to match.
+            adapter: Optional platform adapter override; if None, calls select_adapter().
+            required_caps: Explicit capability set, or None to derive.
+            timing: Optional operation timing contract.
+
+        Returns:
+            New opaque SessionId bound to the uniquely discovered window.
+
+        Raises:
+            ValueError: If all selector parameters are None.
+            WindowNotFoundError: If 0 or >1 windows match the selector (TT-010).
+            CapabilityUnavailableError: If the platform cannot enumerate windows (TT-090).
+        """
+        from taketurn.errors import WindowNotFoundError
+        from taketurn.window.adapters import select_adapter
+        from taketurn.window.models import WindowSelector
+
+        candidates = self.find_windows(
+            title_contains=title_contains,
+            process_name=process_name,
+            process_id=process_id,
+            adapter=adapter,
+        )
+        if len(candidates) == 0:
+            selector = WindowSelector(
+                title_contains=title_contains,
+                process_name=process_name,
+                process_id=process_id,
+            )
+            raise WindowNotFoundError(selector=selector, candidate_count=0)
+        if len(candidates) > 1:
+            selector = WindowSelector(
+                title_contains=title_contains,
+                process_name=process_name,
+                process_id=process_id,
+            )
+            raise WindowNotFoundError(selector=selector, candidate_count=len(candidates))
+        target_window = candidates[0]
+        resolved_adapter: Any = select_adapter()() if adapter is None else adapter
+        profile = resolved_adapter.capability_profile()
+        return self.attach(
+            platform=profile.platform,
+            pid=target_window.process_id,
+            handle=target_window.handle,
+            adapter=resolved_adapter,
+            required_caps=required_caps,
+            timing=timing,
+        )
+
     def bind(self, session_id: SessionId, selector: Mapping[str, object]) -> Any:
         """Bind a unique window matching the selector to the session.
 
@@ -189,7 +302,7 @@ class WindowFacade:
         Returns:
             Client Bounds for the bound window.
         """
-        from taketurn.window.target import _parse_bounds_value
+        from taketurn.window.target._observation import _parse_bounds_value
 
         result = self._tt._sessions.execute(session_id, "get_bounds", {}, timing)
         return _parse_bounds_value(result["client"])
@@ -408,13 +521,13 @@ class ObserveFacade:
         Returns:
             Typed Observation for the capture.
         """
-        from taketurn.window.target import _dict_to_observation
+        from taketurn.window.models import Observation
 
         payload: dict[str, object] = {"inline_bytes": inline_bytes}
         if label is not None:
             payload["label"] = label
         result = self._tt._sessions.execute(session_id, "observe", payload, timing)
-        return _dict_to_observation(result)
+        return Observation.from_dict(dict(result))
 
     def crop(
         self,
@@ -434,16 +547,12 @@ class ObserveFacade:
         Returns:
             Cropped Observation preserving the source observation id.
         """
-        from taketurn.window.target import (
-            _bounds_to_dict,
-            _dict_to_observation,
-            _observation_to_dict,
-        )
+        from taketurn.window.models import Observation
+
+        from taketurn.window.target._keys import _bounds_to_dict
 
         obs_payload: object = (
-            _observation_to_dict(observation)
-            if hasattr(observation, "client_bounds")
-            else observation
+            observation.to_dict() if hasattr(observation, "client_bounds") else observation
         )
         region_payload: object = _bounds_to_dict(region) if hasattr(region, "x") else region
         result = self._tt._sessions.execute(
@@ -452,7 +561,7 @@ class ObserveFacade:
             {"observation": obs_payload, "region": region_payload},
             timing,
         )
-        cropped = _dict_to_observation(result)
+        cropped = Observation.from_dict(dict(result))
         return replace(cropped, client_bounds=region)
 
     def grid(
@@ -473,7 +582,7 @@ class ObserveFacade:
         Returns:
             Bounds for the requested cell.
         """
-        from taketurn.window.target import _parse_bounds_value
+        from taketurn.window.target._observation import _parse_bounds_value
 
         grid_payload: object = (
             {"columns": grid.columns, "rows": grid.rows} if hasattr(grid, "columns") else grid
