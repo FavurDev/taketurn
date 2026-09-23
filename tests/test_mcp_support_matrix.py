@@ -210,10 +210,14 @@ def test_clean_workspace_no_src_taketurn_created():
         else []
     )
     # Assert
+    # Sprint 1 Task 2 / ADR-501: Phase 5 instrument package added
     assert [
         f
         for f in files
-        if f.endswith(".py") and f not in PHASE2_ALLOWED and not f.startswith("window/")
+        if f.endswith(".py")
+        and f not in PHASE2_ALLOWED
+        and not f.startswith("window/")
+        and not f.startswith("instrument/")
     ] == [], f"src/taketurn must contain only Phase 2 modules, saw: {files}"
     assert "__init__.py" in files
 

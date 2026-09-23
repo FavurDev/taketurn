@@ -227,9 +227,13 @@ def test_doc_11_adr_013_boundary_clean():
         if p.is_file() and "__pycache__" not in p.parts and not p.name.endswith((".pyc", ".pyo"))
     )
     # Assert
+    # Sprint 1 Task 2 / ADR-501: Phase 5 instrument package added
     assert [
         f
         for f in files
-        if f.endswith(".py") and f not in PHASE2_ALLOWED and not f.startswith("window/")
+        if f.endswith(".py")
+        and f not in PHASE2_ALLOWED
+        and not f.startswith("window/")
+        and not f.startswith("instrument/")
     ] == [], f"ADR-013 boundary violated: {files}"
     assert "__init__.py" in files

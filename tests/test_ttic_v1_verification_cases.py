@@ -358,10 +358,13 @@ def test_adr013_boundary_and_probe_isolation():
     py_files = (
         [p for p in src.rglob("*.py") if "__pycache__" not in p.parts] if src.exists() else []
     )
+    # Sprint 1 Task 2 / ADR-501: Phase 5 instrument package added
     non_init = [
         p
         for p in py_files
-        if p.name not in PHASE2_ALLOWED and p.relative_to(src).parts[0] != "window"
+        if p.name not in PHASE2_ALLOWED
+        and p.relative_to(src).parts[0] != "window"
+        and p.relative_to(src).parts[0] != "instrument"
     ]
     sketch_texts = [
         (ROOT / "probes" / "ttic" / "listener_sketch.py").read_text(encoding="utf-8"),
