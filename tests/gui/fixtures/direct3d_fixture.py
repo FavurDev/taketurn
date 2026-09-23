@@ -104,7 +104,7 @@ class Direct3DFixture:
         self._failure: AcceleratedSurfaceUnavailableError | None = None
         self._hwnd: Any = 0
         self._wndproc: Any = None
-        self._device_ptrs: tuple[int, ...] | None = None
+        self._device_ptrs: tuple[int | None, ...] | None = None
 
     def _fail(self, message: str, cause: Exception | None = None) -> None:
         """Record a failure and signal the ready event.
@@ -138,7 +138,7 @@ class Direct3DFixture:
             ctypes.c_ssize_t,
         ]
         user32.DefWindowProcW.restype = ctypes.c_ssize_t
-        wndproc_type = ctypes.WINFUNCTYPE(  # type: ignore[attr-defined]
+        wndproc_type = ctypes.WINFUNCTYPE(
             ctypes.c_ssize_t, ctypes.c_void_p, ctypes.c_uint, ctypes.c_size_t, ctypes.c_ssize_t
         )
         proc = wndproc_type(lambda h, m, w, lp: user32.DefWindowProcW(h, m, w, lp))
@@ -300,10 +300,10 @@ class Direct3DFixture:
             self._fail("Direct3D11 requires Windows host")
             return
         try:
-            user32 = ctypes.WinDLL("user32", use_last_error=True)  # type: ignore[attr-defined]
-            kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)  # type: ignore[attr-defined]
-            d3d11 = ctypes.WinDLL("d3d11")  # type: ignore[attr-defined]
-            ctypes.WinDLL("dxgi")  # type: ignore[attr-defined]
+            user32 = ctypes.WinDLL("user32", use_last_error=True)
+            kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+            d3d11 = ctypes.WinDLL("d3d11")
+            ctypes.WinDLL("dxgi")
         except OSError as err:
             self._fail("Required Win32/D3D11 DLLs unavailable: %s" % (err,), err)
             return
