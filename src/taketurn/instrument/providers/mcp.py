@@ -446,7 +446,18 @@ class McpProvider:
         return self._session
 
     async def list_tools(self, timeout_ms: int) -> tuple[ToolDescriptor, ...]:
-        """List available tools normalized as ToolDescriptor instances."""
+        """List available tools normalized as ToolDescriptor instances.
+
+        Args:
+            timeout_ms: Per-call timeout in milliseconds.
+
+        Returns:
+            Normalized tool descriptors.
+
+        Raises:
+            InstrumentUnavailableError: Provider not connected or listing failed.
+            InstrumentTimeoutError: Listing exceeded the timeout.
+        """
         session = self._require_session("list_tools")
         try:
             async with asyncio.timeout(timeout_ms / 1000.0):
@@ -490,7 +501,20 @@ class McpProvider:
     async def call_tool(
         self, name: str, arguments: Mapping[str, JsonValue], timeout_ms: int
     ) -> ToolResult:
-        """Invoke tool by name with arguments."""
+        """Invoke tool by name with arguments.
+
+        Args:
+            name: Tool name to invoke.
+            arguments: Tool arguments mapping.
+            timeout_ms: Per-call timeout in milliseconds.
+
+        Returns:
+            Normalized tool result.
+
+        Raises:
+            InstrumentUnavailableError: Provider not connected or call failed.
+            InstrumentTimeoutError: Call exceeded the timeout.
+        """
         session = self._require_session("call_tool")
         try:
             async with asyncio.timeout(timeout_ms / 1000.0):
@@ -529,7 +553,18 @@ class McpProvider:
             ) from err
 
     async def list_resources(self, timeout_ms: int) -> tuple[ResourceDescriptor, ...]:
-        """List available resources normalized as ResourceDescriptor instances."""
+        """List available resources normalized as ResourceDescriptor instances.
+
+        Args:
+            timeout_ms: Per-call timeout in milliseconds.
+
+        Returns:
+            Normalized resource descriptors.
+
+        Raises:
+            InstrumentUnavailableError: Provider not connected or listing failed.
+            InstrumentTimeoutError: Listing exceeded the timeout.
+        """
         session = self._require_session("list_resources")
         try:
             async with asyncio.timeout(timeout_ms / 1000.0):
@@ -567,7 +602,19 @@ class McpProvider:
             ) from err
 
     async def read_resource(self, uri: str, timeout_ms: int) -> ResourceContent:
-        """Read textual resource content for uri."""
+        """Read textual resource content for uri.
+
+        Args:
+            uri: Resource URI to read.
+            timeout_ms: Per-call timeout in milliseconds.
+
+        Returns:
+            Normalized resource content.
+
+        Raises:
+            InstrumentUnavailableError: Provider not connected or read failed.
+            InstrumentTimeoutError: Read exceeded the timeout.
+        """
         session = self._require_session("read_resource")
         try:
             async with asyncio.timeout(timeout_ms / 1000.0):
