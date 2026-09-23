@@ -10,6 +10,7 @@ Standalone per ADR-013: imports only stdlib and the pinned mcp SDK.
 
 # CHANGELOG:
 # - Phase 1 Sprint 1: created dual-mode loopback MCP fixture server for protocol-lock verification.
+# - Phase 5 Sprint 2: Fixture server four-operation/error-shape hardening for M2 evidence (M2).
 
 from __future__ import annotations
 

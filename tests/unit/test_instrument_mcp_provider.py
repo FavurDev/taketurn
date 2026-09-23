@@ -1,7 +1,7 @@
-"""Red-phase unit suite for McpProvider (Phase 5 Sprint 2 Task 2).
+"""Unit suite for McpProvider (Phase 5 Sprint 2 Task 2).
 
 Uses an injected fake session factory; no subprocess, no sockets.
-Fails until the provider module exists. AAA-structured.
+AAA-structured.
 """
 
 from __future__ import annotations

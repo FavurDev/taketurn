@@ -1,6 +1,6 @@
-"""Red-phase integration suite for McpProvider connect lifecycle (Phase 5 Sprint 2 Task 2).
+"""Integration suite for McpProvider connect lifecycle (Phase 5 Sprint 2 Task 2).
 
-The provider module does not exist yet; imports fail until the green phase.
+Green phase: exercises the provider against the loopback fixture server.
 Headless, loopback-only, AAA-structured.
 """
 

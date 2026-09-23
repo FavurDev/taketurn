@@ -2,6 +2,7 @@
 
 # CHANGELOG:
 # - Phase 4 Sprint 3 Task 4: Rewrote facade-only; vendored adapter double removed (55ea3a4).
+# - Phase 5 Sprint 2: Demo-window responsiveness/watchdog hardening for M2 evidence run (M2).
 
 from __future__ import annotations
 

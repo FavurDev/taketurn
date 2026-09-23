@@ -3,6 +3,7 @@
 # CHANGELOG:
 # - Phase 5 Sprint 1 Task 5: Created InstrumentService shell with
 #   InstrumentBindingRegistry and default-path TT-132 refusal.
+# - Phase 5 Sprint 2: InstrumentService McpProvider attach/operations wiring added (M2).
 
 from __future__ import annotations
 

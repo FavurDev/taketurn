@@ -11,6 +11,9 @@ fixture server is spawned as a subprocess and never imported.
 Usage: python probes/mcp/capture_mcp_provider_evidence.py
 """
 
+# CHANGELOG:
+# - Phase 5 Sprint 2 Task 3: Created live MCP provider evidence capture (M2).
+
 from __future__ import annotations
 
 import argparse

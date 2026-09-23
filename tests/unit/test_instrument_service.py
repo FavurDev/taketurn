@@ -1,6 +1,5 @@
-"""Red-phase unit suite for InstrumentService, binding registry, McpEndpoint (T5).
+"""Unit suite for InstrumentService, binding registry, McpEndpoint (T5).
 
-All tests are expected to FAIL (red) until service.py and McpEndpoint exist.
 Headless, deterministic; FakeInstrumentProvider only — no network.
 """
 

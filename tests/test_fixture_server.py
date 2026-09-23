@@ -1,8 +1,7 @@
-"""TDD red-phase suite for the Task 6 MCP fixture server (probes/mcp/fixture_server.py).
+"""Suite for the Task 6 MCP fixture server (probes/mcp/fixture_server.py).
 
-The fixture server does not exist yet; every test loads it via
-importlib.util.spec_from_file_location and therefore fails cleanly with
-FileNotFoundError/ModuleNotFoundError until the green phase lands.
+Green phase: loads the fixture server via
+importlib.util.spec_from_file_location.
 Headless, loopback-only, no wall-clock timing dependencies.
 """
 

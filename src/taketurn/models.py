@@ -8,6 +8,7 @@ Leaf module: imports nothing from taketurn except SchemaVersionError.
 #   ConnectionDefinition, SessionRecord), SecretToken wrapper, and SessionId/ConnectionId NewTypes.
 # - Phase 2 Sprint 2 Task 1: Added session domain value types (SessionSummary, CloseReport,
 #   CleanupWarning, ResourceKind, ID/token constants, SessionRecord token omission).
+# - Phase 5 Sprint 2: ConnectionDefinition MCP endpoint union extension for M2 provider (M2).
 
 from __future__ import annotations
 
