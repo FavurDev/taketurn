@@ -7,6 +7,11 @@ ResourceContent, and ProviderHandshake as frozen dataclasses with
 hand-written versioned serializers.
 """
 
+# CHANGELOG:
+# - Phase 5 Sprint 1 Task 2: Created frozen normalized models (ToolDescriptor,
+#   ToolResult, ContentBlock, ResourceDescriptor, ResourceContent,
+#   ProviderHandshake) with lossless to_dict/from_dict round-trips.
+
 from __future__ import annotations
 
 import shlex

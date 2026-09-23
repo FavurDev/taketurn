@@ -4,6 +4,8 @@
 # - Phase 2 Sprint 1: Assembled TakeTurn facade shell wiring RuntimeConfig and StorageManager.
 # - Phase 2 Sprint 2 Task 1: Extended re-exports for session value types and SessionTarget.
 # - Phase 4 Sprint 3 Task 4: Added AC-7 selector-only discovery-and-attach path (55ea3a4).
+# - Phase 5 Sprint 1 Tasks 5-6: Wired tt.instrument namespace and paid facade debt
+#   (single adapter construction, loud TT-090 default-path refusal).
 
 from __future__ import annotations
 

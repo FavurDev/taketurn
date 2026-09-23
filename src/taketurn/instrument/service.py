@@ -1,5 +1,9 @@
 """Instrument binding registry and service shell (Phase 5 Sprint 1 Task 5)."""
 
+# CHANGELOG:
+# - Phase 5 Sprint 1 Task 5: Created InstrumentService shell with
+#   InstrumentBindingRegistry and default-path TT-132 refusal.
+
 from __future__ import annotations
 
 import asyncio

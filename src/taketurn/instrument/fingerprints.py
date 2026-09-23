@@ -4,6 +4,10 @@ Produces deterministic sha256:<64 hex> hashes over canonical JSON.
 Frozen as algorithm v1 (fingerprint_version = 1); change requires a formal ADR.
 """
 
+# CHANGELOG:
+# - Phase 5 Sprint 1 Task 3: Created frozen v1 schema fingerprinter (sha256
+#   over canonical JSON, key-order/whitespace invariant).
+
 from __future__ import annotations
 
 import hashlib

@@ -1,5 +1,9 @@
 """Instrumentation provider boundary contract (Phase 5 Sprint 1 Task 2)."""
 
+# CHANGELOG:
+# - Phase 5 Sprint 1 Task 2: Created InstrumentProvider protocol (connect,
+#   list_tools, call_tool, list_resources, read_resource, close).
+
 from __future__ import annotations
 
 from collections.abc import Mapping

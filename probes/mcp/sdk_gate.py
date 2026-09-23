@@ -15,6 +15,10 @@ Public interface:
     main: Parse CLI arguments and run the gate end to end.
 """
 
+# CHANGELOG:
+# - Phase 5 Sprint 1 Task 1: Created MCP SDK verification gate (run_sdk_gate,
+#   pin disposition, Spike C refresh) recording the ADR-402 verdict.
+
 from __future__ import annotations
 
 import argparse

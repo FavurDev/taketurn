@@ -1,5 +1,9 @@
 """Provider-neutral normalized instrumentation surface (Phase 5 Sprint 1 Task 2)."""
 
+# CHANGELOG:
+# - Phase 5 Sprint 1 Task 2: Created instrument package surface re-exporting
+#   normalized models, provider protocol, and service shell.
+
 from __future__ import annotations
 
 from taketurn.instrument.models import (
