@@ -14,9 +14,13 @@ from pathlib import Path
 
 import pytest
 
-from taketurn.errors import InstrumentUnavailableError, ProtocolVersionUnsupportedError
+from taketurn.errors import (
+    CapabilityNotAdvertisedError,
+    InstrumentUnavailableError,
+    ProtocolVersionUnsupportedError,
+)
 from taketurn.instrument.models import HttpEndpoint, ProviderHandshake, StdioEndpoint
-from taketurn.instrument.providers.mcp import McpProvider  # type: ignore[import-not-found]
+from taketurn.instrument.providers.mcp import McpProvider
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 FIXTURE = ROOT / "probes" / "mcp" / "fixture_server.py"
@@ -180,3 +184,152 @@ async def test_stdio_child_process_reaped_on_close() -> None:
     assert child.poll() is not None
     assert provider._process is None
     await provider.close()
+
+
+def _start_http_unadvertised(port: int, cap: str) -> subprocess.Popen[bytes]:
+    # Arrange helper: fixture with an unadvertised capability
+    return subprocess.Popen(
+        [
+            sys.executable,
+            "-u",
+            str(FIXTURE),
+            "--revision",
+            CURRENT,
+            "--transport",
+            "streamable-http",
+            "--port",
+            str(port),
+            "--unadvertised-capability",
+            cap,
+        ],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+    )
+
+
+@pytest.mark.asyncio
+async def test_tools_list_parity_and_fingerprints_integration() -> None:
+    # Arrange
+    port = _free_port()
+    proc = _start_http(CURRENT, port)
+    try:
+        _wait_port("127.0.0.1", port)
+        http_provider = McpProvider(
+            endpoint=HttpEndpoint(url=f"http://127.0.0.1:{port}/mcp", allow_remote=False)
+        )
+        await http_provider.connect(timeout_ms=10000)
+        # Act
+        http_tools = await http_provider.list_tools(5000)
+        await http_provider.close()
+    finally:
+        _stop(proc)
+    stdio_provider = McpProvider(
+        endpoint=StdioEndpoint(
+            command=(
+                sys.executable,
+                "-u",
+                str(FIXTURE),
+                "--revision",
+                CURRENT,
+                "--transport",
+                "stdio",
+            )
+        )
+    )
+    await stdio_provider.connect(timeout_ms=10000)
+    stdio_tools = await stdio_provider.list_tools(5000)
+    await stdio_provider.close()
+    # Assert
+    assert len(http_tools) == len(stdio_tools) == 1
+    assert http_tools[0].name == "echo_tool"
+    for tool in (*http_tools, *stdio_tools):
+        assert tool.fingerprint.startswith("sha256:")
+        assert len(tool.fingerprint) == 71
+    assert http_tools[0].fingerprint == stdio_tools[0].fingerprint
+
+
+@pytest.mark.asyncio
+async def test_call_tool_echo_integration() -> None:
+    # Arrange
+    port = _free_port()
+    proc = _start_http(CURRENT, port)
+    try:
+        _wait_port("127.0.0.1", port)
+        provider = McpProvider(
+            endpoint=HttpEndpoint(url=f"http://127.0.0.1:{port}/mcp", allow_remote=False)
+        )
+        await provider.connect(timeout_ms=10000)
+        # Act
+        res = await provider.call_tool("echo_tool", {"text": "hi"}, timeout_ms=5000)
+        # Assert
+        assert res.is_error is False
+        assert any(b.text == "Echo: hi" for b in res.content)
+        assert res.structured is not None and res.structured["echo"] == "hi"
+        await provider.close()
+    finally:
+        _stop(proc)
+
+
+@pytest.mark.asyncio
+async def test_resources_list_and_read_parity_integration() -> None:
+    # Arrange
+    port = _free_port()
+    proc = _start_http(CURRENT, port)
+    try:
+        _wait_port("127.0.0.1", port)
+        http_provider = McpProvider(
+            endpoint=HttpEndpoint(url=f"http://127.0.0.1:{port}/mcp", allow_remote=False)
+        )
+        await http_provider.connect(timeout_ms=10000)
+        # Act
+        http_res = await http_provider.list_resources(5000)
+        http_content = await http_provider.read_resource("fixture://info", 5000)
+        await http_provider.close()
+    finally:
+        _stop(proc)
+    stdio_provider = McpProvider(
+        endpoint=StdioEndpoint(
+            command=(
+                sys.executable,
+                "-u",
+                str(FIXTURE),
+                "--revision",
+                CURRENT,
+                "--transport",
+                "stdio",
+            )
+        )
+    )
+    await stdio_provider.connect(timeout_ms=10000)
+    stdio_res = await stdio_provider.list_resources(5000)
+    stdio_content = await stdio_provider.read_resource("fixture://info", 5000)
+    await stdio_provider.close()
+    # Assert
+    assert http_res[0].uri == "fixture://info"
+    assert http_res[0].mime_type == "application/json"
+    assert http_res[0].fingerprint == stdio_res[0].fingerprint
+    assert http_content.text == stdio_content.text
+    assert '"status": "ready"' in http_content.text or '"status":"ready"' in http_content.text
+
+
+@pytest.mark.asyncio
+async def test_unadvertised_capability_refusal_time_bound_integration() -> None:
+    # Arrange
+    port = _free_port()
+    proc = _start_http_unadvertised(port, "resources")
+    try:
+        _wait_port("127.0.0.1", port)
+        provider = McpProvider(
+            endpoint=HttpEndpoint(url=f"http://127.0.0.1:{port}/mcp", allow_remote=False)
+        )
+        await provider.connect(timeout_ms=10000)
+        # Act
+        start = time.monotonic()
+        with pytest.raises(CapabilityNotAdvertisedError):
+            await provider.list_resources(timeout_ms=5000)
+        elapsed = time.monotonic() - start
+        # Assert
+        assert elapsed < 2.0
+        await provider.close()
+    finally:
+        _stop(proc)

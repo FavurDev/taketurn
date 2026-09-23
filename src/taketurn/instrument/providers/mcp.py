@@ -19,14 +19,19 @@ from typing import Any
 from urllib.parse import urlparse
 
 from taketurn.errors import (
+    CapabilityNotAdvertisedError,
     EndpointPolicyError,
     InstrumentTimeoutError,
     InstrumentUnavailableError,
     ProtocolVersionUnsupportedError,
+    TakeTurnError,
+    ToolCallFailedError,
 )
+from taketurn.instrument.fingerprints import fingerprint
 from taketurn.instrument.models import (
     ContentBlock,
     HttpEndpoint,
+    JsonObject,
     JsonValue,
     McpEndpointUnion,
     ProviderHandshake,
@@ -36,6 +41,7 @@ from taketurn.instrument.models import (
     ToolDescriptor,
     ToolResult,
 )
+from taketurn.instrument.providers.base import InstrumentProvider
 
 REQUIRED_REVISION = "2026-07-28"
 _FALLBACK_SDK_VERSION = "2.2.0"
@@ -152,7 +158,66 @@ def _server_name_from(session: Any, init_result: Any) -> str:
     return _SERVER_FALLBACK
 
 
-class McpProvider:
+def _caps_from_mapping(raw: Mapping[str, Any]) -> set[str]:
+    """Extract lowercase capability tokens from a mapping payload.
+
+    Args:
+        raw: Mapping of capability name to advertised value.
+
+    Returns:
+        Lowercase capability tokens with truthy values.
+    """
+    found: set[str] = set()
+    for key, value in raw.items():
+        if not isinstance(key, str) or not key:
+            continue
+        if value is not None and value is not False:
+            found.add(key.lower())
+    return found
+
+
+def _caps_from_object(obj: Any) -> set[str]:
+    """Extract lowercase capability tokens from an SDK object.
+
+    Args:
+        obj: SDK payload exposing model_dump, a mapping, or attributes.
+
+    Returns:
+        Lowercase capability tokens with truthy values.
+    """
+    dump_fn = getattr(obj, "model_dump", None)
+    if callable(dump_fn):
+        try:
+            dumped = dump_fn(by_alias=True, exclude_none=True)
+        except TypeError:
+            try:
+                dumped = dump_fn()
+            except Exception:
+                dumped = None
+        if isinstance(dumped, Mapping):
+            str_map: dict[str, Any] = {}
+            for key, value in dumped.items():
+                if isinstance(key, str):
+                    str_map[key] = value
+            return _caps_from_mapping(str_map)
+    if isinstance(obj, Mapping):
+        str_map2: dict[str, Any] = {}
+        for key, value in obj.items():
+            if isinstance(key, str):
+                str_map2[key] = value
+        return _caps_from_mapping(str_map2)
+    found: set[str] = set()
+    for key in ("tools", "resources", "prompts", "logging"):
+        try:
+            value = getattr(obj, key)
+        except Exception:
+            continue
+        if value is not None and value is not False:
+            found.add(key.lower())
+    return found
+
+
+class McpProvider(InstrumentProvider):
     """MCP instrumentation provider communicating via official mcp SDK."""
 
     def __init__(
@@ -177,6 +242,87 @@ class McpProvider:
         self._closed = False
         self._lock = asyncio.Lock()
         self._owns_process = False
+        self._server_capabilities: frozenset[str] = frozenset()
+
+    def _extract_capabilities(
+        self, session: Any, discover_result: Any, init_result: Any
+    ) -> frozenset[str]:
+        """Extract advertised server capability tokens from handshake payloads.
+
+        Args:
+            session: Active SDK session object.
+            discover_result: Result of discover() or None.
+            init_result: Result of initialize() or None.
+
+        Returns:
+            Frozen set of lowercase capability tokens.
+        """
+        caps: set[str] = set()
+        for candidate in (discover_result, init_result):
+            if candidate is None:
+                continue
+            raw_caps: Any = None
+            if isinstance(candidate, Mapping):
+                raw_caps = candidate.get("capabilities")
+            else:
+                dump_fn = getattr(candidate, "model_dump", None)
+                if callable(dump_fn):
+                    try:
+                        dumped = dump_fn(by_alias=True, exclude_none=True)
+                    except TypeError:
+                        try:
+                            dumped = dump_fn()
+                        except Exception:
+                            dumped = None
+                    if isinstance(dumped, Mapping):
+                        raw_caps = dumped.get("capabilities")
+                        if raw_caps is None:
+                            for alias in ("capabilities",):
+                                _ = alias
+                    if raw_caps is None:
+                        raw_caps = getattr(candidate, "capabilities", None)
+                else:
+                    raw_caps = getattr(candidate, "capabilities", None)
+            if raw_caps is not None:
+                caps |= _caps_from_object(raw_caps)
+            if caps:
+                return frozenset(caps)
+        if session is not None:
+            getter = getattr(session, "get_capabilities", None)
+            if callable(getter):
+                try:
+                    caps |= _caps_from_object(getter())
+                except Exception:
+                    pass
+            sess_caps = getattr(session, "capabilities", None)
+            if sess_caps is not None:
+                caps |= _caps_from_object(sess_caps)
+            if not caps:
+                for attr in ("protocol_version", "revision"):
+                    try:
+                        _ = getattr(session, attr)
+                    except Exception:
+                        continue
+        return frozenset(caps)
+
+    def _check_capability(self, required_cap: str, operation: str) -> None:
+        """Raise TT-139 synchronously when a capability is not advertised.
+
+        Args:
+            required_cap: Capability token required for the operation.
+            operation: Operation name for diagnostics.
+
+        Raises:
+            CapabilityNotAdvertisedError: Always for "tasks"; when absent otherwise.
+        """
+        if required_cap == "tasks":
+            raise CapabilityNotAdvertisedError(
+                capability="tasks", provider="mcp", operation=operation
+            )
+        if required_cap not in self._server_capabilities:
+            raise CapabilityNotAdvertisedError(
+                capability=required_cap, provider="mcp", operation=operation
+            )
 
     async def connect(self, timeout_ms: int) -> ProviderHandshake:
         """Connect to MCP server, perform post-connect revision check, return handshake.
@@ -328,6 +474,9 @@ class McpProvider:
                     provider="mcp", offered=actual, required=REQUIRED_REVISION
                 )
 
+            self._server_capabilities = self._extract_capabilities(
+                client_session, discover_result, init_result
+            )
             handshake = ProviderHandshake(
                 provider_kind="mcp",
                 protocol_version=REQUIRED_REVISION,
@@ -455,10 +604,12 @@ class McpProvider:
             Normalized tool descriptors.
 
         Raises:
+            CapabilityNotAdvertisedError: Server did not advertise tools (TT-139).
             InstrumentUnavailableError: Provider not connected or listing failed.
             InstrumentTimeoutError: Listing exceeded the timeout.
         """
         session = self._require_session("list_tools")
+        self._check_capability("tools", "list_tools")
         try:
             async with asyncio.timeout(timeout_ms / 1000.0):
                 result = await session.list_tools()
@@ -466,6 +617,8 @@ class McpProvider:
             raise InstrumentTimeoutError(
                 operation="list_tools", elapsed_ms=float(timeout_ms), timeout_ms=timeout_ms
             ) from err
+        except TakeTurnError:
+            raise
         except Exception as err:
             raise InstrumentUnavailableError(
                 session_id="",
@@ -474,22 +627,61 @@ class McpProvider:
                 reason=f"Failed to list tools: {err}",
             ) from err
         try:
-            tools = getattr(result, "tools", result)
+            raw_tools: Any = getattr(result, "tools", result)
+            if raw_tools is None:
+                raw_tools = []
             out: list[ToolDescriptor] = []
-            for tool in tools:
-                name = getattr(tool, "name", "unknown")
-                schema = getattr(tool, "inputSchema", None)
-                if schema is None:
-                    schema = getattr(tool, "input_schema", {})
+            for tool in raw_tools:
+                dump_fn = getattr(tool, "model_dump", None)
+                if callable(dump_fn):
+                    try:
+                        dump = dump_fn(by_alias=True, exclude_none=True)
+                    except TypeError:
+                        dump = dump_fn()
+                    if not isinstance(dump, Mapping):
+                        dump = {}
+                    name = dump.get("name", "")
+                    description = dump.get("description", None)
+                    schema = dump.get("inputSchema", dump.get("input_schema", {}))
+                    extra = {
+                        k: v
+                        for k, v in dump.items()
+                        if k not in ("name", "description", "inputSchema", "input_schema")
+                    }
+                else:
+                    name = getattr(tool, "name", "")
+                    description = getattr(tool, "description", None)
+                    schema = getattr(tool, "inputSchema", getattr(tool, "input_schema", {}))
+                    extra = {}
+                if not isinstance(schema, dict):
+                    schema = {}
+                if not isinstance(description, str) and description is not None:
+                    description = str(description)
+                provisional = ToolDescriptor(
+                    name=str(name),
+                    input_schema=dict(schema),
+                    fingerprint="",
+                    description=description,
+                    extra=dict(extra),
+                )
+                fp = fingerprint(provisional)
                 out.append(
                     ToolDescriptor(
-                        name=str(name),
-                        input_schema=dict(schema) if isinstance(schema, dict) else {},
-                        fingerprint=f"mcp:{name}",
-                        description=getattr(tool, "description", None),
+                        name=provisional.name,
+                        input_schema=provisional.input_schema,
+                        fingerprint=fp,
+                        description=provisional.description,
+                        extra=provisional.extra,
                     )
                 )
             return tuple(out)
+        except TakeTurnError as err:
+            raise InstrumentUnavailableError(
+                session_id="",
+                kind="mcp",
+                endpoint=str(self.endpoint),
+                reason=f"Failed to list tools: {err}",
+            ) from err
         except Exception as err:
             raise InstrumentUnavailableError(
                 session_id="",
@@ -499,7 +691,11 @@ class McpProvider:
             ) from err
 
     async def call_tool(
-        self, name: str, arguments: Mapping[str, JsonValue], timeout_ms: int
+        self,
+        name: str,
+        arguments: Mapping[str, JsonValue],
+        timeout_ms: int,
+        raise_on_error: bool = False,
     ) -> ToolResult:
         """Invoke tool by name with arguments.
 
@@ -507,15 +703,21 @@ class McpProvider:
             name: Tool name to invoke.
             arguments: Tool arguments mapping.
             timeout_ms: Per-call timeout in milliseconds.
+            raise_on_error: Convert is_error=True into ToolCallFailedError (TT-138).
 
         Returns:
             Normalized tool result.
 
         Raises:
+            CapabilityNotAdvertisedError: Tasks request or unadvertised tools (TT-139).
+            ToolCallFailedError: is_error with raise_on_error=True (TT-138).
             InstrumentUnavailableError: Provider not connected or call failed.
             InstrumentTimeoutError: Call exceeded the timeout.
         """
         session = self._require_session("call_tool")
+        if name.startswith("tasks/") or "tasks" in dict(arguments):
+            self._check_capability("tasks", "call_tool")
+        self._check_capability("tools", "call_tool")
         try:
             async with asyncio.timeout(timeout_ms / 1000.0):
                 result = await session.call_tool(name=name, arguments=dict(arguments))
@@ -523,6 +725,8 @@ class McpProvider:
             raise InstrumentTimeoutError(
                 operation="call_tool", elapsed_ms=float(timeout_ms), timeout_ms=timeout_ms
             ) from err
+        except TakeTurnError:
+            raise
         except Exception as err:
             raise InstrumentUnavailableError(
                 session_id="",
@@ -531,19 +735,86 @@ class McpProvider:
                 reason=f"Failed to call tool: {err}",
             ) from err
         try:
-            blocks: list[ContentBlock] = []
-            for item in getattr(result, "content", []) or []:
-                text = getattr(item, "text", None)
-                if isinstance(text, str):
-                    blocks.append(ContentBlock(text=text))
-            structured = getattr(result, "structuredContent", None)
-            if structured is None:
-                structured = getattr(result, "structured_content", None)
-            return ToolResult(
-                content=tuple(blocks),
-                structured=dict(structured) if isinstance(structured, dict) else None,
-                is_error=bool(getattr(result, "isError", getattr(result, "is_error", False))),
+            dump_fn = getattr(result, "model_dump", None)
+            if callable(dump_fn):
+                try:
+                    dump = dump_fn(by_alias=True, exclude_none=True)
+                except TypeError:
+                    dump = dump_fn()
+                if not isinstance(dump, Mapping):
+                    dump = {}
+                raw_content = dump.get("content", [])
+                structured = dump.get("structuredContent", dump.get("structured_content", None))
+                is_error = bool(dump.get("isError", dump.get("is_error", False)))
+                extra = {
+                    k: v
+                    for k, v in dump.items()
+                    if k
+                    not in (
+                        "content",
+                        "structuredContent",
+                        "structured_content",
+                        "isError",
+                        "is_error",
+                    )
+                }
+            else:
+                raw_content = getattr(result, "content", []) or []
+                structured = getattr(
+                    result, "structuredContent", getattr(result, "structured_content", None)
+                )
+                is_error = bool(getattr(result, "isError", getattr(result, "is_error", False)))
+                extra = {}
+            text_blocks: list[ContentBlock] = []
+            unnormalized: list[dict[str, Any]] = []
+            for item in raw_content or []:
+                item_dump_fn = getattr(item, "model_dump", None)
+                if callable(item_dump_fn):
+                    try:
+                        item_dump = item_dump_fn(by_alias=True, exclude_none=True)
+                    except TypeError:
+                        item_dump = item_dump_fn()
+                    if not isinstance(item_dump, Mapping):
+                        item_dump = {}
+                    else:
+                        item_dump = dict(item_dump)
+                elif isinstance(item, dict):
+                    item_dump = dict(item)
+                else:
+                    item_dump = {
+                        "type": getattr(item, "type", "unknown"),
+                        "text": getattr(item, "text", None),
+                    }
+                if item_dump.get("type") == "text" and isinstance(item_dump.get("text"), str):
+                    text_blocks.append(ContentBlock(text=item_dump["text"]))
+                else:
+                    unnormalized.append({str(k): v for k, v in item_dump.items()})
+            if unnormalized:
+                extra["unnormalized_content"] = unnormalized
+            if structured is not None and not isinstance(structured, dict):
+                structured = None
+            structured_obj: JsonObject | None = (
+                dict(structured) if isinstance(structured, dict) else None
             )
+            tool_result = ToolResult(
+                content=tuple(text_blocks),
+                structured=structured_obj,
+                is_error=is_error,
+                extra=dict(extra),
+            )
+            if is_error and raise_on_error:
+                failure_text = " ".join(b.text for b in text_blocks) or "Tool execution failed"
+                raise ToolCallFailedError(tool_name=name, content=failure_text, is_error=True)
+            return tool_result
+        except ToolCallFailedError:
+            raise
+        except TakeTurnError as err:
+            raise InstrumentUnavailableError(
+                session_id="",
+                kind="mcp",
+                endpoint=str(self.endpoint),
+                reason=f"Failed to call tool: {err}",
+            ) from err
         except Exception as err:
             raise InstrumentUnavailableError(
                 session_id="",
@@ -566,6 +837,7 @@ class McpProvider:
             InstrumentTimeoutError: Listing exceeded the timeout.
         """
         session = self._require_session("list_resources")
+        self._check_capability("resources", "list_resources")
         try:
             async with asyncio.timeout(timeout_ms / 1000.0):
                 result = await session.list_resources()
@@ -573,6 +845,8 @@ class McpProvider:
             raise InstrumentTimeoutError(
                 operation="list_resources", elapsed_ms=float(timeout_ms), timeout_ms=timeout_ms
             ) from err
+        except TakeTurnError:
+            raise
         except Exception as err:
             raise InstrumentUnavailableError(
                 session_id="",
@@ -581,18 +855,59 @@ class McpProvider:
                 reason=f"Failed to list resources: {err}",
             ) from err
         try:
+            raw_items: Any = getattr(result, "resources", result)
+            if raw_items is None:
+                raw_items = []
             out: list[ResourceDescriptor] = []
-            for res in getattr(result, "resources", []) or []:
-                uri = str(getattr(res, "uri", ""))
+            for res in raw_items:
+                dump_fn = getattr(res, "model_dump", None)
+                if callable(dump_fn):
+                    try:
+                        dump = dump_fn(by_alias=True, exclude_none=True)
+                    except TypeError:
+                        dump = dump_fn()
+                    if not isinstance(dump, Mapping):
+                        dump = {}
+                    uri = str(dump.get("uri", ""))
+                    name = str(dump.get("name", uri))
+                    mime_type = dump.get("mimeType", dump.get("mime_type", None))
+                    extra = {
+                        k: v
+                        for k, v in dump.items()
+                        if k not in ("uri", "name", "mimeType", "mime_type")
+                    }
+                else:
+                    uri = str(getattr(res, "uri", ""))
+                    name = str(getattr(res, "name", uri))
+                    mime_type = getattr(res, "mimeType", getattr(res, "mime_type", None))
+                    extra = {}
+                if mime_type is not None and not isinstance(mime_type, str):
+                    mime_type = str(mime_type)
+                provisional = ResourceDescriptor(
+                    uri=uri,
+                    name=name,
+                    fingerprint="",
+                    mime_type=mime_type,
+                    extra=dict(extra),
+                )
+                fp = fingerprint(provisional)
                 out.append(
                     ResourceDescriptor(
-                        uri=uri,
-                        name=str(getattr(res, "name", uri)),
-                        fingerprint=f"mcp:{uri}",
-                        mime_type=getattr(res, "mimeType", getattr(res, "mime_type", None)),
+                        uri=provisional.uri,
+                        name=provisional.name,
+                        fingerprint=fp,
+                        mime_type=provisional.mime_type,
+                        extra=provisional.extra,
                     )
                 )
             return tuple(out)
+        except TakeTurnError as err:
+            raise InstrumentUnavailableError(
+                session_id="",
+                kind="mcp",
+                endpoint=str(self.endpoint),
+                reason=f"Failed to list resources: {err}",
+            ) from err
         except Exception as err:
             raise InstrumentUnavailableError(
                 session_id="",
@@ -616,6 +931,7 @@ class McpProvider:
             InstrumentTimeoutError: Read exceeded the timeout.
         """
         session = self._require_session("read_resource")
+        self._check_capability("resources", "read_resource")
         try:
             async with asyncio.timeout(timeout_ms / 1000.0):
                 result = await session.read_resource(uri=uri)
@@ -623,7 +939,14 @@ class McpProvider:
             raise InstrumentTimeoutError(
                 operation="read_resource", elapsed_ms=float(timeout_ms), timeout_ms=timeout_ms
             ) from err
+        except TakeTurnError:
+            raise
         except Exception as err:
+            msg = str(err).lower()
+            if "unknown" in msg and "resource" in msg:
+                raise ToolCallFailedError(
+                    tool_name=uri, content=f"Unknown resource URI: {uri}", is_error=True
+                ) from err
             raise InstrumentUnavailableError(
                 session_id="",
                 kind="mcp",
@@ -631,15 +954,60 @@ class McpProvider:
                 reason=f"Failed to read resource: {err}",
             ) from err
         try:
-            text = ""
-            mime: str | None = None
-            for item in getattr(result, "contents", []) or []:
-                t = getattr(item, "text", None)
-                if isinstance(t, str):
-                    text = t
-                    mime = getattr(item, "mimeType", getattr(item, "mime_type", None))
+            dump_fn = getattr(result, "model_dump", None)
+            if callable(dump_fn):
+                try:
+                    dump = dump_fn(by_alias=True, exclude_none=True)
+                except TypeError:
+                    dump = dump_fn()
+                contents = dump.get("contents", []) if isinstance(dump, Mapping) else []
+            else:
+                contents = getattr(result, "contents", []) or []
+            if not contents:
+                raise ToolCallFailedError(
+                    tool_name=uri, content=f"Resource contains no contents: {uri}", is_error=True
+                )
+            text_found: str | None = None
+            mime_found: str | None = None
+            blob_only = True
+            for item in contents:
+                item_dump_fn = getattr(item, "model_dump", None)
+                if callable(item_dump_fn):
+                    try:
+                        item_dump = item_dump_fn(by_alias=True, exclude_none=True)
+                    except TypeError:
+                        item_dump = item_dump_fn()
+                    if not isinstance(item_dump, Mapping):
+                        continue
+                    item_dump = dict(item_dump)
+                elif isinstance(item, dict):
+                    item_dump = dict(item)
+                else:
+                    item_dump = {
+                        "text": getattr(item, "text", None),
+                        "blob": getattr(item, "blob", None),
+                        "mimeType": getattr(item, "mimeType", getattr(item, "mime_type", None)),
+                    }
+                if "text" in item_dump and item_dump["text"] is not None:
+                    text_found = str(item_dump["text"])
+                    raw_mime = item_dump.get("mimeType", item_dump.get("mime_type", None))
+                    mime_found = str(raw_mime) if raw_mime is not None else None
+                    blob_only = False
                     break
-            return ResourceContent(uri=uri, text=text, mime_type=mime)
+            if blob_only:
+                raise CapabilityNotAdvertisedError(
+                    capability="resource_blob", provider="mcp", operation="read_resource"
+                )
+            return ResourceContent(uri=uri, text=text_found or "", mime_type=mime_found)
+        except (ToolCallFailedError, CapabilityNotAdvertisedError):
+            raise
+        except TakeTurnError as err:
+            raise InstrumentUnavailableError(
+                session_id="",
+                kind="mcp",
+                endpoint=str(self.endpoint),
+                reason=f"Failed to read resource: {err}",
+            ) from err
         except Exception as err:
             raise InstrumentUnavailableError(
                 session_id="",

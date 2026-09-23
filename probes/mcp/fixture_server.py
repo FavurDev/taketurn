@@ -154,15 +154,41 @@ def create_fixture_server(
         on_read_resource=handle_read_resource,
     )
 
-    if target_revision in HANDSHAKE_PROTOCOL_VERSIONS or target_revision == "2025-11-25":
+    if target_revision in HANDSHAKE_PROTOCOL_VERSIONS or target_revision in (
+        CURRENT_REVISION,
+        CAPPED_REVISION,
+    ):
 
         async def custom_discover_handler(ctx: Any, params: Any) -> types.DiscoverResult:
+            advertised: Any = server.get_capabilities(protocol_version=ctx.protocol_version)
+            if unadvertised_capability in ("tools", "resources"):
+                drop = str(unadvertised_capability).lower()
+                dump_fn = getattr(advertised, "model_dump", None)
+                if callable(dump_fn):
+                    try:
+                        dumped: Any = dump_fn(by_alias=True, exclude_none=True)
+                    except TypeError:
+                        dumped = dump_fn()
+                elif isinstance(advertised, dict):
+                    dumped = dict(advertised)
+                else:
+                    dumped = None
+                if isinstance(dumped, dict):
+                    filtered = {k: v for k, v in dumped.items() if str(k).lower() != drop}
+                    advertised = filtered
+                else:
+                    try:
+                        advertised = advertised.model_copy(update={drop: None})
+                    except Exception:
+                        pass
             return types.DiscoverResult(
                 supported_versions=[target_revision],
-                capabilities=server.get_capabilities(protocol_version=ctx.protocol_version),
+                capabilities=advertised,
             )
 
         server.add_request_handler("server/discover", types.RequestParams, custom_discover_handler)
+
+    if target_revision in HANDSHAKE_PROTOCOL_VERSIONS or target_revision == "2025-11-25":
 
         async def revision_override_middleware(ctx: Any, call_next: Any) -> Any:
             result = await call_next(ctx)
