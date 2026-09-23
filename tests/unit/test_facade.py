@@ -187,3 +187,194 @@ def test_facade_import_surface_cleanliness() -> None:
     # Assert
     assert proc.stdout.strip() == "[]"
     assert proc.returncode == 0
+
+
+# --- Phase 5 Sprint 1 Task 6 red-phase tests (append-only, TEST 1..8) ---
+
+from taketurn.window.adapters.fake import FakeWindowAdapter as _Task6FakeWindowAdapter  # noqa: E402
+
+
+def _task6_info(handle: str, title: str, pid: int) -> object:
+    # Arrange helper
+    from taketurn.window.models import Size, WindowInfo
+
+    # Act
+    return WindowInfo(
+        handle=handle,
+        process_id=pid,
+        process_name="proc",
+        title=title,
+        client_size=Size(width=100, height=100),
+        is_visible=True,
+        is_minimized=False,
+    )
+
+
+class _Task6SpyAdapter(_Task6FakeWindowAdapter):
+    """Construction-counting spy subclassing FakeWindowAdapter (VC-1.9)."""
+
+    construction_count = 0
+
+    def __init__(self, *args: object, **kwargs: object) -> None:
+        type(self).construction_count += 1
+        super().__init__(*args, **kwargs)  # type: ignore[arg-type]
+        # Script default topology so default-path construction can discover it.
+        self._windows["win-1"] = _task6_info("win-1", "Target", 1001)  # type: ignore[attr-defined]
+        from taketurn.window.models import Bounds, CoordinateSpace
+
+        from taketurn.window.adapters.base import BoundsPair
+
+        client = Bounds(x=0, y=0, width=100, height=100, space=CoordinateSpace.CLIENT)
+        window = Bounds(x=0, y=0, width=120, height=130, space=CoordinateSpace.SCREEN)
+        self._bounds["win-1"] = BoundsPair(client=client, window=window)  # type: ignore[attr-defined]
+        self._dpi_scales["win-1"] = 1.0  # type: ignore[attr-defined]
+        from taketurn.window.adapters.fake import _default_monitor
+
+        self._monitors["win-1"] = _default_monitor()  # type: ignore[attr-defined]
+
+
+def test_facade_attach_window_constructs_adapter_exactly_once(tmp_path) -> None:
+    # Arrange
+    from unittest import mock
+
+    from taketurn import TakeTurn
+
+    facade = TakeTurn(storage_root=tmp_path)
+    _Task6SpyAdapter.construction_count = 0
+    # Act
+    with mock.patch("taketurn.window.adapters.select_adapter", return_value=_Task6SpyAdapter):
+        session_id = facade.window.attach_window(title_contains="Target")
+    # Assert
+    assert _Task6SpyAdapter.construction_count == 1
+    assert str(session_id).startswith("ses_")
+
+
+def test_facade_find_windows_default_path_on_non_real_host_raises_loud_refusal(tmp_path) -> None:
+    # Arrange
+    from unittest import mock
+
+    import pytest
+
+    from taketurn import TakeTurn
+    from taketurn.errors import CapabilityUnavailableError
+    from taketurn.window.adapters.fake import FakeWindowAdapter
+
+    facade = TakeTurn(storage_root=tmp_path)
+    # Act
+    with mock.patch("taketurn.window.adapters.select_adapter", return_value=FakeWindowAdapter):
+        with pytest.raises(CapabilityUnavailableError) as exc_info:
+            facade.window.find_windows(title_contains="Any")
+    # Assert
+    assert exc_info.value.code == "TT-090"
+    assert exc_info.value.operation == "find_windows"
+    assert exc_info.value.capability == "window_enumeration"
+    assert exc_info.value.verdict == "UNAVAILABLE"
+    assert ("FakeWindowAdapter" in exc_info.value.evidence) or (
+        "no real native" in exc_info.value.evidence
+    )
+
+
+def test_facade_attach_window_default_path_on_non_real_host_raises_loud_refusal(tmp_path) -> None:
+    # Arrange
+    from unittest import mock
+
+    import pytest
+
+    from taketurn import TakeTurn
+    from taketurn.errors import CapabilityUnavailableError
+    from taketurn.window.adapters.fake import FakeWindowAdapter
+
+    facade = TakeTurn(storage_root=tmp_path)
+    # Act
+    with mock.patch("taketurn.window.adapters.select_adapter", return_value=FakeWindowAdapter):
+        with pytest.raises(CapabilityUnavailableError) as exc_info:
+            facade.window.attach_window(title_contains="Any")
+    # Assert
+    assert exc_info.value.code == "TT-090"
+    assert exc_info.value.operation == "attach_window"
+    assert exc_info.value.capability == "window_enumeration"
+    assert exc_info.value.verdict == "UNAVAILABLE"
+
+
+def test_facade_find_windows_with_explicit_adapter_preserves_behavior(tmp_path) -> None:
+    # Arrange
+    from taketurn import TakeTurn
+    from taketurn.window.adapters.fake import FakeWindowAdapter
+
+    facade = TakeTurn(storage_root=tmp_path)
+    explicit_adapter = FakeWindowAdapter(
+        initial_windows=[_task6_info("h1", "Test One", 101), _task6_info("h2", "Test Two", 102)]  # type: ignore[arg-type]
+    )
+    # Act
+    candidates = facade.window.find_windows(title_contains="Test", adapter=explicit_adapter)
+    # Assert
+    assert len(candidates) == 2
+    assert [w.handle for w in candidates] == ["h1", "h2"]
+
+
+def test_facade_attach_window_with_explicit_adapter_preserves_behavior(tmp_path) -> None:
+    # Arrange
+    from taketurn import TakeTurn
+    from taketurn.window.adapters.fake import FakeWindowAdapter
+
+    facade = TakeTurn(storage_root=tmp_path)
+    explicit_adapter = FakeWindowAdapter(initial_windows=[_task6_info("win-unique", "Unique", 201)])  # type: ignore[arg-type]
+    # Act
+    session_id = facade.window.attach_window(title_contains="Unique", adapter=explicit_adapter)
+    # Assert
+    assert str(session_id).startswith("ses_")
+    assert facade.window._attached_handles[session_id] == "win-unique"
+
+
+def test_facade_attach_window_no_matching_windows_raises_window_not_found(tmp_path) -> None:
+    # Arrange
+    import pytest
+
+    from taketurn import TakeTurn
+    from taketurn.window.adapters.fake import FakeWindowAdapter
+
+    facade = TakeTurn(storage_root=tmp_path)
+    explicit_adapter = FakeWindowAdapter(initial_windows=[])
+    # Act & Assert
+    with pytest.raises(Exception) as exc_info:
+        facade.window.attach_window(title_contains="Missing", adapter=explicit_adapter)
+    # Assert
+    assert exc_info.value.code == "TT-010"
+    assert exc_info.value.candidate_count == 0
+
+
+def test_facade_attach_window_multiple_matching_windows_raises_window_not_found(tmp_path) -> None:
+    # Arrange
+    import pytest
+
+    from taketurn import TakeTurn
+    from taketurn.window.adapters.fake import FakeWindowAdapter
+
+    facade = TakeTurn(storage_root=tmp_path)
+    explicit_adapter = FakeWindowAdapter(
+        initial_windows=[
+            _task6_info("h1", "Ambiguous One", 301),
+            _task6_info("h2", "Ambiguous Two", 302),
+        ]  # type: ignore[arg-type]
+    )
+    # Act & Assert
+    with pytest.raises(Exception) as exc_info:
+        facade.window.attach_window(title_contains="Ambiguous", adapter=explicit_adapter)
+    # Assert
+    assert exc_info.value.code == "TT-010"
+    assert exc_info.value.candidate_count == 2
+
+
+def test_facade_attach_window_explicit_adapter_single_instantiation(tmp_path) -> None:
+    # Arrange
+    from taketurn import TakeTurn
+
+    facade = TakeTurn(storage_root=tmp_path)
+    _Task6SpyAdapter.construction_count = 0
+    explicit_spy = _Task6SpyAdapter()
+    assert _Task6SpyAdapter.construction_count == 1
+    # Act
+    session_id = facade.window.attach_window(title_contains="Target", adapter=explicit_spy)  # type: ignore[arg-type]
+    # Assert
+    assert _Task6SpyAdapter.construction_count == 1
+    assert str(session_id).startswith("ses_")
