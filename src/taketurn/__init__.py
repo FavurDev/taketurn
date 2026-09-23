@@ -657,6 +657,157 @@ class ObserveFacade:
         return _parse_bounds_value(result)
 
 
+class InstrumentFacade:
+    """Synchronous instrument namespace bridging to InstrumentService."""
+
+    def __init__(self, taketurn: TakeTurn) -> None:
+        """Bind the facade to its owning TakeTurn composition root.
+
+        Args:
+            taketurn: Owning facade providing sessions, coordinator, and runtime.
+        """
+        from taketurn.instrument.service import InstrumentService
+
+        self._tt = taketurn
+        self._service = InstrumentService(
+            sessions=taketurn._sessions,
+            coordinator=taketurn._coordinator,
+            runtime=taketurn._runtime,
+        )
+
+    def attach_mcp(
+        self,
+        session_id: SessionId | str,
+        endpoint: Any = None,
+        provider: Any = None,
+        timeout_ms: int = 5000,
+    ) -> Any:
+        """Attach an MCP provider to a session.
+
+        Args:
+            session_id: Session to instrument.
+            endpoint: Optional endpoint value.
+            provider: Explicit provider instance.
+            timeout_ms: Per-call timeout in milliseconds.
+
+        Returns:
+            The negotiated ProviderHandshake.
+        """
+        return self._tt._runtime.run(
+            self._service.attach_mcp(
+                session_id, endpoint=endpoint, provider=provider, timeout_ms=timeout_ms
+            )
+        )
+
+    def list_tools(
+        self,
+        session_id: SessionId | str,
+        instrument: str | None = None,
+        timeout_ms: int = 5000,
+    ) -> Any:
+        """List tools through the bound provider.
+
+        Args:
+            session_id: Session whose tools to list.
+            instrument: Explicit kind, or None to infer.
+            timeout_ms: Per-call timeout in milliseconds.
+
+        Returns:
+            Tuple of normalized tool descriptors.
+        """
+        return self._tt._runtime.run(
+            self._service.list_tools(session_id, instrument=instrument, timeout_ms=timeout_ms)
+        )
+
+    def call(
+        self,
+        session_id: SessionId | str,
+        name: str,
+        arguments: Mapping[str, object] | None = None,
+        instrument: str | None = None,
+        timeout_ms: int = 5000,
+        timing: OperationTiming | None = None,
+        raise_on_error: bool = False,
+    ) -> Any:
+        """Invoke a tool through the bound provider.
+
+        Args:
+            session_id: Session owning the binding.
+            name: Tool name to invoke.
+            arguments: JSON-compatible tool arguments.
+            instrument: Explicit kind, or None to infer.
+            timeout_ms: Per-call timeout in milliseconds.
+            timing: Optional operation timing contract.
+            raise_on_error: When True, raise ToolCallFailedError on tool error.
+
+        Returns:
+            Normalized ToolResult.
+        """
+        args: Mapping[str, object] = arguments if arguments is not None else {}
+        return self._tt._runtime.run(
+            self._service.call(
+                session_id,
+                name,
+                args,  # type: ignore[arg-type]
+                instrument=instrument,
+                timeout_ms=timeout_ms,
+                timing=timing,
+                raise_on_error=raise_on_error,
+            )
+        )
+
+    def list_resources(
+        self,
+        session_id: SessionId | str,
+        instrument: str | None = None,
+        timeout_ms: int = 5000,
+    ) -> Any:
+        """List resources through the bound provider.
+
+        Args:
+            session_id: Session whose resources to list.
+            instrument: Explicit kind, or None to infer.
+            timeout_ms: Per-call timeout in milliseconds.
+
+        Returns:
+            Tuple of normalized resource descriptors.
+        """
+        return self._tt._runtime.run(
+            self._service.list_resources(session_id, instrument=instrument, timeout_ms=timeout_ms)
+        )
+
+    def read(
+        self,
+        session_id: SessionId | str,
+        uri: str,
+        instrument: str | None = None,
+        timeout_ms: int = 5000,
+    ) -> Any:
+        """Read a resource through the bound provider.
+
+        Args:
+            session_id: Session owning the binding.
+            uri: Resource URI to read.
+            instrument: Explicit kind, or None to infer.
+            timeout_ms: Per-call timeout in milliseconds.
+
+        Returns:
+            Normalized ResourceContent.
+        """
+        return self._tt._runtime.run(
+            self._service.read(session_id, uri=uri, instrument=instrument, timeout_ms=timeout_ms)
+        )
+
+    def detach(self, session_id: SessionId | str, instrument: str | None = None) -> None:
+        """Idempotently detach bindings and close providers.
+
+        Args:
+            session_id: Session to detach from.
+            instrument: Explicit kind, or None to detach all.
+        """
+        return self._tt._runtime.run(self._service.detach(session_id, instrument=instrument))
+
+
 class TakeTurn:
     """Public facade and composition root for Milestone M1."""
 
@@ -708,6 +859,7 @@ class TakeTurn:
         self._window_registries: dict[SessionId, Any] = {}
         self._window = WindowFacade(self)
         self._observe = ObserveFacade(self)
+        self._instrument = InstrumentFacade(self)
 
     @property
     def config(self) -> RuntimeConfig:
@@ -754,6 +906,15 @@ class TakeTurn:
         """
         return self._observe
 
+    @property
+    def instrument(self) -> InstrumentFacade:
+        """Return the instrumentation namespace for this facade.
+
+        Returns:
+            The InstrumentFacade bridging to InstrumentService.
+        """
+        return self._instrument
+
     def shutdown(self) -> None:
         """Idempotently stop the runtime loop thread without closing sessions."""
         if hasattr(self, "_runtime") and self._runtime is not None:
@@ -764,6 +925,7 @@ __all__: list[str] = [
     "TakeTurn",
     "WindowFacade",
     "ObserveFacade",
+    "InstrumentFacade",
     "__version__",
     "RuntimeConfig",
     "StorageManager",

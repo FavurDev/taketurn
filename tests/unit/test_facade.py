@@ -59,9 +59,10 @@ def test_facade_absent_namespaces_raise_attribute_error(tmp_path: Path) -> None:
     # .capabilities, and .config, and Task 5 wired the capabilities property.
     # Note: 'window' and 'observe' are excluded because Phase 3 Sprint 4 Task 3
     # landed them as sanctioned namespaces (WindowFacade/ObserveFacade).
+    # Phase 5 Sprint 1 Task 5: 'instrument' is now a real namespace
+    # (InstrumentFacade), so it is excluded from the absent list (additive only).
     absent_namespaces = [
         "sessions",
-        "instrument",
         "runs",
         "regression",
     ]
@@ -78,10 +79,13 @@ def test_facade_all_export_consistency() -> None:
     # Arrange
     import taketurn
 
+    # Phase 5 Sprint 1 Task 5: 'InstrumentFacade' added to the facade __all__
+    # (additive only — all pre-existing expected names retained).
     expected_exports = {
         "TakeTurn",
         "WindowFacade",
         "ObserveFacade",
+        "InstrumentFacade",
         "__version__",
         "RuntimeConfig",
         "StorageManager",

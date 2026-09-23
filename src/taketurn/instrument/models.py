@@ -9,11 +9,15 @@ hand-written versioned serializers.
 
 from __future__ import annotations
 
+import shlex
 from collections.abc import Mapping
 from dataclasses import dataclass, field
-from typing import Literal, Union
+from typing import TYPE_CHECKING, Literal, Union
 
 from taketurn.errors import SchemaVersionError
+
+if TYPE_CHECKING:
+    from taketurn.models import ConnectionDefinition
 
 JsonValue = None | bool | int | float | str | list["JsonValue"] | dict[str, "JsonValue"]
 JsonObject = Union[dict[str, JsonValue]]
@@ -306,3 +310,153 @@ class ProviderHandshake:
             sdk_version=sdk_version,
             schema_version=schema_ver,
         )
+
+
+@dataclass(frozen=True)
+class HttpEndpoint:
+    """Streamable HTTP MCP endpoint with reference-only headers."""
+
+    url: str
+    allow_remote: bool = False
+    headers_ref: str | None = None
+    schema_version: int = 1
+
+    def __post_init__(self) -> None:
+        """Validate url and headers_ref contracts."""
+        if not isinstance(self.url, str) or not self.url.strip():
+            raise ValueError("url must be a non-empty string")
+        if self.headers_ref is not None and not isinstance(self.headers_ref, str):
+            raise ValueError("headers_ref must be a string or None")
+
+    def to_dict(self) -> dict[str, object]:
+        """Serialize including schema_version and transport tag."""
+        return {
+            "schema_version": self.schema_version,
+            "transport": "streamable_http",
+            "url": self.url,
+            "allow_remote": self.allow_remote,
+            "headers_ref": self.headers_ref,
+        }
+
+    @classmethod
+    def from_dict(cls, payload: Mapping[str, object]) -> HttpEndpoint:
+        """Parse an HttpEndpoint with version and type contracts."""
+        if not isinstance(payload, Mapping):
+            raise ValueError("payload must be a mapping")
+        schema_ver = _require_schema_version(payload, 1)
+        url = payload.get("url")
+        if not isinstance(url, str) or not url.strip():
+            raise ValueError("url must be a non-empty string")
+        allow_remote = payload.get("allow_remote", False)
+        if not isinstance(allow_remote, bool):
+            raise ValueError("allow_remote must be a boolean")
+        headers_ref = payload.get("headers_ref")
+        if headers_ref is not None and not isinstance(headers_ref, str):
+            raise ValueError("headers_ref must be a string or None")
+        return HttpEndpoint(
+            url=url, allow_remote=allow_remote, headers_ref=headers_ref, schema_version=schema_ver
+        )
+
+
+@dataclass(frozen=True)
+class StdioEndpoint:
+    """Stdio subprocess MCP endpoint with command vector."""
+
+    command: tuple[str, ...]
+    cwd: str | None = None
+    env: dict[str, str] | None = None
+    schema_version: int = 1
+
+    def __post_init__(self) -> None:
+        """Validate command, cwd, and env contracts."""
+        if not isinstance(self.command, tuple) or not self.command:
+            raise ValueError("command must be a non-empty tuple of strings")
+        for token in self.command:
+            if not isinstance(token, str) or not token.strip():
+                raise ValueError("command must not be empty")
+        if self.cwd is not None and not isinstance(self.cwd, str):
+            raise ValueError("cwd must be a string or None")
+        if self.env is not None:
+            if not isinstance(self.env, dict):
+                raise ValueError("env must be a mapping or None")
+            for key, value in self.env.items():
+                if not isinstance(key, str) or not isinstance(value, str):
+                    raise ValueError("env must be a mapping or None")
+
+    def to_dict(self) -> dict[str, object]:
+        """Serialize including schema_version and transport tag."""
+        return {
+            "schema_version": self.schema_version,
+            "transport": "stdio",
+            "command": list(self.command),
+            "cwd": self.cwd,
+            "env": dict(self.env) if self.env is not None else None,
+        }
+
+    @classmethod
+    def from_dict(cls, payload: Mapping[str, object]) -> StdioEndpoint:
+        """Parse a StdioEndpoint with version and type contracts."""
+        if not isinstance(payload, Mapping):
+            raise ValueError("payload must be a mapping")
+        schema_ver = _require_schema_version(payload, 1)
+        raw_command = payload.get("command")
+        if not isinstance(raw_command, (list, tuple)) or not raw_command:
+            raise ValueError("command must not be empty")
+        parsed = tuple(raw_command)
+        for token in parsed:
+            if not isinstance(token, str) or not token.strip():
+                raise ValueError("command must not be empty")
+        cwd = payload.get("cwd")
+        if cwd is not None and not isinstance(cwd, str):
+            raise ValueError("cwd must be a string or None")
+        env_raw = payload.get("env")
+        env: dict[str, str] | None = None
+        if env_raw is not None:
+            if not isinstance(env_raw, Mapping):
+                raise ValueError("env must be a mapping or None")
+            env = {}
+            for key, value in env_raw.items():
+                if not isinstance(key, str) or not isinstance(value, str):
+                    raise ValueError("env must be a mapping or None")
+                env[key] = value
+        return StdioEndpoint(command=parsed, cwd=cwd, env=env, schema_version=schema_ver)
+
+
+McpEndpointUnion = Union[HttpEndpoint, StdioEndpoint]
+
+
+class McpEndpoint:
+    """Tagged-union namespace for MCP endpoint variants."""
+
+    @staticmethod
+    def from_definition(definition: ConnectionDefinition) -> McpEndpointUnion:
+        """Build an endpoint value object from a ConnectionDefinition.
+
+        Args:
+            definition: Persisted connection definition record.
+
+        Returns:
+            HttpEndpoint for streamable_http, StdioEndpoint for stdio.
+
+        Raises:
+            ValueError: If the transport is unsupported or stdio command is empty.
+        """
+        transport = definition.transport
+        if transport == "streamable_http":
+            return HttpEndpoint(
+                url=definition.endpoint,
+                allow_remote=bool(definition.allow_remote),
+                headers_ref=definition.secret_ref,
+            )
+        if transport == "stdio":
+            raw = definition.endpoint
+            if not isinstance(raw, str) or not raw.strip():
+                raise ValueError("command must not be empty")
+            tokens = shlex.split(raw)
+            if not tokens:
+                raise ValueError("command must not be empty")
+            return StdioEndpoint(command=tuple(tokens))
+        raise ValueError(f"unsupported transport '{transport}'")
+
+
+McpEndpointAlias = Union[HttpEndpoint, StdioEndpoint]

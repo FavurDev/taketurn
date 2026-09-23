@@ -339,6 +339,8 @@ def test_no_external_imports_in_models() -> None:
     assert not re.search(r"(?m)^\s*(import|from)\s+websockets\b", text)
     assert not re.search(r"(?m)^\s*(import|from)\s+pydantic\b", text)
     for name in imported:
+        # Phase 5 Sprint 1 Task 5: 'shlex' is an allowed stdlib import — used by
+        # mcp_endpoint_from_definition for stdio command parsing (additive only).
         assert name == "taketurn" or name in (
             "__future__",
             "dataclasses",
@@ -349,4 +351,5 @@ def test_no_external_imports_in_models() -> None:
             "abc",
             "enum",
             "sys",
+            "shlex",
         ), f"unexpected import {name}"
