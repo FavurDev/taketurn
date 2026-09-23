@@ -14,6 +14,9 @@ function bodies.
 # - Phase 4 Sprint 1 Task 5: Created via move-only split of windows.py.
 """
 
+# CHANGELOG:
+# - Phase 4 Sprint 3 Task 3: TD-404/405/406 polish with dispatch-equivalence tests (5f23c5e).
+
 from __future__ import annotations
 
 from collections.abc import Callable

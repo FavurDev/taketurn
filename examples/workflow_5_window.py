@@ -1,5 +1,8 @@
 """Workflow 5: facade-only window input and observation example."""
 
+# CHANGELOG:
+# - Phase 4 Sprint 3 Task 4: Rewrote facade-only; vendored adapter double removed (55ea3a4).
+
 from __future__ import annotations
 
 import sys

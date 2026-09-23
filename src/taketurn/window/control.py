@@ -15,6 +15,7 @@ Public interface:
 
 # CHANGELOG:
 # - Phase 3 Sprint 2 Task 4: Created WindowController with 14 control verbs.
+# - Phase 4 Sprint 3 Task 3: AC-6 type_text honesty -- newline/CR map to ENTER, TAB dispatched (5f23c5e).
 
 from __future__ import annotations
 

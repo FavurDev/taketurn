@@ -19,6 +19,7 @@ Public interface:
 
 # CHANGELOG:
 # - Phase 4 Sprint 3 Task 1: Created Spike D multi-session concurrency harness (D1-D6).
+# - Phase 4 Sprint 3 Task 2: Fixed 4 MEDIUM findings; recorded six CONFIRMED D1-D6 verdicts (97542d8).
 
 from __future__ import annotations
 

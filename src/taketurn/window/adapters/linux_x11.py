@@ -12,6 +12,7 @@ without X11.
 
 # CHANGELOG:
 # - Phase 3 Sprint 4 Task 1: Created LinuxX11Adapter over lazy guarded ctypes.
+# - Phase 4 Sprint 3 Task 3: AC-6 command verbs raise TT-090 off-Linux with rerun strings (5f23c5e).
 
 from __future__ import annotations
 
