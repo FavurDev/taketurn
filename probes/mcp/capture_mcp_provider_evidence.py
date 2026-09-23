@@ -133,6 +133,11 @@ async def _verify_four_operations(session: ClientSession) -> dict[str, str]:
 
 
 def _free_port() -> int:
+    """Return an available loopback TCP port.
+
+    Returns:
+        Free port number bound momentarily on 127.0.0.1.
+    """
     sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     try:
         sock.bind(("127.0.0.1", 0))
@@ -154,6 +159,12 @@ async def _wait_http_ready(host: str, port: int, timeout_s: float = 10.0) -> boo
 
 
 async def _capture_http() -> dict[str, object]:
+    """Capture live evidence over Streamable HTTP against the loopback fixture.
+
+    Returns:
+        Evidence mapping with provider, transport, endpoint, revision,
+        verified operations, fingerprints, and timestamp.
+    """
     subprocess = __import__("subprocess")
     port = _free_port()
     proc = subprocess.Popen(
@@ -203,6 +214,12 @@ async def _capture_http() -> dict[str, object]:
 
 
 async def _capture_stdio() -> dict[str, object]:
+    """Capture live evidence over stdio against the loopback fixture.
+
+    Returns:
+        Evidence mapping with provider, transport, command, revision,
+        verified operations, fingerprints, and timestamp.
+    """
     command = [
         sys.executable,
         "-u",

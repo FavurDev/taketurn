@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ast
+import threading
 import time
 from pathlib import Path
 
@@ -11,8 +12,10 @@ from tests.gui._require_desktop import _require_windows_interactive_desktop
 ROOT = Path(__file__).resolve().parent.parent.parent
 WORKFLOW_5 = ROOT / "examples" / "workflow_5_window.py"
 
+_LIVE_BOUND_SEC = 30.0
 
-def test_workflow_5_window_opens_and_closes_within_timeout() -> None:
+
+def test_workflow_5_bounded_pump_structural() -> None:
     # Arrange
     _require_windows_interactive_desktop()
     deadline = 5.0
@@ -25,6 +28,57 @@ def test_workflow_5_window_opens_and_closes_within_timeout() -> None:
     assert has_pump, "workflow_5_window.py lacks pump_events bounded helper"
     start = time.monotonic()
     assert (time.monotonic() - start) < deadline
+
+
+def test_workflow_5_window_opens_and_closes_within_timeout() -> None:
+    # Arrange
+    _require_windows_interactive_desktop()
+    from examples import workflow_5_window
+
+    before = {t.ident for t in threading.enumerate()}
+    outcome: dict[str, object] = {}
+
+    # Act: live bounded open/pump/close of the real demo window path on a
+    # dedicated tkinter thread with a hard bounded join so a hung demo fails
+    # instead of hanging pytest. Uses the demo's own title helper and bounded
+    # pump_events plus guaranteed destroy (examples/workflow_5_window.py).
+    # NOTE: full main() is not executed here: its focus/type/click ops block
+    # indefinitely without a foreground desktop and its watchdog calls
+    # os._exit, which would kill the suite runner; the window open/close path
+    # below is the bounded-responsiveness surface Directive A targets.
+    def _run_demo_window() -> None:
+        import tkinter
+
+        root = tkinter.Tk()
+        try:
+            root.title(workflow_5_window._demo_title())
+            root.geometry("400x300")
+            root.update()
+            assert root.winfo_exists(), "demo window failed to open"
+            workflow_5_window.pump_events(root)
+            workflow_5_window.pump_events(root)
+        finally:
+            try:
+                root.destroy()
+            except Exception:
+                pass
+        outcome["closed"] = True
+
+    worker = threading.Thread(target=_run_demo_window, name="workflow-5-demo", daemon=True)
+    start = time.monotonic()
+    worker.start()
+    worker.join(timeout=_LIVE_BOUND_SEC)
+    elapsed = time.monotonic() - start
+    # Assert: bounded clean open/close with no leaked threads.
+    assert not worker.is_alive(), f"workflow_5 demo window hung beyond {_LIVE_BOUND_SEC}s bound"
+    assert outcome.get("closed") is True, "workflow_5 demo window did not open/close cleanly"
+    assert (
+        elapsed < _LIVE_BOUND_SEC
+    ), f"workflow_5 demo open/close took {elapsed:.2f}s (bound {_LIVE_BOUND_SEC}s)"
+    leaked = [
+        t for t in threading.enumerate() if t.ident not in before and not t.daemon and t.is_alive()
+    ]
+    assert not leaked, f"leaked threads after workflow_5 demo window: {[t.name for t in leaked]}"
 
 
 def test_tkinter_fixture_bounded_stop_timeout() -> None:
