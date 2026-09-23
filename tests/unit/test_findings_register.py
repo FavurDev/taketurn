@@ -62,6 +62,48 @@ EXPECTED_VERDICTS = {
     "D6-fifo-queue-wait": "CONFIRMED",
 }
 
+EXPECTED_ROW_COUNT = 21
+
+EXPECTED_FINDING_IDS = {
+    "F-A1",
+    "F-A2",
+    "F-B1",
+    "F-B2",
+    "F-B3",
+    "F-C1",
+    "F-C2",
+    "F-C3",
+    "F-C4",
+    "F-C5",
+    "F-D1",
+    "F-D2",
+    "F-D3",
+    "F-D4",
+    "F-D5",
+    "F-D6",
+    "F-C1-tool-discovery",
+    "F-C2-tool-call",
+    "F-C3-resource-list",
+    "F-C4-resource-read",
+    "F-C5-unadvertised-capability",
+}
+
+REFRESHED_FINDING_IDS = {
+    "F-C1-tool-discovery",
+    "F-C2-tool-call",
+    "F-C3-resource-list",
+    "F-C4-resource-read",
+    "F-C5-unadvertised-capability",
+}
+
+REFRESHED_QUESTION_IDS = {
+    "C1-tool-discovery",
+    "C2-tool-call",
+    "C3-resource-list",
+    "C4-resource-read",
+    "C5-unadvertised-capability",
+}
+
 ALLOWED_PHASES = {"none", "Phase 5", "Phase 6", "Phase 7", "Phase 10"}
 PATH_RE = re.compile(r"(probes/spikes/reports/[^\s,;|]+|visual-proof/[^\s,;|]+)")
 
@@ -106,7 +148,7 @@ def test_ut_4_1_row_count_equals_16() -> None:
     # Act
     count = len(findings)
     # Assert
-    assert count == 16, f"expected 16 rows, got {count}"
+    assert count == EXPECTED_ROW_COUNT, f"expected {EXPECTED_ROW_COUNT} rows, got {count}"
 
 
 def test_ut_4_2_question_id_uniqueness() -> None:
@@ -114,10 +156,14 @@ def test_ut_4_2_question_id_uniqueness() -> None:
     findings = load_findings_register()
     # Act
     question_ids = [str(r["source_question_id"]) for r in findings]
+    finding_ids = [str(r["finding_id"]) for r in findings]
     # Assert
-    assert len(question_ids) == 16
-    assert len(set(question_ids)) == 16, f"duplicates: {question_ids}"
+    assert len(question_ids) == EXPECTED_ROW_COUNT
+    assert len(finding_ids) == EXPECTED_ROW_COUNT
+    assert len(set(finding_ids)) == EXPECTED_ROW_COUNT, f"duplicate finding_id: {finding_ids}"
+    assert set(finding_ids) == EXPECTED_FINDING_IDS
     assert set(question_ids) == EXPECTED_IDS
+    assert len(set(question_ids)) == len(EXPECTED_IDS)
 
 
 def test_ut_4_3_no_empty_mandatory_fields() -> None:
@@ -240,6 +286,28 @@ def test_open_questions_and_scout_items() -> None:
     assert "UNSETTLED" in text
     assert "Phase 5" in text and "Phase 6" in text
     assert "Phase 7" in text
+
+
+def test_ut_4_10_phase5_refresh_rows() -> None:
+    # Arrange
+    findings = load_findings_register()
+    by_fid = {str(r["finding_id"]): r for r in findings}
+    # Act / Assert
+    assert REFRESHED_FINDING_IDS <= set(
+        by_fid
+    ), f"missing refresh rows: {REFRESHED_FINDING_IDS - set(by_fid)}"
+    for fid in sorted(REFRESHED_FINDING_IDS):
+        row = by_fid[fid]
+        qid = str(row["source_question_id"])
+        assert qid in REFRESHED_QUESTION_IDS, f"unexpected qid {qid} for {fid}"
+        assert str(row["verdict"]) == "BLOCKED", f"refresh verdict mismatch for {fid}"
+        assert row["phase5_input"] is True, f"{fid} must be phase5_input True"
+        assert str(row["absorbing_phase"]) == "Phase 5", f"{fid} must absorb in Phase 5"
+        assert str(row["contract_change"]).strip(), f"empty contract_change in {fid}"
+        refs = PATH_RE.findall(str(row["evidence_summary"]))
+        assert refs, f"no evidence path in {fid}"
+        for ref in refs:
+            assert (ROOT / ref).is_file(), f"missing evidence file: {ref}"
 
 
 def test_debt_allocation_and_deferrals() -> None:
