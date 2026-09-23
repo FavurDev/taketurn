@@ -22,20 +22,38 @@ from typing import Any
 
 from mcp import types
 from mcp.server import Server
+from mcp.shared.exceptions import MCPError
 from mcp.types.version import HANDSHAKE_PROTOCOL_VERSIONS
 
+
+class _UnknownResourceError(MCPError, ValueError):
+    """MCPError that is also a ValueError so the URI message survives the wire."""
+
+    def __init__(self, message: str) -> None:
+        MCPError.__init__(self, code=-32603, message=message)
+        ValueError.__init__(self, message)
+
+
 CURRENT_REVISION = "2026-07-28"
-ALLOWED_REVISIONS = frozenset([CURRENT_REVISION, *HANDSHAKE_PROTOCOL_VERSIONS])
+CAPPED_REVISION = "2025-11-25"
+DEFAULT_FIXED_TIMESTAMP = "2026-07-28T00:00:00Z"
+ALLOWED_REVISIONS = frozenset([CURRENT_REVISION, CAPPED_REVISION, *HANDSHAKE_PROTOCOL_VERSIONS])
 SERVER_NAME = "taketurn-mcp-fixture-server"
 RESOURCE_URI = "fixture://info"
 
 
-def create_fixture_server(target_revision: str) -> Server:
+def create_fixture_server(
+    target_revision: str,
+    unadvertised_capability: str | None = None,
+    fixed_timestamp: str | None = "2026-07-28T00:00:00Z",
+) -> Server:
     """Build the fixture Server presenting target_revision.
 
     Args:
-        target_revision: MCP protocol revision the server presents
-            (CURRENT_REVISION or OLDER_REVISION).
+        target_revision: MCP protocol revision the server presents.
+        unadvertised_capability: Capability to omit from advertisement/handlers.
+        fixed_timestamp: Deterministic timestamp for echo tool output, or None
+            for live UTC time.
 
     Returns:
         Configured Server with echo_tool, fixture://info resource,
@@ -43,20 +61,26 @@ def create_fixture_server(target_revision: str) -> Server:
     """
 
     async def handle_list_tools(ctx: Any, params: Any) -> types.ListToolsResult:
+        if unadvertised_capability == "tools":
+            return types.ListToolsResult(tools=[])
         return types.ListToolsResult(
             tools=[
                 types.Tool(
                     name="echo_tool",
                     description="Echoes input back with timestamp and structuredContent",
-                    inputSchema={
+                    input_schema={
                         "type": "object",
                         "properties": {
                             "message": {
                                 "type": "string",
                                 "description": "Text message to echo",
                             },
+                            "text": {
+                                "type": "string",
+                                "description": "Alternative text message to echo",
+                            },
                         },
-                        "required": ["message"],
+                        "required": [],
                     },
                 )
             ]
@@ -65,15 +89,19 @@ def create_fixture_server(target_revision: str) -> Server:
     async def handle_call_tool(ctx: Any, params: Any) -> Any:
         name = params.name
         arguments = params.arguments or {}
-        if name != "echo_tool":
+        if name not in ("echo_tool", "echo") or unadvertised_capability == "tools":
             return types.CallToolResult(
-                isError=True,
+                is_error=True,
                 content=[types.TextContent(type="text", text=f"Unknown tool: {name}")],
             )
-        message = arguments.get("message") or ""
-        timestamp = datetime.now(timezone.utc).isoformat()
+        message = arguments.get("text") or arguments.get("message") or ""
+        if fixed_timestamp is not None:
+            timestamp = fixed_timestamp
+        else:
+            timestamp = datetime.now(timezone.utc).isoformat()
         return types.CallToolResult(
-            structuredContent={
+            is_error=False,
+            structured_content={
                 "echo": message,
                 "timestamp": timestamp,
                 "length": len(message),
@@ -85,21 +113,23 @@ def create_fixture_server(target_revision: str) -> Server:
         )
 
     async def handle_list_resources(ctx: Any, params: Any) -> types.ListResourcesResult:
+        if unadvertised_capability == "resources":
+            return types.ListResourcesResult(resources=[])
         return types.ListResourcesResult(
             resources=[
                 types.Resource(
                     uri=RESOURCE_URI,
                     name="Fixture Server Info",
                     description="Diagnostic information about the running fixture server",
-                    mimeType="application/json",
+                    mime_type="application/json",
                 )
             ]
         )
 
     async def handle_read_resource(ctx: Any, params: Any) -> types.ReadResourceResult:
         uri = str(params.uri)
-        if uri != RESOURCE_URI:
-            raise ValueError(f"Unknown resource URI: {uri}")
+        if unadvertised_capability == "resources" or uri != RESOURCE_URI:
+            raise _UnknownResourceError(f"Unknown resource URI: {uri}")
         payload = {
             "server": SERVER_NAME,
             "target_revision": target_revision,
@@ -110,7 +140,7 @@ def create_fixture_server(target_revision: str) -> Server:
             contents=[
                 types.TextResourceContents(
                     uri=RESOURCE_URI,
-                    mimeType="application/json",
+                    mime_type="application/json",
                     text=json.dumps(payload),
                 )
             ]
@@ -124,7 +154,7 @@ def create_fixture_server(target_revision: str) -> Server:
         on_read_resource=handle_read_resource,
     )
 
-    if target_revision in HANDSHAKE_PROTOCOL_VERSIONS:
+    if target_revision in HANDSHAKE_PROTOCOL_VERSIONS or target_revision == "2025-11-25":
 
         async def custom_discover_handler(ctx: Any, params: Any) -> types.DiscoverResult:
             return types.DiscoverResult(
@@ -156,7 +186,8 @@ def parse_arguments(args: list[str] | None = None) -> argparse.Namespace:
         args: Optional argv list for testing; defaults to sys.argv.
 
     Returns:
-        Parsed namespace with revision, transport, and port fields.
+        Parsed namespace with revision, transport, port, unadvertised-capability,
+            and fixed-timestamp fields.
 
     Raises:
         SystemExit: Exit code 2 when revision or port is invalid.
@@ -180,6 +211,19 @@ def parse_arguments(args: list[str] | None = None) -> argparse.Namespace:
         type=int,
         default=8000,
         help="Port for streamable-http transport on 127.0.0.1",
+    )
+    parser.add_argument(
+        "--unadvertised-capability",
+        type=str,
+        choices=["none", "resources", "tools"],
+        default="none",
+        help="Capability to omit from advertisement/handlers",
+    )
+    parser.add_argument(
+        "--fixed-timestamp",
+        type=str,
+        default=DEFAULT_FIXED_TIMESTAMP,
+        help="Fixed ISO-8601 timestamp for deterministic echo output",
     )
     parsed = parser.parse_args(args)
     if parsed.revision not in ALLOWED_REVISIONS:
@@ -233,7 +277,14 @@ def run_streamable_http_transport(server: Server, target_revision: str, port: in
 def main(cli_args: list[str] | None = None) -> None:
     """Parse args, build the server, and run the selected transport."""
     config = parse_arguments(cli_args)
-    server = create_fixture_server(config.revision)
+    unadvertised = config.unadvertised_capability
+    if unadvertised == "none":
+        unadvertised = None
+    server = create_fixture_server(
+        config.revision,
+        unadvertised_capability=unadvertised,
+        fixed_timestamp=config.fixed_timestamp,
+    )
     if config.transport == "stdio":
         asyncio.run(run_stdio_transport(server, config.revision))
     elif config.transport == "streamable-http":
