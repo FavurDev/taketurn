@@ -1,0 +1,1 @@
+{"language": "java", "build": ["javac", "App.java"], "run": ["java", "App"]}
