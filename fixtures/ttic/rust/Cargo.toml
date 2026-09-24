@@ -1,0 +1,17 @@
+[package]
+name = "rust_ttic_fixture"
+version = "1.0.0"
+edition = "2021"
+
+[[bin]]
+name = "rust_ttic_fixture"
+path = "src/main.rs"
+
+[dependencies]
+tungstenite = "0.24"
+serde_json = "1.0"
+
+[profile.release]
+# Strip symbols so the linked binary does not embed absolute workspace
+# paths (keeps build output free of project-path strings).
+strip = true
