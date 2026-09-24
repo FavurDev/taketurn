@@ -1,4 +1,4 @@
-"""TakeTurn typed exception taxonomy (TT-001, TT-010..TT-014, TT-070..TT-073, TT-080..TT-083, TT-090, TT-100..TT-101, TT-110..TT-111, TT-130..TT-139).
+"""TakeTurn typed exception taxonomy (TT-001, TT-010..TT-014, TT-070..TT-073, TT-080..TT-083, TT-090, TT-100..TT-101, TT-110..TT-111, TT-120..TT-126, TT-130..TT-139).
 
 Leaf module: imports standard library only; nothing from taketurn.
 """
@@ -22,6 +22,11 @@ Leaf module: imports standard library only; nothing from taketurn.
 #   TticAuthRejectedError TT-134, ProtocolViolationError TT-135,
 #   PayloadTooLargeError TT-136, InstrumentTimeoutError TT-137,
 #   ToolCallFailedError TT-138, CapabilityNotAdvertisedError TT-139).
+# - Phase 6 Sprint 1 Task 4: Added sequence error band (SequenceError base,
+#   QueueWaitTimeoutError TT-120, StepLimitExceededError TT-121,
+#   NestedCaptureError TT-122, RuntimeLimitExceededError TT-123,
+#   InvalidOperationError TT-124, SequenceStepError TT-125,
+#   EvidenceWriteError TT-126; TT-127..TT-129 reserved for Phase 7).
 
 from __future__ import annotations
 
@@ -703,4 +708,222 @@ class CapabilityNotAdvertisedError(InstrumentationError):
             msg = f"Capability '{capability}' not advertised by provider '{provider}' for operation '{operation}'"
         else:
             msg = f"Capability '{capability}' not advertised by provider '{provider}'"
+        super().__init__(msg)
+
+
+class SequenceError(TakeTurnError):
+    """Shared intermediate base for the TT-120..TT-129 sequence band."""
+
+    def __init__(self, message: str = "Sequence error occurred") -> None:
+        """Initialise with a diagnostic message.
+
+        Args:
+            message: Human-readable explanation.
+        """
+        super().__init__(message)
+
+
+class QueueWaitTimeoutError(SequenceError):
+    """Raised when an interaction wait on the target lock exceeds the deadline."""
+
+    code: ClassVar[str] = "TT-120"
+
+    def __init__(
+        self,
+        waited_ms: float | int,
+        limit_ms: int,
+        target_key: str,
+        result: object | None = None,
+    ) -> None:
+        """Initialise with queue-wait timeout diagnostics.
+
+        Args:
+            waited_ms: Time waited in milliseconds.
+            limit_ms: Wait limit in milliseconds.
+            target_key: Interaction target lock key.
+            result: Optional partial result.
+        """
+        self.waited_ms: float | int = waited_ms
+        self.limit_ms: int = limit_ms
+        self.target_key: str = target_key
+        self.result: object | None = result
+        msg = f"Queue wait timed out after {waited_ms} ms (limit: {limit_ms} ms) for target key '{target_key}'"
+        super().__init__(msg)
+
+
+class StepLimitExceededError(SequenceError):
+    """Raised when the operation count exceeds the interaction limit."""
+
+    code: ClassVar[str] = "TT-121"
+
+    def __init__(self, count: int, max_steps: int) -> None:
+        """Initialise with step-count diagnostics.
+
+        Args:
+            count: Number of captured operations.
+            max_steps: Maximum allowed steps.
+        """
+        self.count: int = count
+        self.max_steps: int = max_steps
+        msg = f"Interaction step count {count} exceeds maximum allowed steps {max_steps}"
+        super().__init__(msg)
+
+
+class NestedCaptureError(SequenceError):
+    """Raised when a second builder is opened on a session with an active builder."""
+
+    code: ClassVar[str] = "TT-122"
+
+    def __init__(self, session_id: str) -> None:
+        """Initialise with the session identifier.
+
+        Args:
+            session_id: Session identifier with an active builder.
+        """
+        self.session_id: str = session_id
+        msg = f"Nested capture rejected: session '{session_id}' already has an active interaction builder open"
+        super().__init__(msg)
+
+
+class RuntimeLimitExceededError(SequenceError):
+    """Raised at an operation boundary when the execution deadline has passed."""
+
+    code: ClassVar[str] = "TT-123"
+
+    def __init__(
+        self,
+        operation_id: str,
+        index: int,
+        elapsed_ms: float | int,
+        limit_ms: int,
+        result: object | None = None,
+    ) -> None:
+        """Initialise with runtime-limit diagnostics.
+
+        Args:
+            operation_id: Operation identifier at the boundary.
+            index: Operation index.
+            elapsed_ms: Elapsed time in milliseconds.
+            limit_ms: Runtime limit in milliseconds.
+            result: Optional partial result.
+        """
+        self.operation_id: str = operation_id
+        self.index: int = index
+        self.elapsed_ms: float | int = elapsed_ms
+        self.limit_ms: int = limit_ms
+        self.result: object | None = result
+        msg = (
+            f"Runtime limit exceeded at operation '{operation_id}' (index {index}): "
+            f"elapsed {elapsed_ms} ms reached limit {limit_ms} ms"
+        )
+        super().__init__(msg)
+
+
+class InvalidOperationError(SequenceError):
+    """Raised when an operation definition is invalid or unmapped."""
+
+    code: ClassVar[str] = "TT-124"
+
+    def __init__(
+        self,
+        message: str,
+        operation_id: str | None = None,
+        family: str | None = None,
+        verb: str | None = None,
+        details: object | None = None,
+    ) -> None:
+        """Initialise with operation diagnostics.
+
+        Args:
+            message: Human-readable explanation.
+            operation_id: Operation identifier when known.
+            family: Operation family when known.
+            verb: Operation verb when known.
+            details: Optional raw detail payload.
+        """
+        self.operation_id: str | None = operation_id
+        self.family: str | None = family
+        self.verb: str | None = verb
+        self.details: object | None = details
+        if operation_id is not None and verb is not None:
+            msg = f"Invalid operation '{operation_id}' ({verb}): {message}"
+        elif verb is not None:
+            msg = f"Invalid operation for verb '{verb}': {message}"
+        else:
+            msg = f"Invalid operation: {message}"
+        super().__init__(msg)
+
+
+class SequenceStepError(SequenceError):
+    """Raised on step failure during interaction execution."""
+
+    code: ClassVar[str] = "TT-125"
+
+    def __init__(
+        self,
+        operation_id: str,
+        index: int,
+        cause_code: str,
+        message: str = "",
+        result: object | None = None,
+        cleanup_issues: tuple[object, ...] | list[object] | None = None,
+    ) -> None:
+        """Initialise with step-failure diagnostics.
+
+        Args:
+            operation_id: Failing operation identifier.
+            index: Operation index.
+            cause_code: Error code of the underlying cause.
+            message: Optional failure detail.
+            result: Optional partial result.
+            cleanup_issues: Optional cleanup issue collection, normalized to tuple.
+        """
+        self.operation_id: str = operation_id
+        self.index: int = index
+        self.cause_code: str = cause_code
+        self.result: object | None = result
+        if cleanup_issues is None:
+            self.cleanup_issues: tuple[object, ...] = ()
+        else:
+            self.cleanup_issues = tuple(cleanup_issues)
+        if message:
+            msg = (
+                f"Sequence execution failed at operation '{operation_id}' "
+                f"(index {index}) with code {cause_code}: {message}"
+            )
+        else:
+            msg = (
+                f"Sequence execution failed at operation '{operation_id}' "
+                f"(index {index}) with code {cause_code}"
+            )
+        super().__init__(msg)
+
+
+class EvidenceWriteError(SequenceError):
+    """Diagnostic error for storage write failures when persisting evidence."""
+
+    code: ClassVar[str] = "TT-126"
+
+    def __init__(
+        self,
+        reason: str,
+        run_id: str | None = None,
+        path: Path | str | None = None,
+    ) -> None:
+        """Initialise with evidence-write diagnostics.
+
+        Args:
+            reason: Explanation of the write failure.
+            run_id: Run identifier when known.
+            path: Evidence path when known.
+        """
+        self.reason: str = reason
+        self.run_id: str | None = run_id
+        self.path: Path | str | None = path
+        if run_id is not None and path is not None:
+            msg = f"Evidence write failed for run '{run_id}' at path '{path}': {reason}"
+        elif run_id is not None:
+            msg = f"Evidence write failed for run '{run_id}': {reason}"
+        else:
+            msg = f"Evidence write failed: {reason}"
         super().__init__(msg)

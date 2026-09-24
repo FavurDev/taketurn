@@ -304,7 +304,7 @@ def test_all_tt13x_catchable_as_taketurn_error() -> None:
         assert caught is True
 
 
-def test_error_code_uniqueness_and_tt120_absent() -> None:
+def test_error_code_uniqueness_and_tt120_allocated() -> None:
     # Arrange
     members = inspect.getmembers(errors_module, inspect.isclass)
     # Act
@@ -314,6 +314,7 @@ def test_error_code_uniqueness_and_tt120_absent() -> None:
         if issubclass(cls, TakeTurnError)
         and cls is not TakeTurnError
         and cls.__module__ == errors_module.__name__
+        and "code" in cls.__dict__
     ]
     # Assert
     for expected in [
@@ -329,7 +330,7 @@ def test_error_code_uniqueness_and_tt120_absent() -> None:
         "TT-139",
     ]:
         assert expected in codes
-    assert "TT-120" not in codes
+    assert codes.count("TT-120") == 1
     assert len(codes) == len(set(codes))
 
 

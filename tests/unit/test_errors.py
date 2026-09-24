@@ -158,6 +158,14 @@ def test_m1_error_reachability_exhaustiveness() -> None:
         "InstrumentTimeoutError",
         "ToolCallFailedError",
         "CapabilityNotAdvertisedError",
+        "SequenceError",
+        "QueueWaitTimeoutError",
+        "StepLimitExceededError",
+        "NestedCaptureError",
+        "RuntimeLimitExceededError",
+        "InvalidOperationError",
+        "SequenceStepError",
+        "EvidenceWriteError",
     }
     for unreachable in ("TakeTurnTimeoutError",):
         assert unreachable not in names
@@ -246,6 +254,7 @@ def test_error_code_uniqueness_includes_tt010_tt011() -> None:
         if issubclass(cls, TakeTurnError)
         and cls is not TakeTurnError
         and cls.__module__ == errors_module.__name__
+        and "code" in cls.__dict__
     ]
     # Assert
     assert "TT-010" in codes
@@ -364,6 +373,7 @@ def test_error_code_uniqueness_includes_tt012_tt013() -> None:
         if issubclass(cls, TakeTurnError)
         and cls is not TakeTurnError
         and cls.__module__ == errors_module.__name__
+        and "code" in cls.__dict__
     ]
     # Assert
     assert "TT-012" in codes
@@ -433,6 +443,7 @@ def test_observation_error_code_uniqueness_explicit() -> None:
         if issubclass(cls, TakeTurnError)
         and cls is not TakeTurnError
         and cls.__module__ == errors_module.__name__
+        and "code" in cls.__dict__
     ]
     # Assert
     assert "TT-014" in codes
@@ -496,3 +507,224 @@ def test_observation_error_catchable_as_taketurn_error() -> None:
     # Assert
     assert caught is True
     assert caught_handle == "0x42"
+
+
+def test_sequence_error_band_uniqueness_and_reservation() -> None:
+    # Arrange
+    members = inspect.getmembers(errors_module, inspect.isclass)
+    # Act
+    codes = [
+        cls.code
+        for _, cls in members
+        if issubclass(cls, TakeTurnError)
+        and cls is not TakeTurnError
+        and cls.__module__ == errors_module.__name__
+        and "code" in cls.__dict__
+    ]
+    # Assert
+    for code in ("TT-120", "TT-121", "TT-122", "TT-123", "TT-124", "TT-125", "TT-126"):
+        assert codes.count(code) == 1
+    for reserved in ("TT-127", "TT-128", "TT-129"):
+        assert reserved not in codes
+    assert len(codes) == len(set(codes))
+
+
+def test_sequence_error_code_to_class_mapping() -> None:
+    # Arrange
+    mapping = {
+        "TT-120": "QueueWaitTimeoutError",
+        "TT-121": "StepLimitExceededError",
+        "TT-122": "NestedCaptureError",
+        "TT-123": "RuntimeLimitExceededError",
+        "TT-124": "InvalidOperationError",
+        "TT-125": "SequenceStepError",
+        "TT-126": "EvidenceWriteError",
+    }
+    sequence_base: type = getattr(errors_module, "SequenceError")
+    # Act + Assert
+    for code, cls_name in mapping.items():
+        cls: type = getattr(errors_module, cls_name)
+        assert cls.code == code
+        assert issubclass(cls, sequence_base) is True
+        assert issubclass(cls, TakeTurnError) is True
+
+
+def test_sequence_errors_catchability() -> None:
+    # Arrange
+    sequence_base: type = getattr(errors_module, "SequenceError")
+    assert issubclass(sequence_base, TakeTurnError) is True
+    cases: list[tuple[str, dict[str, object]]] = [
+        ("SequenceError", {"message": "boom"}),
+        ("QueueWaitTimeoutError", {"waited_ms": 1.0, "limit_ms": 1, "target_key": "k"}),
+        ("StepLimitExceededError", {"count": 2, "max_steps": 1}),
+        ("NestedCaptureError", {"session_id": "ses_1"}),
+        (
+            "RuntimeLimitExceededError",
+            {"operation_id": "op_1", "index": 0, "elapsed_ms": 2, "limit_ms": 1},
+        ),
+        ("InvalidOperationError", {"message": "bad"}),
+        ("SequenceStepError", {"operation_id": "op_1", "index": 0, "cause_code": "TT-013"}),
+        ("EvidenceWriteError", {"reason": "disk full"}),
+    ]
+    # Act + Assert
+    for cls_name, kwargs in cases:
+        cls: type = getattr(errors_module, cls_name)
+        for caught_as in (sequence_base, TakeTurnError, Exception):
+            try:
+                raise cls(**kwargs)  # type: ignore[call-arg]
+            except caught_as:
+                pass
+            else:
+                raise AssertionError(f"{cls_name} not catchable as {caught_as}")
+
+
+def test_sequence_error_base_defaults() -> None:
+    # Arrange
+    sequence_base: type = getattr(errors_module, "SequenceError")
+    msg = "Custom sequence issue"
+    # Act
+    err = sequence_base(msg)  # type: ignore[call-arg]
+    default_err = sequence_base()  # type: ignore[call-arg]
+    # Assert
+    assert err.code == "TT-001"
+    assert err.message == "Custom sequence issue"
+    assert "[TT-001] Custom sequence issue" in str(err)
+    assert "[TT-001] Sequence error occurred" in str(default_err)
+
+
+def test_tt120_queue_wait_timeout_error_fields() -> None:
+    # Arrange
+    cls: type = getattr(errors_module, "QueueWaitTimeoutError")
+    waited_ms = 1250.5
+    limit_ms = 1000
+    target_key = "window:0x1234"
+    result = {"partial": True}
+    # Act
+    err = cls(waited_ms=waited_ms, limit_ms=limit_ms, target_key=target_key, result=result)  # type: ignore[call-arg]
+    # Assert
+    assert isinstance(err, getattr(errors_module, "SequenceError")) is True
+    assert err.code == "TT-120"
+    assert err.waited_ms == 1250.5
+    assert err.limit_ms == 1000
+    assert err.target_key == "window:0x1234"
+    assert err.result == {"partial": True}
+    assert "[TT-120]" in str(err)
+    assert "Queue wait timed out after 1250.5 ms" in str(err)
+    assert "window:0x1234" in str(err)
+
+
+def test_tt121_step_limit_exceeded_error_fields() -> None:
+    # Arrange
+    cls: type = getattr(errors_module, "StepLimitExceededError")
+    # Act
+    err = cls(count=257, max_steps=256)  # type: ignore[call-arg]
+    # Assert
+    assert isinstance(err, getattr(errors_module, "SequenceError")) is True
+    assert err.code == "TT-121"
+    assert err.count == 257
+    assert err.max_steps == 256
+    assert "[TT-121]" in str(err)
+    assert "Interaction step count 257 exceeds maximum allowed steps 256" in str(err)
+
+
+def test_tt122_nested_capture_error_fields() -> None:
+    # Arrange
+    cls: type = getattr(errors_module, "NestedCaptureError")
+    # Act
+    err = cls(session_id="ses_capture_active_1")  # type: ignore[call-arg]
+    # Assert
+    assert isinstance(err, getattr(errors_module, "SequenceError")) is True
+    assert err.code == "TT-122"
+    assert err.session_id == "ses_capture_active_1"
+    assert "[TT-122]" in str(err)
+    assert "session 'ses_capture_active_1' already has an active interaction builder open" in str(
+        err
+    )
+
+
+def test_tt123_runtime_limit_exceeded_error_fields() -> None:
+    # Arrange
+    cls: type = getattr(errors_module, "RuntimeLimitExceededError")
+    result = {"status": "partial"}
+    # Act
+    err = cls(operation_id="op_0012", index=11, elapsed_ms=60050.2, limit_ms=60000, result=result)  # type: ignore[call-arg]
+    # Assert
+    assert isinstance(err, getattr(errors_module, "SequenceError")) is True
+    assert err.code == "TT-123"
+    assert err.operation_id == "op_0012"
+    assert err.index == 11
+    assert err.elapsed_ms == 60050.2
+    assert err.limit_ms == 60000
+    assert err.result == {"status": "partial"}
+    assert "[TT-123]" in str(err)
+    assert "operation 'op_0012'" in str(err)
+    assert "index 11" in str(err)
+
+
+def test_tt124_invalid_operation_error_fields() -> None:
+    # Arrange
+    cls: type = getattr(errors_module, "InvalidOperationError")
+    # Act
+    err = cls(
+        message="Unknown family 'custom'",
+        operation_id="op_0001",
+        family="custom",
+        verb="run",
+        details={"raw": True},
+    )  # type: ignore[call-arg]
+    # Assert
+    assert isinstance(err, getattr(errors_module, "SequenceError")) is True
+    assert err.code == "TT-124"
+    assert err.operation_id == "op_0001"
+    assert err.family == "custom"
+    assert err.verb == "run"
+    assert err.details == {"raw": True}
+    assert "[TT-124]" in str(err)
+    assert "Invalid operation 'op_0001' (run): Unknown family 'custom'" in str(err)
+
+
+def test_tt125_sequence_step_error_fields() -> None:
+    # Arrange
+    cls: type = getattr(errors_module, "SequenceStepError")
+    result = {"steps": ["op_0001", "op_0002"]}
+    cleanup_issues = [{"stage": "release_hold", "code": "TT-013"}]
+    # Act
+    err = cls(
+        operation_id="op_0004",
+        index=3,
+        cause_code="TT-013",
+        message="Input coordinate rejected",
+        result=result,
+        cleanup_issues=cleanup_issues,
+    )  # type: ignore[call-arg]
+    # Assert
+    assert isinstance(err, getattr(errors_module, "SequenceError")) is True
+    assert err.code == "TT-125"
+    assert err.operation_id == "op_0004"
+    assert err.index == 3
+    assert err.cause_code == "TT-013"
+    assert err.result == {"steps": ["op_0001", "op_0002"]}
+    assert isinstance(err.cleanup_issues, tuple) is True
+    assert len(err.cleanup_issues) == 1
+    assert "[TT-125]" in str(err)
+    assert "operation 'op_0004' (index 3) with code TT-013: Input coordinate rejected" in str(err)
+
+
+def test_tt126_evidence_write_error_fields() -> None:
+    # Arrange
+    cls: type = getattr(errors_module, "EvidenceWriteError")
+    # Act
+    err = cls(
+        reason="Read-only file system",
+        run_id="run_20260924T120000Z_abcdef",
+        path=Path("/var/log/run/manifest.json"),
+    )  # type: ignore[call-arg]
+    # Assert
+    assert isinstance(err, getattr(errors_module, "SequenceError")) is True
+    assert err.code == "TT-126"
+    assert err.reason == "Read-only file system"
+    assert err.run_id == "run_20260924T120000Z_abcdef"
+    assert err.path == Path("/var/log/run/manifest.json")
+    assert "[TT-126]" in str(err)
+    assert "run 'run_20260924T120000Z_abcdef'" in str(err)
+    assert "Read-only file system" in str(err)
