@@ -8,13 +8,17 @@ fixtures/ttic/java/ directory does not exist yet, so tests fail.
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import shutil
 import subprocess
 from pathlib import Path
+from typing import Any, cast
 
 import pytest
 
+from taketurn.instrument.service import InstrumentService
+from taketurn.instrument.ttic.listener import TticListener
 from tests.contract.launcher import FixtureLauncher
 from tests.contract.suite import MatrixRow, StepOutcome
 
@@ -26,22 +30,18 @@ _VECTOR_PATH = Path(__file__).parent / "ttic-vector-v1.json"
 _VECTOR_SHA1 = "e9afce6151964bce028916d1af94e7262d570ed5"
 
 
-def _make_service() -> object:
-    from taketurn.instrument.service import InstrumentService
-
+def _make_service() -> InstrumentService:
     return InstrumentService()
 
 
-async def _start_listener(service: object) -> object:
-    from taketurn.instrument.ttic.listener import TticListener
-
-    listener = TticListener(service=service, host="127.0.0.1", port=0)  # type: ignore[arg-type]
+async def _start_listener(service: InstrumentService) -> TticListener:
+    listener = TticListener(service=service, host="127.0.0.1", port=0)
     await asyncio.wait_for(listener.start(), timeout=_BOUND)
     return listener
 
 
-def _fixture_env(service: object, session_id: str) -> dict[str, str]:
-    endpoint = service.ttic_endpoint(session_id)  # type: ignore[attr-defined]
+def _fixture_env(service: InstrumentService, session_id: str) -> dict[str, str]:
+    endpoint = service.ttic_endpoint(session_id)
     return {
         "TAKETURN_TTIC_URL": endpoint.url,
         "TAKETURN_TTIC_SESSION": str(session_id),
@@ -51,8 +51,6 @@ def _fixture_env(service: object, session_id: str) -> dict[str, str]:
 
 async def test_ttic_matrix_java_row() -> None:
     # Arrange: probe javac
-    import hashlib
-
     javac_path = shutil.which("javac")
     # Act / Assert: absent path
     if javac_path is None:
@@ -72,7 +70,9 @@ async def test_ttic_matrix_java_row() -> None:
     assert _FIXTURE_DIR.is_dir(), "missing java fixture dir"
     raw = _VECTOR_PATH.read_bytes().replace(b"\r\n", b"\n")
     assert hashlib.sha1(raw).hexdigest() == _VECTOR_SHA1
-    run_spec = json.loads((_FIXTURE_DIR / "run.json").read_text(encoding="utf-8"))
+    run_spec = cast(
+        "dict[str, Any]", json.loads((_FIXTURE_DIR / "run.json").read_text(encoding="utf-8"))
+    )
     build_cmd = run_spec.get("build", ["javac", "App.java"])
     subprocess.run(build_cmd, cwd=_FIXTURE_DIR, check=True, capture_output=True)
     service = _make_service()
@@ -86,16 +86,16 @@ async def test_ttic_matrix_java_row() -> None:
         # Act
         handshake = await asyncio.wait_for(
             service.await_ttic(session_id, timeout_ms=10000),
-            timeout=_BOUND,  # type: ignore[attr-defined]
+            timeout=_BOUND,
         )
-        tools = await asyncio.wait_for(service.list_tools(session_id), timeout=_BOUND)  # type: ignore[attr-defined]
+        tools = await asyncio.wait_for(service.list_tools(session_id), timeout=_BOUND)
         echo_res = await asyncio.wait_for(
             service.call(session_id, "echo", {"text": "hello ttic"}),
-            timeout=_BOUND,  # type: ignore[attr-defined]
+            timeout=_BOUND,
         )
         add_res = await asyncio.wait_for(
             service.call(session_id, "add", {"a": 17, "b": 25}),
-            timeout=_BOUND,  # type: ignore[attr-defined]
+            timeout=_BOUND,
         )
         # Assert
         assert handshake.provider_kind == "ttic"
@@ -110,7 +110,7 @@ async def test_ttic_matrix_java_row() -> None:
         assert add_res.content[0].text != "42.0"
         assert add_res.structured == {"sum": 42}
         assert add_res.is_error is False
-        await asyncio.wait_for(service.detach(session_id), timeout=_BOUND)  # type: ignore[attr-defined]
+        await asyncio.wait_for(service.detach(session_id), timeout=_BOUND)
         completed = await asyncio.wait_for(bg, timeout=_BOUND)
         assert completed.returncode == 0
         row = MatrixRow(
@@ -125,7 +125,7 @@ async def test_ttic_matrix_java_row() -> None:
     finally:
         if not bg.done():
             bg.cancel()
-        await asyncio.wait_for(listener.stop(), timeout=_BOUND)  # type: ignore[attr-defined]
+        await asyncio.wait_for(listener.stop(), timeout=_BOUND)
 
 
 def test_fixtures_java_no_taketurn_import() -> None:
@@ -148,7 +148,7 @@ def test_java_run_json_structure() -> None:
     # Arrange
     path = _FIXTURE_DIR / "run.json"
     # Act
-    spec = json.loads(path.read_text(encoding="utf-8"))
+    spec = cast("dict[str, Any]", json.loads(path.read_text(encoding="utf-8")))
     # Assert
     assert spec.get("language") == "java"
     assert spec.get("build") == ["javac", "App.java"]

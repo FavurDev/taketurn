@@ -8,14 +8,18 @@ from __future__ import annotations
 
 import asyncio
 import ast
+import hashlib
 import json
 import re
 import subprocess
 import sys
 from pathlib import Path
+from typing import cast
 
 import pytest
 
+from taketurn.instrument.service import InstrumentService
+from taketurn.instrument.ttic.listener import TticListener
 from tests.contract.launcher import FixtureLauncher
 from tests.contract.suite import MatrixRow, StepOutcome, load_contract_vector
 
@@ -26,22 +30,18 @@ _FIXTURE_DIR = Path("fixtures/ttic/python")
 _PLACEHOLDER_FP = "sha256:" + "0" * 64
 
 
-def _make_service() -> object:
-    from taketurn.instrument.service import InstrumentService
-
+def _make_service() -> InstrumentService:
     return InstrumentService()
 
 
-async def _start_listener(service: object) -> object:
-    from taketurn.instrument.ttic.listener import TticListener
-
-    listener = TticListener(service=service, host="127.0.0.1", port=0)  # type: ignore[arg-type]
+async def _start_listener(service: InstrumentService) -> TticListener:
+    listener = TticListener(service=service, host="127.0.0.1", port=0)
     await asyncio.wait_for(listener.start(), timeout=_BOUND)
     return listener
 
 
-def _fixture_env(service: object, session_id: str) -> dict[str, str]:
-    endpoint = service.ttic_endpoint(session_id)  # type: ignore[attr-defined]
+def _fixture_env(service: InstrumentService, session_id: str) -> dict[str, str]:
+    endpoint = service.ttic_endpoint(session_id)
     return {
         "TAKETURN_TTIC_URL": endpoint.url,
         "TAKETURN_TTIC_SESSION": str(session_id),
@@ -62,14 +62,14 @@ async def test_ttic_matrix_python_row_pass() -> None:
         # Act
         handshake = await asyncio.wait_for(
             service.await_ttic(session_id, timeout_ms=10000), timeout=_BOUND
-        )  # type: ignore[attr-defined]
-        tools = await asyncio.wait_for(service.list_tools(session_id), timeout=_BOUND)  # type: ignore[attr-defined]
+        )
+        tools = await asyncio.wait_for(service.list_tools(session_id), timeout=_BOUND)
         echo_res = await asyncio.wait_for(
             service.call(session_id, "echo", {"text": "hello"}), timeout=_BOUND
-        )  # type: ignore[attr-defined]
+        )
         add_res = await asyncio.wait_for(
             service.call(session_id, "add", {"a": 20, "b": 22}), timeout=_BOUND
-        )  # type: ignore[attr-defined]
+        )
         # Assert
         assert handshake.provider_kind == "ttic"
         assert handshake.protocol_version == "ttic/1"
@@ -78,7 +78,7 @@ async def test_ttic_matrix_python_row_pass() -> None:
         assert echo_res.structured is None
         assert add_res.content[0].text == "42"
         assert add_res.structured == {"sum": 42}
-        await asyncio.wait_for(service.detach(session_id), timeout=_BOUND)  # type: ignore[attr-defined]
+        await asyncio.wait_for(service.detach(session_id), timeout=_BOUND)
         completed = await asyncio.wait_for(bg, timeout=_BOUND)
         assert completed.returncode == 0
         row = MatrixRow(
@@ -93,7 +93,7 @@ async def test_ttic_matrix_python_row_pass() -> None:
     finally:
         if not bg.done():
             bg.cancel()
-        await asyncio.wait_for(listener.stop(), timeout=_BOUND)  # type: ignore[attr-defined]
+        await asyncio.wait_for(listener.stop(), timeout=_BOUND)
 
 
 _TS_FIXTURE_DIR = Path("fixtures/ttic/typescript")
@@ -110,8 +110,6 @@ def compute_vector_sha1(vector_path: Path) -> str:
     Returns:
         SHA-1 hex digest of LF-normalized bytes.
     """
-    import hashlib
-
     raw = vector_path.read_bytes().replace(b"\r\n", b"\n")
     return hashlib.sha1(raw).hexdigest()
 
@@ -149,14 +147,14 @@ async def test_ttic_matrix_typescript_row() -> None:
         # Act
         handshake = await asyncio.wait_for(
             service.await_ttic(session_id, timeout_ms=10000), timeout=_BOUND
-        )  # type: ignore[attr-defined]
-        tools = await asyncio.wait_for(service.list_tools(session_id), timeout=_BOUND)  # type: ignore[attr-defined]
+        )
+        tools = await asyncio.wait_for(service.list_tools(session_id), timeout=_BOUND)
         echo_res = await asyncio.wait_for(
             service.call(session_id, "echo", {"text": "hello ts"}), timeout=_BOUND
-        )  # type: ignore[attr-defined]
+        )
         add_res = await asyncio.wait_for(
             service.call(session_id, "add", {"a": 25, "b": 17}), timeout=_BOUND
-        )  # type: ignore[attr-defined]
+        )
         # Assert
         assert handshake.provider_kind == "ttic"
         assert handshake.protocol_version == "ttic/1"
@@ -164,7 +162,7 @@ async def test_ttic_matrix_typescript_row() -> None:
         assert echo_res.content[0].text == "hello ts"
         assert echo_res.structured is None
         assert add_res.structured == {"sum": 42}
-        await asyncio.wait_for(service.detach(session_id), timeout=_BOUND)  # type: ignore[attr-defined]
+        await asyncio.wait_for(service.detach(session_id), timeout=_BOUND)
         completed = await asyncio.wait_for(bg, timeout=_BOUND)
         assert completed.returncode == 0
         row = MatrixRow(
@@ -179,7 +177,7 @@ async def test_ttic_matrix_typescript_row() -> None:
     finally:
         if not bg.done():
             bg.cancel()
-        await asyncio.wait_for(listener.stop(), timeout=_BOUND)  # type: ignore[attr-defined]
+        await asyncio.wait_for(listener.stop(), timeout=_BOUND)
 
 
 def test_fixtures_typescript_no_taketurn_import() -> None:
@@ -210,11 +208,12 @@ def test_toolchain_probe_covers_all_six(tmp_path: Path) -> None:
     out = tmp_path / "toolchain_probe.json"
     # Act
     report = run_probe(out)
+    toolchains = cast("dict[str, dict[str, object]]", report["toolchains"])
     # Assert
     assert report["total_count"] == 6
     for name in ("node", "dotnet", "cmake", "javac", "go", "cargo"):
-        assert name in report["toolchains"], name
-        item = report["toolchains"][name]
+        assert name in toolchains, name
+        item = toolchains[name]
         assert item["status"] in ("present", "absent", "error"), name
         if item["status"] == "absent":
             assert item["verdict"] == "ENVIRONMENT_LIMITED", name
@@ -235,10 +234,10 @@ async def test_ttic_matrix_echo_text_only() -> None:
     )
     try:
         # Act
-        await asyncio.wait_for(service.await_ttic(session_id, timeout_ms=10000), timeout=_BOUND)  # type: ignore[attr-defined]
+        await asyncio.wait_for(service.await_ttic(session_id, timeout_ms=10000), timeout=_BOUND)
         res = await asyncio.wait_for(
             service.call(session_id, "echo", {"text": "conformance-check"}), timeout=_BOUND
-        )  # type: ignore[attr-defined]
+        )
         # Assert
         assert res.is_error is False
         assert len(res.content) == 1
@@ -246,7 +245,7 @@ async def test_ttic_matrix_echo_text_only() -> None:
         assert res.structured is None
     finally:
         try:
-            await asyncio.wait_for(service.detach(session_id), timeout=_BOUND)  # type: ignore[attr-defined]
+            await asyncio.wait_for(service.detach(session_id), timeout=_BOUND)
         finally:
             pass
         if not bg.done():
@@ -255,7 +254,7 @@ async def test_ttic_matrix_echo_text_only() -> None:
             await asyncio.wait_for(bg, timeout=_BOUND)
         except (asyncio.CancelledError, Exception):
             pass
-        await asyncio.wait_for(listener.stop(), timeout=_BOUND)  # type: ignore[attr-defined]
+        await asyncio.wait_for(listener.stop(), timeout=_BOUND)
 
 
 async def test_ttic_matrix_add_structured() -> None:
@@ -269,10 +268,10 @@ async def test_ttic_matrix_add_structured() -> None:
     )
     try:
         # Act
-        await asyncio.wait_for(service.await_ttic(session_id, timeout_ms=10000), timeout=_BOUND)  # type: ignore[attr-defined]
+        await asyncio.wait_for(service.await_ttic(session_id, timeout_ms=10000), timeout=_BOUND)
         res = await asyncio.wait_for(
             service.call(session_id, "add", {"a": 15, "b": 27}), timeout=_BOUND
-        )  # type: ignore[attr-defined]
+        )
         # Assert
         assert res.is_error is False
         assert res.structured == {"sum": 42}
@@ -280,7 +279,7 @@ async def test_ttic_matrix_add_structured() -> None:
         assert res.content[0].text == "42"
     finally:
         try:
-            await asyncio.wait_for(service.detach(session_id), timeout=_BOUND)  # type: ignore[attr-defined]
+            await asyncio.wait_for(service.detach(session_id), timeout=_BOUND)
         finally:
             pass
         if not bg.done():
@@ -289,7 +288,7 @@ async def test_ttic_matrix_add_structured() -> None:
             await asyncio.wait_for(bg, timeout=_BOUND)
         except (asyncio.CancelledError, Exception):
             pass
-        await asyncio.wait_for(listener.stop(), timeout=_BOUND)  # type: ignore[attr-defined]
+        await asyncio.wait_for(listener.stop(), timeout=_BOUND)
 
 
 def test_matrix_row_environment_limited_requires_rerun_instructions() -> None:
@@ -388,14 +387,14 @@ async def test_tool_descriptor_fingerprint_matching_vector() -> None:
         asyncio.to_thread(launcher.launch_and_reap, _FIXTURE_DIR, _fixture_env(service, session_id))
     )
     try:
-        await asyncio.wait_for(service.await_ttic(session_id, timeout_ms=10000), timeout=_BOUND)  # type: ignore[attr-defined]
-        tools = await asyncio.wait_for(service.list_tools(session_id), timeout=_BOUND)  # type: ignore[attr-defined]
+        await asyncio.wait_for(service.await_ttic(session_id, timeout_ms=10000), timeout=_BOUND)
+        tools = await asyncio.wait_for(service.list_tools(session_id), timeout=_BOUND)
         by_name = {t.name: t for t in tools}
         assert by_name["echo"].fingerprint == echo_fp
         assert by_name["add"].fingerprint == add_fp
     finally:
         try:
-            await asyncio.wait_for(service.detach(session_id), timeout=_BOUND)  # type: ignore[attr-defined]
+            await asyncio.wait_for(service.detach(session_id), timeout=_BOUND)
         finally:
             pass
         if not bg.done():
@@ -404,4 +403,4 @@ async def test_tool_descriptor_fingerprint_matching_vector() -> None:
             await asyncio.wait_for(bg, timeout=_BOUND)
         except (asyncio.CancelledError, Exception):
             pass
-        await asyncio.wait_for(listener.stop(), timeout=_BOUND)  # type: ignore[attr-defined]
+        await asyncio.wait_for(listener.stop(), timeout=_BOUND)

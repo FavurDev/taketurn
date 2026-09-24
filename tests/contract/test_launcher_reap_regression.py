@@ -12,6 +12,7 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+from typing import cast
 
 import pytest
 
@@ -94,7 +95,7 @@ def test_reap_infallible_when_wait_times_out() -> None:
     # Arrange
     proc = _StubProc()
     # Act
-    _reap(proc, wait_timeout=0.05)
+    _reap(cast("subprocess.Popen[str]", proc), wait_timeout=0.05)
     # Assert
     assert proc.kill_calls >= 2
     assert proc.wait_calls >= 2
@@ -105,6 +106,6 @@ def test_reap_noop_on_none_or_completed_proc() -> None:
     completed = _CompletedProc()
     # Act
     _reap(None)
-    _reap(completed)
+    _reap(cast("subprocess.Popen[str]", completed))
     # Assert
     assert completed.kill_calls == 0

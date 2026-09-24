@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal, cast
 
 
 @dataclass(frozen=True)
@@ -61,7 +61,7 @@ class MatrixRow:
                 raise ValueError("MatrixRow with verdict PASS cannot have non-PASS step outcomes")
 
 
-def load_contract_vector(vector_path: str | Path | None = None) -> dict:
+def load_contract_vector(vector_path: str | Path | None = None) -> dict[str, Any]:
     """Load the language-neutral TTIC contract vector v1.
 
     Args:
@@ -76,4 +76,4 @@ def load_contract_vector(vector_path: str | Path | None = None) -> dict:
         if vector_path is not None
         else Path(__file__).parent / "ttic-vector-v1.json"
     )
-    return json.loads(resolved.read_text(encoding="utf-8"))
+    return cast("dict[str, Any]", json.loads(resolved.read_text(encoding="utf-8")))

@@ -7,11 +7,14 @@ fixtures/ttic/go/ and asserts every contract vector step TakeTurn-side.
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import shutil
 from pathlib import Path
 
 import pytest
 
+from taketurn.instrument.service import InstrumentService
+from taketurn.instrument.ttic.listener import TticListener
 from tests.contract.launcher import FixtureLauncher
 from tests.contract.suite import MatrixRow, StepOutcome, load_contract_vector
 
@@ -25,22 +28,18 @@ _PLACEHOLDER_FP = "sha256:" + "0" * 64
 _GO_RERUN = "Install Go 1.22+ to run Go contract row"
 
 
-def _make_service() -> object:
-    from taketurn.instrument.service import InstrumentService
-
+def _make_service() -> InstrumentService:
     return InstrumentService()
 
 
-async def _start_listener(service: object) -> object:
-    from taketurn.instrument.ttic.listener import TticListener
-
-    listener = TticListener(service=service, host="127.0.0.1", port=0)  # type: ignore[arg-type]
+async def _start_listener(service: InstrumentService) -> TticListener:
+    listener = TticListener(service=service, host="127.0.0.1", port=0)
     await asyncio.wait_for(listener.start(), timeout=_BOUND)
     return listener
 
 
-def _fixture_env(service: object, session_id: str) -> dict[str, str]:
-    endpoint = service.ttic_endpoint(session_id)  # type: ignore[attr-defined]
+def _fixture_env(service: InstrumentService, session_id: str) -> dict[str, str]:
+    endpoint = service.ttic_endpoint(session_id)
     return {
         "TAKETURN_TTIC_URL": endpoint.url,
         "TAKETURN_TTIC_SESSION": str(session_id),
@@ -51,8 +50,6 @@ def _fixture_env(service: object, session_id: str) -> dict[str, str]:
 @pytest.mark.asyncio
 async def test_ttic_matrix_go_row() -> None:
     # Arrange
-    import hashlib
-
     go_path = shutil.which("go")
     # Act / Assert: absent path
     if go_path is None:
@@ -82,14 +79,14 @@ async def test_ttic_matrix_go_row() -> None:
         # Act
         handshake = await asyncio.wait_for(
             service.await_ttic(session_id, timeout_ms=10000), timeout=_BOUND
-        )  # type: ignore[attr-defined]
-        tools = await asyncio.wait_for(service.list_tools(session_id), timeout=_BOUND)  # type: ignore[attr-defined]
+        )
+        tools = await asyncio.wait_for(service.list_tools(session_id), timeout=_BOUND)
         echo_res = await asyncio.wait_for(
             service.call(session_id, "echo", {"text": "hello go"}), timeout=_BOUND
-        )  # type: ignore[attr-defined]
+        )
         add_res = await asyncio.wait_for(
             service.call(session_id, "add", {"a": 20, "b": 22}), timeout=_BOUND
-        )  # type: ignore[attr-defined]
+        )
         # Assert
         assert handshake.provider_kind == "ttic"
         assert handshake.protocol_version == "ttic/1"
@@ -114,7 +111,7 @@ async def test_ttic_matrix_go_row() -> None:
         assert add_res.is_error is False
         assert add_res.structured == {"sum": 42}
         assert add_res.content[0].text == "42"
-        await asyncio.wait_for(service.detach(session_id), timeout=_BOUND)  # type: ignore[attr-defined]
+        await asyncio.wait_for(service.detach(session_id), timeout=_BOUND)
         completed = await asyncio.wait_for(bg, timeout=_BOUND)
         assert completed.returncode == 0
         row = MatrixRow(
@@ -129,7 +126,7 @@ async def test_ttic_matrix_go_row() -> None:
     finally:
         if not bg.done():
             bg.cancel()
-        await asyncio.wait_for(listener.stop(), timeout=_BOUND)  # type: ignore[attr-defined]
+        await asyncio.wait_for(listener.stop(), timeout=_BOUND)
 
 
 def test_fixtures_go_no_taketurn_import() -> None:
@@ -256,7 +253,7 @@ async def test_go_fixture_invalid_token_refusal_exits_2() -> None:
         assert completed.returncode != 0
         assert "register refused" in (completed.stderr or "")
     finally:
-        await asyncio.wait_for(listener.stop(), timeout=_BOUND)  # type: ignore[attr-defined]
+        await asyncio.wait_for(listener.stop(), timeout=_BOUND)
 
 
 @pytest.mark.asyncio
@@ -274,16 +271,16 @@ async def test_go_fixture_clean_disconnect_on_server_close() -> None:
     )
     try:
         # Act
-        await asyncio.wait_for(service.await_ttic(session_id, timeout_ms=10000), timeout=_BOUND)  # type: ignore[attr-defined]
-        await asyncio.wait_for(service.list_tools(session_id), timeout=_BOUND)  # type: ignore[attr-defined]
-        await asyncio.wait_for(service.detach(session_id), timeout=_BOUND)  # type: ignore[attr-defined]
+        await asyncio.wait_for(service.await_ttic(session_id, timeout_ms=10000), timeout=_BOUND)
+        await asyncio.wait_for(service.list_tools(session_id), timeout=_BOUND)
+        await asyncio.wait_for(service.detach(session_id), timeout=_BOUND)
         completed = await asyncio.wait_for(bg, timeout=_BOUND)
         # Assert
         assert completed.returncode == 0
     finally:
         if not bg.done():
             bg.cancel()
-        await asyncio.wait_for(listener.stop(), timeout=_BOUND)  # type: ignore[attr-defined]
+        await asyncio.wait_for(listener.stop(), timeout=_BOUND)
 
 
 @pytest.mark.asyncio
@@ -303,19 +300,19 @@ async def test_go_fixture_tool_not_found_dispatch() -> None:
     )
     try:
         # Act
-        await asyncio.wait_for(service.await_ttic(session_id, timeout_ms=10000), timeout=_BOUND)  # type: ignore[attr-defined]
+        await asyncio.wait_for(service.await_ttic(session_id, timeout_ms=10000), timeout=_BOUND)
         with pytest.raises(ToolCallFailedError) as exc_info:
-            await asyncio.wait_for(service.call(session_id, "unknown_tool", {}), timeout=_BOUND)  # type: ignore[attr-defined]
+            await asyncio.wait_for(service.call(session_id, "unknown_tool", {}), timeout=_BOUND)
         # Assert
         assert "-32601" in str(exc_info.value)
         echo_res = await asyncio.wait_for(
             service.call(session_id, "echo", {"text": "still alive"}), timeout=_BOUND
-        )  # type: ignore[attr-defined]
+        )
         assert echo_res.is_error is False
         assert echo_res.content[0].text == "still alive"
     finally:
         try:
-            await asyncio.wait_for(service.detach(session_id), timeout=_BOUND)  # type: ignore[attr-defined]
+            await asyncio.wait_for(service.detach(session_id), timeout=_BOUND)
         finally:
             pass
         if not bg.done():
@@ -324,4 +321,4 @@ async def test_go_fixture_tool_not_found_dispatch() -> None:
             await asyncio.wait_for(bg, timeout=_BOUND)
         except (asyncio.CancelledError, Exception):
             pass
-        await asyncio.wait_for(listener.stop(), timeout=_BOUND)  # type: ignore[attr-defined]
+        await asyncio.wait_for(listener.stop(), timeout=_BOUND)

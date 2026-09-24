@@ -7,9 +7,12 @@ import json
 import shutil
 import subprocess
 from pathlib import Path
+from typing import Any, cast
 
 import pytest
 
+from taketurn.instrument.service import InstrumentService
+from taketurn.instrument.ttic.listener import TticListener
 from tests.contract.launcher import FixtureLauncher
 from tests.contract.suite import MatrixRow, StepOutcome, load_contract_vector
 
@@ -20,22 +23,18 @@ _FIXTURE_DIR = Path("fixtures/ttic/cpp")
 _PLACEHOLDER_FP = "sha256:" + "0" * 64
 
 
-def _make_service() -> object:
-    from taketurn.instrument.service import InstrumentService
-
+def _make_service() -> InstrumentService:
     return InstrumentService()
 
 
-async def _start_listener(service: object) -> object:
-    from taketurn.instrument.ttic.listener import TticListener
-
-    listener = TticListener(service=service, host="127.0.0.1", port=0)  # type: ignore[arg-type]
+async def _start_listener(service: InstrumentService) -> TticListener:
+    listener = TticListener(service=service, host="127.0.0.1", port=0)
     await asyncio.wait_for(listener.start(), timeout=_BOUND)
     return listener
 
 
-def _fixture_env(service: object, session_id: str) -> dict[str, str]:
-    endpoint = service.ttic_endpoint(session_id)  # type: ignore[attr-defined]
+def _fixture_env(service: InstrumentService, session_id: str) -> dict[str, str]:
+    endpoint = service.ttic_endpoint(session_id)
     return {
         "TAKETURN_TTIC_URL": endpoint.url,
         "TAKETURN_TTIC_SESSION": str(session_id),
@@ -109,16 +108,16 @@ async def _run_cpp_row() -> MatrixRow:
         # Act
         handshake = await asyncio.wait_for(
             service.await_ttic(session_id, timeout_ms=10000),
-            timeout=_BOUND,  # type: ignore[attr-defined]
+            timeout=_BOUND,
         )
-        tools = await asyncio.wait_for(service.list_tools(session_id), timeout=_BOUND)  # type: ignore[attr-defined]
+        tools = await asyncio.wait_for(service.list_tools(session_id), timeout=_BOUND)
         echo_res = await asyncio.wait_for(
             service.call(session_id, "echo", {"text": "hello cpp"}),
-            timeout=_BOUND,  # type: ignore[attr-defined]
+            timeout=_BOUND,
         )
         add_res = await asyncio.wait_for(
             service.call(session_id, "add", {"a": 20, "b": 22}),
-            timeout=_BOUND,  # type: ignore[attr-defined]
+            timeout=_BOUND,
         )
         # Assert
         assert handshake.provider_kind == "ttic"
@@ -145,7 +144,7 @@ async def _run_cpp_row() -> MatrixRow:
         by_name = {t.name: t for t in tools}
         assert by_name["echo"].fingerprint == echo_fp
         assert by_name["add"].fingerprint == add_fp
-        await asyncio.wait_for(service.detach(session_id), timeout=_BOUND)  # type: ignore[attr-defined]
+        await asyncio.wait_for(service.detach(session_id), timeout=_BOUND)
         completed = await asyncio.wait_for(bg, timeout=_BOUND)
         assert completed.returncode == 0
         row = MatrixRow(
@@ -169,7 +168,7 @@ async def _run_cpp_row() -> MatrixRow:
     finally:
         if not bg.done():
             bg.cancel()
-        await asyncio.wait_for(listener.stop(), timeout=_BOUND)  # type: ignore[attr-defined]
+        await asyncio.wait_for(listener.stop(), timeout=_BOUND)
 
 
 async def test_ttic_matrix_cpp_row() -> None:
@@ -197,7 +196,10 @@ async def test_cpp_row_environment_limited_on_build_failure(
     # Arrange
     def _fake_run(*args: object, **kwargs: object) -> subprocess.CompletedProcess[str]:
         return subprocess.CompletedProcess(
-            args=args, returncode=1, stdout="", stderr="fake cmake error log"
+            args=cast("str | list[str]", args),
+            returncode=1,
+            stdout="",
+            stderr="fake cmake error log",
         )
 
     monkeypatch.setattr(subprocess, "run", _fake_run)
@@ -230,7 +232,7 @@ def test_cpp_fixture_run_json_contract() -> None:
     run_json = _FIXTURE_DIR / "run.json"
     # Act
     assert run_json.is_file(), "missing cpp run.json"
-    spec = json.loads(run_json.read_text(encoding="utf-8"))
+    spec = cast("dict[str, Any]", json.loads(run_json.read_text(encoding="utf-8")))
     # Assert
     assert spec.get("language") == "cpp"
     assert isinstance(spec.get("run"), list) and len(spec["run"]) > 0

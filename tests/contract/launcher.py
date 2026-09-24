@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+from typing import Any, cast
 
 
 def _reap(proc: subprocess.Popen[str] | None, wait_timeout: float = 5.0) -> None:
@@ -71,7 +72,7 @@ class FixtureLauncher:
             return (True, node_path)
         return (False, None)
 
-    def read_run_spec(self, fixture_dir: Path) -> dict:
+    def read_run_spec(self, fixture_dir: Path) -> dict[str, Any]:
         """Read the fixture run.json execution spec.
 
         Args:
@@ -86,14 +87,14 @@ class FixtureLauncher:
         run_json_path = fixture_dir / "run.json"
         if not run_json_path.exists():
             raise FileNotFoundError("Missing run.json in " + str(fixture_dir))
-        return json.loads(run_json_path.read_text(encoding="utf-8"))
+        return cast("dict[str, Any]", json.loads(run_json_path.read_text(encoding="utf-8")))
 
     def launch_and_reap(
         self,
         fixture_dir: Path,
-        env_vars: dict,
+        env_vars: dict[str, str],
         timeout_override: float | None = None,
-    ) -> subprocess.CompletedProcess:
+    ) -> subprocess.CompletedProcess[str]:
         """Launch the fixture subprocess and always reap it.
 
         Args:
@@ -120,6 +121,7 @@ class FixtureLauncher:
             timeout_override if timeout_override is not None else self.timeout_seconds
         )
 
+        resolved_cmd: str | list[str]
         if isinstance(run_cmd, list):
             resolved_cmd = [str(part).replace("${PYTHON}", sys.executable) for part in run_cmd]
         else:

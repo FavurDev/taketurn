@@ -7,10 +7,13 @@ import asyncio
 import importlib.util
 import sys
 from pathlib import Path
+from types import ModuleType
+from typing import Any
 from unittest import mock
 
 import pytest
 
+from tests.contract.launcher import FixtureLauncher
 from tests.contract.suite import MatrixRow, StepOutcome
 
 pytestmark = [pytest.mark.contract]
@@ -19,7 +22,7 @@ TOOL_PATH = Path(__file__).resolve().parent.parent.parent / "tools" / "capture_p
 LANGUAGES = ["python", "typescript", "csharp", "cpp", "java", "go", "rust"]
 
 
-def _load_tool():
+def _load_tool() -> ModuleType:
     # Arrange helper: path-stable import; red phase raises FileNotFoundError.
     if not TOOL_PATH.exists():
         raise FileNotFoundError(f"Transcript tool not yet implemented: {TOOL_PATH}")
@@ -31,7 +34,7 @@ def _load_tool():
     return module
 
 
-def test_transcript_tool_functional_execution(tmp_path) -> None:
+def test_transcript_tool_functional_execution(tmp_path: Path) -> None:
     # Arrange
     try:
         tool = _load_tool()
@@ -51,21 +54,31 @@ def test_transcript_tool_functional_execution(tmp_path) -> None:
 
 def test_matrix_row_environment_limited_requires_rerun_instructions() -> None:
     # Arrange
-    language, toolchain, verdict = "rust", None, "ENVIRONMENT_LIMITED"
-    # Act & Assert: None rerun raises
-    with pytest.raises(ValueError):
-        MatrixRow(language=language, toolchain=toolchain, verdict=verdict, rerun_instructions=None)
-    # Act & Assert: whitespace-only rerun raises
-    with pytest.raises(ValueError):
-        MatrixRow(language=language, toolchain=toolchain, verdict=verdict, rerun_instructions="   ")
-    # Act & Assert: valid rerun succeeds
-    row = MatrixRow(
+    language, toolchain = "rust", None
+    verdict: MatrixRow = MatrixRow(
         language=language,
         toolchain=toolchain,
-        verdict=verdict,
+        verdict="ENVIRONMENT_LIMITED",
         rerun_instructions="Install rustc and cargo via rustup",
     )
-    assert row.verdict == "ENVIRONMENT_LIMITED"
+    # Act & Assert: None rerun raises
+    with pytest.raises(ValueError):
+        MatrixRow(
+            language=language,
+            toolchain=toolchain,
+            verdict="ENVIRONMENT_LIMITED",
+            rerun_instructions=None,
+        )
+    # Act & Assert: whitespace-only rerun raises
+    with pytest.raises(ValueError):
+        MatrixRow(
+            language=language,
+            toolchain=toolchain,
+            verdict="ENVIRONMENT_LIMITED",
+            rerun_instructions="   ",
+        )
+    # Act & Assert: valid rerun succeeds
+    assert verdict.verdict == "ENVIRONMENT_LIMITED"
 
 
 def test_no_nested_pytest_in_transcript_tool_or_tests() -> None:
@@ -140,13 +153,13 @@ async def test_mcp_equivalence_capture_asserts_echo_match() -> None:
     assert outcome.mcp_echo == outcome.ttic_echo
 
 
-def test_markdown_rendering_contains_all_seven_languages(tmp_path) -> None:
+def test_markdown_rendering_contains_all_seven_languages(tmp_path: Path) -> None:
     # Arrange
     try:
         tool = _load_tool()
     except FileNotFoundError as exc:
         pytest.fail(f"RED: tool absent: {exc}")
-    rows = []
+    rows: list[MatrixRow] = []
     for i, lang in enumerate(LANGUAGES):
         if i % 2 == 0:
             rows.append(
@@ -176,7 +189,7 @@ def test_markdown_rendering_contains_all_seven_languages(tmp_path) -> None:
     assert "## MCP 2026-07-28 Equivalence Block" in text
 
 
-def test_transcript_tool_exits_nonzero_on_fail_verdict(tmp_path) -> None:
+def test_transcript_tool_exits_nonzero_on_fail_verdict(tmp_path: Path) -> None:
     # Arrange
     try:
         tool = _load_tool()
@@ -206,20 +219,25 @@ async def test_transcript_tool_bounded_teardown_on_cancelled_task() -> None:
 
     stop_calls: list[bool] = []
 
-    def _hanging_launch(self, fixture_dir, env_vars, timeout_override=None):
+    def _hanging_launch(
+        self: FixtureLauncher,
+        fixture_dir: Path,
+        env_vars: dict[str, str],
+        timeout_override: float | None = None,
+    ) -> Any:
         import time
 
         time.sleep(3600)
         raise AssertionError("unreachable")
 
     class _StopSpy:
-        def __init__(self, inner):
+        def __init__(self, inner: Any) -> None:
             self._inner = inner
 
-        async def start(self):
+        async def start(self) -> Any:
             return await self._inner.start()
 
-        async def stop(self):
+        async def stop(self) -> Any:
             stop_calls.append(True)
             return await self._inner.stop()
 
@@ -227,7 +245,7 @@ async def test_transcript_tool_bounded_teardown_on_cancelled_task() -> None:
 
     real_listener_cls = listener_mod.TticListener
 
-    def _spy_factory(*args, **kwargs):
+    def _spy_factory(*args: Any, **kwargs: Any) -> _StopSpy:
         return _StopSpy(real_listener_cls(*args, **kwargs))
 
     # Act: outer bound forces cancellation; real finally must reap + stop.
