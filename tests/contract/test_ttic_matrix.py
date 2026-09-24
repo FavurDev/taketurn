@@ -101,10 +101,23 @@ _VECTOR_PATH = Path(__file__).parent / "ttic-vector-v1.json"
 _VECTOR_SHA1 = "e9afce6151964bce028916d1af94e7262d570ed5"
 
 
-async def test_ttic_matrix_typescript_row() -> None:
-    # Arrange
+def compute_vector_sha1(vector_path: Path) -> str:
+    """Read vector bytes, normalize CRLF to LF, and compute SHA-1 hex digest.
+
+    Args:
+        vector_path: Path to the contract vector JSON file.
+
+    Returns:
+        SHA-1 hex digest of LF-normalized bytes.
+    """
     import hashlib
 
+    raw = vector_path.read_bytes().replace(b"\r\n", b"\n")
+    return hashlib.sha1(raw).hexdigest()
+
+
+async def test_ttic_matrix_typescript_row() -> None:
+    # Arrange
     launcher = FixtureLauncher()
     probe_ok, node_path = launcher.probe_toolchain("typescript")
     # Act / Assert: absent path
@@ -123,7 +136,7 @@ async def test_ttic_matrix_typescript_row() -> None:
         return
     # Arrange: node present, live path
     assert _TS_FIXTURE_DIR.is_dir(), "missing typescript fixture dir"
-    assert hashlib.sha1(_VECTOR_PATH.read_bytes()).hexdigest() == _VECTOR_SHA1
+    assert compute_vector_sha1(_VECTOR_PATH) == _VECTOR_SHA1
     service = _make_service()
     listener = await _start_listener(service)
     session_id = "sess-matrix-ts"
@@ -184,12 +197,8 @@ def test_fixtures_typescript_no_taketurn_import() -> None:
 
 
 def test_contract_vector_byte_identical() -> None:
-    # Arrange
-    import hashlib
-
-    # Act: normalize CRLF (Windows checkout) so the canonical LF bytes are pinned
-    raw = _VECTOR_PATH.read_bytes().replace(b"\r\n", b"\n")
-    digest = hashlib.sha1(raw).hexdigest()
+    # Arrange / Act: normalize CRLF (Windows checkout) so canonical LF bytes are pinned
+    digest = compute_vector_sha1(_VECTOR_PATH)
     # Assert
     assert digest == _VECTOR_SHA1, digest
 

@@ -10,6 +10,39 @@ import sys
 from pathlib import Path
 
 
+def _reap(proc: subprocess.Popen[str] | None, wait_timeout: float = 5.0) -> None:
+    """Infallibly terminate and reap a subprocess without raising.
+
+    Args:
+        proc: Process to reap, or None (no-op).
+        wait_timeout: Bounded wait for process exit in seconds.
+    """
+    if proc is None:
+        return
+    try:
+        if proc.poll() is not None:
+            return
+    except Exception:
+        pass
+    try:
+        proc.kill()
+    except Exception:
+        pass
+    try:
+        proc.wait(timeout=wait_timeout)
+    except subprocess.TimeoutExpired:
+        try:
+            proc.kill()
+        except Exception:
+            pass
+        try:
+            proc.wait(timeout=1.0)
+        except Exception:
+            pass
+    except Exception:
+        pass
+
+
 class FixtureLauncher:
     """Probe toolchains and launch fixture subprocesses with guaranteed reaping.
 
@@ -110,16 +143,11 @@ class FixtureLauncher:
                 stderr=stderr,
             )
         except subprocess.TimeoutExpired as exc:
-            if proc is not None:
-                proc.kill()
-                proc.wait(timeout=5.0)
+            _reap(proc, wait_timeout=5.0)
             raise exc
         except Exception as exc:
-            if proc is not None:
-                proc.kill()
-                proc.wait(timeout=5.0)
+            _reap(proc, wait_timeout=5.0)
             raise exc
         finally:
             if proc is not None and proc.poll() is None:
-                proc.kill()
-                proc.wait(timeout=5.0)
+                _reap(proc, wait_timeout=5.0)

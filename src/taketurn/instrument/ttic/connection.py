@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import asyncio
+from collections import deque
 from collections.abc import Awaitable, Callable, Mapping
 from typing import Any, Protocol, runtime_checkable
 
@@ -22,6 +23,9 @@ from taketurn.instrument.ttic.wire import DEFAULT_MAX_MESSAGE_BYTES, decode_fram
 from taketurn.models import ResourceKind, SessionId
 from taketurn.session import ResourceLedger
 from taketurn.timing import Clock, SystemClock
+
+MAX_ORPHANED_IDS: int = 1024
+MAX_BUFFERED_FRAMES: int = 1024
 
 
 @runtime_checkable
@@ -72,6 +76,7 @@ class TticConnection:
         self._pending_future: asyncio.Future[dict[str, Any]] | None = None
         self._closed = False
         self._orphaned_ids: set[int] = set()
+        self._orphaned_order: deque[int] = deque()
         self._buffer: dict[int, dict[str, Any]] = {}
         self._receiver_task: asyncio.Task[None] | None = asyncio.create_task(self._receive_loop())
         if ledger is not None:
@@ -172,7 +177,9 @@ class TticConnection:
                 elapsed_ms = float(self._clock.monotonic_ms() - start_ms)
                 if elapsed_ms < timeout_ms:
                     elapsed_ms = float(timeout_ms)
-                self._orphaned_ids.add(req_id)
+                if not future.done():
+                    future.cancel()
+                self._track_orphan(req_id)
                 raise InstrumentTimeoutError(
                     operation=method, elapsed_ms=elapsed_ms, timeout_ms=timeout_ms
                 ) from exc
@@ -241,6 +248,10 @@ class TticConnection:
                 continue
             if frame_id in self._orphaned_ids:
                 self._orphaned_ids.discard(frame_id)
+                try:
+                    self._orphaned_order.remove(frame_id)
+                except ValueError:
+                    pass
                 logger.info(f"Dropped unmatched/late response frame for id {frame_id}")
                 continue
             if self._pending_id is not None and frame_id == self._pending_id:
@@ -275,9 +286,30 @@ class TticConnection:
                     )
                 else:
                     if isinstance(frame_id, int) and frame_id not in self._orphaned_ids:
-                        self._buffer[frame_id] = parsed
+                        self._store_buffered(frame_id, parsed, logger)
                     else:
                         logger.info(f"Dropped unmatched/late response frame for id {frame_id}")
+
+    def _track_orphan(self, req_id: int) -> None:
+        """Record an orphaned id with oldest eviction at capacity."""
+        if req_id in self._orphaned_ids:
+            return
+        while len(self._orphaned_ids) >= MAX_ORPHANED_IDS and self._orphaned_order:
+            oldest = self._orphaned_order.popleft()
+            self._orphaned_ids.discard(oldest)
+        self._orphaned_ids.add(req_id)
+        self._orphaned_order.append(req_id)
+
+    def _store_buffered(self, frame_id: int, parsed: dict[str, Any], logger: Any) -> None:
+        """Store a buffered frame with oldest eviction at capacity."""
+        if frame_id in self._buffer:
+            self._buffer[frame_id] = parsed
+            return
+        while len(self._buffer) >= MAX_BUFFERED_FRAMES:
+            oldest_key = next(iter(self._buffer))
+            del self._buffer[oldest_key]
+            logger.warning("TTIC buffer capacity exceeded; dropped oldest frame")
+        self._buffer[frame_id] = parsed
 
     async def close(self, code: int = 1000, reason: str = "normal closure") -> None:
         """Idempotently close the connection, cancel receiver task, and fail pending request.
@@ -299,6 +331,9 @@ class TticConnection:
             )
         self._pending_future = None
         self._pending_id = None
+        self._orphaned_ids.clear()
+        self._orphaned_order.clear()
+        self._buffer.clear()
         if self._receiver_task is not None and not self._receiver_task.done():
             self._receiver_task.cancel()
             try:
@@ -312,4 +347,4 @@ class TticConnection:
 
 
 _Releaser = Callable[[], Awaitable[None]]
-__all__ = ["AsyncSocketLike", "TticConnection"]
+__all__ = ["AsyncSocketLike", "MAX_BUFFERED_FRAMES", "MAX_ORPHANED_IDS", "TticConnection"]

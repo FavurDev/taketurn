@@ -596,3 +596,20 @@ def test_read_resource_diff_scope_guard() -> None:
     assert "_McpError" in read_src or "MCPError" in read_src
     assert "PayloadTooLargeError" in read_src
     assert "ProtocolViolationError" in read_src
+
+
+@pytest.mark.asyncio
+async def test_unmapped_mcp_error_fallthrough_to_tt130() -> None:
+    # Arrange
+    cause = McpError(-32000, "other")
+    session = _FrameSession()
+    session._read_error = cause
+    provider = McpProvider(endpoint=ENDPOINT, session_factory=_connect_factory(session))
+    await provider.connect(timeout_ms=1000)
+    # Act
+    with pytest.raises(InstrumentUnavailableError) as exc_info:
+        await provider.read_resource("fixture://other", timeout_ms=1000)
+    # Assert
+    assert exc_info.value.code == "TT-130"
+    assert exc_info.value.__cause__ is cause
+    await provider.close()

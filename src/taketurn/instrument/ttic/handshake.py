@@ -91,7 +91,9 @@ class TticHandshake:
         """
         try:
             parsed = wire.decode_frame(raw_frame)
-        except PayloadTooLargeError:
+        except PayloadTooLargeError as oversize_exc:
+            err_wire = wire.encode_error(None, -32600, "Payload too large")
+            _attach_wire(oversize_exc, err_wire)
             raise
         except ProtocolViolationError as exc:
             try:

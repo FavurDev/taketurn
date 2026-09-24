@@ -196,3 +196,78 @@ def test_no_websockets_imported_by_ttic_wire_or_connection() -> None:
             elif isinstance(node, ast.ImportFrom):
                 assert node.module != "websockets"
                 assert not (node.module or "").startswith("websockets.")
+
+
+@pytest.mark.asyncio
+async def test_connection_close_clears_orphans_and_buffer() -> None:
+    # Arrange
+    fake_socket = FakeSocket()
+    connection = TticConnection(session_id="ses_1", socket=fake_socket)  # type: ignore[arg-type]
+    connection._orphaned_ids.add(99)
+    connection._buffer[100] = {"jsonrpc": "2.0", "id": 100, "result": {}}
+    assert len(connection._orphaned_ids) > 0
+    assert len(connection._buffer) > 0
+    # Act
+    await connection.close()
+    # Assert
+    assert connection.is_closed is True
+    assert len(connection._orphaned_ids) == 0
+    assert len(connection._buffer) == 0
+
+
+@pytest.mark.asyncio
+async def test_connection_buffer_and_orphan_bounds() -> None:
+    # Arrange
+    fake_socket = FakeSocket()
+    connection = TticConnection(session_id="ses_1", socket=fake_socket)  # type: ignore[arg-type]
+    for unknown_id in range(1000, 2030):
+        fake_socket.inject(f'{{"jsonrpc":"2.0","id":{unknown_id},"result":{{}}}}')
+    # Act
+    await asyncio.sleep(0.05)
+    # Assert
+    assert len(connection._buffer) <= 1024
+    assert 1000 not in connection._buffer
+    assert connection.is_closed is False
+    await connection.close()
+
+
+@pytest.mark.asyncio
+async def test_timed_out_future_cancelled_and_late_response_dropped() -> None:
+    # Arrange
+    import asyncio as _asyncio
+
+    fake_socket = FakeSocket()
+    manual_clock = ManualClock()
+    connection = TticConnection(session_id="ses_1", socket=fake_socket, clock=manual_clock)  # type: ignore[arg-type]
+    loop = _asyncio.get_running_loop()
+    real_create_future = loop.create_future
+    captured: list[_asyncio.Future[object]] = []
+    orig = real_create_future
+
+    def _capturing() -> _asyncio.Future[object]:
+        fut: _asyncio.Future[object] = orig()
+        captured.append(fut)
+        return fut
+
+    loop.create_future = _capturing  # type: ignore[method-assign]
+    try:
+        # Act
+        with pytest.raises(InstrumentTimeoutError) as exc_info:
+            manual_clock.advance(60)
+            await connection.request("slow_tool", {"name": "x"}, timeout_ms=50)
+    finally:
+        loop.create_future = real_create_future  # type: ignore[method-assign]
+    # Assert
+    assert exc_info.value.code == "TT-137"
+    assert len(captured) >= 1
+    # captured[0] is the request's inner future (created before wait_for internals).
+    assert captured[0].done() or captured[0].cancelled()
+    assert connection._pending_future is None
+    assert 1 in connection._orphaned_ids
+    # Act 2: late response dropped, next call succeeds
+    fake_socket.inject('{"jsonrpc":"2.0","id":1,"result":{"content":[]}}')
+    fake_socket.inject('{"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"text","text":"next"}]}}')
+    res = await connection.request("next_call")
+    # Assert 2
+    assert res == {"content": [{"type": "text", "text": "next"}]}
+    await connection.close()

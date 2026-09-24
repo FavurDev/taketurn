@@ -228,6 +228,12 @@ def test_examples_no_later_phase_namespace() -> None:
         # Phase 3 Sprint 4 Task 4: workflow_5_window.py is the sanctioned facade demo.
         if ex_file.name == "workflow_5_window.py":
             continue
+        # Phase 5 Sprint 4 Task 7: workflow_2_mcp.py is the sanctioned tt.instrument MCP example (VC-4.9).
+        if ex_file.name == "workflow_2_mcp.py":
+            continue
+        # Phase 5 Sprint 4 Task 7: workflow_3_ttic.py is the sanctioned tt.instrument TTIC example (VC-4.9).
+        if ex_file.name == "workflow_3_ttic.py":
+            continue
         content = ex_file.read_text(encoding="utf-8")
         tree = ast.parse(content, filename=str(ex_file))
         for node in ast.walk(tree):

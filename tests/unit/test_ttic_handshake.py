@@ -347,3 +347,62 @@ def test_14_handshake_module_has_no_websockets_import() -> None:
         elif isinstance(node, ast.ImportFrom):
             assert node.module != "websockets"
             assert not (node.module or "").startswith("websockets.")
+
+
+def test_register_overlength_frame_boundary_and_error_wire(tmp_path: Path) -> None:
+    # Arrange
+    import json as _json
+
+    from taketurn.errors import PayloadTooLargeError
+    from taketurn.instrument.ttic import wire as _wire
+
+    registry = _registry(tmp_path)
+    handshake = TticHandshake(registry)
+    limit = _wire.DEFAULT_MAX_MESSAGE_BYTES
+
+    def _padded_frame(total_bytes: int) -> str:
+        base_params: dict[str, object] = {
+            "sessionId": "ses_boundary",
+            "token": "tok",
+            "protocolVersion": 1,
+        }
+        base = _json.dumps(
+            {"jsonrpc": "2.0", "id": 1, "method": "taketurn/register", "params": base_params},
+            separators=(",", ":"),
+        )
+        pad_len = total_bytes - len(base.encode("utf-8"))
+        assert pad_len >= 0
+        params = dict(base_params)
+        params["pad"] = "p" * pad_len
+        frame = _json.dumps(
+            {"jsonrpc": "2.0", "id": 1, "method": "taketurn/register", "params": params},
+            separators=(",", ":"),
+        )
+        # Adjust for JSON escaping overhead so the byte length is exact.
+        actual = len(frame.encode("utf-8"))
+        if actual != total_bytes:
+            params["pad"] = "p" * (pad_len + (total_bytes - actual))
+            frame = _json.dumps(
+                {"jsonrpc": "2.0", "id": 1, "method": "taketurn/register", "params": params},
+                separators=(",", ":"),
+            )
+        assert len(frame.encode("utf-8")) == total_bytes
+        return frame
+
+    at_limit = _padded_frame(limit)
+    over_limit = _padded_frame(limit + 1)
+    # Act: frame of exactly max bytes must not raise PayloadTooLargeError.
+    try:
+        handshake.handle_register(at_limit)
+    except PayloadTooLargeError:
+        pytest.fail("frame of exactly max_message_bytes must not raise PayloadTooLargeError")
+    except Exception:
+        pass
+    # Act & Assert: frame of max+1 raises PayloadTooLargeError with error_wire.
+    with pytest.raises(PayloadTooLargeError) as exc_info:
+        handshake.handle_register(over_limit)
+    # Assert
+    wire_text = getattr(exc_info.value, "error_wire", None)
+    assert isinstance(wire_text, str)
+    decoded = _json.loads(wire_text)
+    assert decoded["error"]["code"] in (-32600, -32700)
