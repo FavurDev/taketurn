@@ -96,6 +96,125 @@ async def test_ttic_matrix_python_row_pass() -> None:
         await asyncio.wait_for(listener.stop(), timeout=_BOUND)  # type: ignore[attr-defined]
 
 
+_TS_FIXTURE_DIR = Path("fixtures/ttic/typescript")
+_VECTOR_PATH = Path(__file__).parent / "ttic-vector-v1.json"
+_VECTOR_SHA1 = "e9afce6151964bce028916d1af94e7262d570ed5"
+
+
+async def test_ttic_matrix_typescript_row() -> None:
+    # Arrange
+    import hashlib
+
+    launcher = FixtureLauncher()
+    probe_ok, node_path = launcher.probe_toolchain("typescript")
+    # Act / Assert: absent path
+    if not probe_ok or node_path is None:
+        row = MatrixRow(
+            language="typescript",
+            toolchain=None,
+            verdict="ENVIRONMENT_LIMITED",
+            rerun_instructions=(
+                "Node.js 22+ not found on host. "
+                "Install Node.js to execute TypeScript contract row."
+            ),
+        )
+        assert row.verdict == "ENVIRONMENT_LIMITED"
+        assert row.rerun_instructions
+        return
+    # Arrange: node present, live path
+    assert _TS_FIXTURE_DIR.is_dir(), "missing typescript fixture dir"
+    assert hashlib.sha1(_VECTOR_PATH.read_bytes()).hexdigest() == _VECTOR_SHA1
+    service = _make_service()
+    listener = await _start_listener(service)
+    session_id = "sess-matrix-ts"
+    bg = asyncio.create_task(
+        asyncio.to_thread(
+            launcher.launch_and_reap, _TS_FIXTURE_DIR, _fixture_env(service, session_id)
+        )
+    )
+    try:
+        # Act
+        handshake = await asyncio.wait_for(
+            service.await_ttic(session_id, timeout_ms=10000), timeout=_BOUND
+        )  # type: ignore[attr-defined]
+        tools = await asyncio.wait_for(service.list_tools(session_id), timeout=_BOUND)  # type: ignore[attr-defined]
+        echo_res = await asyncio.wait_for(
+            service.call(session_id, "echo", {"text": "hello ts"}), timeout=_BOUND
+        )  # type: ignore[attr-defined]
+        add_res = await asyncio.wait_for(
+            service.call(session_id, "add", {"a": 25, "b": 17}), timeout=_BOUND
+        )  # type: ignore[attr-defined]
+        # Assert
+        assert handshake.provider_kind == "ttic"
+        assert handshake.protocol_version == "ttic/1"
+        assert len(tools) >= 2
+        assert echo_res.content[0].text == "hello ts"
+        assert echo_res.structured is None
+        assert add_res.structured == {"sum": 42}
+        await asyncio.wait_for(service.detach(session_id), timeout=_BOUND)  # type: ignore[attr-defined]
+        completed = await asyncio.wait_for(bg, timeout=_BOUND)
+        assert completed.returncode == 0
+        row = MatrixRow(
+            language="typescript",
+            toolchain=node_path,
+            verdict="PASS",
+            steps=tuple(
+                StepOutcome(step_id=s, status="PASS") for s in ("step_connect", "step_register")
+            ),
+        )
+        assert row.verdict == "PASS"
+    finally:
+        if not bg.done():
+            bg.cancel()
+        await asyncio.wait_for(listener.stop(), timeout=_BOUND)  # type: ignore[attr-defined]
+
+
+def test_fixtures_typescript_no_taketurn_import() -> None:
+    # Arrange
+    target = _TS_FIXTURE_DIR
+    # Act
+    assert target.is_dir(), "missing typescript fixture dir"
+    files = [p for p in target.rglob("*") if p.is_file()]
+    assert files, "expected typescript fixture files"
+    # Assert
+    for path in files:
+        text = path.read_text(encoding="utf-8", errors="ignore")
+        assert "taketurn" not in text, path
+        assert "python -m taketurn" not in text, path
+
+
+def test_contract_vector_byte_identical() -> None:
+    # Arrange
+    import hashlib
+
+    # Act: normalize CRLF (Windows checkout) so the canonical LF bytes are pinned
+    raw = _VECTOR_PATH.read_bytes().replace(b"\r\n", b"\n")
+    digest = hashlib.sha1(raw).hexdigest()
+    # Assert
+    assert digest == _VECTOR_SHA1, digest
+
+
+def test_toolchain_probe_covers_all_six(tmp_path: Path) -> None:
+    # Arrange
+    from tests.contract.toolchain_probe import run_probe
+
+    out = tmp_path / "toolchain_probe.json"
+    # Act
+    report = run_probe(out)
+    # Assert
+    assert report["total_count"] == 6
+    for name in ("node", "dotnet", "cmake", "javac", "go", "cargo"):
+        assert name in report["toolchains"], name
+        item = report["toolchains"][name]
+        assert item["status"] in ("present", "absent", "error"), name
+        if item["status"] == "absent":
+            assert item["verdict"] == "ENVIRONMENT_LIMITED", name
+            assert item["rerun_instructions"], name
+        elif item["status"] == "present":
+            assert item["verdict"] == "PASS", name
+            assert item["path"] is not None, name
+
+
 async def test_ttic_matrix_echo_text_only() -> None:
     # Arrange
     service = _make_service()

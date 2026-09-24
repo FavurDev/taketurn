@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src ws://127.0.0.1:*; script-src 'self'">
+<title>TTIC Browser Fixture (TypeScript)</title>
+</head>
+<body>
+<h1>TTIC Browser Fixture</h1>
+<p>Status: <span id="status">ENVIRONMENT_LIMITED</span></p>
+<p>
+This page is a documented browser configuration only. It is never
+suite-blocking: automated tests must not launch a browser. Live browser
+validation requires a manual run with a loopback TTIC listener.
+</p>
+<h2>TLS trust steps (manual, loopback only)</h2>
+<ol>
+<li>Start the loopback TTIC listener on 127.0.0.1.</li>
+<li>Serve this page over plain HTTP loopback (no TLS needed for ws://).</li>
+<li>For wss:// loopback testing, install a locally-trusted development
+certificate in the test browser profile only; never install it system-wide.</li>
+<li>Connect with the session id and token issued by the listener.</li>
+</ol>
+<script>
+document.getElementById("status").textContent = "ENVIRONMENT_LIMITED";
+</script>
+</body>
+</html>
