@@ -218,3 +218,6 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Operator expansion-request documents (local working material, not project source)
+expansion_request.md
