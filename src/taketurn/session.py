@@ -17,6 +17,7 @@ never kills, restarts, or closes the target itself, and is idempotent.
 #   list_active/get/execute routing, close/cancel with persistence).
 # - Phase 2 Sprint 3 Task 1: Replaced transitional per-call asyncio.run bridge
 #   with shared AsyncRuntime dispatch.
+# - Phase 5 Sprint 3 Task 3: Added record_instrumentation for TTIC version wiring.
 
 from __future__ import annotations
 

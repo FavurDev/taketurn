@@ -1,5 +1,9 @@
 """Session-bound TTIC connection correlator (stdlib only)."""
 
+# CHANGELOG:
+# - Phase 5 Sprint 3 Task 2: Created TticConnection correlator with
+#   one-request-in-flight and response-wait-only timeout.
+
 from __future__ import annotations
 
 import asyncio

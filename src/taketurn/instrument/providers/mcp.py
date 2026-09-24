@@ -7,6 +7,7 @@ exceptions are translated to the TakeTurn typed hierarchy at this seam.
 # CHANGELOG:
 # - Phase 5 Sprint 2 Task 2: Created McpProvider with post-connect stateless
 #   revision assertion, injected session factory, stdio reap, TT-13x wrapping.
+# - Phase 5 Sprint 3 Task 9: read_resource explicit SDK exception mapping (TD-514).
 
 from __future__ import annotations
 

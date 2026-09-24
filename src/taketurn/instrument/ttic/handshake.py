@@ -4,6 +4,10 @@ Stdlib-only message transformer consuming wire.py and SessionRegistry.
 Never imports websockets; never logs or persists tokens.
 """
 
+# CHANGELOG:
+# - Phase 5 Sprint 3 Task 3: Created TticHandshake transformer with token
+#   trust, integer version negotiation, and duplicate-binding refusal.
+
 from __future__ import annotations
 
 import json

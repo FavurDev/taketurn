@@ -4,6 +4,10 @@ Encodes requests/responses/errors and validates inbound frames,
 classifying failures as TT-135 (protocol violation) or TT-136 (oversize).
 """
 
+# CHANGELOG:
+# - Phase 5 Sprint 3 Task 2: Created stdlib-only JSON-RPC 2.0 wire framing
+#   with TT-135/TT-136 failure classification.
+
 from __future__ import annotations
 
 import json
