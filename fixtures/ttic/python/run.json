@@ -1,0 +1,1 @@
+{"build": null, "language": "python", "run": ["${PYTHON}", "app.py"]}

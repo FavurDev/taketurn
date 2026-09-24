@@ -58,4 +58,5 @@ markers = [
     "gui: interactive GUI tests",
     "windows: Windows-specific tests",
     "d3d: Direct3D accelerated surface tests",
+    "contract: TTIC multi-language contract matrix tests",
 ]
