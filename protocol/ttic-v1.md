@@ -70,11 +70,13 @@ tools/call request — takes name and arguments:
 {"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "get_state", "arguments": {}}}
 ```
 
-tools/call response — returns content and structuredContent:
+tools/call response — returns content (required, minimum 1 entry) and structuredContent (optional):
 
 ```json
 {"jsonrpc": "2.0", "id": 3, "result": {"content": [{"type": "text", "text": "ok"}], "structuredContent": {"state": "ready"}, "isError": false}}
 ```
+
+ADR-506 structuredContent ruling: structuredContent is OPTIONAL; content is REQUIRED with a minimum of 1 entry. A text-only tools/call result without structuredContent is conformant. When structuredContent is present it carries machine-readable payload alongside content.
 
 ## 5. Resource Operations — resources/list and resources/read (optional)
 
@@ -135,6 +137,8 @@ Application tool failure example with isError:true:
 
 ## 7. Version Negotiation & Rejection Rules
 
+Version identifier: ttic/1.0. Wire field: protocolVersion integer with value 1. Supported versions: [1].
+
 TTIC v1 uses major-version matching. The client sends protocolVersion integer;
 the listener accepts major version 1. An unsupported major version yields an
 actionable rejection naming the supported version. Unsupported major version
@@ -147,7 +151,8 @@ response: JSON-RPC error noting supported version 1 (supports version 1):
 ## 8. Protocol Bounds & Concurrency Policy
 
 - max_message_bytes = 1048576 (1 MiB). Messages larger are rejected.
-- call timeout: 5 seconds default (5s call timeout); every call is time-bounded.
+- call timeout: 5 seconds default (5s call timeout); every call is time-bounded. Timeout scope (ADR-509): response wait only — the 5000 ms budget covers waiting for the peer response and excludes queue and transmit time.
+- synchronous request/response semantics: each request carries id (string, integer, or null for errors) and the peer returns exactly one correlated response; no notifications are used.
 - connection timeout: 10 seconds (10s connection timeout) waiting for the
   outbound application connection.
 - connection limit: max 4 connections per listener (connection limit 4).
