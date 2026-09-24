@@ -58,7 +58,7 @@ QUESTION = "Does installed mcp SDK serve protocol revision 2026-07-28 on loopbac
 QUESTION_ID = "G1-sdk-serves-2026-07-28"
 TARGET_REVISIONS: tuple[str, ...] = ("2026-07-28", "2025-11-25")
 LOOPBACK_RERUN = (
-    "Run on a host with full loopback networking enabled: " "python probes/mcp/sdk_gate.py"
+    "Run on a host with full loopback networking enabled: python probes/mcp/sdk_gate.py"
 )
 LIVE_PROBE_TIMEOUT_SECONDS = 60.0
 _PIN_FLOOR = (2, 2, 0)
@@ -150,20 +150,41 @@ def _probe_live_revision(revision: str) -> str:
 
 
 def _env_limited_verdict(reason: str) -> SpikeVerdict:
-    """Build an honest ENVIRONMENT_LIMITED gate verdict."""
-    bundle = EvidenceBundle(
-        spike_id="C",
-        question_id=QUESTION_ID,
-        artifacts={
-            "mcp_sdk_gate.json": json.dumps(
-                {"installed_sdk_version": _installed_sdk_version(), "error": reason},
-                indent=2,
-                sort_keys=True,
-            )
-        },
-        root="probes/spikes/reports",
+    """Build an honest ENVIRONMENT_LIMITED gate verdict.
+
+    The verdict object always carries the live reason; the committed
+    artifact is only overwritten when no valid gate payload exists, so a
+    loopback-limited sandbox run never clobbers committed ACCEPT_PIN evidence.
+    """
+    installed = _installed_sdk_version()
+    payload = json.dumps(
+        {"installed_sdk_version": installed, "error": reason},
+        indent=2,
+        sort_keys=True,
     )
-    written = bundle.write()
+    target_path = Path("probes/spikes/reports/mcp_sdk_gate.json")
+    try:
+        existing_raw = target_path.read_text(encoding="utf-8") if target_path.is_file() else None
+    except OSError:
+        existing_raw = None
+    try:
+        existing = json.loads(existing_raw) if existing_raw else None
+    except ValueError:
+        existing = None
+    if (
+        isinstance(existing, dict)
+        and existing.get("disposition")
+        and existing.get("installed_sdk_version") == installed
+    ):
+        written = ["probes/spikes/reports/mcp_sdk_gate.json"]
+    else:
+        bundle = EvidenceBundle(
+            spike_id="C",
+            question_id=QUESTION_ID,
+            artifacts={"mcp_sdk_gate.json": payload},
+            root="probes/spikes/reports",
+        )
+        written = bundle.write()
     return SpikeVerdict(
         spike_id="C",
         question_id=QUESTION_ID,
@@ -244,15 +265,41 @@ def run_sdk_gate(candidate_releases: tuple[str, ...] = ()) -> SpikeVerdict:
     }
     if lowest_verified is not None:
         evidence["lowest_verified_release"] = lowest_verified
-    bundle = EvidenceBundle(
-        spike_id="C",
-        question_id=QUESTION_ID,
-        artifacts={
-            "mcp_sdk_gate.json": json.dumps(evidence, indent=2, sort_keys=True),
-        },
-        root="probes/spikes/reports",
-    )
-    written = bundle.write()
+    payload = json.dumps(evidence, indent=2, sort_keys=True)
+    target_path = Path("probes/spikes/reports/mcp_sdk_gate.json")
+    try:
+        if target_path.is_file():
+            existing = json.loads(target_path.read_text(encoding="utf-8"))
+            if (
+                existing.get("installed_sdk_version") == evidence.get("installed_sdk_version")
+                and existing.get("negotiated_results") == evidence.get("negotiated_results")
+                and existing.get("disposition") == evidence.get("disposition")
+            ):
+                written = ["probes/spikes/reports/mcp_sdk_gate.json"]
+            else:
+                bundle = EvidenceBundle(
+                    spike_id="C",
+                    question_id=QUESTION_ID,
+                    artifacts={"mcp_sdk_gate.json": payload},
+                    root="probes/spikes/reports",
+                )
+                written = bundle.write()
+        else:
+            bundle = EvidenceBundle(
+                spike_id="C",
+                question_id=QUESTION_ID,
+                artifacts={"mcp_sdk_gate.json": payload},
+                root="probes/spikes/reports",
+            )
+            written = bundle.write()
+    except (ValueError, OSError, UnicodeDecodeError):
+        bundle = EvidenceBundle(
+            spike_id="C",
+            question_id=QUESTION_ID,
+            artifacts={"mcp_sdk_gate.json": payload},
+            root="probes/spikes/reports",
+        )
+        written = bundle.write()
     return SpikeVerdict(
         spike_id="C",
         question_id=QUESTION_ID,

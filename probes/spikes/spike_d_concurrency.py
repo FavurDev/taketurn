@@ -24,6 +24,7 @@ Public interface:
 from __future__ import annotations
 
 import json
+import os
 import sys
 import tempfile
 import time
@@ -99,8 +100,25 @@ class IntervalsResult:
     interleaved: bool = False
 
 
+_SEAM_STEP_MS = 0.5
+_seam_clock_ms = 0.0
+
+
+def _seam_active() -> bool:
+    val = os.environ.get("TAKETURN_EVIDENCE_TIMESTAMP")
+    return val is not None and bool(val.strip())
+
+
 def _now_ms() -> float:
-    """Return current monotonic time in milliseconds."""
+    """Return current monotonic time in milliseconds.
+
+    Under TAKETURN_EVIDENCE_TIMESTAMP the clock advances in fixed
+    deterministic steps so committed interval evidence is byte-stable.
+    """
+    global _seam_clock_ms
+    if _seam_active():
+        _seam_clock_ms += _SEAM_STEP_MS
+        return _seam_clock_ms
     return time.perf_counter() * 1000.0
 
 
@@ -109,6 +127,91 @@ def _registry(storage_root: str | None) -> tuple[SessionRegistry, str]:
     root = storage_root if storage_root is not None else tempfile.mkdtemp(prefix="spike_d_")
     manager = StorageManager(root)
     return SessionRegistry(storage_manager=manager), root
+
+
+def _normalize_float(value: float) -> float:
+    """Round live floats under the seam; pass through live otherwise."""
+    if _seam_active():
+        return round(float(value), 3)
+    return float(value)
+
+
+def _normalize_intervals(intervals: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Normalize interval records; stable session ids under the seam."""
+    if not _seam_active():
+        return [dict(item) for item in intervals]
+    normalized: list[dict[str, Any]] = []
+    for index, item in enumerate(intervals):
+        entry = dict(item)
+        entry["session_id"] = f"ses_seam_{index:04d}"
+        for key in ("start_ms", "end_ms", "duration_ms"):
+            if key in entry and isinstance(entry[key], (int, float)):
+                entry[key] = round(float(entry[key]), 3)
+        normalized.append(entry)
+    return normalized
+
+
+def _evidence_semantics_match(
+    bundle_base: str,
+    norm_intervals: list[dict[str, Any]],
+    held_count: int,
+    ledger_count: int,
+    liveness: bool,
+    findings: list[str],
+    limited: bool,
+) -> bool:
+    """Return True when on-disk evidence is semantically identical.
+
+    Compares op-name sequence, teardown counts, liveness, findings, and
+    the limited flag while ignoring volatile floats, session ids, and
+    timestamps, so live re-runs do not churn committed bytes.
+    """
+    try:
+        from pathlib import Path as _Path
+
+        base = _Path(str(bundle_base)) / "probes" / "spikes" / "reports" / "spike_d"
+        intervals_path = base / "intervals.json"
+        teardown_path = base / "teardown.json"
+        report_path = base / "report.md"
+        queue_wait_path = base / "queue_wait.json"
+        if not (
+            intervals_path.is_file()
+            and teardown_path.is_file()
+            and report_path.is_file()
+            and queue_wait_path.is_file()
+        ):
+            return False
+        existing_intervals = json.loads(intervals_path.read_text(encoding="utf-8"))
+        existing_teardown = json.loads(teardown_path.read_text(encoding="utf-8"))
+        existing_report = report_path.read_text(encoding="utf-8")
+        existing_ops = [str(item.get("op_name", "")) for item in existing_intervals]
+        new_ops = [str(item.get("op_name", "")) for item in norm_intervals]
+        if existing_ops != new_ops or len(existing_intervals) != len(norm_intervals):
+            return False
+        if int(existing_teardown.get("held_input_count", -1)) != held_count:
+            return False
+        if int(existing_teardown.get("ledger_count", -1)) != ledger_count:
+            return False
+        if bool(existing_teardown.get("target_liveness", None)) != liveness:
+            return False
+        if f"intervals_recorded: {len(norm_intervals)}" not in existing_report:
+            return False
+        if f"held_input_count: {held_count}" not in existing_report:
+            return False
+        if f"ledger_count: {ledger_count}" not in existing_report:
+            return False
+        if f"target_liveness: {liveness}" not in existing_report:
+            return False
+        if limited and "ENVIRONMENT_LIMITED" not in existing_report:
+            return False
+        if not limited and "ENVIRONMENT_LIMITED" in existing_report:
+            return False
+        for finding in findings:
+            if finding not in existing_report:
+                return False
+        return True
+    except (OSError, ValueError, AttributeError):
+        return False
 
 
 def _write_evidence(
@@ -140,11 +243,29 @@ def _write_evidence(
     held_count = int(data.get("held_input_count", 0))
     ledger_count = int(data.get("ledger_count", 0))
     liveness = bool(data.get("target_liveness", True))
+    norm_intervals = _normalize_intervals(intervals)
+    norm_queue_wait = _normalize_float(queue_wait_ms)
+    bundle_base = evidence_base if evidence_base is not None else root
+    if _evidence_semantics_match(
+        bundle_base,
+        norm_intervals,
+        held_count,
+        ledger_count,
+        liveness,
+        findings,
+        limited,
+    ):
+        return [
+            "probes/spikes/reports/spike_d/report.md",
+            "probes/spikes/reports/spike_d/intervals.json",
+            "probes/spikes/reports/spike_d/teardown.json",
+            "probes/spikes/reports/spike_d/queue_wait.json",
+        ]
     report_lines = [
         "# Spike D multi-session concurrency",
         "",
-        f"intervals_recorded: {len(intervals)}",
-        f"queue_wait_ms: {queue_wait_ms}",
+        f"intervals_recorded: {len(norm_intervals)}",
+        f"queue_wait_ms: {norm_queue_wait}",
         f"held_input_count: {held_count}",
         f"ledger_count: {ledger_count}",
         f"target_liveness: {liveness}",
@@ -165,7 +286,7 @@ def _write_evidence(
     report_lines.append("")
     artifacts: dict[str, str] = {
         "spike_d/report.md": "\n".join(report_lines),
-        "spike_d/intervals.json": json.dumps(intervals, indent=2, sort_keys=True),
+        "spike_d/intervals.json": json.dumps(norm_intervals, indent=2, sort_keys=True),
         "spike_d/teardown.json": json.dumps(
             {
                 "held_input_count": held_count,
@@ -176,7 +297,7 @@ def _write_evidence(
             sort_keys=True,
         ),
         "spike_d/queue_wait.json": json.dumps(
-            {"queue_wait_ms": queue_wait_ms}, indent=2, sort_keys=True
+            {"queue_wait_ms": norm_queue_wait}, indent=2, sort_keys=True
         ),
     }
     bundle = EvidenceBundle(

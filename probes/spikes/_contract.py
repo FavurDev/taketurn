@@ -10,6 +10,7 @@ Attributes:
 from __future__ import annotations
 
 import datetime
+import os
 import platform
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
@@ -61,8 +62,20 @@ class VerdictLabel(str, Enum):
 _PERMITTED_ROOTS: tuple[str, str] = ("probes/spikes/reports", "visual-proof")
 
 
-def _utc_now_iso() -> str:
+def get_evidence_timestamp() -> str:
+    """Return deterministic evidence timestamp when the seam is set.
+
+    Returns:
+        Value of TAKETURN_EVIDENCE_TIMESTAMP when non-empty, else live UTC now.
+    """
+    env_val = os.environ.get("TAKETURN_EVIDENCE_TIMESTAMP")
+    if env_val is not None and env_val.strip():
+        return env_val.strip()
     return datetime.datetime.now(datetime.timezone.utc).isoformat()
+
+
+def _utc_now_iso() -> str:
+    return get_evidence_timestamp()
 
 
 def coerce_verdict_label(value: VerdictLabel | str) -> VerdictLabel:
@@ -398,4 +411,5 @@ __all__: list[str] = [
     "VerdictLabel",
     "coerce_verdict_label",
     "format_verdict_line",
+    "get_evidence_timestamp",
 ]

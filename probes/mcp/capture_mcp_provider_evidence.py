@@ -20,6 +20,7 @@ import argparse
 import asyncio
 import hashlib
 import json
+import os
 import socket
 import sys
 import time
@@ -42,6 +43,48 @@ REPORTS = ROOT / "probes" / "spikes" / "reports"
 HTTP_PATH = REPORTS / "mcp_provider_live_streamable_http.json"
 STDIO_PATH = REPORTS / "mcp_provider_live_stdio.json"
 _PROBE_TIMEOUT_S = 15.0
+
+
+def get_evidence_timestamp() -> str:
+    """Return deterministic evidence timestamp when the seam is set.
+
+    Returns:
+        Value of TAKETURN_EVIDENCE_TIMESTAMP when non-empty, else live UTC now.
+    """
+    env_val = os.environ.get("TAKETURN_EVIDENCE_TIMESTAMP")
+    if env_val is not None and env_val.strip():
+        return env_val.strip()
+    return datetime.now(timezone.utc).isoformat()
+
+
+_SEAM_HTTP_ENDPOINT = "http://127.0.0.1:<port>/mcp"
+
+
+def _seam_active() -> bool:
+    val = os.environ.get("TAKETURN_EVIDENCE_TIMESTAMP")
+    return val is not None and bool(val.strip())
+
+
+def _normalize_command(command: list[str]) -> list[str]:
+    """Normalize volatile command paths under the seam; live otherwise."""
+    if not _seam_active():
+        return list(command)
+    normalized = list(command)
+    if normalized:
+        normalized[0] = "python"
+    for index, part in enumerate(normalized):
+        if "fixture_server.py" in str(part):
+            normalized[index] = "probes/mcp/fixture_server.py"
+    return normalized
+
+
+def _normalize_endpoint(endpoint: str) -> str:
+    """Normalize the ephemeral HTTP port under the seam; live otherwise."""
+    if not _seam_active():
+        return endpoint
+    import re as _re
+
+    return _re.sub(r"http://127\.0\.0\.1:\d+/mcp", _SEAM_HTTP_ENDPOINT, endpoint)
 
 
 def _canonical(value: Any) -> str:
@@ -199,11 +242,11 @@ async def _capture_http() -> dict[str, object]:
         return {
             "provider": "mcp",
             "transport": "streamable-http",
-            "endpoint": url,
+            "endpoint": _normalize_endpoint(url),
             "handshake_revision": CURRENT_REVISION,
             "operations_verified": list(OPS),
             "fingerprints_v1": fps,
-            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "timestamp": get_evidence_timestamp(),
         }
     finally:
         try:
@@ -243,11 +286,11 @@ async def _capture_stdio() -> dict[str, object]:
     return {
         "provider": "mcp",
         "transport": "stdio",
-        "command": list(command),
+        "command": _normalize_command(list(command)),
         "handshake_revision": CURRENT_REVISION,
         "operations_verified": list(OPS),
         "fingerprints_v1": fps,
-        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "timestamp": get_evidence_timestamp(),
     }
 
 

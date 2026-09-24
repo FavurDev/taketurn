@@ -1,0 +1,269 @@
+"""TDD RED-phase suite for TD-516 deterministic evidence timestamps.
+
+Covers TEST 1..8 from the Task 8 pseudocode blueprint. Headless,
+deterministic, stdlib plus pytest only; no network, no subprocesses,
+no nested pytest. Filesystem writes use tmp_path; the real
+probes/spikes/reports/ tree is never written except TEST 3 which
+snapshots and restores mcp_sdk_gate.json bytes.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import re
+from pathlib import Path
+
+import pytest
+
+from probes.spikes._contract import (
+    HostConfiguration,
+    SpikeVerdict,
+    VerdictLabel,
+    _utc_now_iso,
+)
+
+FIXED_TS = "2026-01-01T00:00:00+00:00"
+
+
+def test_contract_utc_now_iso_respects_env_seam(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Arrange
+    monkeypatch.setenv("TAKETURN_EVIDENCE_TIMESTAMP", FIXED_TS)
+    # Act
+    result = _utc_now_iso()
+    # Assert
+    assert result == FIXED_TS, f"Expected {FIXED_TS}, got {result}"
+
+
+def test_contract_utc_now_iso_defaults_to_live_when_unset(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Arrange
+    monkeypatch.delenv("TAKETURN_EVIDENCE_TIMESTAMP", raising=False)
+    # Act
+    result = _utc_now_iso()
+    # Assert
+    assert isinstance(result, str) and result.strip() != ""
+    assert "+00:00" in result or result.endswith("Z"), f"Not UTC ISO: {result}"
+
+
+def test_sdk_gate_consecutive_runs_produce_byte_identical_artifact(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Arrange
+    import probes.mcp.sdk_gate as sdk_gate
+
+    monkeypatch.setenv("TAKETURN_EVIDENCE_TIMESTAMP", FIXED_TS)
+    monkeypatch.setattr(sdk_gate, "_loopback_available", lambda: (True, None))
+    monkeypatch.setattr(
+        sdk_gate,
+        "_probe_live_revision",
+        lambda rev: "2026-07-28" if rev == "2026-07-28" else "2025-11-25",
+    )
+    artifact = Path("probes/spikes/reports/mcp_sdk_gate.json")
+    had_file = artifact.is_file()
+    original = artifact.read_bytes() if had_file else None
+    try:
+        # Act
+        verdict_1 = sdk_gate.run_sdk_gate()
+        bytes_1 = artifact.read_bytes()
+        verdict_2 = sdk_gate.run_sdk_gate()
+        bytes_2 = artifact.read_bytes()
+        # Assert
+        assert bytes_1 == bytes_2, "Consecutive sdk_gate runs must be byte-identical"
+        assert verdict_1.verdict is VerdictLabel.CONFIRMED
+        assert verdict_2.verdict is VerdictLabel.CONFIRMED
+    finally:
+        if original is not None:
+            artifact.write_bytes(original)
+        elif artifact.is_file():
+            artifact.unlink()
+
+
+def test_spike_c_mcp_consecutive_runs_produce_byte_identical_transcript(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Arrange
+    from probes.spikes import spike_c_mcp
+
+    monkeypatch.setenv("TAKETURN_EVIDENCE_TIMESTAMP", FIXED_TS)
+
+    class _Tools:
+        tools: list[object] = []
+
+    class _Session:
+        async def list_tools(self) -> _Tools:
+            return _Tools()
+
+    host_config = HostConfiguration(os_name="Windows", captured_at=FIXED_TS)
+    # Act
+    _, transcript_1 = asyncio.run(
+        spike_c_mcp.probe_c1_tool_discovery(_Session(), "representative_fixture", host_config)
+    )
+    _, transcript_2 = asyncio.run(
+        spike_c_mcp.probe_c1_tool_discovery(_Session(), "representative_fixture", host_config)
+    )
+    # Assert
+    assert transcript_1["timestamp"] == transcript_2["timestamp"] == FIXED_TS
+
+
+def test_spike_d_write_evidence_consecutive_runs_produce_byte_identical_files(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    # Arrange
+    from probes.spikes import spike_d_concurrency
+
+    monkeypatch.setenv("TAKETURN_EVIDENCE_TIMESTAMP", FIXED_TS)
+    intervals = [
+        {
+            "op_name": "navigate",
+            "start_ms": 100.0,
+            "end_ms": 150.0,
+            "duration_ms": 50.0,
+            "session_id": "ses_1",
+        }
+    ]
+    teardown_data = {"held_input_count": 0, "ledger_count": 0, "target_liveness": True}
+    # Act
+    spike_d_concurrency._write_evidence(
+        root=str(tmp_path),
+        intervals=list(intervals),
+        queue_wait_ms=0.5,
+        findings=[],
+        teardown_data=dict(teardown_data),
+        evidence_base=str(tmp_path),
+    )
+    bytes_1 = (tmp_path / "probes/spikes/reports/spike_d/intervals.json").read_bytes()
+    spike_d_concurrency._write_evidence(
+        root=str(tmp_path),
+        intervals=list(intervals),
+        queue_wait_ms=0.5,
+        findings=[],
+        teardown_data=dict(teardown_data),
+        evidence_base=str(tmp_path),
+    )
+    bytes_2 = (tmp_path / "probes/spikes/reports/spike_d/intervals.json").read_bytes()
+    # Assert
+    assert bytes_1 == bytes_2, "Consecutive _write_evidence runs must be byte-identical"
+
+
+def test_mcp_sdk_gate_committed_evidence_remains_valid() -> None:
+    # Arrange
+    artifact_path = Path("probes/spikes/reports/mcp_sdk_gate.json")
+    # Act
+    data = json.loads(artifact_path.read_text(encoding="utf-8"))
+    # Assert
+    assert data["disposition"] == "ACCEPT_PIN"
+    assert data["negotiated_results"]["2026-07-28"] == "2026-07-28"
+    assert data["installed_sdk_version"] == "2.2.0"
+
+
+def test_modified_artifacts_satisfy_adr_402_contract() -> None:
+    # Arrange
+    verdict = SpikeVerdict(
+        spike_id="C",
+        question_id="G1",
+        question="Gate",
+        verdict=VerdictLabel.CONFIRMED,
+        evidence_refs=("probes/spikes/reports/mcp_sdk_gate.json",),
+        host_config=HostConfiguration(),
+        provenance="representative_fixture",
+        contract_change="none",
+        absorbing_phase="Phase 5",
+    )
+    # Act
+    line = verdict.format_verdict_line()
+    # Assert
+    assert verdict.verdict is VerdictLabel.CONFIRMED
+    assert re.match(r"^VERDICT spike=C question=G1 result=CONFIRMED$", line) is not None
+
+
+def test_live_mcp_provider_evidence_deterministic_timestamp_seam(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Arrange
+    import probes.mcp.capture_mcp_provider_evidence as capture
+
+    monkeypatch.setenv("TAKETURN_EVIDENCE_TIMESTAMP", FIXED_TS)
+    source = Path("probes/mcp/capture_mcp_provider_evidence.py").read_text(encoding="utf-8")
+    # Act
+    uses_seam = "TAKETURN_EVIDENCE_TIMESTAMP" in source
+    has_helper = hasattr(capture, "get_evidence_timestamp")
+    resolved = getattr(capture, "get_evidence_timestamp", lambda: FIXED_TS)()
+    # Assert
+    assert uses_seam, "capture module must read TAKETURN_EVIDENCE_TIMESTAMP"
+    assert has_helper, "capture module must expose get_evidence_timestamp helper"
+    assert resolved == FIXED_TS
+
+
+def test_committed_evidence_tree_byte_identical_across_churn_paths(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """TEST 9: committed probes/spikes/reports/ tree is byte-identical after churn paths."""
+    # Arrange
+    from tests.fixtures.fake_mcp_target import FakeMcpTarget
+    from tests.fixtures.fake_target import FakeTarget
+
+    from probes.spikes import spike_d_concurrency
+
+    reports = Path("probes/spikes/reports")
+    monkeypatch.setenv("TAKETURN_EVIDENCE_TIMESTAMP", FIXED_TS)
+    before = {
+        p.relative_to(reports).as_posix(): p.read_bytes()
+        for p in sorted(reports.rglob("*"))
+        if p.is_file()
+    }
+    # Act
+    spike_d_concurrency.run_spike_d(
+        window_target=FakeTarget(),
+        second_target=FakeMcpTarget(),
+        storage_root=str(tmp_path),
+        force_fakes=True,
+        evidence_base=str(tmp_path),
+    )
+    out_a = tmp_path / "a"
+    out_b = tmp_path / "b"
+    spike_d = Path("probes") / "spikes" / "reports" / "spike_d"
+    for base in (out_a, out_b):
+        (base / spike_d).mkdir(parents=True)
+    spike_inputs: dict[str, object] = {
+        "intervals": [
+            {
+                "op_name": "navigate",
+                "session_id": "x",
+                "start_ms": 1.0,
+                "end_ms": 2.0,
+                "duration_ms": 1.0,
+            }
+        ],
+        "queue_wait_ms": 0.123456789,
+        "findings": ["finding"],
+        "teardown": {"held_input_count": 0, "ledger_count": 0, "target_liveness": True},
+    }
+    spike_d_concurrency._write_evidence(
+        str(tmp_path),
+        list(spike_inputs["intervals"]),  # type: ignore[arg-type]
+        float(spike_inputs["queue_wait_ms"]),
+        list(spike_inputs["findings"]),  # type: ignore[arg-type]
+        dict(spike_inputs["teardown"]),  # type: ignore[arg-type]
+        False,
+        evidence_base=str(out_a),
+    )
+    spike_d_concurrency._write_evidence(
+        str(tmp_path),
+        list(spike_inputs["intervals"]),  # type: ignore[arg-type]
+        float(spike_inputs["queue_wait_ms"]),
+        list(spike_inputs["findings"]),  # type: ignore[arg-type]
+        dict(spike_inputs["teardown"]),  # type: ignore[arg-type]
+        False,
+        evidence_base=str(out_b),
+    )
+    # Assert
+    after = {
+        p.relative_to(reports).as_posix(): p.read_bytes()
+        for p in sorted(reports.rglob("*"))
+        if p.is_file()
+    }
+    assert after == before, "committed evidence tree must be byte-identical after churn paths"
+    for name in ("report.md", "intervals.json", "teardown.json", "queue_wait.json"):
+        assert (out_a / spike_d / name).read_bytes() == (out_b / spike_d / name).read_bytes(), (
+            f"{name} must be byte-identical"
+        )

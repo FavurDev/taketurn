@@ -28,6 +28,7 @@ from __future__ import annotations
 import asyncio
 import datetime
 import json
+import os
 import re
 import sys
 import time
@@ -325,9 +326,16 @@ def _write_revision_mismatch_evidence(
         "timestamp": _utc_now(),
     }
     raw_json = json.dumps(json_payload, indent=2, sort_keys=True, ensure_ascii=False)
+    if _revision_mismatch_semantics_match(
+        repo_root, observed_revision, provenance, raw_init_result
+    ):
+        return [
+            "probes/spikes/reports/spike_c/revision_mismatch.md",
+            "probes/spikes/reports/spike_c/revision_mismatch.json",
+        ]
     bundle = EvidenceBundle(
         spike_id="C",
-        question_id="revision-mismatch",
+        question_id="C5-unadvertised-capability",
         artifacts={
             "spike_c/revision_mismatch.md": redact_credentials(md_text),
             "spike_c/revision_mismatch.json": redact_credentials(raw_json),
@@ -335,6 +343,39 @@ def _write_revision_mismatch_evidence(
         root="probes/spikes/reports",
     )
     return list(bundle.write(base_dir=repo_root))
+
+
+def _revision_mismatch_semantics_match(
+    repo_root: str | None,
+    observed_revision: str,
+    provenance: Provenance,
+    raw_init_result: Any,
+) -> bool:
+    """Return True when the committed mismatch evidence is semantically identical.
+
+    Compares normalized_shape, operation, provenance, and raw_response while
+    ignoring the volatile timestamp, so live re-runs do not churn bytes.
+    """
+    try:
+        root = Path(repo_root) if repo_root else _repo_root()
+        target = root / "probes" / "spikes" / "reports" / "spike_c" / "revision_mismatch.json"
+        if not target.is_file():
+            return False
+        existing = json.loads(target.read_text(encoding="utf-8"))
+        if existing.get("operation") != "revision-gate":
+            return False
+        if existing.get("provenance") != provenance:
+            return False
+        shape = existing.get("normalized_shape", {})
+        if shape.get("observed_revision") != observed_revision:
+            return False
+        if shape.get("expected_revision") != EXPECTED_REVISION:
+            return False
+        existing_raw = json.loads(json.dumps(existing.get("raw_response"), sort_keys=True))
+        new_raw = json.loads(json.dumps(_serialize(raw_init_result), sort_keys=True))
+        return existing_raw == new_raw
+    except (OSError, ValueError, AttributeError):
+        return False
 
 
 REDACTION_MASK: str = "[REDACTED]"
@@ -390,8 +431,20 @@ def _serialize(value: Any, _depth: int = 0) -> Any:
         return str(value)
 
 
-def _utc_now() -> str:
+def get_evidence_timestamp() -> str:
+    """Return deterministic evidence timestamp when the seam is set.
+
+    Returns:
+        Value of TAKETURN_EVIDENCE_TIMESTAMP when non-empty, else live UTC now.
+    """
+    env_val = os.environ.get("TAKETURN_EVIDENCE_TIMESTAMP")
+    if env_val is not None and env_val.strip():
+        return env_val.strip()
     return datetime.datetime.now(datetime.timezone.utc).isoformat()
+
+
+def _utc_now() -> str:
+    return get_evidence_timestamp()
 
 
 async def probe_c1_tool_discovery(
