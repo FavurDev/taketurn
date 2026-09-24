@@ -6,6 +6,7 @@ import ast
 import re
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 
@@ -37,7 +38,12 @@ def test_workflow_2_mcp_registration_and_retrieval() -> None:
     # Assert
     assert proc.returncode == 0, f"workflow_2 failed: {proc.stderr}"
     assert "[WORKFLOW 2] Registered MCP connection definition: con_example_mcp_001" in proc.stdout
-    assert "[WORKFLOW 2] Retrieved connection name: local_mcp_service" in proc.stdout
+    assert "[WORKFLOW 2] Attached MCP provider: mcp" in proc.stdout
+    assert "[WORKFLOW 2] Discovered tools:" in proc.stdout
+    assert "[WORKFLOW 2] Echo result text: hello from workflow 2" in proc.stdout
+    assert "[WORKFLOW 2] Read resource content:" in proc.stdout
+    assert "[WORKFLOW 2] Detached MCP provider" in proc.stdout
+    assert "[WORKFLOW 2] Cleanup completed" in proc.stdout
 
 
 def test_workflow_3_ttic_execution() -> None:
@@ -48,6 +54,12 @@ def test_workflow_3_ttic_execution() -> None:
     # Assert
     assert proc.returncode == 0, f"workflow_3 failed: {proc.stderr}"
     assert "[WORKFLOW 3] Created session for TTIC target" in proc.stdout
+    assert "[WORKFLOW 3] Issued TTIC endpoint at: ws://127.0.0.1:" in proc.stdout
+    assert "[WORKFLOW 3] TTIC handshake established: ttic" in proc.stdout
+    assert "[WORKFLOW 3] TTIC echo result text: hello from workflow 3 ttic" in proc.stdout
+    assert "[WORKFLOW 3] TTIC add structured: {'sum': 42}" in proc.stdout
+    assert "[WORKFLOW 3] Detached TTIC provider" in proc.stdout
+    assert "[WORKFLOW 3] Fixture subprocess reaped" in proc.stdout
     assert "[WORKFLOW 3] Closed TTIC session" in proc.stdout
 
 
@@ -208,6 +220,26 @@ def test_workflow_5_output_contract() -> None:
     assert re.search(
         r"ses_[0-9a-f]{32}", proc.stdout
     ), "session id pattern ses_[0-9a-f]{32} missing"
+
+
+def test_examples_bounded_teardown_regression() -> None:
+    # Arrange
+    scripts = [Path("examples/workflow_2_mcp.py"), Path("examples/workflow_3_ttic.py")]
+    # Act
+    for script in scripts:
+        start = time.monotonic()
+        proc = subprocess.run(
+            [sys.executable, str(script)],
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        elapsed = time.monotonic() - start
+        # Assert
+        assert elapsed < 30, f"{script} exceeded 30s bound: {elapsed:.1f}s"
+        assert proc.returncode == 0, f"{script} failed: {proc.stderr}"
+        assert proc.stderr == "", f"{script} stderr not empty:\n{proc.stderr}"
+        assert "Traceback" not in proc.stdout, f"{script} leaked traceback"
 
 
 def test_workflow_5_exit_code_zero_and_clean_stderr() -> None:
