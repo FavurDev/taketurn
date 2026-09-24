@@ -60,7 +60,9 @@ class TticProvider:
         self._connection = connection
         self._session_id = SessionId(session_id)
         self._clock: Clock = clock if clock is not None else SystemClock()
-        self._application_metadata: dict[str, Any] = dict(application_metadata) if application_metadata else {}
+        self._application_metadata: dict[str, Any] = (
+            dict(application_metadata) if application_metadata else {}
+        )
         self._lock = asyncio.Lock()
         self._closed = False
         self._known_tools: set[str] | None = None
@@ -159,10 +161,16 @@ class TticProvider:
             raw_content = []
         blocks: list[ContentBlock] = []
         for item in raw_content:
-            if isinstance(item, Mapping) and item.get("type") == "text" and isinstance(item.get("text"), str):
+            if (
+                isinstance(item, Mapping)
+                and item.get("type") == "text"
+                and isinstance(item.get("text"), str)
+            ):
                 blocks.append(ContentBlock(text=str(item["text"])))
         structured_raw = response.get("structured", response.get("structuredContent", None))
-        structured: dict[str, JsonValue] | None = structured_raw if isinstance(structured_raw, dict) else None
+        structured: dict[str, JsonValue] | None = (
+            structured_raw if isinstance(structured_raw, dict) else None
+        )
         is_error = bool(response.get("isError", response.get("is_error", False)))
         result = ToolResult(content=tuple(blocks), structured=structured, is_error=is_error)
         if is_error and raise_on_error:
@@ -170,7 +178,9 @@ class TticProvider:
             raise ToolCallFailedError(tool_name=name, content=failure_text, is_error=True)
         return result
 
-    async def list_resources(self, timeout_ms: int = _DEFAULT_TIMEOUT_MS) -> tuple[ResourceDescriptor, ...]:
+    async def list_resources(
+        self, timeout_ms: int = _DEFAULT_TIMEOUT_MS
+    ) -> tuple[ResourceDescriptor, ...]:
         """List available resources normalized as ResourceDescriptor instances.
 
         Args:
@@ -213,7 +223,9 @@ class TticProvider:
         self._known_resources = {res.uri for res in out}
         return tuple(out)
 
-    async def read_resource(self, uri: str, timeout_ms: int = _DEFAULT_TIMEOUT_MS) -> ResourceContent:
+    async def read_resource(
+        self, uri: str, timeout_ms: int = _DEFAULT_TIMEOUT_MS
+    ) -> ResourceContent:
         """Read textual resource content for uri.
 
         Args:
@@ -228,7 +240,9 @@ class TticProvider:
         """
         known = self._known_resources
         if known is not None and uri not in known:
-            raise CapabilityNotAdvertisedError(capability="resources", provider="ttic", operation="read_resource")
+            raise CapabilityNotAdvertisedError(
+                capability="resources", provider="ttic", operation="read_resource"
+            )
         async with self._lock:
             response = await self._connection.request(
                 "resources/read", {"sessionId": str(self._session_id), "uri": uri}, timeout_ms

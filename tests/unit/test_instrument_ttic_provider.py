@@ -25,7 +25,9 @@ class _FakeConnection:
         self._script = script
         self.sent: list[dict[str, Any]] = []
 
-    async def request(self, method: str, params: dict[str, Any], timeout_ms: int = 5000) -> dict[str, Any]:
+    async def request(
+        self, method: str, params: dict[str, Any], timeout_ms: int = 5000
+    ) -> dict[str, Any]:
         # Arrange/Act record
         self.sent.append({"method": method, "params": params, "timeout_ms": timeout_ms})
         key = (method, str(params.get("sessionId", "")))
@@ -58,8 +60,12 @@ async def test_ttic_provider_normalizes_four_operations_with_v1_fingerprints() -
     script = {
         ("tools/list", ""): _tool_payload(),
         ("tools/call", ""): {"content": [{"type": "text", "text": "pong"}], "isError": False},
-        ("resources/list", ""): {"resources": [{"uri": "res://a", "name": "a", "mimeType": "text/plain"}]},
-        ("resources/read", ""): {"contents": [{"uri": "res://a", "mimeType": "text/plain", "text": "hello"}]},
+        ("resources/list", ""): {
+            "resources": [{"uri": "res://a", "name": "a", "mimeType": "text/plain"}]
+        },
+        ("resources/read", ""): {
+            "contents": [{"uri": "res://a", "mimeType": "text/plain", "text": "hello"}]
+        },
     }
     conn = _FakeConnection(script)
     provider = TticProvider(connection=conn, session_id="sess-001", clock=ManualClock())  # type: ignore[arg-type]
@@ -70,7 +76,9 @@ async def test_ttic_provider_normalizes_four_operations_with_v1_fingerprints() -
     content = await provider.read_resource("res://a", timeout_ms=1000)
     # Assert
     assert tools[0].name == "ping"
-    assert tools[0].fingerprint == fingerprint(ToolDescriptor(name="ping", input_schema={"type": "object"}, fingerprint=""))
+    assert tools[0].fingerprint == fingerprint(
+        ToolDescriptor(name="ping", input_schema={"type": "object"}, fingerprint="")
+    )
     assert result.content[0].text == "pong"
     assert result.is_error is False
     assert resources[0].uri == "res://a"
@@ -134,7 +142,9 @@ class _ContendedFakeConnection:
         self.active = 0
         self.max_active = 0
 
-    async def request(self, method: str, params: dict[str, Any], timeout_ms: int = 5000) -> dict[str, Any]:
+    async def request(
+        self, method: str, params: dict[str, Any], timeout_ms: int = 5000
+    ) -> dict[str, Any]:
         self.sent.append({"method": method, "params": params, "timeout_ms": timeout_ms})
         self.active += 1
         self.max_active = max(self.max_active, self.active)
@@ -152,7 +162,9 @@ async def test_ttic_provider_per_binding_fifo_serialization() -> None:
     conn = _ContendedFakeConnection()
     provider = TticProvider(connection=conn, session_id="sess-001", clock=clock)  # type: ignore[arg-type]
     # Act: concurrent provider.call_tool invocations through the contended fake
-    results = await asyncio.gather(*[provider.call_tool("ping", {}, timeout_ms=1000) for _ in range(5)])
+    results = await asyncio.gather(
+        *[provider.call_tool("ping", {}, timeout_ms=1000) for _ in range(5)]
+    )
     # Assert: provider lock serialized them — max in-flight == 1, all ok
     assert conn.max_active == 1, f"expected no overlap, max_active={conn.max_active}"
     assert len(conn.sent) == 5

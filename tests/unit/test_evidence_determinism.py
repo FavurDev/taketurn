@@ -264,6 +264,6 @@ def test_committed_evidence_tree_byte_identical_across_churn_paths(
     }
     assert after == before, "committed evidence tree must be byte-identical after churn paths"
     for name in ("report.md", "intervals.json", "teardown.json", "queue_wait.json"):
-        assert (out_a / spike_d / name).read_bytes() == (out_b / spike_d / name).read_bytes(), (
-            f"{name} must be byte-identical"
-        )
+        assert (out_a / spike_d / name).read_bytes() == (
+            out_b / spike_d / name
+        ).read_bytes(), f"{name} must be byte-identical"

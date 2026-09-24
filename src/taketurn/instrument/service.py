@@ -522,7 +522,10 @@ class InstrumentService:
                 live_port = 0
             if live_port and cached.port != live_port:
                 refreshed = TticEndpointInfo(
-                    session_id=cached.session_id, host=cached.host, port=live_port, token=cached.token
+                    session_id=cached.session_id,
+                    host=cached.host,
+                    port=live_port,
+                    token=cached.token,
                 )
                 self._ttic_endpoints[key] = refreshed
                 return refreshed

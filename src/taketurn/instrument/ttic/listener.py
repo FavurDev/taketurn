@@ -350,7 +350,11 @@ class TticListener:
             await websocket.send(wire.encode_error(req_id, -32603, "Registration failed"))
             await connection.close()
             return
-        result = {"status": "registered", "protocolVersion": 1, "capabilities": {"tools": True, "resources": True}}
+        result = {
+            "status": "registered",
+            "protocolVersion": 1,
+            "capabilities": {"tools": True, "resources": True},
+        }
         resp_id = req_id if req_id is not None else 0
         await websocket.send(wire.encode_response(resp_id, result))
         try:
