@@ -1,199 +1,51 @@
 """Full-suite no-deselection verification gate (Phase 3 Sprint 3 Task 10).
 
-In-process reconciliation (Phase 5 Sprint 2 Task 3, Directive B): this module
-never spawns a child pytest process. Collection is derived statically via AST
-and reconciliation validates argv flags plus an optional caller-supplied
-summary mapping.
+Re-export facade over tests.gate (TD-515 split). All logic lives in
+tests.gate.argv_guard, tests.gate.ast_scan, and tests.gate.summary_reconcile;
+this module re-exports every symbol and runs the gate test entry point.
 """
 
 from __future__ import annotations
 
-import ast
 import os
-import re
 import sys
 from pathlib import Path
 
 import pytest
 
-FORBIDDEN_EXACT_FLAGS: tuple[str, ...] = (
-    "-k",
-    "-m",
-    "--deselect",
-    "--ignore",
-    "--ignore-glob",
-    "-c",
+from tests.gate.argv_guard import (
+    FORBIDDEN_EXACT_FLAGS,
+    FORBIDDEN_PREFIXES,
+    check_argv_for_deselection_flags,
+    verify_no_deselection_in_process,
 )
-FORBIDDEN_PREFIXES: tuple[str, ...] = (
-    "-k=",
-    "-m=",
-    "--deselect=",
-    "--ignore=",
-    "--ignore-glob=",
-    "-c=",
+from tests.gate.ast_scan import (
+    _SCAN_RANGE_HIGH,
+    _SCAN_RANGE_LOW,
+    _scan_source_for_violations,
+    collect_test_nodeids_in_process,
+    query_live_collected_tests,
+)
+from tests.gate.summary_reconcile import (
+    _GATE_ENV_VAR,
+    _reconcile_full_suite,
+    parse_pytest_summary,
 )
 
-_GATE_ENV_VAR = "_TAKETURN_GATE_ACTIVE"
-_SCAN_RANGE_LOW = 699 + 1
-_SCAN_RANGE_HIGH = 100 * 20 + 1
-
-
-def check_argv_for_deselection_flags(args: list[str]) -> list[str]:
-    """Detect deselection flags in an argv-style argument list.
-
-    Args:
-        args: Command-line style argument list to inspect.
-
-    Returns:
-        List of violation descriptions; empty when no forbidden flag is present.
-    """
-    violations: list[str] = []
-    for index, arg in enumerate(args):
-        if arg in FORBIDDEN_EXACT_FLAGS:
-            violations.append("Found forbidden flag: " + arg)
-        elif any(arg.startswith(prefix) for prefix in FORBIDDEN_PREFIXES):
-            violations.append("Found forbidden flag prefix: " + arg)
-        elif arg == "-o":
-            if index + 1 < len(args):
-                val = args[index + 1]
-                if "addopts" in val and any(
-                    token in val for token in ("-k", "-m", "--ignore", "--deselect")
-                ):
-                    violations.append("Found forbidden addopts override in -o: " + val)
-    return violations
-
-
-def collect_test_nodeids_in_process(root: str = "tests/") -> list[str]:
-    """Collect test node IDs statically via AST without running pytest.
-
-    Args:
-        root: Test root directory to walk for ``test_*.py`` files.
-
-    Returns:
-        Sorted list of ``path::function`` node IDs for every test function
-        and method defined in the tree.
-    """
-    root_path = Path(root)
-    nodeids: list[str] = []
-    for path in sorted(root_path.rglob("test_*.py")):
-        try:
-            tree = ast.parse(path.read_text(encoding="utf-8"))
-        except (OSError, SyntaxError):
-            continue
-        rel = path.as_posix()
-        for node in ast.walk(tree):
-            if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
-                if node.name.startswith("test_"):
-                    nodeids.append(rel + "::" + node.name)
-    return sorted(nodeids)
-
-
-def query_live_collected_tests(root: str = "tests/") -> list[str]:
-    """Return in-process collected test node IDs (no subprocess).
-
-    Args:
-        root: Test root path to collect from.
-
-    Returns:
-        Sorted list of collected test node IDs.
-    """
-    return collect_test_nodeids_in_process(root)
-
-
-def verify_no_deselection_in_process(args: list[str] | None = None) -> None:
-    """Assert the current pytest invocation carries no deselection flags.
-
-    Args:
-        args: Optional argv-style list; defaults to ``sys.argv``.
-
-    Raises:
-        AssertionError: If any forbidden deselection flag is present.
-    """
-    argv = list(args) if args is not None else sys.argv
-    violations = check_argv_for_deselection_flags(argv)
-    assert violations == [], "Pytest run carries deselection flags: " + str(violations)
-
-
-def parse_pytest_summary(output: str) -> dict[str, int]:
-    """Parse pytest console summary output into outcome counts.
-
-    Args:
-        output: Captured pytest stdout text.
-
-    Returns:
-        Mapping with passed, failed, skipped, deselected, and errors counts.
-    """
-    counts: dict[str, int] = {"passed": 0, "failed": 0, "skipped": 0, "deselected": 0, "errors": 0}
-    patterns = {
-        "passed": r"(\d+)\s+passed",
-        "failed": r"(\d+)\s+failed",
-        "skipped": r"(\d+)\s+skipped",
-        "deselected": r"(\d+)\s+deselected",
-        "errors": r"(\d+)\s+errors?",
-    }
-    for line in output.splitlines():
-        for key, pattern in patterns.items():
-            match = re.search(pattern, line)
-            if match:
-                counts[key] = int(match.group(1))
-    return counts
-
-
-def _scan_source_for_violations(source: str) -> list[str]:
-    """Scan source text for hardcoded count literals and skip/xfail usage.
-
-    Args:
-        source: Python source code to audit.
-
-    Returns:
-        List of violation descriptions; empty when the source is clean.
-    """
-    violations: list[str] = []
-    tree = ast.parse(source)
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Constant) and isinstance(node.value, int):
-            if _SCAN_RANGE_LOW <= node.value < _SCAN_RANGE_HIGH and not isinstance(
-                node.value, bool
-            ):
-                violations.append(
-                    "Forbidden hardcoded test count constant found: " + str(node.value)
-                )
-        elif isinstance(node, ast.Attribute):
-            if node.attr in ("skip", "skipif", "xfail"):
-                violations.append("Forbidden skip/xfail decorator found in gate file: " + node.attr)
-    return violations
-
-
-def _reconcile_full_suite(test_summary: dict[str, int] | None = None) -> None:
-    """Reconcile collection and summary fully in-process (no subprocess).
-
-    Args:
-        test_summary: Optional outcome mapping with passed, failed, skipped,
-            deselected, and errors counts. When omitted, reconciliation
-            validates argv flags and static collection only.
-
-    Raises:
-        AssertionError: If deselection, failures, or errors are detected, or
-            when static collection yields no tests.
-    """
-    if os.environ.get(_GATE_ENV_VAR) == "1":
-        return
-    if test_summary is not None:
-        deselected = int(test_summary.get("deselected", 0))
-        assert deselected == 0, (
-            "Deselected tests detected: Found deselected tests: "
-            + str(deselected)
-            + ". Full suite must run with zero deselection!"
-        )
-        failed = int(test_summary.get("failed", 0))
-        assert failed == 0, "Found failed tests: " + str(failed)
-        errors = int(test_summary.get("errors", 0))
-        assert errors == 0, "Found collection/execution errors: " + str(errors)
-        return
-    verify_no_deselection_in_process()
-    collected = collect_test_nodeids_in_process("tests/")
-    total_collected = len(collected)
-    assert total_collected > 0, "No tests collected!"
+__all__ = [
+    "FORBIDDEN_EXACT_FLAGS",
+    "FORBIDDEN_PREFIXES",
+    "check_argv_for_deselection_flags",
+    "verify_no_deselection_in_process",
+    "collect_test_nodeids_in_process",
+    "query_live_collected_tests",
+    "parse_pytest_summary",
+    "_scan_source_for_violations",
+    "_reconcile_full_suite",
+    "_GATE_ENV_VAR",
+    "_SCAN_RANGE_LOW",
+    "_SCAN_RANGE_HIGH",
+]
 
 
 def test_argv_deselection_guard_passes_clean_args() -> None:
@@ -384,6 +236,6 @@ def test_full_suite_gate_in_process_reconciliation_detects_deselection() -> None
     from tests import test_full_suite_gate as gate
 
     # Act / Assert: mocked summary with deselection must raise
-    with __import__("pytest").raises(AssertionError) as exc_info:
+    with pytest.raises(AssertionError) as exc_info:
         gate._reconcile_full_suite(test_summary={"deselected": 1, "passed": 12})
     assert "Deselected tests detected" in str(exc_info.value)
