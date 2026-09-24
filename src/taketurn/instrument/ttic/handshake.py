@@ -7,6 +7,7 @@ Never imports websockets; never logs or persists tokens.
 # CHANGELOG:
 # - Phase 5 Sprint 3 Task 3: Created TticHandshake transformer with token
 #   trust, integer version negotiation, and duplicate-binding refusal.
+# - Phase 5 Sprint 4 Task 9: Hardened register length handling (TD-520).
 
 from __future__ import annotations
 

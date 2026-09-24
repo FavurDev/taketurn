@@ -1,5 +1,8 @@
 """Workflow 3: TTIC loopback instrumentation example."""
 
+# CHANGELOG:
+# - Phase 5 Sprint 4 Task 7: Drove TTIC python fixture through tt.instrument.
+
 from __future__ import annotations
 
 import os

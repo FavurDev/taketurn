@@ -10,6 +10,9 @@ Public functions (imported by tests/contract/test_phase5_transcript.py):
     McpEquivalenceResult, render_markdown_transcript, main.
 """
 
+# CHANGELOG:
+# - Phase 5 Sprint 4 Task 8: Created headless seven-row transcript tool.
+
 from __future__ import annotations
 
 import argparse

@@ -3,6 +3,8 @@
 # CHANGELOG:
 # - Phase 5 Sprint 3 Task 2: Created TticConnection correlator with
 #   one-request-in-flight and response-wait-only timeout.
+# - Phase 5 Sprint 4 Task 9: Hardened orphan/buffer release and
+#   pending-Future resolution on timeout/disconnect (TD-518/519).
 
 from __future__ import annotations
 

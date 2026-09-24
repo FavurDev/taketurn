@@ -1,5 +1,8 @@
 """Build-if-stale runner for the C++ TTIC fixture (stdlib only)."""
 
+# CHANGELOG:
+# - Phase 5 Sprint 4 Task 2: Created build-if-stale runner for C++ fixture.
+
 from __future__ import annotations
 
 import os
