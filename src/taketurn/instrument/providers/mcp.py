@@ -23,10 +23,13 @@ from taketurn.errors import (
     EndpointPolicyError,
     InstrumentTimeoutError,
     InstrumentUnavailableError,
+    PayloadTooLargeError,
     ProtocolVersionUnsupportedError,
+    ProtocolViolationError,
     TakeTurnError,
     ToolCallFailedError,
 )
+
 from taketurn.instrument.fingerprints import fingerprint
 from taketurn.instrument.models import (
     ContentBlock,
@@ -42,6 +45,8 @@ from taketurn.instrument.models import (
     ToolResult,
 )
 from taketurn.instrument.providers.base import InstrumentProvider
+
+from mcp.shared.exceptions import MCPError
 
 REQUIRED_REVISION = "2026-07-28"
 _FALLBACK_SDK_VERSION = "2.2.0"
@@ -929,6 +934,10 @@ class McpProvider(InstrumentProvider):
         Raises:
             InstrumentUnavailableError: Provider not connected or read failed.
             InstrumentTimeoutError: Read exceeded the timeout.
+            ToolCallFailedError: Unknown resource URI (TT-138).
+            ProtocolViolationError: Malformed MCP response (TT-135).
+            CapabilityNotAdvertisedError: Resource capability refused (TT-139).
+            PayloadTooLargeError: Resource payload exceeded the limit (TT-136).
         """
         session = self._require_session("read_resource")
         self._check_capability("resources", "read_resource")
@@ -941,6 +950,35 @@ class McpProvider(InstrumentProvider):
             ) from err
         except TakeTurnError:
             raise
+        except MCPError as err:
+            inner = getattr(err, "error", None)
+            code = getattr(inner, "code", getattr(err, "code", None))
+            raw_msg = getattr(inner, "message", getattr(err, "message", str(err)))
+            server_msg = str(raw_msg) if raw_msg is not None else str(err)
+            lowered = server_msg.lower()
+            if code in (-32601, -32602) or "not found" in lowered or "unknown" in lowered:
+                content = f"Unknown resource URI: {uri} ({server_msg})"
+                raise ToolCallFailedError(tool_name=uri, content=content, is_error=True) from err
+            if code in (-32700, -32600) or "parse error" in lowered or "invalid request" in lowered:
+                raise ProtocolViolationError(
+                    operation="read_resource",
+                    detail=f"Malformed MCP response: {server_msg}",
+                    attributable=True,
+                ) from err
+            if code == -32021 or "capability" in lowered:
+                raise CapabilityNotAdvertisedError(
+                    capability="resources", provider="mcp", operation="read_resource"
+                ) from err
+            if "payload" in lowered or "too large" in lowered or "oversize" in lowered:
+                raise PayloadTooLargeError(
+                    size=0, limit=1048576, context=f"read_resource:{uri}"
+                ) from err
+            raise InstrumentUnavailableError(
+                session_id="",
+                kind="mcp",
+                endpoint=str(self.endpoint),
+                reason=f"Failed to read resource: {server_msg}",
+            ) from err
         except Exception as err:
             msg = str(err).lower()
             if "unknown" in msg and "resource" in msg:

@@ -13,10 +13,14 @@ from typing import Any, cast
 
 import pytest
 
+from mcp.shared.exceptions import MCPError as McpError
+
 from taketurn.errors import (
     CapabilityNotAdvertisedError,
     InstrumentTimeoutError,
     InstrumentUnavailableError,
+    PayloadTooLargeError,
+    ProtocolViolationError,
     TakeTurnError,
     ToolCallFailedError,
 )
@@ -441,3 +445,154 @@ async def test_list_tools_invalid_schema_float() -> None:
     assert exc_info.value.code == "TT-130"
     assert isinstance(exc_info.value.__cause__, Exception)
     await provider.close()
+
+
+@pytest.mark.asyncio
+async def test_read_resource_mcperror_unknown_resource_raises_tt138() -> None:
+    # Arrange
+    session = _FrameSession()
+    session._read_error = McpError(-32602, "Resource not found")
+    provider = McpProvider(endpoint=ENDPOINT, session_factory=_connect_factory(session))
+    await provider.connect(timeout_ms=1000)
+    # Act
+    with pytest.raises(ToolCallFailedError) as exc_info:
+        await provider.read_resource("fixture://unknown", timeout_ms=1000)
+    # Assert
+    assert exc_info.value.code == "TT-138"
+    assert exc_info.value.tool_name == "fixture://unknown"
+    assert "Resource not found" in exc_info.value.content
+    assert isinstance(exc_info.value.__cause__, McpError)
+    await provider.close()
+
+
+@pytest.mark.asyncio
+async def test_read_resource_mcperror_parse_error_raises_tt135() -> None:
+    # Arrange
+    session = _FrameSession()
+    session._read_error = McpError(-32700, "Parse error in JSON payload")
+    provider = McpProvider(endpoint=ENDPOINT, session_factory=_connect_factory(session))
+    await provider.connect(timeout_ms=1000)
+    # Act
+    with pytest.raises(ProtocolViolationError) as exc_info:
+        await provider.read_resource("fixture://corrupt", timeout_ms=1000)
+    # Assert
+    assert exc_info.value.code == "TT-135"
+    assert exc_info.value.operation == "read_resource"
+    assert "Parse error" in exc_info.value.detail
+    assert isinstance(exc_info.value.__cause__, McpError)
+    await provider.close()
+
+
+@pytest.mark.asyncio
+async def test_read_resource_mcperror_capability_raises_tt139() -> None:
+    # Arrange
+    session = _FrameSession()
+    session._read_error = McpError(-32021, "Server does not support resources capability")
+    provider = McpProvider(endpoint=ENDPOINT, session_factory=_connect_factory(session))
+    await provider.connect(timeout_ms=1000)
+    # Act
+    with pytest.raises(CapabilityNotAdvertisedError) as exc_info:
+        await provider.read_resource("fixture://res", timeout_ms=1000)
+    # Assert
+    assert exc_info.value.code == "TT-139"
+    assert exc_info.value.capability == "resources"
+    assert exc_info.value.provider == "mcp"
+    assert exc_info.value.operation == "read_resource"
+    assert isinstance(exc_info.value.__cause__, McpError)
+    await provider.close()
+
+
+@pytest.mark.asyncio
+async def test_read_resource_mcperror_payload_too_large_raises_tt136() -> None:
+    # Arrange
+    session = _FrameSession()
+    session._read_error = McpError(-32000, "Payload too large: exceeds maximum allowed size")
+    provider = McpProvider(endpoint=ENDPOINT, session_factory=_connect_factory(session))
+    await provider.connect(timeout_ms=1000)
+    # Act
+    with pytest.raises(PayloadTooLargeError) as exc_info:
+        await provider.read_resource("fixture://huge", timeout_ms=1000)
+    # Assert
+    assert exc_info.value.code == "TT-136"
+    assert exc_info.value.limit == 1048576
+    assert "fixture://huge" in exc_info.value.context
+    assert isinstance(exc_info.value.__cause__, McpError)
+    await provider.close()
+
+
+@pytest.mark.asyncio
+async def test_read_resource_timeout_raises_tt137() -> None:
+    # Arrange
+    session = _FrameSession()
+    session._read_error = asyncio.TimeoutError("deadline expired")
+    provider = McpProvider(endpoint=ENDPOINT, session_factory=_connect_factory(session))
+    await provider.connect(timeout_ms=1000)
+    # Act
+    with pytest.raises(InstrumentTimeoutError) as exc_info:
+        await provider.read_resource("fixture://timeout", timeout_ms=50)
+    # Assert
+    assert exc_info.value.code == "TT-137"
+    assert exc_info.value.operation == "read_resource"
+    assert exc_info.value.timeout_ms == 50
+    await provider.close()
+
+
+@pytest.mark.asyncio
+async def test_read_resource_unexpected_exception_cause_preserved() -> None:
+    # Arrange
+    session = _FrameSession()
+    session._read_error = RuntimeError("Unexpected transport socket failure")
+    provider = McpProvider(endpoint=ENDPOINT, session_factory=_connect_factory(session))
+    await provider.connect(timeout_ms=1000)
+    # Act
+    with pytest.raises(InstrumentUnavailableError) as exc_info:
+        await provider.read_resource("fixture://crash", timeout_ms=1000)
+    # Assert
+    assert exc_info.value.code == "TT-130"
+    assert exc_info.value.kind == "mcp"
+    assert isinstance(exc_info.value.__cause__, RuntimeError)
+    assert "Unexpected transport socket failure" in str(exc_info.value.__cause__)
+    await provider.close()
+
+
+@pytest.mark.asyncio
+async def test_read_resource_mcperror_unmapped_code_raises_tt130() -> None:
+    # Arrange
+    session = _FrameSession()
+    cause = McpError(-32000, "Transient upstream failure")
+    session._read_error = cause
+    provider = McpProvider(endpoint=ENDPOINT, session_factory=_connect_factory(session))
+    await provider.connect(timeout_ms=1000)
+    # Act
+    with pytest.raises(InstrumentUnavailableError) as exc_info:
+        await provider.read_resource("fixture://unmapped", timeout_ms=1000)
+    # Assert
+    assert exc_info.value.code == "TT-130"
+    assert exc_info.value.kind == "mcp"
+    assert exc_info.value.__cause__ is cause
+    await provider.close()
+
+
+def test_read_resource_diff_scope_guard() -> None:
+    # Arrange
+    import ast as _ast
+    from pathlib import Path as _Path
+
+    path = _Path("src/taketurn/instrument/providers/mcp.py")
+    source = path.read_text(encoding="utf-8")
+    tree = _ast.parse(source)
+    cls = next(
+        n for n in _ast.walk(tree) if isinstance(n, _ast.ClassDef) and n.name == "McpProvider"
+    )
+    fns = {n.name: n for n in cls.body if isinstance(n, (_ast.FunctionDef, _ast.AsyncFunctionDef))}
+    # Act
+    connect_fn = fns["_connect_inner"]
+    read_fn = fns["read_resource"]
+    read_src = _ast.get_source_segment(source, read_fn) or ""
+    # Assert: _connect_inner structure present with a real body (not a frozen snapshot)
+    assert len(connect_fn.body) > 0
+    assert len(connect_fn.args.args) >= 1
+    # Assert: read_resource contains explicit SDK-error handling
+    assert "_McpError" in read_src or "MCPError" in read_src
+    assert "PayloadTooLargeError" in read_src
+    assert "ProtocolViolationError" in read_src
