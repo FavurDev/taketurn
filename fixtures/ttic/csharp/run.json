@@ -1,0 +1,1 @@
+{"build": null, "language": "csharp", "run": ["dotnet", "run", "--project", "."]}
