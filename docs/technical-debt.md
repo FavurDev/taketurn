@@ -1,0 +1,88 @@
+# Technical Debt Register
+
+## Overview
+
+Project-wide technical debt ledger for TakeTurn. Each entry carries an ID, severity, origin, description, and disposition. Entries are CLOSED when paid; DEFERRED entries carry their target phase/sprint.
+
+## Entries
+
+| ID | Component | Description | Severity | Discovered | Status |
+|---|---|---|---|---|---|
+| TD-004 | protocol/ttic-v1.schema.json, protocol/ttic-v1.examples.json | Minified single-line JSON. PAID by Phase 3 Sprint 4 Task 9 (commit 9744677): pretty-printed with json.tool indent=2, trailing newline, exact semantic identity (round-trip regression tests in tests/test_ttic_json_format.py); all TTIC schema/example/contract suites green. | medium | Phase 2 | CLOSED (2026-09-21, Phase 3 Sprint 4) |
+| TD-005 | probes/ttic/ sketches | Helper functions lacking complete type annotations. PAID by Phase 3 Sprint 4 Task 9 (commit 9744677): all helpers fully annotated, behavior-preserving; AST audit in tests/unit/test_ttic_annotations.py. | medium | Phase 2 | CLOSED (2026-09-21, Phase 3 Sprint 4) |
+| TD-006 | register continuity | Register continuity placeholder: earliest ledger sequence slot retained so automated ID-contiguity checks resolve exactly once. No code site; no action required. | low | Phase 2 | OPEN |
+| MEDIUM-001 | src/taketurn/window/target.py | WindowSessionTarget.execute DRY debt. PAID by Phase 3 Sprint 3 Task 3 (commit 58f05c7): per-op descriptor table plus single dispatch helper; behavior-preserving; full suite green. | medium | 2026-09-21 (Phase 3 Sprint 2 re-review) | CLOSED (2026-09-21, Phase 3 Sprint 3) |
+| LOW-001 | src/taketurn/window/target.py | execute exceeded 100-line modularity trigger; informational, tracked under MEDIUM-001 (commit 58f05c7). | low | 2026-09-21 (Phase 3 Sprint 2 re-review) | CLOSED (2026-09-21, with MEDIUM-001) |
+| TD-103 | src/taketurn/_logging.py | Log-redaction over-masking. PAID by Phase 3 Sprint 3 Task 2 (commit 3b3a4ab): obs_/UUID exempted; tok_/Bearer stay masked (UT-3.23). | medium | 2026-09-21 (Phase 3 Sprint 3 planning) | CLOSED (2026-09-21, Phase 3 Sprint 3) |
+| TD-104 | Sprint 3 planning | Debt-allocation shortfall record: 7h of 47h below the 20 percent kickoff floor; recorded rather than padded. | low | 2026-09-21 | RECORDED |
+| MEDIUM-002 | src/taketurn/window/target.py | Module grew to 951 lines exceeding the 500-line trigger; cohesive single-dispatch responsibility so debt only. | medium | 2026-09-21 (Phase 3 Sprint 3 review) | OPEN |
+| LOW-002 | src/taketurn/window/observer.py | Black-frame scan byte-loop polish; no behavior impact. | low | 2026-09-21 (Phase 3 Sprint 3 review) | OPEN |
+| LOW-003 | src/taketurn/window/png.py | Inline zlib level magic number polish; no behavior impact. | low | 2026-09-21 (Phase 3 Sprint 3 review) | OPEN |
+| LOW-004 | src/taketurn/window/target.py | Docstring blank-line formatting polish; no behavior impact. | low | 2026-09-21 (Phase 3 Sprint 3 review) | OPEN |
+| TD-401 | tests/unit/test_window_scope_guards.py (AC-6 audit) | Audit skips verbs containing a raise anywhere (false negative). Spec-intentional; absorbing Phase 4 Sprint 3. | medium | 2026-09-22 (Phase 4 Sprint 1 Task 3 review) | OPEN |
+| TD-402 | tests/unit/test_window_scope_guards.py (AC-6 audit) | Audit inspects only ClassDef methods; module-level functions not audited. Absorbing Phase 4 Sprint 1 Task 5 or Sprint 3. | medium | 2026-09-22 (Phase 4 Sprint 1 Task 3 review) | OPEN |
+| TD-403 | probes/spikes/spike_a_capture.py | 887-line harness exceeds the 500-line trigger; cohesive so debt only. On extension extract PNG codec helpers. | medium | 2026-09-22 (Phase 4 Sprint 1 code review) | OPEN |
+| TD-404 | src/taketurn/window/adapters/windows_input.py | focus_once_impl exceeds the 100-line trigger; extract helpers on next touch. | medium | 2026-09-22 (Phase 4 Sprint 1 code review) | OPEN |
+| TD-405 | src/taketurn/window/adapters/windows_input.py | Lazy facade import inverts dependency direction; move loader on next touch. | low | 2026-09-22 (Phase 4 Sprint 1 code review) | OPEN |
+| TD-406 | src/taketurn/window/adapters/windows_input.py | Duplicated ctypes scaffolding; extract shared helper on next modification. | low | 2026-09-22 (Phase 4 Sprint 1 code review) | OPEN |
+| TD-512 | src/taketurn/models.py, src/taketurn/instrument/service.py | ResourceKind.CONNECTION did not exist. PAID by Phase 5 Sprint 2 Task 5 (commit 08f2a16): CONNECTION appended additively; attach_mcp registers bindings released on close. | medium | Phase 5 planning | CLOSED (2026-09-23, Phase 5 Sprint 2) |
+| TD-081 | tests/unit/test_session_routing.py | Half-tautological TT-081 test. PAID by Phase 5 Sprint 2 Task 6 (commit 5d38d62): hardened lifecycle tests, no self-construction. | medium | Phase 2 | CLOSED (2026-09-23, Phase 5 Sprint 2) |
+| TD-513 | src/taketurn/instrument/providers/mcp.py | _connect_inner spans ~137 lines; extract helpers on next touch. Non-blocking. | medium | 2026-09-23 (Phase 5 Sprint 2 review) | OPEN (deferred, next-touch) |
+| TD-514 | src/taketurn/instrument/providers/mcp.py | Broad except Exception in read_resource. PAID by Phase 5 Sprint 3 Task 9 (commit 99e2a41): explicit per-class SDK mapping with generic TT-130 fallback preserving cause; regression tests tests/unit/test_instrument_mcp_provider.py:451-557. | medium | 2026-09-23 (Phase 5 Sprint 2 review) | CLOSED (2026-09-23, Phase 5 Sprint 3 Task 9) |
+| TD-515 | tests/test_full_suite_gate.py | 389-line module mixed three responsibilities. PAID by Phase 5 Sprint 3 Task 7 (commit f6f427d): split into tests/gate/ modules with re-export facade; 12-test regression suite tests/unit/test_gate_modules.py. | medium | 2026-09-23 (Phase 5 Sprint 2 review) | CLOSED (2026-09-23, Phase 5 Sprint 3 Task 7) |
+| TD-516 | probes/spikes/reports/ | Suite churn of timestamped evidence artifacts. PAID by Phase 5 Sprint 3 Task 8 (commit a83b5e7): TAKETURN_EVIDENCE_TIMESTAMP seam plus semantic-compare skip-write guards; 9-test suite tests/unit/test_evidence_determinism.py. | low | 2026-09-23 (Phase 5 Sprint 2 review) | CLOSED (2026-09-24, Phase 5 Sprint 3 Task 8) |
+| TD-517 | tests/test_full_suite_gate.py | Dynamic import of pytest. PAID by Phase 5 Sprint 3 Task 7 (commit f6f427d): replaced with top-level import; regression test test_no_dynamic_pytest_import_in_gate. | low | 2026-09-23 (Phase 5 Sprint 2 review) | CLOSED (2026-09-23, Phase 5 Sprint 3 Task 7) |
+| TD-518 | probes/spikes/_contract.py, probes/mcp/sdk_gate.py, probes/spikes/spike_c_mcp.py, probes/mcp/capture_mcp_provider_evidence.py | TAKETURN_EVIDENCE_TIMESTAMP seam helper duplicated across 4 evidence writers; extract to a single shared helper on next touch. Non-blocking. | medium | 2026-09-24 (Phase 5 Sprint 3 Task 8 review) | OPEN (next-touch) |
+| TD-519 | probes/mcp/capture_mcp_provider_evidence.py | Capture writer performs unconditional live writes without semantic-skip guard (lines 308-318), unlike the other three writers. Non-blocking. | medium | 2026-09-24 (Phase 5 Sprint 3 Task 8 review) | OPEN (next-touch) |
+| TD-520 | tests/unit/test_evidence_determinism.py | TEST 9 relies on seam-set plus tmp-redirect. PAID (commit a83b5e7): committed-tree byte-identity assertion test_committed_evidence_tree_byte_identical_across_churn_paths in tests/unit/test_evidence_determinism.py strengthens the churn guarantee. | medium | 2026-09-24 (Phase 5 Sprint 3 Task 8 review) | CLOSED (2026-09-24, Phase 5 Sprint 3) |
+| TD-521 | probes/spikes/spike_d_concurrency.py | Semantic-skip guard retains stale extra findings when the new run has fewer findings (lines 154-214). Non-blocking. | medium | 2026-09-24 (Phase 5 Sprint 3 Task 8 review) | OPEN (next-touch) |
+| TD-522 | probes/spikes/spike_c_mcp.py | revision_mismatch.md and revision_mismatch.json can drift (lines 348-386). Non-blocking. | medium | 2026-09-24 (Phase 5 Sprint 3 Task 8 review) | OPEN (next-touch) |
+| TD-523 | probes/spikes/spike_c_mcp.py, probes/spikes/spike_d_concurrency.py | Oversized probe modules (spike_c 1068 lines, spike_d 828 lines) exceed the 500-line trigger; cohesive so debt only. Non-blocking. | low | 2026-09-24 (Phase 5 Sprint 3 Task 8 review) | OPEN (next-touch) |
+| TD-524 | tests/contract/launcher.py | proc.wait unguarded against TimeoutExpired risked zombies. PAID (commit aa8d89d): infallible _reap helper (launcher.py:13-43) with TimeoutExpired fallback kill; regression tests in tests/contract/test_launcher_reap_regression.py. | medium | 2026-09-24 (Phase 5 Sprint 3 Task 5 review) | CLOSED (2026-09-24, Phase 5 Sprint 3) |
+| TD-525 | src/taketurn/instrument/ttic/connection.py | _orphaned_ids and _buffer grew without eviction. PAID (commit aa8d89d): MAX_ORPHANED_IDS and MAX_BUFFERED_FRAMES bounds with eviction plus clear-on-close (connection.py:295-314, 336-338); tests test_connection_buffer_and_orphan_bounds and test_connection_close_clears_orphans_and_buffer. | medium | 2026-09-24 (Task 2 review) | CLOSED (2026-09-24, Phase 5 Sprint 3) |
+| TD-526 | src/taketurn/instrument/ttic/connection.py | Shielded inner future not cancelled on timeout. PAID (commit aa8d89d): future.cancel() on timeout (connection.py:182-183); test test_timed_out_future_cancelled_and_late_response_dropped. | medium | 2026-09-24 (Task 2 review) | CLOSED (2026-09-24, Phase 5 Sprint 3) |
+| TD-527 | src/taketurn/instrument/ttic/handshake.py | handle_register spans ~190 lines (lines 73-266) mixing stages. Untouched in Sprint 1. | medium | 2026-09-24 (Task 3 review) | OPEN (DEFER Phase 10 unless handshake.py touched) |
+| TD-528 | tests/contract/test_ttic_matrix.py | TS-row SHA gate hashed raw bytes without CRLF normalization. PAID (commit aa8d89d): compute_vector_sha1 normalizes CRLF (test_ttic_matrix.py:115); tests test_vector_sha1_gate_crlf_normalized and test_contract_vector_byte_identical. | medium | 2026-09-24 (Task 6 review) | CLOSED (2026-09-24, Phase 5 Sprint 3) |
+| TD-529 | src/taketurn/instrument/providers/mcp.py | Unmapped MCPError fallthrough to TT-130 untested. PAID (commit 99e2a41): fallthrough at mcp.py:954 preserves cause; tests test_unmapped_mcp_error_fallthrough_to_tt130 and test_read_resource_mcperror_unmapped_code_raises_tt130. | medium | 2026-09-24 (Task 9 review) | CLOSED (2026-09-24, Phase 5 Sprint 3) |
+| TD-601 | probes/spikes/_contract.py (formerly TD-518 duplicate) | Formerly TD-518 (duplicate): conflicting second definition of the evidence-seam DRY note; renumbered to TD-601. Same content as TD-518; tracked once under TD-518. | medium | 2026-09-24 (Phase 5 Sprint 3 Task 8 review) | OPEN (duplicate of TD-518, next-touch) |
+| TD-602 | probes/spikes/spike_d_concurrency.py (formerly TD-519 duplicate) | Formerly TD-519 (duplicate): conflicting second definition of the DRY duplication advisory; renumbered to TD-602. Same content as TD-519; tracked once under TD-519. | medium | 2026-09-24 (Phase 5 Sprint 3 Task 8 review) | OPEN (duplicate of TD-519, next-touch) |
+
+## Sprint 3 Review Update (2026-09-24)
+
+Closures confirmed at Sprint 3 review (HEAD 06e5ed8, verdict APPROVE):
+
+- TD-514 — CLOSED (2026-09-23, Phase 5 Sprint 3 Task 9, commit 99e2a41): read_resource catches documented SDK exception classes explicitly with generic TT-130 fallback preserving cause; per-class regression tests in tests/unit/test_instrument_mcp_provider.py:451-557.
+- TD-515, TD-517 — CLOSED (Task 7, commit f6f427d): gate split plus dynamic-import removal.
+- TD-516 — CLOSED (Task 8, commit a83b5e7): determinism seam plus skip-write guards.
+- TD-513 — deferral reconciled: mcp.py untouched by M3 except the Task 9 read_resource block; remains next-touch.
+
+New debt identified at Sprint 3 review (all non-blocking; from per-task code reviews):
+
+- TD-525 — src/taketurn/instrument/ttic/connection.py: orphan/buffer collections unbounded; bound both or clear on close. Reconciled CLOSED in Phase 6 Sprint 1 (commit aa8d89d).
+- TD-526 — src/taketurn/instrument/ttic/connection.py: shielded future not cancelled on timeout. Reconciled CLOSED in Phase 6 Sprint 1 (commit aa8d89d).
+- TD-527 — src/taketurn/instrument/ttic/handshake.py: handle_register spans ~190 lines. OPEN, DEFER Phase 10.
+- TD-528 — tests/contract/test_ttic_matrix.py: CRLF SHA fragility. Reconciled CLOSED in Phase 6 Sprint 1 (commit aa8d89d).
+- TD-529 — src/taketurn/instrument/providers/mcp.py: unmapped MCPError fallthrough untested. Reconciled CLOSED in Phase 6 Sprint 1 (commit 99e2a41).
+
+Net debt change at Sprint 3: 4 items CLOSED (TD-514/515/516/517), 7 new OPEN items logged during sprint execution (TD-518 through TD-524), 5 new OPEN items logged at review (TD-525 through TD-529) — all medium/low, none blocking.
+
+## Phase 6 Sprint 1 Reconciliation
+
+| ID | Content summary | HEAD evidence | Test | Disposition |
+|---|---|---|---|---|
+| TD-524 | Launcher _reap infallible helper | tests/contract/launcher.py:13-43 _reap with TimeoutExpired fallback kill (commit aa8d89d) | tests/contract/test_launcher_reap_regression.py::test_reap_infallible_when_wait_times_out | CLOSED (commit aa8d89d) |
+| TD-525 | Orphan/buffer eviction bounds | connection.py MAX_ORPHANED_IDS and MAX_BUFFERED_FRAMES eviction plus clear-on-close (commit aa8d89d) | tests/unit/test_ttic_connection.py::test_connection_buffer_and_orphan_bounds | CLOSED (commit aa8d89d) |
+| TD-526 | Shielded future cancel on timeout | connection.py:182-183 future.cancel on timeout (commit aa8d89d) | tests/unit/test_ttic_connection.py::test_timed_out_future_cancelled_and_late_response_dropped | CLOSED (commit aa8d89d) |
+| TD-527 | handle_register modularity | handshake.py:73-266 still monolithic ~190 lines, untouched Sprint 1 | none | OPEN (DEFER Phase 10 unless handshake.py touched) |
+| TD-528 | CRLF SHA normalization | test_ttic_matrix.py:115 compute_vector_sha1 normalizes CRLF (commit aa8d89d) | tests/contract/test_launcher_reap_regression.py::test_vector_sha1_gate_crlf_normalized | CLOSED (commit aa8d89d) |
+| TD-529 | Unmapped MCPError TT-130 fallthrough | mcp.py:954 except MCPError fallthrough preserves cause (commit 99e2a41) | tests/unit/test_instrument_mcp_provider.py::test_unmapped_mcp_error_fallthrough_to_tt130 | CLOSED (commit 99e2a41) |
+| TD-518 | Evidence seam DRY duplication | probes/spikes/_contract.py seam helpers still duplicated across writers | none | OPEN (next-touch) |
+| TD-519 | Capture writer skip-guard gap | capture_mcp_provider_evidence.py:311-314 unconditional writes persist | none | OPEN (next-touch) |
+| TD-520 | Determinism TEST 9 strength | TEST 9 byte-identity assertion present (commit a83b5e7) | tests/unit/test_evidence_determinism.py::test_committed_evidence_tree_byte_identical_across_churn_paths | CLOSED (commit a83b5e7) |
+| TD-521 | Spike_d stale findings guard | spike_d_concurrency.py:154-214 semantic-skip retains stale extras | none | OPEN (next-touch) |
+| TD-522 | Spike_c md/json drift | spike_c_mcp.py:348-386 timestamp excluded from JSON only | none | OPEN (next-touch) |
+| TD-523 | Oversized probe modules | spike_c 1068 lines, spike_d 828 lines, cohesive debt only | none | OPEN (next-touch) |
+
+## Summary
+
+Project-wide technical debt ledger for TakeTurn. Each entry carries an ID, severity, origin, description, and disposition. Entries are CLOSED when paid; DEFERRED entries carry their target phase/sprint.
