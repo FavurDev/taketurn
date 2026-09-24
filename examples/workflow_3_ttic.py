@@ -12,10 +12,6 @@ import tempfile
 from collections.abc import Mapping
 from pathlib import Path
 
-from taketurn.instrument.service import InstrumentService
-from taketurn.runtime import AsyncRuntime
-from taketurn.session import SessionRegistry
-
 
 class TticExampleTarget:
     """Minimal in-script target double for workflow 3.
@@ -67,24 +63,14 @@ class TticExampleTarget:
 def main() -> int:
     """Run workflow 3 against an ephemeral storage root."""
     from taketurn import TakeTurn
-    from taketurn.instrument.ttic.listener import TticListener
 
     with tempfile.TemporaryDirectory() as temp_dir:
         storage_path: Path = Path(temp_dir)
         client: TakeTurn = TakeTurn(storage_root=storage_path)
         print("[WORKFLOW 3] TakeTurn facade initialized for TTIC workflow")
-        # Facade-gap note: TakeTurn exposes no public session accessor, so the
-        # example uses the facade-owned SessionRegistry directly.
-        sessions: SessionRegistry = client._sessions
-        session_id = sessions.create(TticExampleTarget())
+        session_id = client.sessions.create(TticExampleTarget())
         print("[WORKFLOW 3] Created session for TTIC target")
-        # Facade-gap note: InstrumentService.ttic_endpoint/await_ttic never start
-        # a listener themselves (service.py only reads the existing _ttic_listener),
-        # so the example starts one TticListener on the facade runtime explicitly.
-        runtime: AsyncRuntime = client._runtime
-        service: InstrumentService = client.instrument._service
-        listener = TticListener(service=service, host="127.0.0.1", port=0)
-        runtime.run(listener.start())
+        listener_handle = client.instrument.start_ttic_listener(host="127.0.0.1", port=0)
         proc: subprocess.Popen[str] | None = None
         try:
             endpoint_info = client.instrument.ttic_endpoint(session_id)
@@ -135,11 +121,8 @@ def main() -> int:
                     except Exception:
                         pass
                 print("[WORKFLOW 3] Fixture subprocess reaped")
-            try:
-                runtime.run(listener.stop())
-            except Exception:
-                pass
-            sessions.close(session_id=session_id)
+            listener_handle.stop()
+            client.sessions.close(session_id)
             print("[WORKFLOW 3] Closed TTIC session")
             client.shutdown()
     return 0

@@ -12,7 +12,8 @@ from __future__ import annotations
 from importlib.metadata import PackageNotFoundError
 from importlib.metadata import version as _pkg_version
 from collections.abc import Mapping
-from dataclasses import replace
+from collections.abc import Callable
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -29,6 +30,7 @@ from taketurn.connections import ConnectionRegistry
 from taketurn.errors import (
     ConnectionExistsError,
     ConnectionNotFoundError,
+    InstrumentUnavailableError,
     SchemaVersionError,
     StorageContainmentError,
     StorageEntryNotFoundError,
@@ -661,6 +663,89 @@ class ObserveFacade:
         return _parse_bounds_value(result)
 
 
+class SessionsFacade:
+    """Public session surface delegating 1:1 to SessionRegistry (ADR-610, C-14)."""
+
+    def __init__(self, taketurn: TakeTurn) -> None:
+        """Bind the facade to its owning TakeTurn composition root.
+
+        Args:
+            taketurn: Owning facade providing the SessionRegistry.
+        """
+        self._tt = taketurn
+
+    def create(self, target: SessionTarget, timing: OperationTiming | None = None) -> SessionId:
+        """Create a new session against the target.
+
+        Args:
+            target: SessionTarget to create the session against.
+            timing: Optional operation timing contract.
+
+        Returns:
+            The new opaque SessionId.
+        """
+        if timing is None:
+            return self._tt._sessions.create(target)
+        return self._tt._sessions.create(target, timing)
+
+    def attach(self, target: SessionTarget, timing: OperationTiming | None = None) -> SessionId:
+        """Attach a session against the target.
+
+        Args:
+            target: SessionTarget to attach the session against.
+            timing: Optional operation timing contract.
+
+        Returns:
+            The new opaque SessionId.
+        """
+        if timing is None:
+            return self._tt._sessions.attach(target)
+        return self._tt._sessions.attach(target, timing)
+
+    def list(self) -> list[SessionSummary]:
+        """List active session summaries.
+
+        Returns:
+            List of SessionSummary for all active sessions.
+        """
+        return self._tt._sessions.list_active()
+
+    def get(self, session_id: SessionId) -> SessionRecord:
+        """Get a session record by id.
+
+        Args:
+            session_id: Session identifier to fetch.
+
+        Returns:
+            The SessionRecord for the id.
+        """
+        return self._tt._sessions.get(session_id)
+
+    def close(self, session_id: SessionId) -> CloseReport:
+        """Close the session idempotently without touching the process.
+
+        Args:
+            session_id: Session identifier to close.
+
+        Returns:
+            CloseReport for the teardown.
+        """
+        return self._tt._sessions.close(session_id)
+
+
+@dataclass(frozen=True)
+class TticListenerHandle:
+    """Immutable handle to a running TTIC loopback listener (ADR-610)."""
+
+    url: str
+    port: int
+    _stop_fn: Callable[[], None]
+
+    def stop(self) -> None:
+        """Stop the listener boundly and idempotently; never raises."""
+        self._stop_fn()
+
+
 class InstrumentFacade:
     """Synchronous instrument namespace bridging to InstrumentService."""
 
@@ -678,6 +763,7 @@ class InstrumentFacade:
             coordinator=taketurn._coordinator,
             runtime=taketurn._runtime,
         )
+        self._ttic_handle: TticListenerHandle | None = None
 
     def attach_mcp(
         self,
@@ -836,6 +922,53 @@ class InstrumentFacade:
         """
         return self._tt._runtime.run(self._service.await_ttic(session_id, timeout_ms=timeout_ms))
 
+    def start_ttic_listener(self, *, host: str = "127.0.0.1", port: int = 0) -> TticListenerHandle:
+        """Start (or return the already-running) TTIC loopback listener.
+
+        Args:
+            host: Bind host; must be loopback (TT-131 otherwise).
+            port: Bind port; 0 selects an ephemeral port.
+
+        Returns:
+            A TticListenerHandle; the same instance on repeated calls.
+
+        Raises:
+            EndpointPolicyError: If host is non-loopback (TT-131).
+            InstrumentUnavailableError: If websockets is missing (TT-130).
+        """
+        cached = self._ttic_handle
+        if cached is not None:
+            return cached
+        try:
+            from taketurn.instrument.ttic.listener import TticListener
+        except ImportError as exc:
+            raise InstrumentUnavailableError(
+                session_id="",
+                kind="ttic",
+                endpoint=f"ws://{host}:{port}/ttic/v1",
+                reason=f"TTIC listener requires the optional websockets dependency ({exc})",
+            ) from exc
+        listener = TticListener(service=self._service, host=host, port=port)
+        self._tt._runtime.run(listener.start())
+        bound_port = int(listener.port)
+
+        def _stop() -> None:
+            if self._ttic_handle is None:
+                return
+            self._ttic_handle = None
+            try:
+                self._tt._runtime.run(listener.stop())
+            except Exception:
+                pass
+
+        handle = TticListenerHandle(
+            url=f"ws://{host}:{bound_port}/ttic/v1",
+            port=bound_port,
+            _stop_fn=_stop,
+        )
+        self._ttic_handle = handle
+        return handle
+
 
 class TakeTurn:
     """Public facade and composition root for Milestone M1."""
@@ -889,6 +1022,7 @@ class TakeTurn:
         self._window = WindowFacade(self)
         self._observe = ObserveFacade(self)
         self._instrument = InstrumentFacade(self)
+        self._sessions_facade = SessionsFacade(self)
 
     @property
     def config(self) -> RuntimeConfig:
@@ -944,6 +1078,15 @@ class TakeTurn:
         """
         return self._instrument
 
+    @property
+    def sessions(self) -> SessionsFacade:
+        """Return the public session surface for this facade (ADR-610, C-14).
+
+        Returns:
+            The SessionsFacade delegating 1:1 to the SessionRegistry.
+        """
+        return self._sessions_facade
+
     def shutdown(self) -> None:
         """Idempotently stop the runtime loop thread without closing sessions."""
         if hasattr(self, "_runtime") and self._runtime is not None:
@@ -955,6 +1098,8 @@ __all__: list[str] = [
     "WindowFacade",
     "ObserveFacade",
     "InstrumentFacade",
+    "SessionsFacade",
+    "TticListenerHandle",
     "__version__",
     "RuntimeConfig",
     "StorageManager",

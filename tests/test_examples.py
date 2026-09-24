@@ -127,18 +127,19 @@ def test_examples_ruff_check_and_format_clean() -> None:
     assert fmt.returncode == 0, f"ruff format --check failed:\n{fmt.stdout}\n{fmt.stderr}"
 
 
-def test_examples_no_facade_sessions_namespace() -> None:
+def test_examples_no_private_session_registry_access() -> None:
+    """Phase 6 Sprint 1 Task 3: tt.sessions is the sanctioned surface (ADR-610)."""
     # Arrange
     examples_dir = Path("examples")
     # Act
-    assert examples_dir.is_dir(), "examples/ directory does not exist yet"
+    assert examples_dir.is_dir(), "examples/ directory does not exist"
     violations: list[str] = []
     for py_file in sorted(examples_dir.glob("*.py")):
         text = py_file.read_text(encoding="utf-8")
-        if "client.sessions" in text:
-            violations.append(f"{py_file}: references unsanctioned 'client.sessions' namespace")
+        if "client._sessions" in text:
+            violations.append(f"{py_file}: uses private 'client._sessions' registry")
     # Assert
-    assert violations == [], "Unsanctioned facade namespace found:\n" + "\n".join(violations)
+    assert violations == [], "Private session registry access found:\n" + "\n".join(violations)
 
 
 def test_workflow_5_window_execution() -> None:

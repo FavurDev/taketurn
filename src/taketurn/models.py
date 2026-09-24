@@ -63,6 +63,12 @@ class SecretToken:
 
 
 class SessionStatus(str, Enum):
+    """Session lifecycle status; str() yields the wire value (e.g. 'ACTIVE')."""
+
+    def __str__(self) -> str:
+        """Return the member value so str(status) matches the wire form."""
+        return self.value
+
     """Lifecycle state of a session."""
 
     ACTIVE = "ACTIVE"

@@ -15,7 +15,6 @@ from pathlib import Path
 from taketurn import ConnectionDefinition, ConnectionId, TakeTurn
 from taketurn.instrument.models import StdioEndpoint
 from taketurn.instrument.providers.mcp import McpProvider
-from taketurn.session import SessionRegistry
 
 
 class McpExampleTarget:
@@ -110,10 +109,7 @@ def main() -> int:
         print(f"[WORKFLOW 2] Registered MCP connection definition: {registered_id}")
         retrieved_def = client.connections.get(registered_id)
         print(f"[WORKFLOW 2] Retrieved connection name: {retrieved_def.name}")
-        # Facade-gap note: TakeTurn exposes no public session accessor, so the
-        # example uses the facade-owned SessionRegistry directly.
-        sessions: SessionRegistry = client._sessions
-        session_id = sessions.create(McpExampleTarget())
+        session_id = client.sessions.create(McpExampleTarget())
         try:
             fixture: Path = Path("probes/mcp/fixture_server.py").resolve()
             endpoint = StdioEndpoint(
@@ -151,7 +147,7 @@ def main() -> int:
             client.instrument.detach(session_id)
             print("[WORKFLOW 2] Detached MCP provider")
         finally:
-            sessions.close(session_id=session_id)
+            client.sessions.close(session_id)
             client.shutdown()
             print("[WORKFLOW 2] Cleanup completed")
     return 0

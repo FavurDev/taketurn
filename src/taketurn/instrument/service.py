@@ -409,9 +409,19 @@ class InstrumentService:
                 provider="mcp", offered="none", required=_REQUIRED_REVISION
             )
         if provider is None:
-            raise ProtocolVersionUnsupportedError(
-                provider="mcp", offered="unsupported_default", required=_REQUIRED_REVISION
-            )
+            # ADR-610 endpoint honesty: omitting the provider while supplying an
+            # endpoint constructs McpProvider around the endpoint. ConnectionId
+            # resolution requires the connection registry, which is not wired
+            # into the service; callers must pass a concrete endpoint here.
+            if isinstance(endpoint, str):
+                raise ValueError(
+                    "attach_mcp with a ConnectionId requires an explicit provider; "
+                    "pass a concrete HttpEndpoint/StdioEndpoint or a provider"
+                )
+            assert endpoint is not None  # guaranteed by the neither-branch above
+            from taketurn.instrument.providers.mcp import McpProvider
+
+            provider = McpProvider(endpoint=endpoint)
         if self.bindings.has_binding(sid, "mcp"):
             raise ValueError(f"An MCP instrument binding already exists for session '{sid}'")
         lock_key = "instrument:" + str(sid) + ":mcp"

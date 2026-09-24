@@ -42,7 +42,10 @@ def _arm_watchdog(root: Any) -> threading.Timer:
             root.destroy()
         except Exception:
             pass
-        os._exit(2)
+        # Hard-exit via public API only (examples must not touch private
+        # module members): os.kill with a termination code terminates the
+        # current process on both Windows (TerminateProcess) and POSIX.
+        os.kill(os.getpid(), 2)
 
     timer = threading.Timer(_WATCHDOG_SEC, _expire)
     timer.daemon = True

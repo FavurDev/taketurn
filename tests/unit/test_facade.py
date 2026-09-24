@@ -61,8 +61,9 @@ def test_facade_absent_namespaces_raise_attribute_error(tmp_path: Path) -> None:
     # landed them as sanctioned namespaces (WindowFacade/ObserveFacade).
     # Phase 5 Sprint 1 Task 5: 'instrument' is now a real namespace
     # (InstrumentFacade), so it is excluded from the absent list (additive only).
+    # Phase 6 Sprint 1 Task 3: 'sessions' is now a real namespace (SessionsFacade,
+    # ADR-610), so it is excluded from the absent list (additive only).
     absent_namespaces = [
-        "sessions",
         "runs",
         "regression",
     ]
@@ -81,11 +82,15 @@ def test_facade_all_export_consistency() -> None:
 
     # Phase 5 Sprint 1 Task 5: 'InstrumentFacade' added to the facade __all__
     # (additive only — all pre-existing expected names retained).
+    # Phase 6 Sprint 1 Task 3: 'SessionsFacade' and 'TticListenerHandle' added
+    # to the facade __all__ (ADR-610, additive only).
     expected_exports = {
         "TakeTurn",
         "WindowFacade",
         "ObserveFacade",
         "InstrumentFacade",
+        "SessionsFacade",
+        "TticListenerHandle",
         "__version__",
         "RuntimeConfig",
         "StorageManager",
