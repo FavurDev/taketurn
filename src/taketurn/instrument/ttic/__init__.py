@@ -2,6 +2,6 @@
 
 from __future__ import annotations
 
-from taketurn.instrument.ttic import connection, wire
+from taketurn.instrument.ttic import connection, handshake, wire
 
-__all__ = ["connection", "wire"]
+__all__ = ["connection", "handshake", "wire"]

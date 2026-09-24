@@ -545,6 +545,72 @@ class SessionRegistry:
             warnings=tuple(warnings),
         )
 
+    def record_instrumentation(
+        self,
+        session_id: SessionId | str,
+        metadata: Mapping[str, object] | str,
+        value: object = None,
+    ) -> None:
+        """Merge instrumentation metadata into a session record and persist it.
+
+        Accepts a mapping merge form ``record_instrumentation(sid, {...})`` or a
+        single key/value form ``record_instrumentation(sid, key, value)``.
+
+        Args:
+            session_id: Session identifier to update.
+            metadata: Mapping of keys to merge, or a single key string.
+            value: Value for the single-key form.
+
+        Raises:
+            ValueError: If any key is empty or attempts to persist a token.
+            SessionNotFoundError: If the session ID is unknown.
+            SessionClosedError: If the session is CLOSED or CANCELLING.
+        """
+        from typing import Any as _Any
+
+        updates: dict[str, _Any]
+        if isinstance(metadata, Mapping):
+            updates = dict(metadata)
+        elif isinstance(metadata, str):
+            if value is None:
+                raise ValueError("Instrumentation value must be provided with a key")
+            updates = {metadata: value}
+        else:
+            raise ValueError("Instrumentation metadata must be a mapping or key string")
+        for key in updates:
+            if not isinstance(key, str) or not key.strip():
+                raise ValueError("Instrumentation key must be a non-empty string")
+            if key.strip().lower() == "token":
+                raise ValueError("Cannot record secret token in session metadata")
+        sid = SessionId(str(session_id))
+        if sid not in self._sessions:
+            raise SessionNotFoundError(str(session_id))
+        record = self._sessions[sid]
+        if record.status in (SessionStatus.CLOSED, SessionStatus.CANCELLING):
+            raise SessionClosedError(str(session_id), record.status.value)
+        extra = dict(record.extra)
+        current = extra.get("instrumentation")
+        merged: dict[str, _Any] = dict(current) if isinstance(current, dict) else {}
+        for key, val in updates.items():
+            merged[key] = val
+        extra["instrumentation"] = merged
+        updated = SessionRecord(
+            session_id=record.session_id,
+            status=record.status,
+            origin=record.origin,
+            target_key=record.target_key,
+            created_at=record.created_at,
+            schema_version=record.schema_version,
+            closed_at=record.closed_at,
+            token=record.token,
+            capabilities=record.capabilities,
+            cancel_scope_id=record.cancel_scope_id,
+            extra=extra,
+        )
+        self._sessions[sid] = updated
+        if self._storage_manager is not None:
+            self._storage_manager.write_json(f"sessions/{sid}.json", updated.to_dict())
+
     def list_active(self) -> list[SessionSummary]:
         """Return summary projections for all active sessions in creation order.
 

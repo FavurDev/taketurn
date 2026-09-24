@@ -466,6 +466,11 @@ class SessionRecord:
 
     SUPPORTED_SCHEMA_VERSION: ClassVar[int] = 1
 
+    @property
+    def metadata(self) -> dict[str, object]:
+        """Return the session metadata mapping (alias of extra)."""
+        return self.extra
+
     def to_dict(self) -> dict[str, object]:
         """Serialize to a dictionary, structurally omitting the token.
 
