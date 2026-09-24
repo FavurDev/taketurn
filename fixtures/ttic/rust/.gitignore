@@ -1,0 +1,2 @@
+# Rust build output embeds absolute workspace paths; keep it out of version control.
+target/

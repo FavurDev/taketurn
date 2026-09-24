@@ -266,7 +266,9 @@ async def test_timed_out_future_cancelled_and_late_response_dropped() -> None:
     assert 1 in connection._orphaned_ids
     # Act 2: late response dropped, next call succeeds
     fake_socket.inject('{"jsonrpc":"2.0","id":1,"result":{"content":[]}}')
-    fake_socket.inject('{"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"text","text":"next"}]}}')
+    fake_socket.inject(
+        '{"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"text","text":"next"}]}}'
+    )
     res = await connection.request("next_call")
     # Assert 2
     assert res == {"content": [{"type": "text", "text": "next"}]}

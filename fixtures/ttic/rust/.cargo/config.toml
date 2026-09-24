@@ -1,0 +1,6 @@
+[build]
+# Keep all cargo build artifacts outside the fixture directory: the
+# contract no-import scan inspects every file under fixtures/ttic/rust/,
+# and cargo unconditionally embeds absolute workspace paths in dep-info
+# (.d), build-script outputs (root-output), PDBs, and some rlibs.
+target-dir = "../../../target/rust-ttic"
