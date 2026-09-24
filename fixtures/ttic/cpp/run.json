@@ -1,0 +1,1 @@
+{"build": ["cmake", "-B", "build", "-S", "."], "language": "cpp", "run": ["${PYTHON}", "run.py"]}
