@@ -51,6 +51,9 @@ from taketurn.models import (
     SessionSummary,
 )
 from taketurn.runtime import AsyncRuntime
+from taketurn.sequence.builder import InteractionBuilder
+from taketurn.sequence.capture_guard import CaptureGuard
+from taketurn.sequence.model import EvidencePolicy, RecordingPolicy, SequenceLimits
 from taketurn.session import SessionRegistry, SessionTarget
 from taketurn.timing import Clock, SystemClock
 
@@ -1023,6 +1026,7 @@ class TakeTurn:
         self._observe = ObserveFacade(self)
         self._instrument = InstrumentFacade(self)
         self._sessions_facade = SessionsFacade(self)
+        self._capture_guard = CaptureGuard()
 
     @property
     def config(self) -> RuntimeConfig:
@@ -1086,6 +1090,44 @@ class TakeTurn:
             The SessionsFacade delegating 1:1 to the SessionRegistry.
         """
         return self._sessions_facade
+
+    def interact(
+        self,
+        session_id: SessionId | str,
+        *,
+        max_steps: int = 256,
+        max_runtime_ms: int = 60000,
+        evidence: EvidencePolicy | None = None,
+        recording: RecordingPolicy | None = None,
+    ) -> InteractionBuilder:
+        """Open an inert interaction builder for the session (ADR-601).
+
+        Args:
+            session_id: Session the interaction targets.
+            max_steps: Maximum captured operations allowed.
+            max_runtime_ms: Runtime budget covering queue wait and execution.
+            evidence: Optional evidence retention policy override.
+            recording: Optional frame/video recording policy override.
+
+        Returns:
+            A fresh InteractionBuilder bound to the session's capture guard.
+
+        Raises:
+            SessionNotFoundError: If the session id is unknown (TT-080).
+            SessionClosedError: If the session is closed or cancelling (TT-081).
+            NestedCaptureError: If the session already has an open builder (TT-122).
+            ValueError: For invalid limits or policies.
+        """
+        sid = SessionId(session_id) if isinstance(session_id, str) else session_id
+        record = self._sessions.get(sid)
+        limits = SequenceLimits(max_steps=max_steps, max_runtime_ms=max_runtime_ms)
+        return InteractionBuilder(
+            record.session_id,
+            limits=limits,
+            evidence=evidence,
+            recording=recording,
+            guard=self._capture_guard,
+        )
 
     def shutdown(self) -> None:
         """Idempotently stop the runtime loop thread without closing sessions."""
