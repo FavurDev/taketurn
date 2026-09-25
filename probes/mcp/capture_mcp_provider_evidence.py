@@ -13,6 +13,8 @@ Usage: python probes/mcp/capture_mcp_provider_evidence.py
 
 # CHANGELOG:
 # - Phase 5 Sprint 2 Task 3: Created live MCP provider evidence capture (M2).
+# - Phase 6 Sprint 2 Task 10: TD-518 seam helper single-sourced from
+#   probes/spikes/_contract; TD-519 semantic skip-guard added to the write path.
 
 from __future__ import annotations
 
@@ -24,7 +26,6 @@ import os
 import socket
 import sys
 import time
-from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -35,6 +36,14 @@ from mcp.client import streamable_http as _http
 from mcp.client.session import ClientSession
 from mcp.client.stdio import StdioServerParameters
 
+if __name__ == "__main__" and __package__ in (None, ""):
+    _probe_file = Path(__file__).resolve()
+    _script_repo_root = _probe_file.parent.parent.parent
+    if str(_script_repo_root) not in sys.path:
+        sys.path.insert(0, str(_script_repo_root))
+
+from probes.spikes._contract import get_evidence_timestamp  # noqa: E402
+
 CURRENT_REVISION = "2026-07-28"
 OPS = ["list_tools", "call_tool", "list_resources", "read_resource"]
 ROOT = Path(__file__).resolve().parent.parent.parent
@@ -43,18 +52,6 @@ REPORTS = ROOT / "probes" / "spikes" / "reports"
 HTTP_PATH = REPORTS / "mcp_provider_live_streamable_http.json"
 STDIO_PATH = REPORTS / "mcp_provider_live_stdio.json"
 _PROBE_TIMEOUT_S = 15.0
-
-
-def get_evidence_timestamp() -> str:
-    """Return deterministic evidence timestamp when the seam is set.
-
-    Returns:
-        Value of TAKETURN_EVIDENCE_TIMESTAMP when non-empty, else live UTC now.
-    """
-    env_val = os.environ.get("TAKETURN_EVIDENCE_TIMESTAMP")
-    if env_val is not None and env_val.strip():
-        return env_val.strip()
-    return datetime.now(timezone.utc).isoformat()
 
 
 _SEAM_HTTP_ENDPOINT = "http://127.0.0.1:<port>/mcp"
@@ -305,14 +302,28 @@ def parse_arguments(args: list[str] | None = None) -> argparse.Namespace:
     return parser.parse_args(args)
 
 
+def _write_if_changed(path: Path, data: dict[str, Any]) -> None:
+    """Write evidence JSON only when content differs from the committed file.
+
+    TD-519: semantic skip-guard matching the other three evidence writers.
+    Compares the serialized payload while ignoring nothing — the timestamp
+    seam already makes re-runs deterministic — so live re-runs with
+    identical evidence do not churn committed bytes.
+    """
+    new_text = json.dumps(data, indent=2) + "\n"
+    if path.is_file() and path.read_text(encoding="utf-8") == new_text:
+        print(f"unchanged, skipped {path}")
+        return
+    path.write_text(new_text, encoding="utf-8")
+    print(f"wrote {path}")
+
+
 async def _main_async() -> int:
     REPORTS.mkdir(parents=True, exist_ok=True)
     http_data = await _capture_http()
-    HTTP_PATH.write_text(json.dumps(http_data, indent=2) + "\n", encoding="utf-8")
-    print(f"wrote {HTTP_PATH}")
+    _write_if_changed(HTTP_PATH, http_data)
     stdio_data = await _capture_stdio()
-    STDIO_PATH.write_text(json.dumps(stdio_data, indent=2) + "\n", encoding="utf-8")
-    print(f"wrote {STDIO_PATH}")
+    _write_if_changed(STDIO_PATH, stdio_data)
     assert http_data["handshake_revision"] == CURRENT_REVISION
     assert stdio_data["handshake_revision"] == CURRENT_REVISION
     return 0

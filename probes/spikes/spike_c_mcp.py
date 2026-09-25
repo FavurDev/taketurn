@@ -28,7 +28,6 @@ from __future__ import annotations
 import asyncio
 import datetime
 import json
-import os
 import re
 import sys
 import time
@@ -48,6 +47,7 @@ from probes.spikes._contract import (  # noqa: E402
     SpikeVerdict,
     VerdictLabel,
     format_verdict_line,
+    get_evidence_timestamp,
 )
 from taketurn.artifacts import StorageManager  # noqa: E402
 from taketurn.connections import ConnectionRegistry  # noqa: E402
@@ -429,18 +429,6 @@ def _serialize(value: Any, _depth: int = 0) -> Any:
         return value
     except Exception:
         return str(value)
-
-
-def get_evidence_timestamp() -> str:
-    """Return deterministic evidence timestamp when the seam is set.
-
-    Returns:
-        Value of TAKETURN_EVIDENCE_TIMESTAMP when non-empty, else live UTC now.
-    """
-    env_val = os.environ.get("TAKETURN_EVIDENCE_TIMESTAMP")
-    if env_val is not None and env_val.strip():
-        return env_val.strip()
-    return datetime.datetime.now(datetime.timezone.utc).isoformat()
 
 
 def _utc_now() -> str:
