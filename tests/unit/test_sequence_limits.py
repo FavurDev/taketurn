@@ -32,6 +32,7 @@ from taketurn.errors import (
     RuntimeLimitExceededError,
     SequenceError,
     SequenceStepError,
+    StepLimitExceededError,
 )
 from taketurn.models import SessionId, SessionRecord, SessionStatus
 from taketurn.runtime import AsyncRuntime
@@ -646,5 +647,77 @@ class TestRuntimeDeadlineBoundary:
             # Assert: completed with exactly one 100 ms sleep.
             assert result.status == "completed"
             assert clock.sleeps == [100]
+        finally:
+            registry._runtime.shutdown()
+
+
+class TestStepLimitPreflight:
+    """TT-121 pre-flight step-limit rejection with zero observable effects."""
+
+    def test_step_limit_preflight_zero_observable_effects(self, tmp_path: Path) -> None:
+        """Over-limit interaction raises TT-121 before any dispatch or lock."""
+        # Arrange: manual registry, executor, and lock-acquisition spy.
+        clock = ManualClock(current_ms=0)
+        registry, target, sid = _make_manual_registry(tmp_path, clock)
+        executor = _manual_executor(registry, clock)
+        acquired_locks: list[str] = []
+        coordinator = registry._coordinator
+        original_target_lock = coordinator.target_lock
+
+        def _spy(key: str):  # type: ignore[no-untyped-def]
+            acquired_locks.append(key)
+            return original_target_lock(key)
+
+        coordinator.target_lock = _spy  # type: ignore[method-assign]
+        limits = SequenceLimits(max_steps=2, max_runtime_ms=60000)
+        builder = InteractionBuilder(session_id=sid, limits=limits)
+        builder.window.key("a")
+        builder.window.key("b")
+        builder.window.key("c")
+        interaction = builder.run()
+        try:
+            # Act: run past the pre-flight step limit.
+            with pytest.raises(StepLimitExceededError) as excinfo:
+                asyncio.run(executor.run_async(interaction))
+            # Assert: TT-121 identity, fields, and zero observable effects.
+            error = excinfo.value
+            assert error.code == "TT-121"
+            assert isinstance(error, StepLimitExceededError)
+            assert isinstance(error, SequenceError)
+            assert not isinstance(error, SequenceStepError)
+            assert error.count == 3
+            assert error.max_steps == 2
+            assert target.call_log == []
+            assert acquired_locks == []
+            assert clock.sleeps == []
+        finally:
+            coordinator.target_lock = original_target_lock  # type: ignore[method-assign]
+            registry._runtime.shutdown()
+
+    def test_step_limit_exact_boundary_equality_allowed(self, tmp_path: Path) -> None:
+        """Exactly max_steps operations run to completion without error."""
+        # Arrange: manual registry with a 3-op interaction on a max_steps=3 limit.
+        clock = ManualClock(current_ms=0)
+        registry, target, sid = _make_manual_registry(tmp_path, clock)
+        executor = _manual_executor(registry, clock)
+        limits = SequenceLimits(max_steps=3, max_runtime_ms=60000)
+        builder = InteractionBuilder(session_id=sid, limits=limits)
+        builder.window.key("a")
+        builder.window.key("b")
+        builder.window.key("c")
+        interaction = builder.run()
+        try:
+            # Act: run the boundary-equal interaction.
+            result = asyncio.run(executor.run_async(interaction))
+            # Assert: completed with three ok steps and three key presses.
+            assert isinstance(result, SequenceResult)
+            assert result.status == "completed"
+            assert len(result.steps) == 3
+            assert all(step.status == "ok" for step in result.steps)
+            assert [entry[0] for entry in target.call_log] == [
+                "key_press",
+                "key_press",
+                "key_press",
+            ]
         finally:
             registry._runtime.shutdown()
