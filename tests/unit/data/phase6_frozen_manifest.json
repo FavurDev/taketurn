@@ -1,0 +1,164 @@
+{
+  "pinned_at": "32d7937",
+  "files": [
+    {
+      "path": "src/taketurn/concurrency.py",
+      "sha256": "d27426540667d0f458f9610b963201e46cc786261ee089cdab006651825e33d2"
+    },
+    {
+      "path": "src/taketurn/instrument/models.py",
+      "sha256": "ec1eb2ad7fa4e57df5d23f138a144da027bd3f56cbbf68e70693456c8155e965"
+    },
+    {
+      "path": "src/taketurn/instrument/providers/__init__.py",
+      "sha256": "29818aa5714d7530bdacf22bd64f263cced58685059f9c3f357a6d409cc5191c"
+    },
+    {
+      "path": "src/taketurn/instrument/providers/base.py",
+      "sha256": "875c15e2db25999e3edc80c0377e83c2e19dcbc28cab607c4bbd5aaac3d9f183"
+    },
+    {
+      "path": "src/taketurn/instrument/providers/mcp.py",
+      "sha256": "f4b3cef81c6e824041dac4b409247ab621aa6c8b885f961ffc143d363da12650"
+    },
+    {
+      "path": "src/taketurn/instrument/providers/ttic.py",
+      "sha256": "46956d271e707259725279caa8eea855a8a8b322b34a4b9d0c8e362537a4ad3a"
+    },
+    {
+      "path": "src/taketurn/instrument/ttic/__init__.py",
+      "sha256": "d78a6720fc554db52194ae0b99ca3da7dc01d76092adf3e93169ca773da4c9dc"
+    },
+    {
+      "path": "src/taketurn/instrument/ttic/connection.py",
+      "sha256": "d5b22f307e93da14643da663231a166e021f9472fa2c7e8a7e4317ff17c172fa"
+    },
+    {
+      "path": "src/taketurn/instrument/ttic/handshake.py",
+      "sha256": "e1c323f701f091caa1eba7db15963f7d44d5e8e6a6a9de1aa159a5e74bf0d400"
+    },
+    {
+      "path": "src/taketurn/instrument/ttic/listener.py",
+      "sha256": "ec02fea99fb3ac7c54b0971fe76f9f3dc900efb7048efd852fa3506e0d857e98"
+    },
+    {
+      "path": "src/taketurn/instrument/ttic/wire.py",
+      "sha256": "51e09086f5bfb3898c7d90c682048064f5d160ddba168399ebb83ed6cab2e941"
+    },
+    {
+      "path": "src/taketurn/timing.py",
+      "sha256": "8ee962f3516cd0db52b2704edbcd382a36b2ace886273e535801a35078346fcd"
+    },
+    {
+      "path": "src/taketurn/window/__init__.py",
+      "sha256": "984bcfd915e9ed9a6a2d73b886b9f7baef21648ad41ac0cc1d5fdfa8288bbfc6"
+    },
+    {
+      "path": "src/taketurn/window/adapters/__init__.py",
+      "sha256": "95b47d84ede0a96215ea357fde8e2cef0779258b5c8a3cf20b4762ee3eaae91c"
+    },
+    {
+      "path": "src/taketurn/window/adapters/base.py",
+      "sha256": "6b9807d13148a5be97a96c89d8d7c167fccfe2aa181d86bcf1defdab6a51e4bc"
+    },
+    {
+      "path": "src/taketurn/window/adapters/fake.py",
+      "sha256": "31838ee6f9e114d95aac3d306131281d3d04b0694a82a492ecb5ac39aa96b5a9"
+    },
+    {
+      "path": "src/taketurn/window/adapters/linux_x11.py",
+      "sha256": "ee7b753411c03b4193ae1f83b30bbfab5e35abc056992afd8c992a8043bd5969"
+    },
+    {
+      "path": "src/taketurn/window/adapters/windows.py",
+      "sha256": "571ae9d8a578a0e0ea8dee244fea432bbce0d8720f63193be662e0cab35d6bb5"
+    },
+    {
+      "path": "src/taketurn/window/adapters/windows_bounds.py",
+      "sha256": "331cabbb2afe24e902328902f69a4fa5f5a22f3b8d9f08f2f70eb45a06b56aec"
+    },
+    {
+      "path": "src/taketurn/window/adapters/windows_capture.py",
+      "sha256": "dcc0ad80b286ca2f6dbc1dca3ac75351a458b9dd0e9defedee908b19899219ea"
+    },
+    {
+      "path": "src/taketurn/window/adapters/windows_enumeration.py",
+      "sha256": "c5e1665975f317bce86501c9746012040bbc50214e6c448589e46eb6d8bc0d66"
+    },
+    {
+      "path": "src/taketurn/window/adapters/windows_input.py",
+      "sha256": "14ba7881b27ae5fee26039add6a8f27fe4084943c237e29af9943154e014a8ef"
+    },
+    {
+      "path": "src/taketurn/window/adapters/windows_types.py",
+      "sha256": "0cae9f24df3e80bb34ae282f7ef957c46eac8e99665b03d9db30c7487b5ca7ed"
+    },
+    {
+      "path": "src/taketurn/window/control.py",
+      "sha256": "15145b7c58239d4ac9ca95eb0bce6fbbcf44c52f5f21f97c514e0d9d452943f1"
+    },
+    {
+      "path": "src/taketurn/window/coordinates.py",
+      "sha256": "d4e55cc1508ab61524263fd23456dc2051fb15ebef5fbe20900f4540e0dc64d2"
+    },
+    {
+      "path": "src/taketurn/window/held_input.py",
+      "sha256": "e4ceca7f0ae2030cac778a4691d98cf25c404643e52e53aa6bba081bfebe147e"
+    },
+    {
+      "path": "src/taketurn/window/management.py",
+      "sha256": "8a07d4d2608bb893f105c536133026be74ea2b888ba739b4646df73a15926898"
+    },
+    {
+      "path": "src/taketurn/window/models.py",
+      "sha256": "7d02468c8cf321d3779928de247cad23eddf4d01e11ec72c3fc3800864a8586a"
+    },
+    {
+      "path": "src/taketurn/window/observer.py",
+      "sha256": "052b65081cb51059ed098f3acb3007c9d26535e4c7b184cf965cd2a83ede88c8"
+    },
+    {
+      "path": "src/taketurn/window/png.py",
+      "sha256": "f227f30bb0af123e0d0ef520d6b5129ff4615e201f11f9f2820239f869b2db2b"
+    },
+    {
+      "path": "src/taketurn/window/registry.py",
+      "sha256": "c0cf08d34a86f56586f543356a3568187154574ea1e54e2cf30a92f35be8f6aa"
+    },
+    {
+      "path": "src/taketurn/window/target/__init__.py",
+      "sha256": "cd372ab569f066be58a7809fcf47a86eb923b3f53caaea7a3c2c350d1ccbc42c"
+    },
+    {
+      "path": "src/taketurn/window/target/_keys.py",
+      "sha256": "c2a2e6b25ad97d967715702b9a8d4daf083bc9b5ac3c99151e198e735b674d24"
+    },
+    {
+      "path": "src/taketurn/window/target/_observation.py",
+      "sha256": "9693857b81d02ed8a040869daa155a8b5fbe3b927773381e37452213c3a0a726"
+    },
+    {
+      "path": "src/taketurn/window/target/_ops.py",
+      "sha256": "836322a0e587a2468badc5556dae67f333aa173e4c66cb5cee433b5d56a6f768"
+    },
+    {
+      "path": "src/taketurn/window/target/_session.py",
+      "sha256": "21b85a59e8d6e7c4cd784b1791b34b2b3c28bfa147c1ebac6ca69eff8bfc2dac"
+    },
+    {
+      "path": "src/taketurn/errors.py",
+      "sha256": "097dfbe2b5dfbc48c508ddc2101483e850f2bd1e5ff777a658cc9da648b299fe",
+      "reason": "Phase 6 Sprint 1 Task 4: TT-120..TT-126 sequence error band (ADR-603)"
+    },
+    {
+      "path": "src/taketurn/instrument/service.py",
+      "sha256": "01c44ff7bb45b2946555f981a281af22e13eef02e31f461506c98829591c82a4",
+      "reason": "Phase 6 Sprint 1 Task 3: attach_mcp provider-omitted branch (ADR-610)"
+    },
+    {
+      "path": "src/taketurn/session.py",
+      "sha256": "b02d22b58a9d3277d082ea2d7dc98b91970b5ace457050e234a5b73b5ff04bf8",
+      "reason": "Phase 6 Sprint 1 Task 6: additive public execute_async alias (ADR-604)"
+    }
+  ]
+}
