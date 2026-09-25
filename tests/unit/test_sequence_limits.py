@@ -29,6 +29,7 @@ from taketurn.config import RuntimeConfig
 from taketurn.errors import (
     InstrumentTimeoutError,
     QueueWaitTimeoutError,
+    RuntimeLimitExceededError,
     SequenceError,
     SequenceStepError,
 )
@@ -37,9 +38,11 @@ from taketurn.runtime import AsyncRuntime
 from taketurn.sequence.builder import InteractionBuilder
 from taketurn.sequence.executor import SequenceExecutor
 from taketurn.sequence.model import Interaction, SequenceLimits
+from taketurn.sequence.results import SequenceResult
 from taketurn.session import SessionRegistry
 from taketurn.timing import SystemClock
 from tests.fixtures.fake_target import FakeTarget
+from tests.fixtures.manual_clock import ManualClock
 
 _HOLDER_HOLD_S = 0.30
 _WAITER_LIMIT_MS = 80
@@ -329,4 +332,319 @@ class TestLockEnclosesCleanup:
             assert result.status == "completed"
         finally:
             coordinator.target_lock = original_target_lock  # type: ignore[method-assign]
+            registry._runtime.shutdown()
+
+
+def _make_manual_registry(
+    tmp_path: Path, clock: ManualClock
+) -> tuple[SessionRegistry, FakeTarget, SessionId]:
+    """Build a registry with one FakeTarget session wired to a ManualClock."""
+    # Arrange helper for the TT-123 deadline tests.
+    storage = StorageManager(RuntimeConfig(storage_root=tmp_path))
+    runtime = AsyncRuntime()
+    registry = SessionRegistry(
+        storage_manager=storage,
+        runtime=runtime,
+        coordinator=None,
+        capability_gate=CapabilityGate(),
+        clock=clock,
+    )
+    target = FakeTarget()
+    sid = registry.attach(target)
+    return registry, target, sid
+
+
+def _manual_executor(registry: SessionRegistry, clock: ManualClock) -> SequenceExecutor:
+    """Build an executor wired to the registry coordinator with a ManualClock."""
+    # Arrange helper for the TT-123 deadline tests.
+    coordinator = registry._coordinator
+    assert isinstance(coordinator, ConcurrencyCoordinator)
+    return SequenceExecutor(
+        sessions=registry,
+        coordinator=coordinator,
+        clock=clock,
+        runtime=registry._runtime,
+        instrument=None,
+    )
+
+
+class TestRuntimeDeadlineBoundary:
+    """TEST 1..8: TT-123 runtime deadline boundary (red phase: fail on HEAD)."""
+
+    def test_deadline_boundary_stop_marks_remaining_not_executed(self, tmp_path: Path) -> None:
+        """Boundary expiry stops at op_0002 with remaining steps not_executed."""
+        # Arrange: ManualClock at 1000, 100 ms budget, three window key ops.
+        clock = ManualClock(current_ms=1000)
+        registry, target, sid = _make_manual_registry(tmp_path, clock)
+        executor = _manual_executor(registry, clock)
+        builder = InteractionBuilder(session_id=sid, limits=SequenceLimits(max_runtime_ms=100))
+        builder.window.key("a")
+        builder.window.key("b")
+        builder.window.key("c")
+        interaction = builder.run()
+        original_execute = target.execute
+
+        async def _hook(op: str, payload: object) -> object:
+            result = await original_execute(op, payload)  # type: ignore[arg-type]
+            if len(target.call_log) == 1:
+                clock.advance(150)
+            return result
+
+        target.execute = _hook  # type: ignore[method-assign]
+        try:
+            # Act: run until the deadline boundary trips.
+            with pytest.raises(RuntimeLimitExceededError) as excinfo:
+                asyncio.run(executor.run_async(interaction))
+            # Assert: TT-123 identity, fields, partial result, and dispatch stop.
+            error = excinfo.value
+            assert error.code == "TT-123"
+            assert error.operation_id == "op_0002"
+            assert error.index == 1
+            assert error.elapsed_ms == 150
+            assert error.limit_ms == 100
+            assert error.result is not None
+            assert isinstance(error.result, SequenceResult)
+            assert error.result.status == "failed"
+            assert error.result.steps[0].status == "ok"
+            assert error.result.steps[0].operation_id == "op_0001"
+            assert error.result.steps[1].status == "not_executed"
+            assert error.result.steps[1].operation_id == "op_0002"
+            assert error.result.steps[2].status == "not_executed"
+            assert error.result.steps[2].operation_id == "op_0003"
+            assert [entry[0] for entry in target.call_log] == ["key_press"]
+        finally:
+            registry._runtime.shutdown()
+
+    def test_wait_duration_refused_before_clock_sleep(self, tmp_path: Path) -> None:
+        """Over-budget wait raises TT-123 before any clock sleep occurs."""
+        # Arrange: 100 ms budget with a 150 ms timing wait in the middle.
+        clock = ManualClock(current_ms=0)
+        registry, target, sid = _make_manual_registry(tmp_path, clock)
+        executor = _manual_executor(registry, clock)
+        builder = InteractionBuilder(session_id=sid, limits=SequenceLimits(max_runtime_ms=100))
+        builder.window.key("a")
+        builder.wait(150)
+        builder.window.key("b")
+        interaction = builder.run()
+        try:
+            # Act: run until the wait budget refusal trips.
+            with pytest.raises(RuntimeLimitExceededError) as excinfo:
+                asyncio.run(executor.run_async(interaction))
+            # Assert: TT-123 at op_0002 with zero sleeps for the refused wait.
+            error = excinfo.value
+            assert error.code == "TT-123"
+            assert error.operation_id == "op_0002"
+            assert error.index == 1
+            assert error.limit_ms == 100
+            assert clock.sleeps == []
+            assert error.result is not None
+            assert isinstance(error.result, SequenceResult)
+            assert error.result.steps[0].status == "ok"
+            assert error.result.steps[1].status == "not_executed"
+            assert error.result.steps[2].status == "not_executed"
+        finally:
+            registry._runtime.shutdown()
+
+    def test_in_flight_operation_never_preempted(self, tmp_path: Path) -> None:
+        """In-flight dispatch completes fully before TT-123 at next boundary."""
+        # Arrange: 50 ms budget; slow_op hook advances 100 ms in flight.
+        clock = ManualClock(current_ms=0)
+        registry, target, sid = _make_manual_registry(tmp_path, clock)
+        executor = _manual_executor(registry, clock)
+        builder = InteractionBuilder(session_id=sid, limits=SequenceLimits(max_runtime_ms=50))
+        builder.window.key("slow_op")
+        builder.window.key("next_op")
+        interaction = builder.run()
+        original_execute = target.execute
+
+        async def _hook(op: str, payload: object) -> object:
+            result = await original_execute(op, payload)  # type: ignore[arg-type]
+            if len(target.call_log) == 1:
+                clock.advance(100)
+            return result
+
+        target.execute = _hook  # type: ignore[method-assign]
+        try:
+            # Act: run until the post-flight boundary trips.
+            with pytest.raises(RuntimeLimitExceededError) as excinfo:
+                asyncio.run(executor.run_async(interaction))
+            # Assert: slow_op completed in flight; TT-123 raised at op_0002.
+            error = excinfo.value
+            assert [entry[0] for entry in target.call_log] == ["key_press"]
+            assert error.operation_id == "op_0002"
+            assert error.index == 1
+            assert error.result is not None
+            assert isinstance(error.result, SequenceResult)
+            assert error.result.steps[0].status == "ok"
+            assert error.result.steps[1].status == "not_executed"
+        finally:
+            registry._runtime.shutdown()
+
+    def test_timeout_wraps_only_lock_acquisition(self) -> None:
+        """asyncio.timeout must end before _execute_locked runs (LOW-3)."""
+        # Arrange: read the executor source for structural positions.
+        source = Path("src/taketurn/sequence/executor.py").read_text(encoding="utf-8")
+        lines = source.splitlines()
+        timeout_line = next(i for i, line in enumerate(lines) if "asyncio.timeout" in line)
+        execute_line = next(
+            i for i, line in enumerate(lines) if "_execute_locked" in line and "await" in line
+        )
+        except_line = next(i for i, line in enumerate(lines) if "except TimeoutError" in line)
+        # Act: capture the structural ordering.
+        timeout_closed_before_execute = except_line < execute_line
+        # Assert: the timeout block closes (except) before execution starts.
+        assert timeout_line < execute_line
+        assert timeout_closed_before_execute
+
+    def test_runtime_limit_exceeded_error_fields(self, tmp_path: Path) -> None:
+        """TT-123 is raised as itself with fields and a failed partial result."""
+        # Arrange: clock pre-advanced to the deadline before the first boundary.
+        clock = ManualClock(current_ms=0)
+        registry, target, sid = _make_manual_registry(tmp_path, clock)
+        executor = _manual_executor(registry, clock)
+        builder = InteractionBuilder(session_id=sid, limits=SequenceLimits(max_runtime_ms=100))
+        builder.window.key("a")
+        builder.window.key("b")
+        interaction = builder.run()
+        # PROVABLY-WRONG TEST FIX (Phase 6 Sprint 2 Task 2): the pre-run
+        # clock.advance(100) was absorbed by run_async anchoring start_ms at
+        # run start (pseudocode run_async). Advance after start_ms capture via
+        # a lock spy so the first boundary sees now == deadline (elapsed 100).
+        coordinator = registry._coordinator
+        original_target_lock = coordinator.target_lock
+        advanced: list[bool] = []
+
+        def _spy(key: str):  # type: ignore[no-untyped-def]
+            cm = original_target_lock(key)
+
+            class _Wrapper:
+                async def __aenter__(self) -> None:
+                    await cm.__aenter__()
+                    if not advanced:
+                        clock.advance(100)
+                        advanced.append(True)
+
+                async def __aexit__(self, *args: object) -> bool | None:
+                    return await cm.__aexit__(*args)
+
+            return _Wrapper()
+
+        coordinator.target_lock = _spy  # type: ignore[method-assign]
+        try:
+            # Act: capture the boundary exception.
+            with pytest.raises(RuntimeLimitExceededError) as excinfo:
+                asyncio.run(executor.run_async(interaction))
+            # Assert: exact taxonomy identity and field payload.
+            error = excinfo.value
+            assert isinstance(error, RuntimeLimitExceededError)
+            assert isinstance(error, SequenceError)
+            assert not isinstance(error, SequenceStepError)
+            assert error.operation_id == "op_0001"
+            assert error.index == 0
+            assert error.elapsed_ms == 100
+            assert error.limit_ms == 100
+            assert isinstance(error.result, SequenceResult)
+            assert error.result.status == "failed"
+        finally:
+            coordinator.target_lock = original_target_lock  # type: ignore[method-assign]
+            registry._runtime.shutdown()
+
+    def test_deadline_cleanup_releases_held_inputs(self, tmp_path: Path) -> None:
+        """TT-123 at op_0002 releases the held key via shielded cleanup."""
+        # Arrange: key_down then key; key_down hook advances past the deadline.
+        clock = ManualClock(current_ms=0)
+        registry, target, sid = _make_manual_registry(tmp_path, clock)
+        executor = _manual_executor(registry, clock)
+        builder = InteractionBuilder(session_id=sid, limits=SequenceLimits(max_runtime_ms=100))
+        builder.window.key_down("shift")
+        builder.window.key("a")
+        interaction = builder.run()
+        original_execute = target.execute
+
+        async def _hook(op: str, payload: object) -> object:
+            result = await original_execute(op, payload)  # type: ignore[arg-type]
+            if len(target.call_log) == 1:
+                clock.advance(120)
+            return result
+
+        target.execute = _hook  # type: ignore[method-assign]
+        try:
+            # Act: run until the deadline boundary trips.
+            with pytest.raises(RuntimeLimitExceededError) as excinfo:
+                asyncio.run(executor.run_async(interaction))
+            # Assert: TT-123 at op_0002 with compensating key_up released.
+            error = excinfo.value
+            assert error.operation_id == "op_0002"
+            ops = [entry[0] for entry in target.call_log]
+            assert "key_down" in ops
+            assert "key_up" in ops
+            assert ops.index("key_up") > ops.index("key_down")
+        finally:
+            registry._runtime.shutdown()
+
+    def test_zero_remaining_budget_at_boundary_raises_immediately(self, tmp_path: Path) -> None:
+        """now == deadline raises TT-123 at index 0 with zero dispatches."""
+        # Arrange: clock at 100 with a 50 ms budget, advanced to the deadline.
+        clock = ManualClock(current_ms=100)
+        registry, target, sid = _make_manual_registry(tmp_path, clock)
+        executor = _manual_executor(registry, clock)
+        builder = InteractionBuilder(session_id=sid, limits=SequenceLimits(max_runtime_ms=50))
+        builder.window.key("a")
+        interaction = builder.run()
+        # PROVABLY-WRONG TEST FIX (Phase 6 Sprint 2 Task 2): the pre-run
+        # clock.advance(50) was absorbed by run_async anchoring start_ms at
+        # run start (pseudocode run_async). Advance after start_ms capture via
+        # a lock spy so the first boundary sees now == deadline, zero dispatch.
+        coordinator2 = registry._coordinator
+        original_target_lock2 = coordinator2.target_lock
+        advanced2: list[bool] = []
+
+        def _spy2(key: str):  # type: ignore[no-untyped-def]
+            cm = original_target_lock2(key)
+
+            class _Wrapper2:
+                async def __aenter__(self) -> None:
+                    await cm.__aenter__()
+                    if not advanced2:
+                        clock.advance(50)
+                        advanced2.append(True)
+
+                async def __aexit__(self, *args: object) -> bool | None:
+                    return await cm.__aexit__(*args)
+
+            return _Wrapper2()
+
+        coordinator2.target_lock = _spy2  # type: ignore[method-assign]
+        try:
+            # Act: run with zero remaining budget.
+            with pytest.raises(RuntimeLimitExceededError) as excinfo:
+                asyncio.run(executor.run_async(interaction))
+            # Assert: immediate TT-123, nothing dispatched, all not_executed.
+            error = excinfo.value
+            assert error.operation_id == "op_0001"
+            assert error.index == 0
+            assert target.call_log == []
+            assert error.result is not None
+            assert isinstance(error.result, SequenceResult)
+            assert all(step.status == "not_executed" for step in error.result.steps)
+        finally:
+            coordinator2.target_lock = original_target_lock2  # type: ignore[method-assign]
+            registry._runtime.shutdown()
+
+    def test_wait_duration_exact_remaining_budget_allowed(self, tmp_path: Path) -> None:
+        """Wait exactly equal to the budget proceeds to sleep and completes."""
+        # Arrange: single 100 ms wait on a 100 ms budget (exact equality).
+        clock = ManualClock(current_ms=0)
+        registry, target, sid = _make_manual_registry(tmp_path, clock)
+        executor = _manual_executor(registry, clock)
+        builder = InteractionBuilder(session_id=sid, limits=SequenceLimits(max_runtime_ms=100))
+        builder.wait(100)
+        interaction = builder.run()
+        try:
+            # Act: run the exact-budget wait to completion.
+            result = asyncio.run(executor.run_async(interaction))
+            # Assert: completed with exactly one 100 ms sleep.
+            assert result.status == "completed"
+            assert clock.sleeps == [100]
+        finally:
             registry._runtime.shutdown()

@@ -133,8 +133,12 @@ async def test_apply_zero_sleeps() -> None:
     result = await apply(timing=timing, op=op, clock=clock)
     # Assert
     assert result == "done"
-    assert clock.sleeps == [0, 0]
-    assert clock.events == ["sleep:0", "marker:op", "sleep:0"]
+    # Rationale: ManualClock mirrors SystemClock yield-only semantics for
+    # non-positive sleeps (ms <= 0 yields an execution turn only: no
+    # recording, no clock advance, no event). Hence zero before/after
+    # delays leave sleeps empty and only the op marker is recorded.
+    assert clock.sleeps == []
+    assert clock.events == ["marker:op"]
 
 
 @pytest.mark.asyncio

@@ -1,4 +1,10 @@
-"""Deterministic clock test double tracking sleep calls and event ordering."""
+"""Deterministic clock test double tracking sleep calls and event ordering.
+
+Zero-sleep contract: sleep_ms(ms) with ms <= 0 is yield-only — it yields
+an execution turn via asyncio.sleep(0) and records nothing (no sleeps
+entry, no events entry, no clock advance). Positive sleeps are recorded
+in sleeps/events and advance the clock. Mirrors SystemClock semantics.
+"""
 
 from __future__ import annotations
 
@@ -37,9 +43,16 @@ class ManualClock:
     async def sleep_ms(self, ms: int) -> None:
         """Record a sleep, advance the clock, and yield an execution turn.
 
+        Zero-sleep contract: for ms <= 0, yield an execution turn only
+        (asyncio.sleep(0)) with no recording, no clock advance, and no
+        event — mirroring SystemClock yield-only semantics.
+
         Args:
             ms: Requested sleep duration in milliseconds.
         """
+        if ms <= 0:
+            await asyncio.sleep(0)
+            return
         self.sleeps.append(ms)
         self.events.append(f"sleep:{ms}")
         self.current_ms += ms
