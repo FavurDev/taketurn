@@ -70,7 +70,8 @@ def _find_duplicate_ids(ids: list[str]) -> list[str]:
 def _row_has_commit_hash(row: dict[str, str]) -> bool:
     """Check CLOSED-row description+status+evidence cells for a commit hash."""
     combined = " ".join(
-        row.get(key, "") for key in ("description", "status", "evidence", "disposition", "head evidence")
+        row.get(key, "")
+        for key in ("description", "status", "evidence", "disposition", "head evidence")
     )
     return COMMIT_HASH_REGEX.search(combined) is not None
 
@@ -108,7 +109,9 @@ def test_summary_heading_appears_exactly_once() -> None:
     # Arrange
     text = _read_doc()
     # Act
-    matches = [line.strip() for line in text.splitlines() if _SUMMARY_HEADING_REGEX.match(line.strip())]
+    matches = [
+        line.strip() for line in text.splitlines() if _SUMMARY_HEADING_REGEX.match(line.strip())
+    ]
     # Assert
     assert len(matches) == 1, f"expected exactly one '## Summary', found {len(matches)}"
 
@@ -119,7 +122,9 @@ def test_td_006_appears_exactly_once() -> None:
     # Act
     rows = parse_markdown_table_rows(text)
     td_006_rows = [row for row in rows if row.get("id") == "TD-006"]
-    td_006_headings = [line for line in text.splitlines() if "TD-006" in line and line.strip().startswith("#")]
+    td_006_headings = [
+        line for line in text.splitlines() if "TD-006" in line and line.strip().startswith("#")
+    ]
     # Assert
     assert len(td_006_rows) == 1, f"expected one TD-006 row, found {len(td_006_rows)}"
     assert len(td_006_headings) <= 1, f"duplicate TD-006 headings: {td_006_headings}"
@@ -170,7 +175,11 @@ def test_phase6_sprint1_reconciliation_table_structure() -> None:
 
 def test_negative_fixture_missing_hash_fails_checker() -> None:
     # Arrange
-    bad_row = {"id": "TD-999", "status": "CLOSED (2026-09-24)", "description": "Resolved without hash"}
+    bad_row = {
+        "id": "TD-999",
+        "status": "CLOSED (2026-09-24)",
+        "description": "Resolved without hash",
+    }
     # Act
     has_hash = _row_has_commit_hash(bad_row)
     # Assert

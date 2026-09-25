@@ -1,0 +1,86 @@
+"""Demo-carrier regression tests for workflow_6_sequence (Phase 6 Sprint 1 Task 8).
+
+Headless suite proving the Phase 6 example runs in-process within a bounded
+timeout, uses no private-attribute access, and closes its session cleanly.
+
+NOTE: we record output by intercepting builtins.print rather than capsys —
+capsys replaces sys.stdout with a fileno-less object, which the MCP stdio
+transport requires (pytest's default fd-level capture keeps a real fd).
+"""
+
+from __future__ import annotations
+
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+
+from examples.workflow_6_sequence import main  # noqa: E402
+
+_BOUND_SEC = 120.0
+
+_EXPECTED_STEPS = [
+    "op_0001 index=0 instrument.call",
+    "op_0002 index=1 window.click",
+    "op_0003 index=2 window.type_text",
+    "op_0004 index=3 window.key_down",
+    "op_0005 index=4 timing.wait",
+    "op_0006 index=5 window.key_up",
+    "op_0007 index=6 timing.wait",
+    "op_0008 index=7 observe.screenshot",
+    "op_0009 index=8 instrument.read",
+]
+
+
+def _run_and_record(monkeypatch) -> tuple[int, list[str], float]:
+    """Run the example with print intercepted; return (exit, lines, elapsed)."""
+    lines: list[str] = []
+
+    def _record(*args: object, **kwargs: object) -> None:
+        lines.append(" ".join(str(a) for a in args))
+
+    monkeypatch.setattr("builtins.print", _record)
+    started = time.monotonic()
+    exit_code = main()
+    elapsed = time.monotonic() - started
+    return exit_code, lines, elapsed
+
+
+def test_workflow6_main_runs_bounded_and_cleans_up(tmp_path: Path, monkeypatch) -> None:
+    # Arrange
+    monkeypatch.chdir(ROOT)  # example resolves probes/mcp/fixture_server.py relative to repo
+    # Act
+    exit_code, lines, elapsed = _run_and_record(monkeypatch)
+    out = "\n".join(lines)
+    # Assert
+    assert exit_code == 0
+    assert elapsed < _BOUND_SEC, f"example ran unbounded: {elapsed:.1f}s"
+    assert "[WORKFLOW 6] SequenceResult: status=completed" in out
+    ok_lines = [line for line in lines if "status=ok" in line]
+    assert len(ok_lines) == 9, f"expected 9 ok steps, got {len(ok_lines)}:\n{out}"
+    assert "[WORKFLOW 6] Session closed: already_closed=False" in out
+    assert "[WORKFLOW 6] Cleanup completed" in out
+
+
+def test_workflow6_lists_each_operation_id_in_order(tmp_path: Path, monkeypatch) -> None:
+    # Arrange
+    monkeypatch.chdir(ROOT)
+    # Act
+    exit_code, lines, elapsed = _run_and_record(monkeypatch)
+    out = "\n".join(lines)
+    # Assert
+    assert exit_code == 0
+    assert elapsed < _BOUND_SEC
+    for fragment in _EXPECTED_STEPS:
+        assert fragment in out, f"missing step line {fragment!r} in output:\n{out}"
+
+
+def test_workflow6_uses_no_private_attribute_access() -> None:
+    # Arrange
+    from tests.unit.test_examples_private_access import _collect_violations
+
+    example = ROOT / "examples" / "workflow_6_sequence.py"
+    # Act
+    violations = _collect_violations(example)
+    # Assert
+    assert violations == [], "Private attribute access in workflow_6:\n" + "\n".join(violations)

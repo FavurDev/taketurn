@@ -234,6 +234,11 @@ def test_examples_no_later_phase_namespace() -> None:
         # Phase 5 Sprint 4 Task 7: workflow_3_ttic.py is the sanctioned tt.instrument TTIC example (VC-4.9).
         if ex_file.name == "workflow_3_ttic.py":
             continue
+        # Phase 6 Sprint 1 Task 8: workflow_6_sequence.py is the sanctioned
+        # sequence Demo Carrier driving tt.interact's window/observe/instrument
+        # recorder namespaces through the public facade (VC-1.1..VC-1.7).
+        if ex_file.name == "workflow_6_sequence.py":
+            continue
         content = ex_file.read_text(encoding="utf-8")
         tree = ast.parse(content, filename=str(ex_file))
         for node in ast.walk(tree):

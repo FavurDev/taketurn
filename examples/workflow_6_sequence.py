@@ -1,0 +1,157 @@
+"""Workflow 6: facade-only sequence workflow example (Phase 6 Sprint 1 Task 8).
+
+Drives the public surface end to end, headlessly: tt.sessions.create,
+tt.instrument.attach_mcp with an endpoint only (ADR-610), tt.interact capture
+of a mixed interaction (instrument call + click + type_text + hold_key +
+wait + screenshot + read), tt.execute, and a printed SequenceResult.
+"""
+
+# CHANGELOG:
+# - Phase 6 Sprint 1 Task 8: Created the Demo Carrier for the sequence core.
+
+from __future__ import annotations
+
+import os
+import sys
+import tempfile
+from collections.abc import Mapping
+from pathlib import Path
+
+from taketurn import SessionId, TakeTurn
+from taketurn.instrument.models import StdioEndpoint
+
+
+class SequenceExampleTarget:
+    """Minimal in-script headless target double for workflow 6.
+
+    Attributes:
+        _key: Stable target identity used by the session registry.
+    """
+
+    def __init__(self) -> None:
+        self._key: str = "sequence_example_target"
+
+    def target_key(self) -> str:
+        """Return the stable target identity.
+
+        Returns:
+            Stable non-empty target key string.
+        """
+        return self._key
+
+    def required_capabilities(self) -> frozenset[str]:
+        """Return required capabilities (none).
+
+        Returns:
+            Empty frozenset; this double requires no gating.
+        """
+        return frozenset()
+
+    async def execute(self, op: str, payload: Mapping[str, object]) -> Mapping[str, object]:
+        """Execute a window/observe op as a no-op success.
+
+        Args:
+            op: Operation name being dispatched.
+            payload: Operation payload mapping.
+
+        Returns:
+            No-op success mapping echoing the op name.
+        """
+        return {"status": "ok", "op": op}
+
+    async def release(self) -> None:
+        """Release TakeTurn-owned holds (no-op).
+
+        Returns:
+            None; idempotent with no side effects.
+        """
+        return None
+
+
+class _SilenceChildStderr:
+    """Redirect OS fd 2 to devnull so stdio fixture banners stay out of stderr."""
+
+    def __init__(self) -> None:
+        self._saved: int | None = None
+        self._devnull: int | None = None
+
+    def __enter__(self) -> None:
+        self._saved = os.dup(2)
+        dev = os.open(os.devnull, os.O_WRONLY)
+        self._devnull = dev
+        os.dup2(dev, 2)
+
+    def __exit__(self, *exc: object) -> None:
+        try:
+            if self._saved is not None:
+                os.dup2(self._saved, 2)
+        finally:
+            if self._saved is not None:
+                os.close(self._saved)
+            if self._devnull is not None:
+                os.close(self._devnull)
+            self._saved = None
+            self._devnull = None
+
+
+def main() -> int:
+    """Run workflow 6 against an ephemeral storage root."""
+    with tempfile.TemporaryDirectory() as temp_dir:
+        storage_path: Path = Path(temp_dir)
+        client: TakeTurn = TakeTurn(storage_root=storage_path)
+        print("[WORKFLOW 6] TakeTurn facade initialized")
+        session_id: SessionId = client.sessions.create(SequenceExampleTarget())
+        print(f"[WORKFLOW 6] Session created: {session_id}")
+        try:
+            fixture: Path = Path("probes/mcp/fixture_server.py").resolve()
+            endpoint = StdioEndpoint(
+                command=(
+                    sys.executable,
+                    str(fixture),
+                    "--revision",
+                    "2026-07-28",
+                    "--transport",
+                    "stdio",
+                )
+            )
+            # ADR-610: provider omitted — the service constructs McpProvider
+            # from the endpoint and connects; TT-132 is never raised for it.
+            with _SilenceChildStderr():
+                client.instrument.attach_mcp(session_id, endpoint=endpoint, timeout_ms=10000)
+            print("[WORKFLOW 6] Attached MCP provider from endpoint only")
+            builder = client.interact(session_id)
+            builder.instrument.call(
+                "echo_tool",
+                arguments={"message": "hello from workflow 6"},
+                timeout_ms=10000,
+            )
+            builder.window.click(at={"x": 40, "y": 40}, button="left")
+            builder.window.type_text("TakeTurn sequence demo")
+            builder.hold_key("shift", duration_ms=50)
+            builder.wait(50)
+            builder.observe.screenshot(label="seq_obs")
+            builder.instrument.read(uri="fixture://info", timeout_ms=10000)
+            interaction = builder.run()
+            print(f"[WORKFLOW 6] Interaction captured: {interaction.interaction_id}")
+            result = client.execute(interaction)
+            print(f"[WORKFLOW 6] SequenceResult: status={result.status}")
+            for step in result.steps:
+                print(
+                    f"[WORKFLOW 6] Step {step.operation_id} index={step.index} "
+                    f"{step.family}.{step.verb} status={step.status}"
+                )
+            if result.status != "completed":
+                print(f"[WORKFLOW 6] Unexpected status: {result.status}")
+                return 2
+            client.instrument.detach(session_id)
+            print("[WORKFLOW 6] Detached MCP provider")
+        finally:
+            close_report = client.sessions.close(session_id)
+            print(f"[WORKFLOW 6] Session closed: already_closed={close_report.already_closed}")
+            client.shutdown()
+            print("[WORKFLOW 6] Cleanup completed")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
