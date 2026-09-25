@@ -20,6 +20,7 @@ Checks:
 # CHANGELOG:
 # - Phase 6 Sprint 1 Task 7: Created the sequence scope guard suite and the
 #   frozen-file hash manifest pinned at 32d7937 per ADR-604.
+# - Phase 6 Sprint 2 Task 7: Added M2 scope-guard extensions (VC-2.8/AC-5).
 
 from __future__ import annotations
 
@@ -142,6 +143,36 @@ def _frozen_paths() -> list[Path]:
     for rel in FROZEN_FILES:
         paths.append(ROOT / rel)
     return paths
+
+
+def _find_forbidden_construction_calls(tree: ast.Module, filename: str) -> list[str]:
+    """Scan Call nodes for forbidden asyncio primitive constructions.
+
+    Args:
+        tree: Parsed AST of the module under scan.
+        filename: Display label used in violation messages.
+
+    Returns:
+        Violation strings of the form ``"<filename>:<lineno>: <call>(...)"``.
+    """
+    violations: list[str] = []
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call):
+            continue
+        name = _dotted_name(node.func)
+        if name is not None:
+            parts = name.split(".")
+            head = parts[0]
+            tail = parts[-1]
+            if head == "asyncio" and tail in FORBIDDEN_CONSTRUCTIONS:
+                violations.append(f"{filename}:{node.lineno}: asyncio.{tail}(...)")
+            elif len(parts) == 1 and tail in FORBIDDEN_CONSTRUCTIONS:
+                violations.append(f"{filename}:{node.lineno}: {tail}(...)")
+        elif isinstance(node.func, ast.Name):
+            func_name = node.func.id
+            if func_name in FORBIDDEN_CONSTRUCTIONS:
+                violations.append(f"{filename}:{node.lineno}: {func_name}(...)")
+    return violations
 
 
 class TestImportAllowList:
@@ -268,7 +299,7 @@ class TestFrozenSubstrateManifest:
         files = data["files"]
         assert isinstance(files, list)
         assert all(isinstance(e, dict) for e in files)
-        return pinned_at, files  # type: ignore[no-any-return]
+        return pinned_at, files
 
     def test_manifest_exists_and_is_pinned(self) -> None:
         pinned_at, files = self._load_manifest()
@@ -330,6 +361,185 @@ class TestGuardSuiteIsHeadless:
                 imported.add(node.module or "")
         forbidden = {"subprocess", "os", "sys", "pytest.main"}
         assert not (imported & forbidden), f"forbidden imports: {imported & forbidden}"
+
+
+def test_all_sequence_modules_forbid_asyncio_primitives() -> None:
+    """Every sequence module has zero forbidden asyncio constructions."""
+    # Arrange
+    modules = _sequence_modules()
+    assert modules
+    all_violations: list[str] = []
+    # Act
+    for key, tree in modules.items():
+        all_violations.extend(_find_forbidden_construction_calls(tree, key))
+    # Assert
+    assert not all_violations, (
+        "forbidden asyncio primitive constructions found in sequence/:\n"
+        + "\n".join(all_violations)
+    )
+
+
+def test_scanner_detects_synthetic_asyncio_violations() -> None:
+    """Combined synthetic mutation check for the scanner helper."""
+    # Arrange
+    tree1 = ast.parse(
+        "import asyncio\nlock = asyncio.Lock()\nq = asyncio.Queue()\n", filename="synthetic1.py"
+    )
+    tree2 = ast.parse(
+        "from asyncio import Semaphore, Event\ns = Semaphore(1)\ne = Event()\n",
+        filename="synthetic2.py",
+    )
+    tree_clean = ast.parse("import asyncio\nawait asyncio.sleep(0)\n", filename="clean.py")
+    # Act
+    v1 = _find_forbidden_construction_calls(tree1, "synthetic1.py")
+    v2 = _find_forbidden_construction_calls(tree2, "synthetic2.py")
+    v_clean = _find_forbidden_construction_calls(tree_clean, "clean.py")
+    # Assert
+    assert len(v1) == 2
+    assert any("asyncio.Lock" in item for item in v1)
+    assert any("asyncio.Queue" in item for item in v1)
+    assert len(v2) == 2
+    assert any("Semaphore" in item for item in v2)
+    assert any("Event" in item for item in v2)
+    assert len(v_clean) == 0
+
+
+def test_scanner_detects_synthetic_asyncio_lock_violation() -> None:
+    """Synthetic asyncio.Lock() snippet yields exactly one violation."""
+    # Arrange
+    tree = ast.parse("import asyncio\ndef bad(): return asyncio.Lock()\n", filename="synth_lock.py")
+    # Act
+    violations = _find_forbidden_construction_calls(tree, "synth_lock.py")
+    # Assert
+    assert len(violations) == 1
+    assert "asyncio.Lock" in violations[0]
+
+
+def test_scanner_detects_synthetic_asyncio_queue_violation() -> None:
+    """Synthetic asyncio.Queue() snippet yields exactly one violation."""
+    # Arrange
+    tree = ast.parse("import asyncio\nq = asyncio.Queue()\n", filename="synth_queue.py")
+    # Act
+    violations = _find_forbidden_construction_calls(tree, "synth_queue.py")
+    # Assert
+    assert len(violations) == 1
+    assert "asyncio.Queue" in violations[0]
+
+
+def test_scanner_detects_synthetic_direct_import_violation() -> None:
+    """Bare Semaphore()/Event() calls yield two violations."""
+    # Arrange
+    tree = ast.parse(
+        "from asyncio import Semaphore, Event\ns = Semaphore(1)\ne = Event()\n",
+        filename="synth_direct.py",
+    )
+    # Act
+    violations = _find_forbidden_construction_calls(tree, "synth_direct.py")
+    # Assert
+    assert len(violations) == 2
+    assert any("Semaphore" in item for item in violations)
+    assert any("Event" in item for item in violations)
+
+
+def test_scanner_accepts_clean_ast_without_violations() -> None:
+    """Clean asyncio.sleep snippet yields zero violations."""
+    # Arrange
+    tree = ast.parse(
+        "import asyncio\nasync def ok(): await asyncio.sleep(0)\n", filename="clean.py"
+    )
+    # Act
+    violations = _find_forbidden_construction_calls(tree, "clean.py")
+    # Assert
+    assert len(violations) == 0
+
+
+def test_explicit_concurrency_timing_and_window_hashes_match_baseline() -> None:
+    """concurrency.py, timing.py and every window/** file match 32d7937."""
+    # Arrange
+    pinned_at, files = TestFrozenSubstrateManifest._load_manifest()
+    assert pinned_at == "32d7937"
+    by_path = {entry["path"]: entry["sha256"] for entry in files}
+    critical_files = ["src/taketurn/concurrency.py", "src/taketurn/timing.py"]
+    window_files = sorted(
+        path.relative_to(ROOT).as_posix() for path in (ROOT / "src/taketurn/window").rglob("*.py")
+    )
+    # Act & Assert
+    for path_str in critical_files:
+        assert path_str in by_path, f"Manifest missing {path_str}"
+        assert _lf_sha256(ROOT / path_str) == by_path[path_str], f"Hash mismatch for {path_str}"
+    assert len(window_files) >= 15, "Expected window package files to be populated"
+    for window_path in window_files:
+        assert window_path in by_path, f"Manifest missing window file: {window_path}"
+        assert (
+            _lf_sha256(ROOT / window_path) == by_path[window_path]
+        ), f"Hash mismatch for {window_path}"
+
+
+def test_explicit_concurrency_hash_matches_32d7937() -> None:
+    """concurrency.py hash equals the pinned baseline hash."""
+    # Arrange
+    _, files = TestFrozenSubstrateManifest._load_manifest()
+    by_path = {entry["path"]: entry["sha256"] for entry in files}
+    # Act
+    current = _lf_sha256(ROOT / "src/taketurn/concurrency.py")
+    # Assert
+    assert current == by_path["src/taketurn/concurrency.py"]
+    assert current == "d27426540667d0f458f9610b963201e46cc786261ee089cdab006651825e33d2"
+
+
+def test_explicit_timing_hash_matches_32d7937() -> None:
+    """timing.py hash equals the pinned baseline hash."""
+    # Arrange
+    _, files = TestFrozenSubstrateManifest._load_manifest()
+    by_path = {entry["path"]: entry["sha256"] for entry in files}
+    # Act
+    current = _lf_sha256(ROOT / "src/taketurn/timing.py")
+    # Assert
+    assert current == by_path["src/taketurn/timing.py"]
+    assert current == "8ee962f3516cd0db52b2704edbcd382a36b2ace886273e535801a35078346fcd"
+
+
+def test_explicit_window_hashes_match_32d7937() -> None:
+    """Every window/** file matches its manifest hash."""
+    # Arrange
+    _, files = TestFrozenSubstrateManifest._load_manifest()
+    by_path = {entry["path"]: entry["sha256"] for entry in files}
+    window_files = sorted(
+        path.relative_to(ROOT).as_posix() for path in (ROOT / "src/taketurn/window").rglob("*.py")
+    )
+    assert len(window_files) >= 15, "Expected window package files to be populated"
+    # Act & Assert
+    for window_path in window_files:
+        assert window_path in by_path, f"Manifest missing window file: {window_path}"
+        assert (
+            _lf_sha256(ROOT / window_path) == by_path[window_path]
+        ), f"Hash mismatch for {window_path}"
+
+
+def test_guard_suite_headless_and_no_subprocess() -> None:
+    """Guard suite imports stay stdlib-only with no subprocess/git/pytest.main."""
+    # Arrange
+    source = Path(__file__).read_text(encoding="utf-8")
+    tree = ast.parse(source)
+    imported_names: set[str] = set()
+    # Act
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            imported_names.update(alias.name for alias in node.names)
+        elif isinstance(node, ast.ImportFrom):
+            if node.module is not None:
+                imported_names.add(node.module)
+    # Assert
+    forbidden_imports = {"subprocess", "os", "sys", "pytest.main", "git"}
+    assert imported_names.isdisjoint(
+        forbidden_imports
+    ), f"Forbidden imports detected: {imported_names & forbidden_imports}"
+    assert not any(
+        isinstance(node, ast.Attribute)
+        and node.attr == "main"
+        and _dotted_name(node) == "pytest.main"
+        for node in ast.walk(tree)
+    ), "pytest.main call detected"
 
 
 @pytest.mark.parametrize("module_key", sorted(_sequence_modules()))
