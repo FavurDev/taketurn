@@ -63,7 +63,7 @@ INSTRUMENT_VERBS: frozenset[str] = frozenset({"call", "list_tools", "list_resour
 OPERATION_FAMILIES: frozenset[str] = frozenset({"window", "observe", "instrument", "timing"})
 OPERATION_ORIGINS: frozenset[str] = frozenset({"direct", "hold"})
 
-_OPERATION_ID_RE = re.compile(r"^op_\d{4,}$")
+OPERATION_ID_RE = re.compile(r"^op_\d{4,}$")
 _INTERACTION_ID_RE = re.compile(r"^int_[0-9a-f]{12}$")
 
 
@@ -198,7 +198,7 @@ class Operation:
         """Validate identifiers, family/verb closure, and freeze args."""
         if (
             not isinstance(self.operation_id, str)
-            or _OPERATION_ID_RE.fullmatch(self.operation_id) is None
+            or OPERATION_ID_RE.fullmatch(self.operation_id) is None
         ):
             raise ValueError("operation_id must match 'op_<NNNN>' with at least 4 digits")
         _require_int(self.position, "position", 1)

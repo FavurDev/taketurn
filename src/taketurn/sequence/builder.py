@@ -2,17 +2,20 @@
 
 Capture is inert (C-6): recorders validate, deep-copy, append, and return a
 QueueAck; no dispatch, capture, network, storage write, or sleep occurs here.
-Execution belongs to the Task 6 executor.
+Execution belongs to the executor.
 """
 
 # CHANGELOG:
 # - Phase 6 Sprint 1 Task 5: Created InteractionBuilder with window (12 verbs),
 #   hold (down/wait/up expansion), observe, instrument, and timing.wait
 #   recorders; run()/discard()/__exit__ lifecycle with CaptureGuard cleanup.
+# - Phase 6 Sprint 1 Task 6: Absorbed T5-deferred debt — hold_button validates
+#   its button against the closed pointer-button enum (MEDIUM-01); instrument
+#   list_tools/list_resources validate the optional instrument selector
+#   (LOW-01); the duplicated _OPERATION_ID_RE now imports from model.py (LOW-02).
 
 from __future__ import annotations
 
-import re
 from collections.abc import Mapping
 from types import TracebackType
 from typing import Any, Literal
@@ -21,6 +24,7 @@ from taketurn.models import SessionId
 from taketurn.sequence.capture_guard import CaptureGuard
 from taketurn.sequence.ids import IdAllocator
 from taketurn.sequence.model import (
+    OPERATION_ID_RE,
     EvidencePolicy,
     Interaction,
     Operation,
@@ -30,7 +34,7 @@ from taketurn.sequence.model import (
 )
 from taketurn.timing import OperationTiming
 
-_OPERATION_ID_RE = re.compile(r"^op_\d{4,}$")
+POINTER_BUTTONS: frozenset[str] = frozenset({"left", "right", "middle"})
 
 
 def _as_int(value: Any, field_name: str) -> int:
@@ -61,6 +65,22 @@ def _as_key(key: Any) -> str:
     if not isinstance(key, str) or not key:
         raise ValueError("key must be a non-empty string")
     return key
+
+
+def _as_button(button: Any) -> str:
+    """Validate a pointer button against the closed enum (MEDIUM-01)."""
+    if not isinstance(button, str) or button not in POINTER_BUTTONS:
+        raise ValueError(f"button must be one of {sorted(POINTER_BUTTONS)}")
+    return button
+
+
+def _as_instrument_selector(instrument: Any) -> str | None:
+    """Validate the optional instrument selector (LOW-01)."""
+    if instrument is None:
+        return None
+    if not isinstance(instrument, str) or not instrument:
+        raise ValueError("instrument must be a non-empty string or None")
+    return instrument
 
 
 class WindowRecorder:
@@ -154,10 +174,8 @@ class WindowRecorder:
         label: str | None = None,
     ) -> QueueAck:
         """Record a click at a client point."""
-        if not isinstance(button, str) or not button:
-            raise ValueError("button must be a non-empty string")
         args: dict[str, Any] = _as_point(at)
-        args["button"] = button
+        args["button"] = _as_button(button)
         return self._builder._record_operation(
             family="window",
             verb="click",
@@ -176,10 +194,8 @@ class WindowRecorder:
         label: str | None = None,
     ) -> QueueAck:
         """Record a double click at a client point."""
-        if not isinstance(button, str) or not button:
-            raise ValueError("button must be a non-empty string")
         args: dict[str, Any] = _as_point(at)
-        args["button"] = button
+        args["button"] = _as_button(button)
         return self._builder._record_operation(
             family="window",
             verb="double_click",
@@ -215,10 +231,8 @@ class WindowRecorder:
         label: str | None = None,
     ) -> QueueAck:
         """Record a pointer press held down."""
-        if not isinstance(button, str) or not button:
-            raise ValueError("button must be a non-empty string")
         args: dict[str, Any] = _as_point(at)
-        args["button"] = button
+        args["button"] = _as_button(button)
         return self._builder._record_operation(
             family="window",
             verb="pointer_down",
@@ -237,10 +251,8 @@ class WindowRecorder:
         label: str | None = None,
     ) -> QueueAck:
         """Record a pointer release."""
-        if not isinstance(button, str) or not button:
-            raise ValueError("button must be a non-empty string")
         args: dict[str, Any] = _as_point(at)
-        args["button"] = button
+        args["button"] = _as_button(button)
         return self._builder._record_operation(
             family="window",
             verb="pointer_up",
@@ -260,8 +272,6 @@ class WindowRecorder:
         label: str | None = None,
     ) -> QueueAck:
         """Record a drag between two client points."""
-        if not isinstance(button, str) or not button:
-            raise ValueError("button must be a non-empty string")
         start_pt = _as_point(start, prefix="start.")
         end_pt = _as_point(end, prefix="end.")
         args: dict[str, Any] = {
@@ -269,7 +279,7 @@ class WindowRecorder:
             "start_y": start_pt["y"],
             "end_x": end_pt["x"],
             "end_y": end_pt["y"],
-            "button": button,
+            "button": _as_button(button),
         }
         return self._builder._record_operation(
             family="window",
@@ -330,7 +340,7 @@ class ObserveRecorder:
         after_ms: int = 0,
     ) -> QueueAck:
         """Record a crop of a prior screenshot observation."""
-        if not isinstance(source_op_id, str) or _OPERATION_ID_RE.fullmatch(source_op_id) is None:
+        if not isinstance(source_op_id, str) or OPERATION_ID_RE.fullmatch(source_op_id) is None:
             raise ValueError("source_op_id must match 'op_<NNNN>'")
         if not isinstance(region, Mapping):
             raise ValueError("region must be a mapping")
@@ -374,10 +384,9 @@ class InstrumentRecorder:
         if isinstance(timeout_ms, bool) or not isinstance(timeout_ms, int) or timeout_ms < 0:
             raise ValueError("timeout_ms must be a non-negative integer")
         args: dict[str, Any] = {"name": name, "arguments": dict(arguments) if arguments else {}}
-        if instrument is not None:
-            if not isinstance(instrument, str) or not instrument:
-                raise ValueError("instrument must be a non-empty string or None")
-            args["instrument"] = instrument
+        selector = _as_instrument_selector(instrument)
+        if selector is not None:
+            args["instrument"] = selector
         return self._builder._record_operation(
             family="instrument",
             verb="call",
@@ -395,10 +404,14 @@ class InstrumentRecorder:
         after_ms: int = 0,
     ) -> QueueAck:
         """Record a tool listing through the bound provider."""
+        args: dict[str, Any] = {}
+        selector = _as_instrument_selector(instrument)
+        if selector is not None:
+            args["instrument"] = selector
         return self._builder._record_operation(
             family="instrument",
             verb="list_tools",
-            args={} if instrument is None else {"instrument": instrument},
+            args=args,
             timing=OperationTiming(before_ms=before_ms, after_ms=after_ms, timeout_ms=timeout_ms),
             label=None,
         )
@@ -412,10 +425,14 @@ class InstrumentRecorder:
         after_ms: int = 0,
     ) -> QueueAck:
         """Record a resource listing through the bound provider."""
+        args: dict[str, Any] = {}
+        selector = _as_instrument_selector(instrument)
+        if selector is not None:
+            args["instrument"] = selector
         return self._builder._record_operation(
             family="instrument",
             verb="list_resources",
-            args={} if instrument is None else {"instrument": instrument},
+            args=args,
             timing=OperationTiming(before_ms=before_ms, after_ms=after_ms, timeout_ms=timeout_ms),
             label=None,
         )
@@ -433,10 +450,9 @@ class InstrumentRecorder:
         if not isinstance(uri, str) or not uri:
             raise ValueError("uri must be a non-empty string")
         args: dict[str, Any] = {"uri": uri}
-        if instrument is not None:
-            if not isinstance(instrument, str) or not instrument:
-                raise ValueError("instrument must be a non-empty string or None")
-            args["instrument"] = instrument
+        selector = _as_instrument_selector(instrument)
+        if selector is not None:
+            args["instrument"] = selector
         return self._builder._record_operation(
             family="instrument",
             verb="read",
@@ -559,11 +575,10 @@ class InteractionBuilder:
         at: Mapping[str, object] | None = None,
     ) -> tuple[QueueAck, QueueAck, QueueAck]:
         """Record a held pointer button as an explicit down/wait/up triple."""
-        if not isinstance(button, str) or not button:
-            raise ValueError("button must be a non-empty string")
+        validated_button = _as_button(button)
         validated_duration = _as_duration(duration_ms)
         point = _as_point(at)
-        args: dict[str, Any] = {"button": button}
+        args: dict[str, Any] = {"button": validated_button}
         args.update(point)
         ack_down = self._record_operation(
             family="window",
@@ -624,8 +639,6 @@ class InteractionBuilder:
 
     def run(self) -> Interaction:
         """Finalize and return the immutable Interaction snapshot.
-
-        The Task 6 executor consumes this snapshot; Task 5's contract ends here.
 
         Raises:
             RuntimeError: If the builder has already run or been discarded.

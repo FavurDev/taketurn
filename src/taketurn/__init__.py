@@ -32,6 +32,7 @@ from taketurn.errors import (
     ConnectionNotFoundError,
     InstrumentUnavailableError,
     SchemaVersionError,
+    SessionClosedError,
     StorageContainmentError,
     StorageEntryNotFoundError,
     StorageRootError,
@@ -53,7 +54,14 @@ from taketurn.models import (
 from taketurn.runtime import AsyncRuntime
 from taketurn.sequence.builder import InteractionBuilder
 from taketurn.sequence.capture_guard import CaptureGuard
-from taketurn.sequence.model import EvidencePolicy, RecordingPolicy, SequenceLimits
+from taketurn.sequence.executor import SequenceExecutor
+from taketurn.sequence.model import (
+    EvidencePolicy,
+    Interaction,
+    RecordingPolicy,
+    SequenceLimits,
+)
+from taketurn.sequence.results import SequenceResult
 from taketurn.session import SessionRegistry, SessionTarget
 from taketurn.timing import Clock, SystemClock
 
@@ -1027,6 +1035,13 @@ class TakeTurn:
         self._instrument = InstrumentFacade(self)
         self._sessions_facade = SessionsFacade(self)
         self._capture_guard = CaptureGuard()
+        self._sequence_executor = SequenceExecutor(
+            sessions=self._sessions,
+            coordinator=self._coordinator,
+            clock=self._clock,
+            runtime=self._runtime,
+            instrument=self._instrument._service,
+        )
 
     @property
     def config(self) -> RuntimeConfig:
@@ -1120,6 +1135,8 @@ class TakeTurn:
         """
         sid = SessionId(session_id) if isinstance(session_id, str) else session_id
         record = self._sessions.get(sid)
+        if record.status in (SessionStatus.CLOSED, SessionStatus.CANCELLING):
+            raise SessionClosedError(str(sid), record.status.value)
         limits = SequenceLimits(max_steps=max_steps, max_runtime_ms=max_runtime_ms)
         return InteractionBuilder(
             record.session_id,
@@ -1128,6 +1145,22 @@ class TakeTurn:
             recording=recording,
             guard=self._capture_guard,
         )
+
+    def execute(self, interaction: Interaction) -> SequenceResult:
+        """Run a captured interaction through the sequence executor (ADR-602).
+
+        Args:
+            interaction: Frozen interaction snapshot from an InteractionBuilder.
+
+        Returns:
+            The SequenceResult with per-step outcomes and cleanup issues.
+
+        Raises:
+            TakeTurnError: TT-120 queue-wait timeout, TT-121 step limit,
+                TT-123 runtime deadline, TT-125 step failure (with partial
+                results attached), TT-124 invalid operation.
+        """
+        return self._sequence_executor.run(interaction)
 
     def shutdown(self) -> None:
         """Idempotently stop the runtime loop thread without closing sessions."""

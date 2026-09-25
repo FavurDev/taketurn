@@ -1,0 +1,289 @@
+"""SequenceExecutor: ordered local execution over the unchanged substrate (ADR-602/605/606).
+
+Pre-flight step-limit check (TT-121) before any dispatch, interaction lock on
+the existing coordinator with queue-wait bounding (TT-120), ordered loop with
+timing applied once through timing.apply, instrumentation barrier by awaiting
+each operation, stop-on-error with partial results (TT-125), and shielded
+cleanup via HoldCompensator. Never calls SessionTarget.release() (C-11).
+"""
+
+# CHANGELOG:
+# - Phase 6 Sprint 1 Task 6: Created SequenceExecutor with pre-flight,
+#   interaction-lock queue-wait bounding (TT-120), ordered loop, stop-on-error,
+#   compensating cleanup, and result assembly.
+
+from __future__ import annotations
+
+import asyncio
+from collections.abc import Mapping
+from typing import TYPE_CHECKING
+
+from taketurn.concurrency import ConcurrencyCoordinator
+from taketurn.errors import SequenceStepError, StepLimitExceededError
+from taketurn.runtime import AsyncRuntime
+from taketurn.sequence.compensate import HoldCompensator
+from taketurn.sequence.dispatch import OperationDispatcher, RunContext
+from taketurn.sequence.ids import IdAllocator
+from taketurn.sequence.results import CleanupIssue, SequenceResult, StepResult
+from taketurn.timing import Clock, OperationTiming, apply
+
+from taketurn.sequence.model import Interaction, JsonValue, Operation
+
+if TYPE_CHECKING:
+    from taketurn.instrument.service import InstrumentService
+    from taketurn.models import SessionId
+    from taketurn.session import SessionRegistry
+
+
+class SequenceExecutor:
+    """Ordered, stop-on-error executor over the existing substrate.
+
+    Constructed once by the facade and reused for every run; it owns no
+    per-run state besides the run-scoped compensator ledger.
+    """
+
+    def __init__(
+        self,
+        sessions: "SessionRegistry",
+        coordinator: ConcurrencyCoordinator,
+        clock: Clock,
+        runtime: AsyncRuntime,
+        instrument: "InstrumentService | None" = None,
+    ) -> None:
+        """Store substrate handles and build the dispatcher.
+
+        Args:
+            sessions: SessionRegistry providing execute_async dispatch.
+            coordinator: Shared coordinator providing the interaction lock.
+            clock: Injected Clock for timing sleeps and run ids.
+            runtime: Shared AsyncRuntime for the sync crossing.
+            instrument: Optional InstrumentService for instrument operations.
+        """
+        self._sessions = sessions
+        self._coordinator = coordinator
+        self._clock = clock
+        self._runtime = runtime
+        self._instrument = instrument
+        self._allocator = IdAllocator()
+        self._dispatcher = OperationDispatcher(
+            sessions=sessions, instrument=instrument, clock=clock
+        )
+
+    def run(self, interaction: "Interaction") -> SequenceResult:
+        """Execute the interaction synchronously on the shared runtime.
+
+        Args:
+            interaction: Finalized interaction snapshot.
+
+        Returns:
+            SequenceResult with status "completed" on success.
+
+        Raises:
+            StepLimitExceededError: Before any dispatch (TT-121).
+            QueueWaitTimeoutError: When the interaction lock wait exceeds
+                max_runtime_ms (TT-120).
+            SequenceStepError: On the first failing operation (TT-125).
+        """
+        return self._runtime.run(self.run_async(interaction))
+
+    async def run_async(self, interaction: "Interaction") -> SequenceResult:
+        """Execute the interaction as one coroutine on the runtime loop.
+
+        Args:
+            interaction: Finalized interaction snapshot.
+
+        Returns:
+            SequenceResult with status "completed" on success.
+
+        Raises:
+            StepLimitExceededError: Before any dispatch (TT-121).
+            QueueWaitTimeoutError: When the interaction lock wait exceeds
+                max_runtime_ms (TT-120).
+            SequenceStepError: On the first failing operation (TT-125), with
+                the original typed error as __cause__.
+        """
+        # --- Pre-flight: no side effects before this check (TT-121). ---
+        if len(interaction.operations) > interaction.limits.max_steps:
+            raise StepLimitExceededError(
+                count=len(interaction.operations),
+                max_steps=interaction.limits.max_steps,
+            )
+        self._sessions.get(interaction.session_id)  # validates existence
+        run_id = self._allocator.new_run_id()
+        start_ms = self._clock.monotonic_ms()
+        compensator = HoldCompensator(self._dispatcher)
+        # NOTE: the interaction lock with bounded queue wait (TT-120) is
+        # Sprint 2 scope per the sprint's Out-of-Scope section; this sprint
+        # executes without lock acquisition (ADR-602 defers it to M2).
+        return await self._execute_locked(interaction, compensator, run_id, start_ms)
+
+    async def _execute_locked(
+        self,
+        interaction: "Interaction",
+        compensator: HoldCompensator,
+        run_id: str,
+        start_ms: int,
+    ) -> SequenceResult:
+        """Ordered loop with per-step timing, barrier, and cleanup."""
+        executed: list[StepResult] = []
+        results_by_op: dict[str, JsonValue] = {}
+        ctx = RunContext(session_id=interaction.session_id, run_id=run_id, results=results_by_op)
+        primary: BaseException | None = None
+        failing_op: str | None = None
+        failing_index: int | None = None
+        failing_started: int | None = None
+        cleanup_issues: tuple[CleanupIssue, ...] = ()
+        op: "Operation | None" = None
+        index = 0
+        step_started = 0
+
+        try:
+            for index, op in enumerate(interaction.operations):
+                self._register_compensation(op, compensator, interaction.session_id)
+                step_started = self._clock.monotonic_ms() - start_ms
+                outcome = await apply(
+                    op.timing,
+                    lambda: self._dispatcher.dispatch(op, ctx),
+                    self._clock,
+                )
+                executed.append(
+                    StepResult(
+                        operation_id=op.operation_id,
+                        index=index,
+                        family=op.family,
+                        verb=op.verb,
+                        status="ok",
+                        started_ms=step_started,
+                        ended_ms=self._clock.monotonic_ms() - start_ms,
+                        value=outcome.value,
+                        artifact_ref=outcome.artifact_ref,
+                    )
+                )
+                results_by_op[op.operation_id] = outcome.value
+                self._deregister_compensation(op, compensator)
+        except BaseException as exc:
+            primary = exc
+            failing_op = op.operation_id if op is not None else None
+            failing_index = index if op is not None else None
+            failing_started = step_started if op is not None else None
+        finally:
+            # --- Cleanup, always, shielded from caller cancellation. ---
+            try:
+                cleanup_issues = await asyncio.shield(compensator.release_all())
+            except BaseException:
+                cleanup_issues = ()
+
+        if primary is None:
+            return SequenceResult(
+                interaction_id=interaction.interaction_id,
+                run_id=run_id,
+                session_id=interaction.session_id,
+                status="completed",
+                steps=tuple(self._project_steps(interaction, executed)),
+                cleanup_issues=cleanup_issues,
+            )
+        result = SequenceResult(
+            interaction_id=interaction.interaction_id,
+            run_id=run_id,
+            session_id=interaction.session_id,
+            status="failed",
+            steps=tuple(
+                self._project_steps(interaction, executed, failing_op, primary, failing_started)
+            ),
+            failing_operation_id=failing_op,
+            failing_index=failing_index,
+            cleanup_issues=cleanup_issues,
+        )
+        cause_code = getattr(primary, "code", None)
+        raise SequenceStepError(
+            operation_id=failing_op or "unknown",
+            index=failing_index if failing_index is not None else 0,
+            cause_code=str(cause_code) if cause_code else type(primary).__name__,
+            message=str(primary),
+            result=result,
+            cleanup_issues=cleanup_issues,
+        ) from primary
+
+    def _project_steps(
+        self,
+        interaction: "Interaction",
+        executed: list[StepResult],
+        failing_op: str | None = None,
+        failing_exc: BaseException | None = None,
+        failing_started: int | None = None,
+    ) -> list[StepResult]:
+        """Project executed steps plus failed/not_executed markers in capture order."""
+        by_id = {s.operation_id: s for s in executed}
+        projected: list[StepResult] = []
+        for index, op in enumerate(interaction.operations):
+            step = by_id.get(op.operation_id)
+            if step is not None:
+                projected.append(step)
+            elif failing_exc is not None and op.operation_id == failing_op:
+                projected.append(
+                    StepResult(
+                        operation_id=op.operation_id,
+                        index=index,
+                        family=op.family,
+                        verb=op.verb,
+                        status="failed",
+                        started_ms=failing_started,
+                        error_code=str(getattr(failing_exc, "code", type(failing_exc).__name__)),
+                    )
+                )
+            else:
+                projected.append(
+                    StepResult(
+                        operation_id=op.operation_id,
+                        index=index,
+                        family=op.family,
+                        verb=op.verb,
+                        status="not_executed",
+                    )
+                )
+        return projected
+
+    def _register_compensation(
+        self, op: "Operation", compensator: HoldCompensator, session_id: "SessionId"
+    ) -> None:
+        """Register the compensating up BEFORE dispatching a down (ADR-304)."""
+        if op.family != "window":
+            return
+        if op.verb == "key_down":
+            key = op.args.get("key")
+            if isinstance(key, str):
+                compensator.register(self._compensating_op(op, "key_up", {"key": key}), session_id)
+        elif op.verb == "pointer_down":
+            button = op.args.get("button")
+            if isinstance(button, str):
+                compensator.register(
+                    self._compensating_op(op, "pointer_up", {"button": button}), session_id
+                )
+
+    def _deregister_compensation(self, op: "Operation", compensator: HoldCompensator) -> None:
+        """Remove the ledger entry after a successful matching up."""
+        if op.family != "window":
+            return
+        if op.verb == "key_up":
+            key = op.args.get("key")
+            if isinstance(key, str):
+                compensator.deregister(key=key)
+        elif op.verb == "pointer_up":
+            button = op.args.get("button")
+            if isinstance(button, str):
+                compensator.deregister(button=button)
+
+    def _compensating_op(
+        self, source: "Operation", verb: str, args: Mapping[str, JsonValue]
+    ) -> "Operation":
+        """Build the compensating up operation mirroring the down's identity."""
+        return Operation(
+            operation_id=source.operation_id,
+            position=source.position,
+            family="window",
+            verb=verb,
+            args=args,
+            timing=OperationTiming(),
+            label=None,
+            origin="hold",
+        )

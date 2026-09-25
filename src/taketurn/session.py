@@ -684,6 +684,43 @@ class SessionRegistry:
 
         return self._runtime.run(self._coordinated_execute(session_id, op, payload, timing))
 
+    async def execute_async(
+        self,
+        session_id: SessionId,
+        op: str,
+        payload: Mapping[str, object],
+        timing: OperationTiming | None = None,
+    ) -> Mapping[str, object]:
+        """Async twin of execute(): same validation and coordinated dispatch path.
+
+        The sequence executor (ADR-604) runs on the runtime loop and dispatches
+        window/observe operations through this entry point so that per-target
+        FIFO ordering and session cancel scopes apply without a nested
+        sync/async crossing. Behaviour and raised errors are identical to
+        execute(); only the crossing differs.
+
+        Args:
+            session_id: Session identifier to operate on.
+            op: Operation name.
+            payload: Operation payload mapping.
+            timing: Optional timing contract; validated and applied via apply().
+
+        Returns:
+            Result mapping from the target.
+
+        Raises:
+            SessionNotFoundError: If the session ID is unknown.
+            SessionClosedError: If the session is CLOSED or CANCELLING.
+            TargetOperationError: Propagated unchanged from the target;
+                the session stays usable.
+        """
+        if session_id not in self._sessions:
+            raise SessionNotFoundError(str(session_id))
+        record = self._sessions[session_id]
+        if record.status in (SessionStatus.CLOSED, SessionStatus.CANCELLING):
+            raise SessionClosedError(str(session_id), record.status.value)
+        return await self._coordinated_execute(session_id, op, payload, timing)
+
     async def _coordinated_execute(
         self,
         session_id: SessionId,
