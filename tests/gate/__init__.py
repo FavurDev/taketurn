@@ -15,6 +15,12 @@ from tests.gate.ast_scan import (
     collect_test_nodeids_in_process,
     query_live_collected_tests,
 )
+from tests.gate.sprint2_registry import (
+    SPRINT_2_MODULES,
+    check_sprint2_modules_present,
+    collect_sprint2_nodeids,
+    verify_sprint2_modules_present,
+)
 from tests.gate.summary_reconcile import (
     _GATE_ENV_VAR,
     _reconcile_full_suite,
@@ -34,4 +40,8 @@ __all__ = [
     "_GATE_ENV_VAR",
     "_SCAN_RANGE_LOW",
     "_SCAN_RANGE_HIGH",
+    "SPRINT_2_MODULES",
+    "check_sprint2_modules_present",
+    "collect_sprint2_nodeids",
+    "verify_sprint2_modules_present",
 ]

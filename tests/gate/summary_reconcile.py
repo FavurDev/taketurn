@@ -7,6 +7,11 @@ import re
 
 from tests.gate.argv_guard import verify_no_deselection_in_process
 from tests.gate.ast_scan import collect_test_nodeids_in_process
+from tests.gate.sprint2_registry import (
+    SPRINT_2_MODULES,
+    collect_sprint2_nodeids,
+    verify_sprint2_modules_present,
+)
 
 _GATE_ENV_VAR = "_TAKETURN_GATE_ACTIVE"
 
@@ -63,6 +68,10 @@ def _reconcile_full_suite(test_summary: dict[str, int] | None = None) -> None:
         assert errors == 0, "Found collection/execution errors: " + str(errors)
         return
     verify_no_deselection_in_process()
+    verify_sprint2_modules_present(".")
     collected = collect_test_nodeids_in_process("tests/")
     total_collected = len(collected)
     assert total_collected > 0, "No tests collected!"
+    grouped = collect_sprint2_nodeids(collected)
+    for module in SPRINT_2_MODULES:
+        assert len(grouped[module]) > 0, "Sprint 2 module not collected: " + module

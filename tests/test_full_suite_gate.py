@@ -26,6 +26,12 @@ from tests.gate.ast_scan import (
     collect_test_nodeids_in_process,
     query_live_collected_tests,
 )
+from tests.gate.sprint2_registry import (
+    SPRINT_2_MODULES,
+    check_sprint2_modules_present,
+    collect_sprint2_nodeids,
+    verify_sprint2_modules_present,
+)
 from tests.gate.summary_reconcile import (
     _GATE_ENV_VAR,
     _reconcile_full_suite,
@@ -45,6 +51,10 @@ __all__ = [
     "_GATE_ENV_VAR",
     "_SCAN_RANGE_LOW",
     "_SCAN_RANGE_HIGH",
+    "SPRINT_2_MODULES",
+    "check_sprint2_modules_present",
+    "collect_sprint2_nodeids",
+    "verify_sprint2_modules_present",
 ]
 
 
@@ -239,3 +249,44 @@ def test_full_suite_gate_in_process_reconciliation_detects_deselection() -> None
     with pytest.raises(AssertionError) as exc_info:
         gate._reconcile_full_suite(test_summary={"deselected": 1, "passed": 12})
     assert "Deselected tests detected" in str(exc_info.value)
+
+
+def test_sprint2_modules_present_in_collection() -> None:
+    # Arrange
+    if os.environ.get(_GATE_ENV_VAR) == "1":
+        return
+    from tests import test_full_suite_gate as gate
+
+    # Act
+    collected = gate.query_live_collected_tests("tests/")
+    grouped = gate.collect_sprint2_nodeids(collected)
+    # Assert
+    for module in gate.SPRINT_2_MODULES:
+        assert len(grouped[module]) > 0, "Sprint 2 module not collected: " + module
+
+
+def test_sprint2_registry_missing_detection(tmp_path: Path) -> None:
+    # Arrange
+    from tests import test_full_suite_gate as gate
+
+    root = tmp_path
+    # Act
+    missing = gate.check_sprint2_modules_present(str(root))
+    # Assert
+    assert sorted(missing) == sorted(gate.SPRINT_2_MODULES)
+    with pytest.raises(AssertionError) as exc_info:
+        gate.verify_sprint2_modules_present(str(root))
+    assert "Sprint 2 modules missing" in str(exc_info.value)
+
+
+def test_sprint2_nodeids_grouped_non_empty() -> None:
+    # Arrange
+    from tests import test_full_suite_gate as gate
+
+    collected = gate.query_live_collected_tests("tests/")
+    # Act
+    grouped = gate.collect_sprint2_nodeids(collected)
+    # Assert
+    assert sorted(grouped.keys()) == sorted(gate.SPRINT_2_MODULES)
+    for module in gate.SPRINT_2_MODULES:
+        assert all(n.startswith(module + "::") for n in grouped[module])
