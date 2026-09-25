@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from pathlib import Path
 
 import pytest
@@ -11,6 +11,7 @@ from taketurn.errors import NestedCaptureError, SessionNotFoundError
 from taketurn.models import SessionId
 from taketurn.sequence.builder import InteractionBuilder
 from taketurn.sequence.model import Operation
+from taketurn.timing import OperationTiming
 from taketurn.window.target._session import WindowSessionTarget
 
 _WINDOW_CONTROL_VERBS = {
@@ -112,15 +113,16 @@ class TestValidationRejections:
     def test_non_json_args_rejected(self) -> None:
         builder = self._builder()
         with pytest.raises(ValueError):
-            builder.instrument.call("tool", {"bad": object()})  # type: ignore[dict-item]
+            builder.instrument.call("tool", {"bad": object()})
 
     def test_nothing_appended_after_failures(self) -> None:
         builder = self._builder()
-        for attempt in (
+        attempts: tuple[Callable[[], object], ...] = (
             lambda: builder.window.key("a", before_ms=-1),
             lambda: builder.window.click(at={"x": "1", "y": 2}),
             lambda: builder.wait(-5),
-        ):
+        )
+        for attempt in attempts:
             with pytest.raises(ValueError):
                 attempt()
         interaction = builder.run()
@@ -327,3 +329,72 @@ class TestArgsMappingShape:
         assert op.args["name"] == "echo"
         assert op.args["arguments"] == {"msg": "hi"}
         assert op.timing.timeout_ms == 3000
+
+
+class TestHoldExpansion:
+    """Task 3 hold expansion triples with origin='hold' (AC-1 + edges)."""
+
+    def test_hold_key_expansion_triple(self) -> None:
+        # Arrange
+        builder = InteractionBuilder(session_id=SessionId("sess_hold"))
+        # Act
+        acks = builder.hold_key("shift", 300)
+        # Assert
+        assert [a.operation_id for a in acks] == ["op_0001", "op_0002", "op_0003"]
+        assert [a.position for a in acks] == [1, 2, 3]
+        interaction = builder.run()
+        assert len(interaction.operations) == 3
+        assert interaction.operations[0].verb == "key_down"
+        assert dict(interaction.operations[0].args) == {"key": "shift"}
+        assert interaction.operations[0].origin == "hold"
+        assert interaction.operations[1].verb == "wait"
+        assert dict(interaction.operations[1].args) == {"duration_ms": 300}
+        assert interaction.operations[1].origin == "hold"
+        assert interaction.operations[2].verb == "key_up"
+        assert dict(interaction.operations[2].args) == {"key": "shift"}
+        assert interaction.operations[2].origin == "hold"
+        assert all(op.timing == OperationTiming() for op in interaction.operations)
+
+    def test_hold_button_expansion_triple_with_coordinates(self) -> None:
+        # Arrange
+        builder = InteractionBuilder(session_id=SessionId("sess_hold"))
+        # Act
+        acks = builder.hold_button("left", 200, at={"x": 150, "y": 250})
+        # Assert
+        assert [a.position for a in acks] == [1, 2, 3]
+        interaction = builder.run()
+        assert interaction.operations[0].verb == "pointer_down"
+        assert dict(interaction.operations[0].args) == {"button": "left", "x": 150, "y": 250}
+        assert interaction.operations[0].origin == "hold"
+        assert interaction.operations[1].verb == "wait"
+        assert dict(interaction.operations[1].args) == {"duration_ms": 200}
+        assert interaction.operations[1].origin == "hold"
+        assert interaction.operations[2].verb == "pointer_up"
+        assert dict(interaction.operations[2].args) == {"button": "left", "x": 150, "y": 250}
+        assert interaction.operations[2].origin == "hold"
+
+    def test_hold_key_zero_duration(self) -> None:
+        # Arrange
+        builder = InteractionBuilder(session_id=SessionId("sess_hold"))
+        # Act
+        builder.hold_key("alt", 0)
+        # Assert
+        interaction = builder.run()
+        assert interaction.operations[1].verb == "wait"
+        assert dict(interaction.operations[1].args) == {"duration_ms": 0}
+        assert interaction.operations[1].origin == "hold"
+        assert len(interaction.operations) == 3
+
+    def test_hold_button_without_coordinates(self) -> None:
+        # Arrange
+        builder = InteractionBuilder(session_id=SessionId("sess_hold"))
+        # Act
+        builder.hold_button("right", 100, at=None)
+        # Assert
+        interaction = builder.run()
+        assert interaction.operations[0].verb == "pointer_down"
+        assert dict(interaction.operations[0].args) == {"button": "right"}
+        assert "x" not in dict(interaction.operations[0].args)
+        assert interaction.operations[2].verb == "pointer_up"
+        assert dict(interaction.operations[2].args) == {"button": "right"}
+        assert "y" not in dict(interaction.operations[2].args)

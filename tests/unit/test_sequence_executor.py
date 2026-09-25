@@ -16,6 +16,8 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Mapping
 from pathlib import Path
+from types import TracebackType
+from typing import Any
 
 import pytest
 from taketurn.artifacts import StorageManager
@@ -31,10 +33,13 @@ from taketurn.errors import (
 from taketurn.models import SessionId
 from taketurn.runtime import AsyncRuntime
 from taketurn.sequence.builder import InteractionBuilder
+from taketurn.sequence.compensate import HoldCompensator
+from taketurn.sequence.dispatch import DispatchOutcome, RunContext
 from taketurn.sequence.executor import SequenceExecutor
-from taketurn.sequence.model import SequenceLimits
+from taketurn.sequence.model import Operation, SequenceLimits
+from taketurn.sequence.results import CleanupIssue
 from taketurn.session import SessionRegistry
-from taketurn.timing import SystemClock
+from taketurn.timing import Clock, OperationTiming, SystemClock
 
 from tests.fixtures.fake_target import FakeTarget
 from tests.fixtures.manual_clock import ManualClock
@@ -49,7 +54,7 @@ class FailingTarget(FakeTarget):
 
     async def execute(self, op: str, payload: Mapping[str, object]) -> Mapping[str, object]:
         if op in self.fail_ops:
-            raise TargetOperationError(op, "injected failure")
+            raise TargetOperationError(op, self.target_id, "injected failure")
         return await super().execute(op, payload)
 
 
@@ -68,7 +73,7 @@ def _make_registry(tmp_path: Path) -> tuple[SessionRegistry, FakeTarget, Session
     return registry, target, sid
 
 
-def _executor(registry: SessionRegistry, clock: SystemClock | None = None) -> SequenceExecutor:
+def _executor(registry: SessionRegistry, clock: Clock | None = None) -> SequenceExecutor:
     coordinator = registry._coordinator
     assert coordinator is not None
     return SequenceExecutor(
@@ -243,3 +248,262 @@ def test_instrumentation_timeout_halts_successor(tmp_path: Path) -> None:
     assert excinfo.value.cause_code == "TT-137"
     assert [e[0] for e in target.call_log] == []
     registry._runtime.shutdown()
+
+
+class TestHoldCompensatorUnderLock:
+    """Task 3 compensation lifecycle: registration, cleanup, lock, LIFO, coords."""
+
+    def test_executor_registers_compensation_before_down_dispatch(self, tmp_path: Path) -> None:
+        # Arrange
+        registry, target, sid = _make_registry(tmp_path)
+        clock = ManualClock()
+        executor = _executor(registry, clock=clock)
+        seen: dict[str, object] = {}
+        orig_dispatch = executor._dispatcher.dispatch
+        orig_register = executor._register_compensation
+        captured: dict[str, HoldCompensator] = {}
+
+        def tracking_register(
+            op: Operation, compensator: HoldCompensator, session_id: SessionId
+        ) -> None:
+            captured["compensator"] = compensator
+            orig_register(op, compensator, session_id)
+
+        executor._register_compensation = tracking_register  # type: ignore[method-assign]
+
+        async def spy(op: Operation, ctx: RunContext) -> DispatchOutcome:
+            if op.verb == "key_down":
+                seen["verb"] = op.verb
+                comp = captured.get("compensator")
+                assert comp is not None
+                assert comp.outstanding >= 1
+            return await orig_dispatch(op, ctx)
+
+        executor._dispatcher.dispatch = spy  # type: ignore[method-assign]
+        b = InteractionBuilder(session_id=sid)
+        b.hold_key("shift", 50)
+        interaction = b.run()
+        # Act
+        result = executor.run(interaction)
+        # Assert
+        assert result.status == "completed"
+        assert seen.get("verb") == "key_down"
+        ops = [e[0] for e in target.call_log]
+        assert ops == ["key_down", "key_up"]
+        registry._runtime.shutdown()
+
+    def test_interrupted_hold_leaves_held_key_set_empty(self, tmp_path: Path) -> None:
+        # Arrange
+        storage = StorageManager(RuntimeConfig(storage_root=tmp_path))
+        runtime = AsyncRuntime()
+        registry = SessionRegistry(
+            storage_manager=storage,
+            runtime=runtime,
+            coordinator=None,
+            capability_gate=CapabilityGate(),
+            clock=SystemClock(),
+        )
+        target = FailingTarget(fail_ops=("type_text",))
+        sid = registry.attach(target)
+        executor = _executor(registry, clock=ManualClock())
+        b = InteractionBuilder(session_id=sid)
+        b.window.key_down("shift")
+        b.window.type_text("hello")
+        interaction = b.run()
+        # Act
+        with pytest.raises(SequenceStepError) as exc_info:
+            executor.run(interaction)
+        # Assert
+        err = exc_info.value
+        assert isinstance(err.__cause__, TargetOperationError)
+        ops = [e[0] for e in target.call_log]
+        assert "key_down" in ops
+        assert ops.count("key_up") >= 1
+        assert ops.index("key_up") > ops.index("key_down")
+        held: set[str] = set()
+        for op_name, payload in target.call_log:
+            key = payload.get("key")
+            if not isinstance(key, str):
+                continue
+            if op_name == "key_down":
+                held.add(key)
+            elif op_name == "key_up":
+                held.discard(key)
+        assert held == set()
+        registry._runtime.shutdown()
+
+    def test_release_all_dispatched_under_interaction_lock_with_zero_timing(
+        self, tmp_path: Path
+    ) -> None:
+        # Arrange
+        storage = StorageManager(RuntimeConfig(storage_root=tmp_path))
+        runtime = AsyncRuntime()
+        registry = SessionRegistry(
+            storage_manager=storage,
+            runtime=runtime,
+            coordinator=None,
+            capability_gate=CapabilityGate(),
+            clock=SystemClock(),
+        )
+        target = FailingTarget(fail_ops=("type_text",))
+        sid = registry.attach(target)
+        executor = _executor(registry, clock=ManualClock())
+        coordinator = registry._coordinator
+        assert coordinator is not None
+        state: dict[str, int] = {"depth": 0}
+        orig_target_lock = coordinator.target_lock
+        records: list[tuple[str, OperationTiming, bool]] = []
+        lock_calls: list[str] = []
+        orig_dispatch = executor._dispatcher.dispatch
+
+        def tracking_lock(key: str) -> Any:
+            lock_calls.append(key)
+            cm = orig_target_lock(key)
+
+            class _Wrap:
+                async def __aenter__(self) -> None:
+                    await cm.__aenter__()
+                    state["depth"] += 1
+
+                async def __aexit__(
+                    self,
+                    exc_type: type[BaseException] | None,
+                    exc: BaseException | None,
+                    tb: TracebackType | None,
+                ) -> bool | None:
+                    try:
+                        return await cm.__aexit__(exc_type, exc, tb)
+                    finally:
+                        state["depth"] -= 1
+
+            return _Wrap()
+
+        async def rec_dispatch(op: Operation, ctx: RunContext) -> DispatchOutcome:
+            records.append((op.verb, op.timing, state["depth"] > 0))
+            return await orig_dispatch(op, ctx)
+
+        coordinator.target_lock = tracking_lock  # type: ignore[assignment]
+        executor._dispatcher.dispatch = rec_dispatch  # type: ignore[method-assign]
+        b = InteractionBuilder(session_id=sid)
+        b.window.key_down("control")
+        b.window.type_text("boom")
+        interaction = b.run()
+        # Act
+        with pytest.raises(SequenceStepError):
+            executor.run(interaction)
+        # Assert
+        comp = [r for r in records if r[0] == "key_up"]
+        assert len(comp) >= 1
+        assert comp[-1][2] is True
+        assert comp[-1][1].before_ms == 0
+        assert comp[-1][1].after_ms == 0
+        assert state["depth"] == 0
+        assert "interaction:fake_target_1" in lock_calls
+        registry._runtime.shutdown()
+
+    def test_compensator_release_failure_records_cleanup_issue_and_continues(
+        self, tmp_path: Path
+    ) -> None:
+        # Arrange
+        storage = StorageManager(RuntimeConfig(storage_root=tmp_path))
+        runtime = AsyncRuntime()
+        registry = SessionRegistry(
+            storage_manager=storage,
+            runtime=runtime,
+            coordinator=None,
+            capability_gate=CapabilityGate(),
+            clock=SystemClock(),
+        )
+        target = FailingTarget(fail_ops=("type_text",))
+        sid = registry.attach(target)
+        executor = _executor(registry, clock=ManualClock())
+        orig_dispatch = executor._dispatcher.dispatch
+        order: list[str] = []
+        fail_first = {"armed": True}
+
+        async def flaky(op: Operation, ctx: RunContext) -> DispatchOutcome:
+            if op.origin == "hold" and op.verb == "pointer_up" and fail_first["armed"]:
+                fail_first["armed"] = False
+                order.append("pointer_up-attempt")
+                raise TargetOperationError(
+                    "pointer_up", "fake_target_1", "injected release failure"
+                )
+            result = await orig_dispatch(op, ctx)
+            if op.origin == "hold" and op.verb in ("key_up", "pointer_up"):
+                order.append(op.verb)
+            return result
+
+        executor._dispatcher.dispatch = flaky  # type: ignore[method-assign]
+        b2 = InteractionBuilder(session_id=sid)
+        b2.window.key_down("shift")
+        b2.window.pointer_down(at={"x": 5, "y": 6}, button="left")
+        b2.window.type_text("boom")
+        interaction = b2.run()
+        # Act
+        with pytest.raises(SequenceStepError) as exc_info:
+            executor.run(interaction)
+        # Assert: LIFO — pointer_up attempted before key_up; failure isolated.
+        assert order[0] == "pointer_up-attempt"
+        assert "key_up" in order
+        issues = exc_info.value.cleanup_issues
+        assert len(issues) == 1
+        first_issue = issues[0]
+        assert isinstance(first_issue, CleanupIssue)
+        assert first_issue.stage == "release_hold"
+        assert isinstance(exc_info.value.__cause__, TargetOperationError)
+        registry._runtime.shutdown()
+
+    def test_compensating_pointer_up_preserves_coordinates(self, tmp_path: Path) -> None:
+        # Arrange
+        storage = StorageManager(RuntimeConfig(storage_root=tmp_path))
+        runtime = AsyncRuntime()
+        registry = SessionRegistry(
+            storage_manager=storage,
+            runtime=runtime,
+            coordinator=None,
+            capability_gate=CapabilityGate(),
+            clock=SystemClock(),
+        )
+        target = FailingTarget(fail_ops=("type_text",))
+        sid = registry.attach(target)
+        executor = _executor(registry, clock=ManualClock())
+        b = InteractionBuilder(session_id=sid)
+        b.window.pointer_down(at={"x": 150, "y": 250}, button="left")
+        b.window.type_text("boom")
+        interaction = b.run()
+        # Act
+        with pytest.raises(SequenceStepError):
+            executor.run(interaction)
+        # Assert: compensating pointer_up carries the down's coordinates (RED).
+        pointer_ups = [payload for op, payload in target.call_log if op == "pointer_up"]
+        assert len(pointer_ups) >= 1
+        assert pointer_ups[-1].get("x") == 150
+        assert pointer_ups[-1].get("y") == 250
+        registry._runtime.shutdown()
+
+    def test_multiple_simultaneous_holds_release_lifo(self, tmp_path: Path) -> None:
+        # Arrange
+        storage = StorageManager(RuntimeConfig(storage_root=tmp_path))
+        runtime = AsyncRuntime()
+        registry = SessionRegistry(
+            storage_manager=storage,
+            runtime=runtime,
+            coordinator=None,
+            capability_gate=CapabilityGate(),
+            clock=SystemClock(),
+        )
+        target = FailingTarget(fail_ops=("type_text",))
+        sid = registry.attach(target)
+        executor = _executor(registry, clock=ManualClock())
+        b = InteractionBuilder(session_id=sid)
+        b.window.key_down("ctrl")
+        b.window.key_down("shift")
+        b.window.type_text("boom")
+        interaction = b.run()
+        # Act
+        with pytest.raises(SequenceStepError):
+            executor.run(interaction)
+        # Assert: LIFO — shift released before ctrl.
+        ups = [dict(p) for o, p in target.call_log if o == "key_up"]
+        assert [u.get("key") for u in ups] == ["shift", "ctrl"]
+        registry._runtime.shutdown()

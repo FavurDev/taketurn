@@ -14,15 +14,26 @@ cleanup via HoldCompensator. Never calls SessionTarget.release() (C-11).
 # - Phase 6 Sprint 2 Task 1: Implemented interaction lock with TT-120
 #   queue-wait semantics (_derive_lock_key + asyncio.timeout-bounded
 #   coordinator.target_lock enclosing execution and shielded cleanup).
+# - Phase 6 Sprint 2 Task 2: Narrowed asyncio.timeout to lock acquisition only
+#   (LOW-3); added TT-123 runtime deadline boundary checks and timing-wait
+#   budget refusal in _execute_locked (raised as itself with partial result).
+# - Phase 6 Sprint 2 Task 3: pointer_down compensation preserves down x/y in
+#   the compensating pointer_up (gap closure; key_down branch unchanged).
 
 from __future__ import annotations
 
 import asyncio
 from collections.abc import Mapping
+from dataclasses import replace
 from typing import TYPE_CHECKING
 
 from taketurn.concurrency import ConcurrencyCoordinator
-from taketurn.errors import QueueWaitTimeoutError, SequenceStepError, StepLimitExceededError
+from taketurn.errors import (
+    QueueWaitTimeoutError,
+    RuntimeLimitExceededError,
+    SequenceStepError,
+    StepLimitExceededError,
+)
 from taketurn.runtime import AsyncRuntime
 from taketurn.sequence.compensate import HoldCompensator
 from taketurn.sequence.dispatch import OperationDispatcher, RunContext
@@ -85,6 +96,8 @@ class SequenceExecutor:
             StepLimitExceededError: Before any dispatch (TT-121).
             QueueWaitTimeoutError: When the interaction lock wait exceeds
                 max_runtime_ms (TT-120).
+            RuntimeLimitExceededError: At an operation boundary when the
+                runtime deadline is reached or a wait would exceed it (TT-123).
             SequenceStepError: On the first failing operation (TT-125).
         """
         return self._runtime.run(self.run_async(interaction))
@@ -102,6 +115,8 @@ class SequenceExecutor:
             StepLimitExceededError: Before any dispatch (TT-121).
             QueueWaitTimeoutError: When the interaction lock wait exceeds
                 max_runtime_ms (TT-120).
+            RuntimeLimitExceededError: At an operation boundary when the
+                runtime deadline is reached or a wait would exceed it (TT-123).
             SequenceStepError: On the first failing operation (TT-125), with
                 the original typed error as __cause__.
         """
@@ -119,10 +134,10 @@ class SequenceExecutor:
         compensator = HoldCompensator(self._dispatcher)
         remaining_ms = deadline - self._clock.monotonic_ms()
         remaining_s = max(0.0, remaining_ms / 1000.0)
+        lock_cm = self._coordinator.target_lock(lock_key)
         try:
             async with asyncio.timeout(remaining_s):
-                async with self._coordinator.target_lock(lock_key):
-                    return await self._execute_locked(interaction, compensator, run_id, start_ms)
+                await lock_cm.__aenter__()
         except TimeoutError:
             waited_ms = self._clock.monotonic_ms() - start_ms
             partial_steps = tuple(
@@ -149,6 +164,10 @@ class SequenceExecutor:
                 target_key=lock_key,
                 result=partial,
             ) from None
+        try:
+            return await self._execute_locked(interaction, compensator, run_id, start_ms, deadline)
+        finally:
+            await lock_cm.__aexit__(None, None, None)
 
     def _derive_lock_key(self, session: "SessionRecord") -> str:
         """Derive the interaction lock key for a session record.
@@ -171,8 +190,9 @@ class SequenceExecutor:
         compensator: HoldCompensator,
         run_id: str,
         start_ms: int,
+        deadline: int,
     ) -> SequenceResult:
-        """Ordered loop with per-step timing, barrier, and cleanup."""
+        """Ordered loop with deadline boundary checks, budget refusal, and cleanup."""
         executed: list[StepResult] = []
         results_by_op: dict[str, JsonValue] = {}
         ctx = RunContext(session_id=interaction.session_id, run_id=run_id, results=results_by_op)
@@ -187,6 +207,32 @@ class SequenceExecutor:
 
         try:
             for index, op in enumerate(interaction.operations):
+                now = self._clock.monotonic_ms()
+                if now >= deadline:
+                    partial = self._build_partial_result(
+                        interaction, run_id, executed, op.operation_id, index
+                    )
+                    raise RuntimeLimitExceededError(
+                        operation_id=op.operation_id,
+                        index=index,
+                        elapsed_ms=now - start_ms,
+                        limit_ms=interaction.limits.max_runtime_ms,
+                        result=partial,
+                    )
+                if op.family == "timing" and op.verb == "wait":
+                    raw_duration = op.args.get("duration_ms", 0)
+                    duration_ms = raw_duration if isinstance(raw_duration, int) else 0
+                    if (now + duration_ms) > deadline:
+                        partial = self._build_partial_result(
+                            interaction, run_id, executed, op.operation_id, index
+                        )
+                        raise RuntimeLimitExceededError(
+                            operation_id=op.operation_id,
+                            index=index,
+                            elapsed_ms=now - start_ms,
+                            limit_ms=interaction.limits.max_runtime_ms,
+                            result=partial,
+                        )
                 self._register_compensation(op, compensator, interaction.session_id)
                 step_started = self._clock.monotonic_ms() - start_ms
                 outcome = await apply(
@@ -209,6 +255,10 @@ class SequenceExecutor:
                 )
                 results_by_op[op.operation_id] = outcome.value
                 self._deregister_compensation(op, compensator)
+        except RuntimeLimitExceededError as limit_exc:
+            primary = limit_exc
+            failing_op = limit_exc.operation_id
+            failing_index = limit_exc.index
         except BaseException as exc:
             primary = exc
             failing_op = op.operation_id if op is not None else None
@@ -230,6 +280,11 @@ class SequenceExecutor:
                 steps=tuple(self._project_steps(interaction, executed)),
                 cleanup_issues=cleanup_issues,
             )
+        if isinstance(primary, RuntimeLimitExceededError):
+            carried = primary.result
+            if isinstance(carried, SequenceResult):
+                primary.result = replace(carried, cleanup_issues=cleanup_issues)
+            raise primary
         result = SequenceResult(
             interaction_id=interaction.interaction_id,
             run_id=run_id,
@@ -251,6 +306,42 @@ class SequenceExecutor:
             result=result,
             cleanup_issues=cleanup_issues,
         ) from primary
+
+    def _build_partial_result(
+        self,
+        interaction: "Interaction",
+        run_id: str,
+        executed: list[StepResult],
+        failing_op_id: str,
+        failing_idx: int,
+    ) -> SequenceResult:
+        """Build the TT-123 partial: executed ok, failing and later not_executed."""
+        by_id = {s.operation_id: s for s in executed}
+        steps: list[StepResult] = []
+        for idx, item in enumerate(interaction.operations):
+            step = by_id.get(item.operation_id)
+            if step is not None:
+                steps.append(step)
+            else:
+                steps.append(
+                    StepResult(
+                        operation_id=item.operation_id,
+                        index=idx,
+                        family=item.family,
+                        verb=item.verb,
+                        status="not_executed",
+                    )
+                )
+        return SequenceResult(
+            interaction_id=interaction.interaction_id,
+            run_id=run_id,
+            session_id=interaction.session_id,
+            status="failed",
+            steps=tuple(steps),
+            failing_operation_id=failing_op_id,
+            failing_index=failing_idx,
+            cleanup_issues=(),
+        )
 
     def _project_steps(
         self,
@@ -304,9 +395,11 @@ class SequenceExecutor:
         elif op.verb == "pointer_down":
             button = op.args.get("button")
             if isinstance(button, str):
-                compensator.register(
-                    self._compensating_op(op, "pointer_up", {"button": button}), session_id
-                )
+                comp_args: dict[str, JsonValue] = {"button": button}
+                if "x" in op.args and "y" in op.args:
+                    comp_args["x"] = op.args["x"]
+                    comp_args["y"] = op.args["y"]
+                compensator.register(self._compensating_op(op, "pointer_up", comp_args), session_id)
 
     def _deregister_compensation(self, op: "Operation", compensator: HoldCompensator) -> None:
         """Remove the ledger entry after a successful matching up."""
