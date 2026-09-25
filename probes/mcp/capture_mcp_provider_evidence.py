@@ -309,6 +309,10 @@ def _write_if_changed(path: Path, data: dict[str, Any]) -> None:
     Compares the serialized payload while ignoring nothing — the timestamp
     seam already makes re-runs deterministic — so live re-runs with
     identical evidence do not churn committed bytes.
+
+    Args:
+        path: Destination evidence JSON file to create or update.
+        data: Serializable evidence payload to compare and write.
     """
     new_text = json.dumps(data, indent=2) + "\n"
     if path.is_file() and path.read_text(encoding="utf-8") == new_text:

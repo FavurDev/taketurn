@@ -432,6 +432,7 @@ def _serialize(value: Any, _depth: int = 0) -> Any:
 
 
 def _utc_now() -> str:
+    """Delegate to the shared evidence-timestamp seam."""
     return get_evidence_timestamp()
 
 

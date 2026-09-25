@@ -75,6 +75,7 @@ def get_evidence_timestamp() -> str:
 
 
 def _utc_now_iso() -> str:
+    """Delegate to the canonical evidence-timestamp seam."""
     return get_evidence_timestamp()
 
 
