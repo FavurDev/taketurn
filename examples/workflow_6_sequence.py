@@ -18,6 +18,7 @@ from collections.abc import Mapping
 from pathlib import Path
 
 from taketurn import SessionId, TakeTurn
+from taketurn.errors import TakeTurnError
 from taketurn.instrument.models import StdioEndpoint
 
 
@@ -135,18 +136,44 @@ def main() -> int:
             builder.wait(50)
             builder.observe.screenshot(label="seq_obs")
             builder.instrument.read(uri="fixture://info", timeout_ms=10000)
-            interaction = builder.run()
-            print(f"[WORKFLOW 6] Interaction captured: {interaction.interaction_id}")
-            result = client.execute(interaction)
-            print(f"[WORKFLOW 6] SequenceResult: status={result.status}")
-            for step in result.steps:
+            interaction_1 = builder.run()
+            print(f"[WORKFLOW 6] Interaction 1 captured: {interaction_1.interaction_id}")
+            result_1 = client.execute(interaction_1)
+            print(f"[WORKFLOW 6] SequenceResult 1: status={result_1.status}")
+            for step in result_1.steps:
                 print(
                     f"[WORKFLOW 6] Step {step.operation_id} index={step.index} "
                     f"{step.family}.{step.verb} status={step.status}"
                 )
-            if result.status != "completed":
-                print(f"[WORKFLOW 6] Unexpected status: {result.status}")
+            if result_1.status != "completed":
+                print(f"[WORKFLOW 6] Unexpected status: {result_1.status}")
                 return 2
+            print("[WORKFLOW 6] Starting Interaction 2 (serialized)...")
+            builder_2 = client.interact(session_id)
+            builder_2.window.click(at={"x": 80, "y": 80}, button="left")
+            builder_2.window.type_text("Serialized step")
+            interaction_2 = builder_2.run()
+            print(f"[WORKFLOW 6] Interaction 2 captured: {interaction_2.interaction_id}")
+            result_2 = client.execute(interaction_2)
+            print(f"[WORKFLOW 6] SequenceResult 2: status={result_2.status}")
+            for step in result_2.steps:
+                print(
+                    f"[WORKFLOW 6] Step {step.operation_id} index={step.index} "
+                    f"{step.family}.{step.verb} status={step.status}"
+                )
+            if result_2.status != "completed":
+                print(f"[WORKFLOW 6] Unexpected status: {result_2.status}")
+                return 2
+            print("[WORKFLOW 6] Starting Interaction 3 (small limits demonstration)...")
+            builder_3 = client.interact(session_id, max_runtime_ms=10)
+            builder_3.wait(50)
+            interaction_3 = builder_3.run()
+            try:
+                result_3 = client.execute(interaction_3)
+                print(f"[WORKFLOW 6] Unexpected pass for small limits: status={result_3.status}")
+                return 2
+            except TakeTurnError as err:
+                print(f"[WORKFLOW 6] Small-limits interaction failed honestly: code={err.code}")
             client.instrument.detach(session_id)
             print("[WORKFLOW 6] Detached MCP provider")
         finally:

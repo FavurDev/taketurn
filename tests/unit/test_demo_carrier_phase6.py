@@ -37,6 +37,9 @@ def _run_and_record(monkeypatch) -> tuple[int, list[str], float]:
 
     Args:
         monkeypatch: Pytest fixture used to intercept builtins.print.
+
+    Returns:
+        Tuple of (exit code, captured print lines, elapsed seconds).
     """
     lines: list[str] = []
 
@@ -59,9 +62,10 @@ def test_workflow6_main_runs_bounded_and_cleans_up(tmp_path: Path, monkeypatch) 
     # Assert
     assert exit_code == 0
     assert elapsed < _BOUND_SEC, f"example ran unbounded: {elapsed:.1f}s"
-    assert "[WORKFLOW 6] SequenceResult: status=completed" in out
+    assert "[WORKFLOW 6] SequenceResult 1: status=completed" in out
+    assert "[WORKFLOW 6] SequenceResult 2: status=completed" in out
     ok_lines = [line for line in lines if "status=ok" in line]
-    assert len(ok_lines) == 9, f"expected 9 ok steps, got {len(ok_lines)}:\n{out}"
+    assert len(ok_lines) >= 11, f"expected >=11 ok steps, got {len(ok_lines)}:\n{out}"
     assert "[WORKFLOW 6] Session closed: already_closed=False" in out
     assert "[WORKFLOW 6] Cleanup completed" in out
 
@@ -77,6 +81,38 @@ def test_workflow6_lists_each_operation_id_in_order(tmp_path: Path, monkeypatch)
     assert elapsed < _BOUND_SEC
     for fragment in _EXPECTED_STEPS:
         assert fragment in out, f"missing step line {fragment!r} in output:\n{out}"
+
+
+def test_workflow6_executes_serialized_interactions_in_fifo_order(
+    tmp_path: Path, monkeypatch
+) -> None:
+    # Arrange
+    monkeypatch.chdir(ROOT)
+    # Act
+    exit_code, lines, elapsed = _run_and_record(monkeypatch)
+    out = "\n".join(lines)
+    # Assert
+    idx_int1_capture = out.index("[WORKFLOW 6] Interaction 1 captured:")
+    idx_int1_complete = out.index("[WORKFLOW 6] SequenceResult 1: status=completed")
+    idx_int2_start = out.index("[WORKFLOW 6] Starting Interaction 2 (serialized)...")
+    idx_int2_complete = out.index("[WORKFLOW 6] SequenceResult 2: status=completed")
+    assert idx_int1_capture < idx_int1_complete < idx_int2_start < idx_int2_complete
+    tail = out[idx_int2_start:]
+    assert "window.click status=ok" in tail
+    assert "window.type_text status=ok" in tail
+
+
+def test_workflow6_reports_honest_limits_failure(tmp_path: Path, monkeypatch) -> None:
+    # Arrange
+    monkeypatch.chdir(ROOT)
+    # Act
+    exit_code, lines, elapsed = _run_and_record(monkeypatch)
+    out = "\n".join(lines)
+    # Assert
+    assert exit_code == 0
+    assert "[WORKFLOW 6] Small-limits interaction failed honestly: code=" in out
+    assert "code=TT-123" in out or "code=TT-120" in out
+    assert "Unexpected pass for small limits" not in out
 
 
 def test_workflow6_uses_no_private_attribute_access() -> None:
