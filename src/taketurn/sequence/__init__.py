@@ -1,7 +1,8 @@
 """TakeTurn sequence core package: typed interaction recording (ADR-601).
 
-Public re-exports for the inert capture surface. Execution (dispatcher,
-executor, compensator, results, evidence, recording) lands with Task 6+.
+Public re-exports for the inert capture surface (builder, model, ids,
+capture guard). Execution lives in sibling modules (dispatch, executor,
+compensate, results); evidence and recording land in a later phase.
 """
 
 # CHANGELOG:
