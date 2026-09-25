@@ -7,6 +7,10 @@ Attributes:
     _PERMITTED_ROOTS: Permitted evidence-bundle roots.
 """
 
+# CHANGELOG:
+# - Phase 6 Sprint 2 Task 10: TD-518 review docstring polish on the shared
+#   evidence seam helper single-sourced from this contract.
+
 from __future__ import annotations
 
 import datetime

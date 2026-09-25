@@ -13,6 +13,9 @@ Execution belongs to the executor.
 #   its button against the closed pointer-button enum (MEDIUM-01); instrument
 #   list_tools/list_resources validate the optional instrument selector
 #   (LOW-01); the duplicated _OPERATION_ID_RE now imports from model.py (LOW-02).
+# - Phase 6 Sprint 2 Tasks 3/4: hold_key/hold_button down/wait/up expansion
+#   runs under the executor interaction lock; TT-122 exit-path hardening clears
+#   the CaptureGuard on run/discard/__exit__; review docstring enrichment.
 
 from __future__ import annotations
 

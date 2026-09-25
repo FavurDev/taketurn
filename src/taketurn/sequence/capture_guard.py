@@ -6,6 +6,8 @@ Instance state only; no module-level mutable state (no-globals audit).
 # CHANGELOG:
 # - Phase 6 Sprint 1 Task 5: Created CaptureGuard with a threading.Lock over
 #   the set of session ids with an open builder; second open raises TT-122.
+# - Phase 6 Sprint 2 Task 4: TT-122 exit-path hardening — builder run/discard/
+#   __exit__ paths clear the guard so no stale session blocks the next open.
 
 from __future__ import annotations
 

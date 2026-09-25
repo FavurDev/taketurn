@@ -22,6 +22,8 @@ Public interface:
 
 # CHANGELOG:
 # - Phase 4 Sprint 2 Task 4: Created Spike C MCP integration harness (C1-C5).
+# - Phase 6 Sprint 2 Task 10: TD-518 single-sourced evidence seam helper from
+#   probes/spikes/_contract plus review docstring polish.
 
 from __future__ import annotations
 

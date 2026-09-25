@@ -8,6 +8,8 @@ wait + screenshot + read), tt.execute, and a printed SequenceResult.
 
 # CHANGELOG:
 # - Phase 6 Sprint 1 Task 8: Created the Demo Carrier for the sequence core.
+# - Phase 6 Sprint 2 Task 8: Extended the Demo Carrier with M2 serialization
+#   and honest limits (interaction lock, TT-121/TT-123 boundaries, hold flow).
 
 from __future__ import annotations
 
