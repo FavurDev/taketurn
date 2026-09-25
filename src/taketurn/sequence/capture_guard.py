@@ -38,11 +38,22 @@ class CaptureGuard:
             self._active_sessions.add(session_id)
 
     def release(self, session_id: SessionId) -> None:
-        """Idempotently remove the session's guard entry."""
+        """Idempotently remove the session's guard entry.
+
+        Args:
+            session_id: Session identifier whose guard entry to clear.
+        """
         with self._lock:
             self._active_sessions.discard(session_id)
 
     def is_active(self, session_id: SessionId) -> bool:
-        """Return True when the session has an open builder."""
+        """Return True when the session has an open builder.
+
+        Args:
+            session_id: Session identifier to check.
+
+        Returns:
+            True when the session has an open builder, False otherwise.
+        """
         with self._lock:
             return session_id in self._active_sessions

@@ -501,7 +501,11 @@ class InteractionBuilder:
         self._observe = ObserveRecorder(self)
         self._instrument = InstrumentRecorder(self)
         if self._guard is not None:
-            self._guard.acquire(self._session_id)
+            try:
+                self._guard.acquire(self._session_id)
+            except Exception as exc:
+                self._closed = True
+                raise exc
 
     @property
     def interaction_id(self) -> str:
@@ -646,25 +650,33 @@ class InteractionBuilder:
         if self._closed:
             raise RuntimeError("InteractionBuilder is already closed")
         self._closed = True
-        if self._guard is not None:
-            self._guard.release(self._session_id)
-        return Interaction(
-            interaction_id=self._interaction_id,
-            session_id=self._session_id,
-            operations=tuple(self._operations),
-            limits=self._limits,
-            evidence=self._evidence,
-            recording=self._recording,
-        )
+        try:
+            if self._guard is not None:
+                self._guard.release(self._session_id)
+            return Interaction(
+                interaction_id=self._interaction_id,
+                session_id=self._session_id,
+                operations=tuple(self._operations),
+                limits=self._limits,
+                evidence=self._evidence,
+                recording=self._recording,
+            )
+        finally:
+            if self._guard is not None:
+                self._guard.release(self._session_id)
 
     def discard(self) -> None:
         """Discard the interaction without executing; idempotent."""
         if self._closed:
             return
         self._closed = True
-        if self._guard is not None:
-            self._guard.release(self._session_id)
-        self._operations.clear()
+        try:
+            if self._guard is not None:
+                self._guard.release(self._session_id)
+            self._operations.clear()
+        finally:
+            if self._guard is not None:
+                self._guard.release(self._session_id)
 
     def __enter__(self) -> InteractionBuilder:
         """Return self for use as a context manager."""
@@ -677,8 +689,12 @@ class InteractionBuilder:
         exc_tb: TracebackType | None,
     ) -> Literal[False]:
         """Run on clean exit; discard on exception; always release the guard."""
-        if exc_type is None:
-            self.run()
-        else:
-            self.discard()
+        try:
+            if exc_type is None:
+                self.run()
+            else:
+                self.discard()
+        finally:
+            if self._guard is not None:
+                self._guard.release(self._session_id)
         return False

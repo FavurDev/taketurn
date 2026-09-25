@@ -120,3 +120,151 @@ class TestBuilderGuardIntegration:
         builder.discard()
         builder.discard()
         assert guard.is_active(sid) is False
+
+    def test_nested_builder_refused_names_session_id(self) -> None:
+        # Arrange: one open builder on the session.
+        guard = CaptureGuard()
+        sid = SessionId("sess_nested_name")
+        first = InteractionBuilder(session_id=sid, guard=guard)
+        first.wait(1)
+        # Act: second open attempt.
+        with pytest.raises(NestedCaptureError) as exc_info:
+            InteractionBuilder(session_id=sid, guard=guard)
+        # Assert: TT-122 names the session; existing builder unaffected.
+        assert exc_info.value.code == "TT-122"
+        assert exc_info.value.session_id == sid
+        ack = first.wait(2)
+        assert ack.position == 2
+        first.run()
+        assert guard.is_active(sid) is False
+
+    def test_run_exception_releases_guard_entry(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        # Arrange: builder with a failing Interaction construction.
+        import taketurn.sequence.builder as builder_mod
+
+        guard = CaptureGuard()
+        sid = SessionId("sess_run_exc")
+        builder = InteractionBuilder(session_id=sid, guard=guard)
+        builder.wait(1)
+
+        def _boom(**kwargs: object) -> object:
+            raise RuntimeError("run fail")
+
+        monkeypatch.setattr(builder_mod, "Interaction", _boom)
+        # Act: run raises.
+        with pytest.raises(RuntimeError, match="run fail"):
+            builder.run()
+        # Assert: guard cleared and session reusable.
+        assert guard.is_active(sid) is False
+        monkeypatch.undo()
+        InteractionBuilder(session_id=sid, guard=guard).run()
+        assert guard.is_active(sid) is False
+
+    def test_cross_session_independence(self) -> None:
+        # Arrange: guard with two session ids.
+        guard = CaptureGuard()
+        sid_a = SessionId("sess_a2")
+        sid_b = SessionId("sess_b2")
+        # Act: open builders on both sessions.
+        builder_a = InteractionBuilder(session_id=sid_a, guard=guard)
+        builder_b = InteractionBuilder(session_id=sid_b, guard=guard)
+        # Assert: independent lifecycle.
+        assert guard.is_active(sid_a) is True
+        assert guard.is_active(sid_b) is True
+        builder_a.run()
+        assert guard.is_active(sid_a) is False
+        assert guard.is_active(sid_b) is True
+        builder_b.run()
+        assert guard.is_active(sid_b) is False
+
+    def test_run_raising_mid_finalization_clears_guard(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # Arrange: builder with recorded operations.
+        import taketurn.sequence.builder as builder_mod
+
+        guard = CaptureGuard()
+        sid = SessionId("sess_mid_fin")
+        builder = InteractionBuilder(session_id=sid, guard=guard)
+        builder.wait(1)
+
+        def _boom(**kwargs: object) -> object:
+            raise TypeError("simulated error during Interaction construction")
+
+        monkeypatch.setattr(builder_mod, "Interaction", _boom)
+        # Act: run raises mid-finalization.
+        with pytest.raises(TypeError, match="simulated error"):
+            builder.run()
+        # Assert: closed, guard cleared, session reusable.
+        assert builder._closed is True
+        assert guard.is_active(sid) is False
+        monkeypatch.undo()
+        InteractionBuilder(session_id=sid, guard=guard).run()
+        assert guard.is_active(sid) is False
+
+    def test_double_run_raises_guard_stays_cleared(self) -> None:
+        # Arrange: builder already run once.
+        guard = CaptureGuard()
+        sid = SessionId("sess_double_run")
+        builder = InteractionBuilder(session_id=sid, guard=guard)
+        builder.wait(1)
+        builder.run()
+        # Act: second run attempt.
+        with pytest.raises(RuntimeError, match="already closed"):
+            builder.run()
+        # Assert: guard stays cleared.
+        assert guard.is_active(sid) is False
+
+    def test_failed_init_does_not_leak_guard(self) -> None:
+        # Arrange: guard and session id.
+        from taketurn.sequence.model import SequenceLimits
+
+        guard = CaptureGuard()
+        sid = SessionId("sess_init_fail")
+        # Act: invalid limits fail construction before acquire.
+        with pytest.raises(ValueError):
+            InteractionBuilder(session_id=sid, guard=guard, limits=SequenceLimits(max_steps=0))
+        # Assert: guard untouched.
+        assert guard.is_active(sid) is False
+
+    def test_run_release_retry_clears_guard(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        # Arrange: release fails once then succeeds.
+        guard = CaptureGuard()
+        sid = SessionId("sess_release_retry")
+        builder = InteractionBuilder(session_id=sid, guard=guard)
+        builder.wait(1)
+        calls: list[str] = []
+        orig_release = guard.release
+
+        def _flaky_release(target: SessionId) -> None:
+            calls.append(str(target))
+            if len(calls) == 1:
+                raise RuntimeError("transient release failure")
+            orig_release(target)
+
+        monkeypatch.setattr(guard, "release", _flaky_release)
+        # Act: run with flaky release.
+        with pytest.raises(RuntimeError, match="transient release failure"):
+            builder.run()
+        # Assert: finally retried release so guard is cleared.
+        assert guard.is_active(sid) is False
+
+    def test_exit_backstop_clears_when_run_raises_pre_release(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # Arrange: run patched to raise before releasing the guard.
+        guard = CaptureGuard()
+        sid = SessionId("sess_exit_backstop")
+        builder = InteractionBuilder(session_id=sid, guard=guard)
+        builder.wait(1)
+        assert guard.is_active(sid) is True
+
+        def _run_no_release() -> object:
+            raise RuntimeError("run blew up pre-release")
+
+        monkeypatch.setattr(builder, "run", _run_no_release)
+        # Act: context exit dispatches to run which raises.
+        with pytest.raises(RuntimeError, match="run blew up"):
+            builder.__exit__(None, None, None)
+        # Assert: __exit__ finally backstop cleared the guard.
+        assert guard.is_active(sid) is False
