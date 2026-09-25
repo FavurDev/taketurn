@@ -95,7 +95,11 @@ class _SilenceChildStderr:
 
 
 def main() -> int:
-    """Run workflow 6 against an ephemeral storage root."""
+    """Run workflow 6 against an ephemeral storage root.
+
+    Returns:
+        Exit code: 0 on completed sequence, 2 on unexpected status.
+    """
     with tempfile.TemporaryDirectory() as temp_dir:
         storage_path: Path = Path(temp_dir)
         client: TakeTurn = TakeTurn(storage_root=storage_path)

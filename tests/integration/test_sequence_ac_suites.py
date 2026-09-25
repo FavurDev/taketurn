@@ -71,7 +71,13 @@ VC_MAP: dict[str, list[str]] = {
 
 
 class _RecordingTarget:
-    """Headless target double recording dispatched ops; optionally failing one."""
+    """Headless target double recording dispatched ops; optionally failing one.
+
+    Attributes:
+        calls: Dispatched operation names in order.
+        release_count: Number of release calls observed.
+        alive: Liveness flag for lifecycle assertions.
+    """
 
     def __init__(self, fail_op: str | None = None) -> None:
         self._key = "ac_suite_target"
@@ -99,6 +105,15 @@ class _RecordingTarget:
 
 
 def _client(tmp_path: Path, clock: ManualClock | None = None) -> TakeTurn:
+    """Build a TakeTurn client over an isolated storage root.
+
+    Args:
+        tmp_path: Pytest temporary directory scoping the storage root.
+        clock: Optional deterministic clock for timing assertions.
+
+    Returns:
+        Configured TakeTurn client for the test.
+    """
     return TakeTurn(storage_root=tmp_path / "storage", clock=clock)
 
 

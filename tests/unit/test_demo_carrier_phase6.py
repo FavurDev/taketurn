@@ -33,7 +33,11 @@ _EXPECTED_STEPS = [
 
 
 def _run_and_record(monkeypatch) -> tuple[int, list[str], float]:
-    """Run the example with print intercepted; return (exit, lines, elapsed)."""
+    """Run the example with print intercepted; return (exit, lines, elapsed).
+
+    Args:
+        monkeypatch: Pytest fixture used to intercept builtins.print.
+    """
     lines: list[str] = []
 
     def _record(*args: object, **kwargs: object) -> None:
