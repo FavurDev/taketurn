@@ -365,6 +365,7 @@ def test_adr013_boundary_and_probe_isolation():
         if p.name not in PHASE2_ALLOWED
         and p.relative_to(src).parts[0] != "window"
         and p.relative_to(src).parts[0] != "instrument"
+        and p.relative_to(src).parts[0] != "sequence"
     ]
     sketch_texts = [
         (ROOT / "probes" / "ttic" / "listener_sketch.py").read_text(encoding="utf-8"),

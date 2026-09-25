@@ -208,7 +208,7 @@ def test_env6_no_library_code_boundary():
     assert result.returncode == 0
     # Sprint 1 Task 2 / ADR-501: Phase 5 instrument package added
     assert set(names) <= (
-        PHASE2_ALLOWED | {"window", "instrument"}
+        PHASE2_ALLOWED | {"window", "instrument", "sequence"}
     ), f"unexpected files under src/taketurn/: {files}"
     assert "src/taketurn/__init__.py" in files
     tracked = [
@@ -218,6 +218,7 @@ def test_env6_no_library_code_boundary():
         and not any(a in ln for a in PHASE2_ALLOWED)
         and "window/" not in ln
         and "instrument/" not in ln
+        and "sequence/" not in ln
     ]
     assert tracked == [], f"ADR-013 violation: {output!r}"
 

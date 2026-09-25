@@ -235,5 +235,6 @@ def test_doc_11_adr_013_boundary_clean():
         and f not in PHASE2_ALLOWED
         and not f.startswith("window/")
         and not f.startswith("instrument/")
+        and not f.startswith("sequence/")
     ] == [], f"ADR-013 boundary violated: {files}"
     assert "__init__.py" in files
