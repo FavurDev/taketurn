@@ -543,7 +543,15 @@ class InteractionBuilder:
         )
 
     def hold_key(self, key: str, duration_ms: int) -> tuple[QueueAck, QueueAck, QueueAck]:
-        """Record a held key as an explicit down/wait/up triple (origin='hold')."""
+        """Record a held key as an explicit down/wait/up triple (origin='hold').
+
+        Args:
+            key: Key identifier to hold down and release.
+            duration_ms: Hold duration in milliseconds (non-negative).
+
+        Returns:
+            Tuple of QueueAck records for the down, wait, and up operations.
+        """
         validated_key = _as_key(key)
         validated_duration = _as_duration(duration_ms)
         ack_down = self._record_operation(
@@ -578,7 +586,16 @@ class InteractionBuilder:
         duration_ms: int,
         at: Mapping[str, object] | None = None,
     ) -> tuple[QueueAck, QueueAck, QueueAck]:
-        """Record a held pointer button as an explicit down/wait/up triple."""
+        """Record a held pointer button as an explicit down/wait/up triple.
+
+        Args:
+            button: Pointer button identifier to hold down and release.
+            duration_ms: Hold duration in milliseconds (non-negative).
+            at: Optional pointer coordinates mapping; None omits coordinates.
+
+        Returns:
+            Tuple of QueueAck records for the down, wait, and up operations.
+        """
         validated_button = _as_button(button)
         validated_duration = _as_duration(duration_ms)
         point = _as_point(at)
