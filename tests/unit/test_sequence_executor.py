@@ -69,9 +69,11 @@ def _make_registry(tmp_path: Path) -> tuple[SessionRegistry, FakeTarget, Session
 
 
 def _executor(registry: SessionRegistry, clock: SystemClock | None = None) -> SequenceExecutor:
+    coordinator = registry._coordinator
+    assert coordinator is not None
     return SequenceExecutor(
         sessions=registry,
-        coordinator=None,
+        coordinator=coordinator,
         clock=clock if clock is not None else SystemClock(),
         runtime=registry._runtime,
         instrument=None,

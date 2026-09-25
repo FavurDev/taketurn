@@ -11,6 +11,9 @@ cleanup via HoldCompensator. Never calls SessionTarget.release() (C-11).
 # - Phase 6 Sprint 1 Task 6: Created SequenceExecutor with pre-flight,
 #   interaction-lock queue-wait bounding (TT-120), ordered loop, stop-on-error,
 #   compensating cleanup, and result assembly.
+# - Phase 6 Sprint 2 Task 1: Implemented interaction lock with TT-120
+#   queue-wait semantics (_derive_lock_key + asyncio.timeout-bounded
+#   coordinator.target_lock enclosing execution and shielded cleanup).
 
 from __future__ import annotations
 
@@ -19,7 +22,7 @@ from collections.abc import Mapping
 from typing import TYPE_CHECKING
 
 from taketurn.concurrency import ConcurrencyCoordinator
-from taketurn.errors import SequenceStepError, StepLimitExceededError
+from taketurn.errors import QueueWaitTimeoutError, SequenceStepError, StepLimitExceededError
 from taketurn.runtime import AsyncRuntime
 from taketurn.sequence.compensate import HoldCompensator
 from taketurn.sequence.dispatch import OperationDispatcher, RunContext
@@ -31,7 +34,7 @@ from taketurn.sequence.model import Interaction, JsonValue, Operation
 
 if TYPE_CHECKING:
     from taketurn.instrument.service import InstrumentService
-    from taketurn.models import SessionId
+    from taketurn.models import SessionId, SessionRecord
     from taketurn.session import SessionRegistry
 
 
@@ -108,14 +111,59 @@ class SequenceExecutor:
                 count=len(interaction.operations),
                 max_steps=interaction.limits.max_steps,
             )
-        self._sessions.get(interaction.session_id)  # validates existence
+        session_record = self._sessions.get(interaction.session_id)  # validates existence
         run_id = self._allocator.new_run_id()
         start_ms = self._clock.monotonic_ms()
+        deadline = start_ms + interaction.limits.max_runtime_ms
+        lock_key = self._derive_lock_key(session_record)
         compensator = HoldCompensator(self._dispatcher)
-        # NOTE: the interaction lock with bounded queue wait (TT-120) is
-        # Sprint 2 scope per the sprint's Out-of-Scope section; this sprint
-        # executes without lock acquisition (ADR-602 defers it to M2).
-        return await self._execute_locked(interaction, compensator, run_id, start_ms)
+        remaining_ms = deadline - self._clock.monotonic_ms()
+        remaining_s = max(0.0, remaining_ms / 1000.0)
+        try:
+            async with asyncio.timeout(remaining_s):
+                async with self._coordinator.target_lock(lock_key):
+                    return await self._execute_locked(interaction, compensator, run_id, start_ms)
+        except TimeoutError:
+            waited_ms = self._clock.monotonic_ms() - start_ms
+            partial_steps = tuple(
+                StepResult(
+                    operation_id=op.operation_id,
+                    index=op.position - 1,
+                    family=op.family,
+                    verb=op.verb,
+                    status="not_executed",
+                )
+                for op in interaction.operations
+            )
+            partial = SequenceResult(
+                interaction_id=interaction.interaction_id,
+                run_id=run_id,
+                session_id=interaction.session_id,
+                status="failed",
+                steps=partial_steps,
+                cleanup_issues=(),
+            )
+            raise QueueWaitTimeoutError(
+                waited_ms=waited_ms,
+                limit_ms=interaction.limits.max_runtime_ms,
+                target_key=lock_key,
+                result=partial,
+            ) from None
+
+    def _derive_lock_key(self, session: "SessionRecord") -> str:
+        """Derive the interaction lock key for a session record.
+
+        Args:
+            session: Session record carrying target_key and session_id.
+
+        Returns:
+            "interaction:<target_key>" for window-target sessions, else
+            "interaction:session:<session_id>" for instrument-only sessions.
+        """
+        target_key = session.target_key
+        if isinstance(target_key, str) and target_key.strip():
+            return "interaction:" + target_key
+        return "interaction:session:" + str(session.session_id)
 
     async def _execute_locked(
         self,
