@@ -27,6 +27,8 @@ from collections.abc import Mapping
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
+from pathlib import Path
+
 from taketurn.concurrency import ConcurrencyCoordinator
 from taketurn.errors import (
     QueueWaitTimeoutError,
@@ -38,7 +40,8 @@ from taketurn.runtime import AsyncRuntime
 from taketurn.sequence.compensate import HoldCompensator
 from taketurn.sequence.dispatch import OperationDispatcher, RunContext
 from taketurn.sequence.ids import IdAllocator
-from taketurn.sequence.results import CleanupIssue, SequenceResult, StepResult
+from taketurn.sequence.recording import FrameRecorder, NullVideoBackend
+from taketurn.sequence.results import CleanupIssue, SequenceResult, StepResult, VideoOutcome
 from taketurn.timing import Clock, OperationTiming, apply
 
 from taketurn.sequence.model import Interaction, JsonValue, Operation
@@ -46,6 +49,7 @@ from taketurn.sequence.model import Interaction, JsonValue, Operation
 if TYPE_CHECKING:
     from taketurn.instrument.service import InstrumentService
     from taketurn.models import SessionId, SessionRecord
+    from taketurn.sequence.recording import VideoBackend
     from taketurn.session import SessionRegistry
 
 
@@ -63,6 +67,7 @@ class SequenceExecutor:
         clock: Clock,
         runtime: AsyncRuntime,
         instrument: "InstrumentService | None" = None,
+        video_backend: "VideoBackend | None" = None,
     ) -> None:
         """Store substrate handles and build the dispatcher.
 
@@ -78,6 +83,10 @@ class SequenceExecutor:
         self._clock = clock
         self._runtime = runtime
         self._instrument = instrument
+        if video_backend is None:
+            self._video_backend: VideoBackend = NullVideoBackend()
+        else:
+            self._video_backend = video_backend
         self._allocator = IdAllocator()
         self._dispatcher = OperationDispatcher(
             sessions=sessions, instrument=instrument, clock=clock
@@ -169,6 +178,17 @@ class SequenceExecutor:
         finally:
             await lock_cm.__aexit__(None, None, None)
 
+    def _resolve_storage_root(self) -> Path | str | None:
+        """Resolve the storage root guard-safely without touching frozen seams."""
+        manager = getattr(self._sessions, "_storage_manager", None)
+        root = getattr(manager, "storage_root", None)
+        if root is None:
+            config = getattr(manager, "config", None)
+            root = getattr(config, "storage_root", None)
+        if root is None or isinstance(root, (str, Path)):
+            return root
+        return None
+
     def _derive_lock_key(self, session: "SessionRecord") -> str:
         """Derive the interaction lock key for a session record.
 
@@ -204,6 +224,37 @@ class SequenceExecutor:
         op: "Operation | None" = None
         index = 0
         step_started = 0
+        storage_root = self._resolve_storage_root()
+        frame_recorder = FrameRecorder(
+            dispatcher=self._dispatcher,
+            run_context=ctx,
+            policy=interaction.recording,
+            clock=self._clock,
+            storage_root=storage_root,
+        )
+        video_outcome = VideoOutcome(status="not_requested", backend=None, reason="", path=None)
+        video_issues: list[CleanupIssue] = []
+        if interaction.recording.video == "if_available":
+            try:
+                probe_res = self._video_backend.probe()
+                if probe_res.available:
+                    self._video_backend.start("runs/" + run_id)
+                else:
+                    video_outcome = VideoOutcome(
+                        status="unavailable",
+                        backend=probe_res.backend,
+                        reason=probe_res.reason,
+                        path=None,
+                    )
+            except BaseException as exc:
+                backend_name = getattr(self._video_backend, "name", "unknown")
+                reason = str(exc) if str(exc) else type(exc).__name__
+                video_outcome = VideoOutcome(
+                    status="unavailable", backend=str(backend_name), reason=reason, path=None
+                )
+                video_issues.append(
+                    CleanupIssue(stage="video", code="TT-VIDEO-START", message=str(exc))
+                )
 
         try:
             for index, op in enumerate(interaction.operations):
@@ -235,6 +286,24 @@ class SequenceExecutor:
                         )
                 self._register_compensation(op, compensator, interaction.session_id)
                 step_started = self._clock.monotonic_ms() - start_ms
+                if op.family == "timing" and op.verb == "wait":
+                    raw_wait = op.args.get("duration_ms", 0)
+                    wait_ms = (
+                        raw_wait
+                        if isinstance(raw_wait, int) and not isinstance(raw_wait, bool)
+                        else 0
+                    )
+                    interval = (
+                        interaction.recording.frame_interval_ms
+                        if interaction.recording.frame_interval_ms >= 100
+                        else 100
+                    )
+                    elapsed = 0
+                    while elapsed + interval <= wait_ms:
+                        elapsed += interval
+                        await frame_recorder.maybe_capture_interval(
+                            self._clock.monotonic_ms() - start_ms
+                        )
                 outcome = await apply(
                     op.timing,
                     lambda: self._dispatcher.dispatch(op, ctx),
@@ -255,6 +324,8 @@ class SequenceExecutor:
                 )
                 results_by_op[op.operation_id] = outcome.value
                 self._deregister_compensation(op, compensator)
+                if interaction.recording.frames:
+                    await frame_recorder.capture_boundary(self._clock.monotonic_ms() - start_ms)
         except RuntimeLimitExceededError as limit_exc:
             primary = limit_exc
             failing_op = limit_exc.operation_id
@@ -270,6 +341,24 @@ class SequenceExecutor:
                 cleanup_issues = await asyncio.shield(compensator.release_all())
             except BaseException:
                 cleanup_issues = ()
+            if interaction.recording.frames:
+                frame_recorder.finalize_index()
+            if (
+                interaction.recording.video == "if_available"
+                and video_outcome.status != "unavailable"
+            ):
+                try:
+                    video_outcome = self._video_backend.stop()
+                except BaseException as exc:
+                    backend_name = getattr(self._video_backend, "name", "unknown")
+                    reason = str(exc) if str(exc) else type(exc).__name__
+                    video_outcome = VideoOutcome(
+                        status="unavailable", backend=str(backend_name), reason=reason, path=None
+                    )
+                    video_issues.append(
+                        CleanupIssue(stage="video", code="TT-VIDEO-STOP", message=str(exc))
+                    )
+            cleanup_issues = tuple(cleanup_issues) + tuple(video_issues)
 
         if primary is None:
             return SequenceResult(
@@ -277,8 +366,12 @@ class SequenceExecutor:
                 run_id=run_id,
                 session_id=interaction.session_id,
                 status="completed",
-                steps=tuple(self._project_steps(interaction, executed)),
+                steps=tuple(
+                    self._project_steps(interaction, executed) + frame_recorder.frame_steps
+                ),
                 cleanup_issues=cleanup_issues,
+                video=video_outcome,
+                frames_captured=len(frame_recorder.recorded_frames),
             )
         if isinstance(primary, RuntimeLimitExceededError):
             carried = primary.result

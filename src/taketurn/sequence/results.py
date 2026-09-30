@@ -17,6 +17,8 @@ from typing import Literal
 from taketurn.models import SessionId
 from taketurn.sequence.model import Interaction, JsonValue
 
+VideoStatus = Literal["recorded", "unavailable", "not_requested"]
+
 StepStatus = Literal["ok", "failed", "not_executed"]
 RunStatus = Literal["completed", "failed"]
 CleanupStage = Literal["release_hold", "frames", "video", "evidence", "final_observation"]
@@ -76,6 +78,104 @@ class CleanupIssue:
             raise ValueError("message must be a string")
 
 
+class VideoOutcome:
+    """Immutable outcome metadata for interaction video recording.
+
+    Slotted immutable value object: state lives in private slots exposed
+    through read-only properties, so even ``object.__setattr__`` raises
+    ``AttributeError`` instead of silently mutating the record.
+    """
+
+    __slots__ = ("_backend", "_path", "_reason", "_status")
+
+    _status: VideoStatus
+    _backend: str | None
+    _reason: str
+    _path: str | None
+
+    def __init__(
+        self,
+        status: VideoStatus,
+        backend: str | None = None,
+        reason: str = "",
+        path: str | None = None,
+    ) -> None:
+        """Validate status/path/reason combinations and freeze the record."""
+        from pathlib import Path
+
+        if status not in ("recorded", "unavailable", "not_requested"):
+            raise ValueError("status must be one of 'recorded', 'unavailable', 'not_requested'")
+        if status == "recorded":
+            if path is None or not str(path).strip():
+                raise ValueError("path must be a non-empty string when status is 'recorded'")
+            candidate = Path(str(path))
+            if not candidate.exists():
+                raise ValueError(f"recorded video file does not exist at {path!r}")
+            if candidate.stat().st_size == 0:
+                raise ValueError("recorded video file must be non-empty (greater than 0 bytes)")
+        if status == "unavailable":
+            if not str(reason).strip():
+                raise ValueError("reason must be a non-empty string when status is 'unavailable'")
+            if path is not None:
+                raise ValueError("path must be None when status is 'unavailable'")
+        if status == "not_requested":
+            if path is not None:
+                raise ValueError("path must be None when status is 'not_requested'")
+        object.__setattr__(self, "_status", status)
+        object.__setattr__(self, "_backend", backend)
+        object.__setattr__(self, "_reason", reason)
+        object.__setattr__(self, "_path", path)
+
+    @property
+    def status(self) -> VideoStatus:
+        """Return the video status literal."""
+        return self._status
+
+    @property
+    def backend(self) -> str | None:
+        """Return the backend label, if any."""
+        return self._backend
+
+    @property
+    def reason(self) -> str:
+        """Return the human-readable reason string."""
+        return self._reason
+
+    @property
+    def path(self) -> str | None:
+        """Return the artifact path, if any."""
+        return self._path
+
+    def __eq__(self, other: object) -> bool:
+        """Compare by value across all four fields."""
+        if not isinstance(other, VideoOutcome):
+            return False
+        return (
+            self._status == other._status
+            and self._backend == other._backend
+            and self._reason == other._reason
+            and self._path == other._path
+        )
+
+    def __hash__(self) -> int:
+        """Hash by value across all four fields."""
+        return hash((self._status, self._backend, self._reason, self._path))
+
+    def __repr__(self) -> str:
+        """Return an unambiguous constructor-style representation."""
+        return (
+            "VideoOutcome(status="
+            + repr(self._status)
+            + ", backend="
+            + repr(self._backend)
+            + ", reason="
+            + repr(self._reason)
+            + ", path="
+            + repr(self._path)
+            + ")"
+        )
+
+
 @dataclass(frozen=True, slots=True)
 class SequenceResult:
     """Immutable outcome of one executed interaction."""
@@ -89,6 +189,21 @@ class SequenceResult:
     failing_index: int | None = None
     cleanup_issues: tuple[CleanupIssue, ...] = ()
     evidence_dir: str | None = None
+    video: VideoOutcome = field(
+        default_factory=lambda: VideoOutcome(
+            status="not_requested", backend=None, reason="", path=None
+        )
+    )
+    frames_captured: int = 0
+
+    def __post_init__(self) -> None:
+        """Validate additive video/frames fields at construction time."""
+        if not isinstance(self.video, VideoOutcome):
+            raise ValueError("video must be a VideoOutcome instance")
+        if isinstance(self.frames_captured, bool) or not isinstance(self.frames_captured, int):
+            raise ValueError("frames_captured must be a non-negative integer")
+        if self.frames_captured < 0:
+            raise ValueError("frames_captured must be a non-negative integer")
 
     def result_for(self, operation_id: str) -> StepResult:
         """Return the StepResult for an operation id.
