@@ -408,3 +408,146 @@ def test_execute_spike_a_entry_point_exists() -> None:
     # Arrange & Act: entry point importable (red until harness lands)
     # Assert
     assert callable(execute_spike_a)
+
+
+def test_a2_single_session_verdict_schema_confirmed(tmp_path: Path) -> None:
+    # Arrange
+    import json
+
+    from probes.spikes.spike_a_capture import write_a2_single_session_verdict
+
+    metrics = {
+        "p50_ms": 42.5,
+        "p95_ms": 85.0,
+        "effective_fps": 11.8,
+        "completed_samples": 30.0,
+        "total_duration_s": 2.54,
+    }
+    report_root = tmp_path
+    # Act
+    verdict = write_a2_single_session_verdict(
+        report_root, VerdictLabel.CONFIRMED, metrics, "CONFIRMED: sustained 11.8 fps"
+    )
+    # Assert
+    assert verdict.verdict == VerdictLabel.CONFIRMED
+    assert verdict.question_id == "A2-single-session-cadence"
+    assert verdict.measured["p50_ms"] == 42.5
+    assert verdict.measured["p95_ms"] == 85.0
+    assert verdict.measured["effective_fps"] == 11.8
+    target = tmp_path / "spike_a" / "a2_single_session.json"
+    assert target.is_file()
+    json.loads(target.read_text(encoding="utf-8"))
+
+
+def test_a2_single_session_verdict_schema_negative(tmp_path: Path) -> None:
+    # Arrange
+    import json
+
+    from probes.spikes.spike_a_capture import write_a2_single_session_verdict
+
+    metrics = {
+        "p50_ms": 115.0,
+        "p95_ms": 160.0,
+        "effective_fps": 6.2,
+        "completed_samples": 30.0,
+        "total_duration_s": 4.84,
+    }
+    report_root = tmp_path
+    # Act
+    verdict = write_a2_single_session_verdict(
+        report_root, VerdictLabel.NEGATIVE_RESULT, metrics, "NEGATIVE_RESULT: effective_fps=6.2"
+    )
+    # Assert
+    assert verdict.verdict == VerdictLabel.NEGATIVE_RESULT
+    target = tmp_path / "spike_a" / "a2_single_session.json"
+    assert target.is_file()
+    data = json.loads(target.read_text(encoding="utf-8"))
+    assert data["measured"]["effective_fps"] == 6.2
+
+
+def test_a2_single_session_environment_limited_headless(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    # Arrange
+    import probes.spikes.spike_a_capture as harness
+
+    monkeypatch.setattr(
+        "probes.spikes.spike_a_capture._interactive_available",
+        lambda override=None: (False, "Session 0 non-interactive service window station"),
+    )
+    report_root = tmp_path
+    # Act
+    verdict = harness.execute_single_session_cadence(sample_count=5, report_root=report_root)
+    # Assert
+    assert verdict.verdict == VerdictLabel.ENVIRONMENT_LIMITED
+    assert verdict.diagnostic_verbatim and "Session 0" in verdict.diagnostic_verbatim
+    assert verdict.rerun_instructions and "WinSta0" in verdict.rerun_instructions
+    assert verdict.measured is None
+    assert (tmp_path / "spike_a" / "a2_single_session.json").is_file()
+
+
+def test_a2_single_session_detached_refusal_fallback(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    # Arrange
+    import probes.spikes.spike_a_capture as harness
+
+    monkeypatch.setattr(
+        "probes.spikes.spike_a_capture._interactive_available", lambda override=None: (True, "")
+    )
+    monkeypatch.setattr(
+        "probes.spikes.spike_a_capture.measure_single_session_cadence",
+        lambda tt, count, query: (
+            {},
+            [],
+            "Refusal: WinSta0 interactive desktop session unavailable on host",
+        ),
+    )
+    report_root = tmp_path
+    # Act
+    verdict = harness.execute_single_session_cadence(sample_count=5, report_root=report_root)
+    # Assert
+    assert verdict.verdict == VerdictLabel.ENVIRONMENT_LIMITED
+    assert verdict.rerun_instructions is not None
+
+
+def test_a2_single_session_verdict_determinism_seam(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    # Arrange
+    import json
+
+    from probes.spikes.spike_a_capture import write_a2_single_session_verdict
+
+    fixed_ts = "2026-09-25T12:00:00+00:00"
+    monkeypatch.setenv("TAKETURN_EVIDENCE_TIMESTAMP", fixed_ts)
+    metrics = {
+        "p50_ms": 50.0,
+        "p95_ms": 90.0,
+        "effective_fps": 11.0,
+        "completed_samples": 10.0,
+        "total_duration_s": 0.9,
+    }
+    dir1 = tmp_path / "run1"
+    dir2 = tmp_path / "run2"
+    # Act
+    write_a2_single_session_verdict(dir1, VerdictLabel.CONFIRMED, metrics, "CONFIRMED")
+    write_a2_single_session_verdict(dir2, VerdictLabel.CONFIRMED, metrics, "CONFIRMED")
+    bytes1 = (dir1 / "spike_a" / "a2_single_session.json").read_bytes()
+    bytes2 = (dir2 / "spike_a" / "a2_single_session.json").read_bytes()
+    # Assert
+    assert bytes1 == bytes2
+    assert json.loads(bytes1)["recorded_at"] == fixed_ts
+
+
+def test_cadence_percentile_computation() -> None:
+    # Arrange
+    import statistics
+
+    samples = [10.0 + i for i in range(100)]
+    # Act
+    p50 = statistics.median(samples)
+    p95 = statistics.quantiles(samples, n=100)[94]
+    # Assert
+    assert p50 == 59.5
+    assert 104.0 <= p95 <= 106.0

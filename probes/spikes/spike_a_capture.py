@@ -12,11 +12,14 @@ Used-by:
 
 Public interface:
     verify_raw_pixels, measure_cadence, evaluate_feasibility,
-    map_capability_error, map_observation_error, execute_spike_a, run.
+    map_capability_error, map_observation_error, execute_spike_a,
+    measure_single_session_cadence, write_a2_single_session_verdict,
+    execute_single_session_cadence, run.
 """
 
 from __future__ import annotations
 
+import json
 import os
 import platform
 import statistics
@@ -41,6 +44,7 @@ from probes.spikes._contract import (
     SpikeVerdict,
     VerdictLabel,
     format_verdict_line,
+    get_evidence_timestamp,
 )
 
 BASELINE_GDI_MS = 19.61
@@ -866,8 +870,237 @@ def execute_spike_a(
         tt.shutdown()
 
 
-def run() -> int:
+def measure_single_session_cadence(
+    tt: TakeTurn,
+    sample_count: int = 30,
+    window_query: str = "TakeTurn Fixture",
+) -> tuple[dict[str, float], list[float], str | None]:
+    """Measure single-session capture latency and cadence on a single bound session.
+
+    Args:
+        tt: Live TakeTurn facade owning the window session.
+        sample_count: Number of consecutive frame captures to measure.
+        window_query: Window title query used for attach.
+
+    Returns:
+        Tuple of (metrics, latencies_ms, failure_reason).
+    """
+    # DEVIATION FROM BLUEPRINT LITERAL TEXT: the blueprint pseudocode names
+    # attach_window(query=...) / capture(session=...) / close_session(session=...),
+    # but the frozen TakeTurn facade exposes attach_window(title_contains=...),
+    # capture(session_id, ...) positionally, and close(session_id). The single
+    # attach + N captures + finally-close structure is preserved exactly.
+    start_total = time.perf_counter()
+    latencies_ms: list[float] = []
+    session_id: typing.Any = None
+    try:
+        session_id = tt.window.attach_window(
+            title_contains=window_query, adapter=_load_live_adapter()
+        )
+        if session_id is None:
+            return {}, [], "FAILED_TO_ATTACH_WINDOW"
+        for _ in range(1, int(sample_count) + 1):
+            t0 = time.perf_counter()
+            tt.observe.capture(session_id, "cadence_frame", False)
+            t1 = time.perf_counter()
+            latencies_ms.append((t1 - t0) * 1000.0)
+        end_total = time.perf_counter()
+        total_seconds = end_total - start_total
+        if not latencies_ms:
+            return {}, [], "ZERO_SAMPLES_CAPTURED"
+        sorted_latencies = sorted(latencies_ms)
+        p50_ms = statistics.median(sorted_latencies)
+        if len(sorted_latencies) >= 20:
+            p95_ms = statistics.quantiles(sorted_latencies, n=100)[94]
+        else:
+            p95_idx = min(int(len(sorted_latencies) * 0.95), len(sorted_latencies) - 1)
+            p95_ms = sorted_latencies[p95_idx]
+        effective_fps = len(latencies_ms) / total_seconds if total_seconds > 0 else 0.0
+        metrics = {
+            "p50_ms": float(p50_ms),
+            "p95_ms": float(p95_ms),
+            "effective_fps": float(effective_fps),
+            "completed_samples": float(len(latencies_ms)),
+            "total_duration_s": float(total_seconds),
+        }
+        return metrics, latencies_ms, None
+    except (TakeTurnError, Exception) as err:
+        return {}, latencies_ms, str(err)
+    finally:
+        if session_id is not None:
+            try:
+                tt.window.close(session_id)
+            except Exception:
+                pass
+
+
+def write_a2_single_session_verdict(
+    report_root: Path | str,
+    verdict_label: VerdictLabel,
+    metrics: dict[str, float] | None,
+    diagnostic: str,
+    rerun_instructions: str | None = None,
+) -> SpikeVerdict:
+    """Construct ADR-402 SpikeVerdict and persist JSON to reports/spike_a/a2_single_session.json.
+
+    Args:
+        report_root: Directory root anchoring the verdict file.
+        verdict_label: Verdict label to record.
+        metrics: Measured cadence metrics, or None for environment-limited.
+        diagnostic: Verbatim diagnostic text.
+        rerun_instructions: Rerun instructions for environment-limited verdicts.
+
+    Returns:
+        The constructed SpikeVerdict.
+    """
+    base = Path(report_root)
+    if base.name == "spike_a":
+        target_file = base / "a2_single_session.json"
+    else:
+        target_file = base / "spike_a" / "a2_single_session.json"
+    target_file.parent.mkdir(parents=True, exist_ok=True)
+    is_interactive = verdict_label != VerdictLabel.ENVIRONMENT_LIMITED
+    host = _host_config(is_interactive)
+    if (
+        metrics is not None
+        and len(metrics) > 0
+        and verdict_label != VerdictLabel.ENVIRONMENT_LIMITED
+    ):
+        measured_payload: dict[str, float] | None = {
+            "p50_ms": float(metrics["p50_ms"]),
+            "p95_ms": float(metrics["p95_ms"]),
+            "effective_fps": float(metrics["effective_fps"]),
+        }
+    else:
+        measured_payload = None
+    ts_iso = get_evidence_timestamp()
+    verdict_record = SpikeVerdict(
+        spike_id="A",
+        question_id="A2-single-session-cadence",
+        question=(
+            "What is the single-session capture latency (p50/p95) and achievable cadence (fps)"
+            " via public observe.capture?"
+        ),
+        verdict=verdict_label,
+        evidence_refs=("probes/spikes/reports/spike_a/a2_single_session.json",),
+        host_config=host,
+        measured=measured_payload,
+        diagnostic_verbatim=diagnostic,
+        rerun_instructions=rerun_instructions,
+        contract_change="no change required",
+        absorbing_phase="Phase 6",
+        recorded_at=ts_iso,
+    )
+    serialized = {
+        "spike_id": verdict_record.spike_id,
+        "question_id": verdict_record.question_id,
+        "question": verdict_record.question,
+        "verdict": (
+            verdict_record.verdict.value
+            if hasattr(verdict_record.verdict, "value")
+            else str(verdict_record.verdict)
+        ),
+        "evidence_refs": list(verdict_record.evidence_refs),
+        "host_config": {
+            "os_name": host.os_name,
+            "os_build": host.os_build,
+            "cpu": host.cpu,
+            "gpu": host.gpu,
+            "interactive_desktop": host.interactive_desktop,
+            "display_topology": list(host.display_topology),
+            "captured_at": host.captured_at,
+            "python_version": host.python_version,
+        },
+        "measured": dict(measured_payload) if measured_payload is not None else None,
+        "diagnostic_verbatim": verdict_record.diagnostic_verbatim,
+        "rerun_instructions": verdict_record.rerun_instructions,
+        "contract_change": verdict_record.contract_change,
+        "absorbing_phase": verdict_record.absorbing_phase,
+        "recorded_at": verdict_record.recorded_at,
+    }
+    target_file.write_text(json.dumps(serialized, indent=2, sort_keys=True), encoding="utf-8")
+    return verdict_record
+
+
+def execute_single_session_cadence(
+    sample_count: int = 30,
+    report_root: Path | str = "probes/spikes/reports",
+    window_query: str = "TakeTurn Fixture",
+) -> SpikeVerdict:
+    """Execute the single-session cadence re-measure and return the constructed SpikeVerdict.
+
+    Args:
+        sample_count: Number of consecutive frame captures to measure.
+        report_root: Directory root anchoring the verdict file.
+        window_query: Window title query used for attach.
+
+    Returns:
+        The constructed SpikeVerdict.
+    """
+    is_interactive, refusal_reason = _interactive_available(None)
+    if not is_interactive:
+        return write_a2_single_session_verdict(
+            report_root,
+            VerdictLabel.ENVIRONMENT_LIMITED,
+            None,
+            "Interactive desktop unavailable: " + refusal_reason,
+            _RERUN_WINSTA0,
+        )
+    temp_storage = Path(str(report_root)) / "spike_a_storage"
+    tt = TakeTurn(storage_root=str(temp_storage))
+    try:
+        metrics, _latencies, failure_reason = measure_single_session_cadence(
+            tt, sample_count, window_query
+        )
+        if failure_reason is not None:
+            if (
+                _is_detached_refusal(typing.cast(typing.Any, failure_reason))
+                or failure_reason == "ZERO_SAMPLES_CAPTURED"
+            ):
+                return write_a2_single_session_verdict(
+                    report_root,
+                    VerdictLabel.ENVIRONMENT_LIMITED,
+                    None,
+                    "Cadence run environment limited: " + failure_reason,
+                    _RERUN_WINSTA0,
+                )
+            return write_a2_single_session_verdict(
+                report_root,
+                VerdictLabel.NEGATIVE_RESULT,
+                None,
+                "Cadence measurement failed: " + failure_reason,
+                None,
+            )
+        fps = metrics["effective_fps"]
+        p95 = metrics["p95_ms"]
+        if fps >= 10.0 and p95 <= 100.0:
+            label = VerdictLabel.CONFIRMED
+            diag = (
+                "CONFIRMED: sustained "
+                + str(fps)
+                + " fps (>=10.0) with p95 "
+                + str(p95)
+                + " ms (<=100.0)"
+            )
+        else:
+            label = VerdictLabel.NEGATIVE_RESULT
+            diag = (
+                "NEGATIVE_RESULT: effective_fps="
+                + str(fps)
+                + " (target >=10.0), p95_ms="
+                + str(p95)
+                + " (target <=100.0)"
+            )
+        return write_a2_single_session_verdict(report_root, label, metrics, diag, None)
+    finally:
+        tt.shutdown()
+
+
+def run(argv: list[str] | None = None) -> int:
     """Entry point for the Spike A harness.
+
+    Args:
+        argv: Optional argument list; defaults to sys.argv[1:].
 
     Returns:
         Process exit code (0 on success).
@@ -877,6 +1110,11 @@ def run() -> int:
             verdict diagnostics, not raised; unexpected errors
             propagate to the caller.
     """
+    args = argv if argv is not None else sys.argv[1:]
+    if "--remeasure" in args:
+        verdict = execute_single_session_cadence(sample_count=30)
+        print(format_verdict_line(verdict), flush=True)
+        return 0
     a1, a2, _findings = execute_spike_a()
     print(format_verdict_line(a1), flush=True)
     print(format_verdict_line(a2), flush=True)

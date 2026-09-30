@@ -1,0 +1,25 @@
+{
+  "absorbing_phase": "Phase 6",
+  "contract_change": "no change required",
+  "diagnostic_verbatim": "Cadence measurement failed: [TT-010] No window found matching selector=WindowSelector(process_id=None, handle=None, title_contains='TakeTurn Fixture', process_name=None)",
+  "evidence_refs": [
+    "probes/spikes/reports/spike_a/a2_single_session.json"
+  ],
+  "host_config": {
+    "captured_at": "2026-09-30T18:11:19.175116+00:00",
+    "cpu": "Intel64 Family 6 Model 183 Stepping 1, GenuineIntel",
+    "display_topology": [],
+    "gpu": "unknown",
+    "interactive_desktop": true,
+    "os_build": "10.0.22631",
+    "os_name": "Windows",
+    "python_version": "3.13.15"
+  },
+  "measured": null,
+  "question": "What is the single-session capture latency (p50/p95) and achievable cadence (fps) via public observe.capture?",
+  "question_id": "A2-single-session-cadence",
+  "recorded_at": "2026-09-30T18:11:19.175395+00:00",
+  "rerun_instructions": null,
+  "spike_id": "A",
+  "verdict": "NEGATIVE_RESULT"
+}
