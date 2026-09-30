@@ -4,12 +4,15 @@ Drives the public surface end to end, headlessly: tt.sessions.create,
 tt.instrument.attach_mcp with an endpoint only (ADR-610), tt.interact capture
 of a mixed interaction (instrument call + click + type_text + hold_key +
 wait + screenshot + read), tt.execute, and a printed SequenceResult.
+Also demonstrates evidence/frames/video output via a frames-enabled,
+always-retention interaction persisted with EvidenceWriter.
 """
 
 # CHANGELOG:
 # - Phase 6 Sprint 1 Task 8: Created the Demo Carrier for the sequence core.
 # - Phase 6 Sprint 2 Task 8: Extended the Demo Carrier with M2 serialization
 #   and honest limits (interaction lock, TT-121/TT-123 boundaries, hold flow).
+# - Phase 6 Sprint 3 Task 8: Added Interaction 4 (frames and evidence retention).
 
 from __future__ import annotations
 
@@ -20,8 +23,12 @@ from collections.abc import Mapping
 from pathlib import Path
 
 from taketurn import SessionId, TakeTurn
+from taketurn.artifacts import StorageManager
 from taketurn.errors import TakeTurnError
 from taketurn.instrument.models import StdioEndpoint
+from taketurn.sequence.evidence import EvidenceWriter
+from taketurn.sequence.model import EvidencePolicy, RecordingPolicy
+from taketurn.sequence.results import RunRecord
 
 
 class SequenceExampleTarget:
@@ -176,6 +183,33 @@ def main() -> int:
                 return 2
             except TakeTurnError as err:
                 print(f"[WORKFLOW 6] Small-limits interaction failed honestly: code={err.code}")
+            print("[WORKFLOW 6] Starting Interaction 4 (frames and evidence retention)...")
+            policy_evidence = EvidencePolicy(retention="always")
+            policy_recording = RecordingPolicy(
+                frames=True, frame_interval_ms=250, video="if_available"
+            )
+            builder_4 = client.interact(
+                session_id, evidence=policy_evidence, recording=policy_recording
+            )
+            builder_4.window.click(at={"x": 100, "y": 100}, button="left")
+            builder_4.window.type_text("Frames and evidence retention")
+            builder_4.wait(50)
+            interaction_4 = builder_4.run()
+            print(f"[WORKFLOW 6] Interaction 4 captured: {interaction_4.interaction_id}")
+            result_4 = client.execute(interaction_4)
+            print(f"[WORKFLOW 6] SequenceResult 4: status={result_4.status}")
+            if result_4.status != "completed":
+                print(f"[WORKFLOW 6] Unexpected status: {result_4.status}")
+                return 2
+            storage = StorageManager(storage_path)
+            writer = EvidenceWriter(storage)
+            record_4 = RunRecord(interaction=interaction_4, result=result_4)
+            evidence_dir = writer.write(record_4, interaction_4.evidence)
+            print(f"[WORKFLOW 6] Evidence directory: {evidence_dir}")
+            print(f"[WORKFLOW 6] Frames captured: {result_4.frames_captured}")
+            print(
+                f"[WORKFLOW 6] Video outcome: status={result_4.video.status} reason={result_4.video.reason}"
+            )
             client.instrument.detach(session_id)
             print("[WORKFLOW 6] Detached MCP provider")
         finally:

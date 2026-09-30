@@ -124,3 +124,46 @@ def test_workflow6_uses_no_private_attribute_access() -> None:
     violations = _collect_violations(example)
     # Assert
     assert violations == [], "Private attribute access in workflow_6:\n" + "\n".join(violations)
+
+
+def test_workflow6_prints_evidence_frames_and_video_lines(tmp_path: Path, monkeypatch) -> None:
+    # Arrange
+    monkeypatch.chdir(ROOT)
+    # Act
+    exit_code, lines, elapsed = _run_and_record(monkeypatch)
+    out = "\n".join(lines)
+    # Assert
+    assert exit_code == 0
+    assert elapsed < _BOUND_SEC, f"example ran unbounded: {elapsed:.1f}s"
+    assert "[WORKFLOW 6] Evidence directory: runs/" in out
+    frame_lines = [line for line in lines if line.startswith("[WORKFLOW 6] Frames captured: ")]
+    assert frame_lines, f"missing frames captured line in output:\n{out}"
+    count = int(frame_lines[0].split("[WORKFLOW 6] Frames captured: ", 1)[1].strip())
+    assert count > 0, f"expected non-zero frames, got {count}"
+    assert "[WORKFLOW 6] Video outcome: status=unavailable reason=" in out
+    from taketurn.sequence.recording import NullVideoBackend
+
+    assert NullVideoBackend.UNAVAILABLE_REASON in out
+    assert "ADR-609" in out
+    assert "a2_single_session.json" in out
+
+
+def test_workflow6_regression_honest_video_and_guaranteed_teardown(tmp_path: Path, monkeypatch) -> None:
+    # Arrange
+    monkeypatch.chdir(ROOT)
+    # Act
+    exit_code, lines, elapsed = _run_and_record(monkeypatch)
+    out = "\n".join(lines)
+    # Assert
+    assert exit_code == 0
+    assert elapsed < _BOUND_SEC, f"example ran unbounded: {elapsed:.1f}s"
+    video_lines = [line for line in lines if line.startswith("[WORKFLOW 6] Video outcome:")]
+    assert len(video_lines) == 1, f"expected exactly one video outcome line, got {len(video_lines)}:\n{out}"
+    assert "status=unavailable" in video_lines[0]
+    from taketurn.sequence.recording import NullVideoBackend
+
+    assert NullVideoBackend.UNAVAILABLE_REASON in video_lines[0]
+    assert "status=recorded" not in video_lines[0]
+    assert "status=recorded" not in out
+    assert "[WORKFLOW 6] Session closed: already_closed=False" in out
+    assert "[WORKFLOW 6] Cleanup completed" in out
