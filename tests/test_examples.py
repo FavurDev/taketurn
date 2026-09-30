@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 import ast
+import importlib
 import re
 import subprocess
 import sys
 import time
 from pathlib import Path
+
+import pytest
 
 
 def _run_script(script: Path) -> subprocess.CompletedProcess[str]:
@@ -17,6 +20,50 @@ def _run_script(script: Path) -> subprocess.CompletedProcess[str]:
         text=True,
         timeout=180,
     )
+
+
+def _gate_desktop() -> None:
+    """Skip unless an interactive Windows desktop is available."""
+    try:
+        gate = importlib.import_module("tests.gui._require_desktop")
+        gate._require_windows_interactive_desktop()
+    except ImportError:
+        if sys.platform != "win32":
+            pytest.skip(
+                "ENVIRONMENT_LIMITED: non-Windows host; interactive WinSta0 desktop unavailable"
+            )
+        try:
+            import ctypes
+
+            hwnd = ctypes.windll.user32.GetDesktopWindow()
+            if not hwnd:
+                pytest.skip("ENVIRONMENT_LIMITED: no WinSta0 interactive desktop")
+            tkinter = importlib.import_module("tkinter")
+            root = tkinter.Tk()
+            root.withdraw()
+            root.update()
+            root.destroy()
+        except Exception as exc:
+            pytest.skip(f"ENVIRONMENT_LIMITED: desktop probe failed: {exc}")
+
+
+def _run_script_bounded(
+    script: Path, timeout_sec: float = 30.0
+) -> subprocess.CompletedProcess[str]:
+    """Run an example script with a strict bounded timeout."""
+    try:
+        proc = subprocess.run(
+            [sys.executable, str(script)],
+            capture_output=True,
+            text=True,
+            timeout=timeout_sec,
+        )
+        return proc
+    except subprocess.TimeoutExpired as exc:
+        raise AssertionError(
+            f"Script {script} timed out after {timeout_sec}s. "
+            f"Output captured: {exc.stdout}, Stderr: {exc.stderr}"
+        ) from exc
 
 
 def test_workflow_1_uninstrumented_execution() -> None:
@@ -144,9 +191,10 @@ def test_examples_no_private_session_registry_access() -> None:
 
 def test_workflow_5_window_execution() -> None:
     # Arrange
+    _gate_desktop()
     script = Path("examples/workflow_5_window.py")
     # Act
-    proc = _run_script(script)
+    proc = _run_script_bounded(script, timeout_sec=30.0)
     # Assert
     assert proc.returncode == 0, f"workflow_5 failed: {proc.stderr}"
     assert "[WORKFLOW 5] TakeTurn facade initialized" in proc.stdout
@@ -208,9 +256,10 @@ def test_workflow_5_no_direct_session_registry() -> None:
 
 def test_workflow_5_output_contract() -> None:
     # Arrange
+    _gate_desktop()
     script = Path("examples/workflow_5_window.py")
     # Act
-    proc = _run_script(script)
+    proc = _run_script_bounded(script, timeout_sec=30.0)
     # Assert
     assert proc.returncode == 0, f"workflow_5 failed: {proc.stderr}"
     markers = [line for line in proc.stdout.splitlines() if line.startswith("[WORKFLOW 5]")]
@@ -245,9 +294,25 @@ def test_examples_bounded_teardown_regression() -> None:
 
 def test_workflow_5_exit_code_zero_and_clean_stderr() -> None:
     # Arrange
+    _gate_desktop()
     script = Path("examples/workflow_5_window.py")
     # Act
-    proc = _run_script(script)
+    proc = _run_script_bounded(script, timeout_sec=30.0)
     # Assert
     assert proc.returncode == 0, f"workflow_5 failed: {proc.stderr}"
     assert proc.stderr == "", f"workflow_5 stderr not empty:\n{proc.stderr}"
+
+
+def test_workflow_5_bounded_window_lifecycle_regression() -> None:
+    # Arrange
+    _gate_desktop()
+    script = Path("examples/workflow_5_window.py")
+    # Act
+    start = time.monotonic()
+    proc = _run_script_bounded(script, timeout_sec=30.0)
+    elapsed = time.monotonic() - start
+    # Assert
+    assert elapsed < 30.0, f"workflow_5 exceeded 30s bound: {elapsed:.1f}s"
+    assert proc.returncode == 0, f"workflow_5 failed: {proc.stderr}"
+    assert proc.stderr == "", f"workflow_5 stderr not empty: {proc.stderr}"
+    assert "Traceback" not in proc.stdout, "workflow_5 leaked traceback"
