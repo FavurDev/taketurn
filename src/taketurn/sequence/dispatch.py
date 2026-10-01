@@ -12,6 +12,8 @@ timing.wait through the injected Clock. Unmapped pairs raise TT-124.
 #   passed to services (the executor applies timing once, ADR-605). Crop
 #   dispatch resolves its source observation from the RunContext's prior
 #   results (design §9.5 result-referencing seam).
+# - Phase 6 Sprint 3 Task 5: Default observe.screenshot image_ref routing to
+#   runs/<run_id>/observations/<op_id>.png when op.args omits image_ref.
 
 from __future__ import annotations
 
@@ -129,6 +131,16 @@ class OperationDispatcher:
             label = op.args.get("label")
             if label is not None:
                 payload["label"] = label
+            image_ref = op.args.get("image_ref")
+            if isinstance(image_ref, str) and image_ref:
+                payload["image_ref"] = image_ref
+            else:
+                payload["image_ref"] = (
+                    "runs/" + ctx.run_id + "/observations/" + op.operation_id + ".png"
+                )
+            detect_stale = op.args.get("detect_stale")
+            if isinstance(detect_stale, bool):
+                payload["detect_stale"] = detect_stale
             result = await self._sessions.execute_async(ctx.session_id, "observe", payload, None)
             artifact = result.get("image_ref")
             return DispatchOutcome(
