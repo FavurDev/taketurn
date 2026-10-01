@@ -37,9 +37,9 @@ _DEFAULT_INSTRUMENT_TIMEOUT_MS = 5000
 class RunContext:
     """Per-run dispatch context: session, run id, and prior step results."""
 
-    session_id: "SessionId"
+    session_id: SessionId
     run_id: str
-    results: "Mapping[str, JsonValue | None]"
+    results: Mapping[str, JsonValue | None]
 
 
 @dataclass(frozen=True)
@@ -55,9 +55,9 @@ class OperationDispatcher:
 
     def __init__(
         self,
-        sessions: "SessionRegistry",
-        instrument: "InstrumentService | None" = None,
-        clock: "Clock | None" = None,
+        sessions: SessionRegistry,
+        instrument: InstrumentService | None = None,
+        clock: Clock | None = None,
     ) -> None:
         """Store the substrate handles.
 
@@ -119,10 +119,66 @@ class OperationDispatcher:
 
     async def _dispatch_window(self, op: Operation, ctx: RunContext, verb: str) -> DispatchOutcome:
         """Dispatch a window verb through SessionRegistry.execute_async with zero timing."""
+        if verb == "type_text":
+            return await self._dispatch_type_text(op, ctx)
         target_op = "key_press" if verb == "key" else verb
         payload = dict(op.args)
         result = await self._sessions.execute_async(ctx.session_id, target_op, payload, None)
         return DispatchOutcome(value=_as_json_value(result))
+
+    async def _dispatch_type_text(self, op: Operation, ctx: RunContext) -> DispatchOutcome:
+        """Expand type_text into shift-aware key presses (frozen VkKeyScan drops shift).
+
+        The frozen adapter resolves single chars via ``VkKeyScanW & 0xFF``,
+        discarding the shift modifier, so an uppercase char typed as a bare
+        ``type_text`` arrives lowercase. Expanding here (non-frozen) preserves
+        case without touching frozen substrate: uppercase ASCII letters are
+        wrapped in an explicit Shift hold around the lowercase key press.
+        """
+        text = op.args.get("text")
+        needs_shift = isinstance(text, str) and any(
+            len(c) == 1 and c.isalpha() and c.isupper() and c.isascii() for c in text
+        )
+        if not needs_shift:
+            # Fast path: no shift-dependent chars, so the frozen per-char
+            # path is case-faithful; forward verbatim (op-stream contract).
+            result = await self._sessions.execute_async(
+                ctx.session_id, "type_text", dict(op.args), None
+            )
+            return DispatchOutcome(value=_as_json_value(result))
+        length = 0
+        index = 0
+        while index < len(text):
+            char = text[index]
+            if len(char) == 1 and char.isalpha() and char.isupper() and char.isascii():
+                end = index
+                while (
+                    end < len(text)
+                    and len(text[end]) == 1
+                    and text[end].isalpha()
+                    and text[end].isupper()
+                    and text[end].isascii()
+                ):
+                    end += 1
+                await self._sessions.execute_async(
+                    ctx.session_id, "key_down", {"key": "shift"}, None
+                )
+                try:
+                    for upper in text[index:end]:
+                        await self._sessions.execute_async(
+                            ctx.session_id, "key_press", {"key": upper.lower()}, None
+                        )
+                finally:
+                    await self._sessions.execute_async(
+                        ctx.session_id, "key_up", {"key": "shift"}, None
+                    )
+                length += end - index
+                index = end
+            else:
+                await self._sessions.execute_async(ctx.session_id, "key_press", {"key": char}, None)
+                length += 1
+                index += 1
+        return DispatchOutcome(value={"dispatched": "type_text", "length": length})
 
     async def _dispatch_observe(self, op: Operation, ctx: RunContext, verb: str) -> DispatchOutcome:
         """Dispatch observe.screenshot / observe.crop with zero timing."""
