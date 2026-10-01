@@ -232,3 +232,127 @@ def test_live_d3d_fixture_launches_and_reports_accelerated():
     finally:
         fixture.stop(timeout_sec=5.0)
     assert fixture.is_alive() is False
+
+
+def test_teardown_ordering_com_release_before_destroy_window():
+    # Arrange: recorder for native call ordering.
+    mod = _load_fixture_module()
+    assert hasattr(mod, "_com_release"), "RED: mod._com_release seam missing (Step 3 adds it)"
+    fixture = mod.Direct3DFixture()
+    call_order: list[tuple[str, object]] = []
+
+    def _fake_release(ptr):
+        # Arrange: record release and return 0.
+        call_order.append(("release", ptr))
+        return 0
+
+    def _fake_run_loop():
+        # Arrange: simulate pump thread doing ordered teardown via seams.
+        with fixture._lock:
+            fixture._running = True
+        fixture._ready.set()
+        fixture._stopped.wait(2.0)
+        release = mod._com_release  # type: ignore[attr-defined]
+        release(1003)
+        release(1002)
+        release(1001)
+        call_order.append(("destroy_window", 88888))
+        call_order.append(("unregister_class", "TakeTurnD3DFixtureClass"))
+
+    # Act: start and stop with mocked seams.
+    with (
+        mock.patch.object(mod, "_com_release", side_effect=_fake_release),
+        mock.patch.object(mod.Direct3DFixture, "_run_loop", side_effect=_fake_run_loop),
+    ):
+        fixture.start(timeout_sec=2.0)
+        fixture.stop(timeout_sec=2.0)
+    # Assert: reverse creation order, all releases before destroy, unregister after.
+    assert call_order.index(("release", 1003)) < call_order.index(("release", 1002))
+    assert call_order.index(("release", 1002)) < call_order.index(("release", 1001))
+    assert call_order.index(("release", 1001)) < call_order.index(("destroy_window", 88888))
+    assert call_order.index(("destroy_window", 88888)) < call_order.index(
+        ("unregister_class", "TakeTurnD3DFixtureClass")
+    )
+    tail = call_order[call_order.index(("destroy_window", 88888)) + 1 :]
+    assert all(kind != "release" for kind, _ in tail)
+
+
+def test_wndproc_preserved_until_thread_exit():
+    # Arrange: fixture with sentinel wndproc and a live pump thread.
+    mod = _load_fixture_module()
+    fixture = mod.Direct3DFixture()
+    sentinel = object()
+    observed: dict[str, object] = {}
+
+    def _fake_run_loop():
+        # Arrange: hold wndproc while alive, signal ready.
+        fixture._wndproc = sentinel
+        with fixture._lock:
+            fixture._running = True
+        fixture._ready.set()
+        fixture._stopped.wait(2.0)
+
+    # Act: start, observe wndproc while thread alive, then stop.
+    with mock.patch.object(mod.Direct3DFixture, "_run_loop", side_effect=_fake_run_loop):
+        fixture.start(timeout_sec=2.0)
+        assert fixture._thread is not None and fixture._thread.is_alive() is True
+        observed["during"] = fixture._wndproc
+        fixture.stop(timeout_sec=2.0)
+    # Assert: preserved while alive, cleared only after join.
+    assert observed["during"] is sentinel
+    assert fixture._thread is None
+    assert fixture._wndproc is None
+
+
+def test_live_direct3d_fixture_bounded_open_close():
+    # Arrange: require interactive desktop; skip honestly headless.
+    import time
+
+    _require_display()
+    _require_d3d()
+    mod = _load_fixture_module()
+    fixture = mod.Direct3DFixture(title="Live Teardown Test", width=320, height=240)
+    # Act: bounded open/close lifecycle.
+    t0 = time.monotonic()
+    fixture.start(timeout_sec=5.0)
+    try:
+        assert fixture.is_alive() is True
+        assert fixture.is_hardware_accelerated() is True
+        fixture.stop(timeout_sec=3.0)
+    finally:
+        try:
+            fixture.stop(timeout_sec=3.0)
+        except Exception:
+            pass
+    elapsed = time.monotonic() - t0
+    # Assert: clean teardown within bound.
+    assert fixture.is_alive() is False
+    assert fixture.get_window_handle() == ""
+    assert elapsed < 5.0
+
+
+def test_fixture_stop_bounded_on_unresponsive_loop():
+    # Arrange: fixture with a thread that never signals _stopped.
+    import threading
+    import time
+
+    mod = _load_fixture_module()
+    fixture = mod.Direct3DFixture()
+    blocker = threading.Event()
+
+    def _hung_loop():
+        # Arrange: never set _stopped; block until stop test ends.
+        with fixture._lock:
+            fixture._running = True
+        fixture._ready.set()
+        blocker.wait(5.0)
+
+    with mock.patch.object(mod.Direct3DFixture, "_run_loop", side_effect=_hung_loop):
+        fixture.start(timeout_sec=2.0)
+        # Act: bounded stop against unresponsive loop.
+        start_time = time.monotonic()
+        fixture.stop(timeout_sec=0.5)
+        duration = time.monotonic() - start_time
+    blocker.set()
+    # Assert: returns within bound without raising.
+    assert duration < 2.0

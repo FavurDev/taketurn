@@ -32,6 +32,84 @@ def _limited(message: str) -> str:
     )
 
 
+def _com_release(ptr: int | None) -> int:
+    """Release a COM interface pointer via IUnknown::Release (vtable slot 2).
+
+    Args:
+        ptr: Raw interface pointer as int, or None/0 for null.
+
+    Returns:
+        Remaining reference count, or 0 on null/invalid pointer or OSError.
+    """
+    if ptr is None or ptr == 0:
+        return 0
+    try:
+        import ctypes
+
+        void_ptr = ctypes.c_void_p(ptr)
+        ptr_ptr = ctypes.cast(void_ptr, ctypes.POINTER(ctypes.POINTER(ctypes.c_void_p)))
+        vtable = ptr_ptr[0]
+        release_ptr = vtable[2]
+        if release_ptr is None or release_ptr == 0:
+            return 0
+        functype = getattr(ctypes, "WINFUNCTYPE", ctypes.CFUNCTYPE)
+        release_fn = functype(ctypes.c_ulong, ctypes.c_void_p)(release_ptr)
+        return int(release_fn(void_ptr))
+    except Exception:  # noqa: BLE001 — any invalid-pointer fault means refcount 0
+        return 0
+
+
+def _teardown_d3d_and_window(
+    user32: Any,
+    kernel32: Any,
+    hwnd: int,
+    device_ptrs: tuple[int | None, ...] | None,
+    hinst: Any,
+) -> None:
+    """Release COM pointers, destroy window, unregister class (pump thread).
+
+    Args:
+        user32: Loaded user32 DLL handle (or None when unavailable).
+        kernel32: Loaded kernel32 DLL handle (unused except for symmetry).
+        hwnd: Native window handle (0 skips destruction).
+        device_ptrs: (device, swapchain, context) raw pointers or None.
+        hinst: Module instance handle for UnregisterClassW (None skips).
+    """
+    _ = kernel32
+    try:
+        import ctypes as _ctypes
+
+        if user32 is not None:
+            try:
+                user32.DestroyWindow.argtypes = [_ctypes.c_void_p]
+                user32.DestroyWindow.restype = _ctypes.c_int
+            except AttributeError:
+                pass
+            try:
+                user32.UnregisterClassW.argtypes = [_ctypes.c_wchar_p, _ctypes.c_void_p]
+                user32.UnregisterClassW.restype = _ctypes.c_int
+            except AttributeError:
+                pass
+    except Exception:  # noqa: BLE001 — argtype setup is best-effort for mocks
+        pass
+    if device_ptrs is not None:
+        parts = list(device_ptrs) + [None, None, None]
+        _device, _swapchain, _context = parts[0], parts[1], parts[2]
+        for single in (_context, _swapchain, _device):
+            if single is not None:
+                _com_release(single)
+    if hwnd is not None and hwnd != 0 and user32 is not None and hasattr(user32, "DestroyWindow"):
+        try:
+            user32.DestroyWindow(hwnd)
+        except OSError:
+            pass
+    if user32 is not None and hasattr(user32, "UnregisterClassW") and hinst is not None:
+        try:
+            user32.UnregisterClassW("TakeTurnD3DFixtureClass", hinst)
+        except OSError:
+            pass
+
+
 class AcceleratedSurfaceUnavailableError(TakeTurnError):
     """Raised when D3D11 acceleration cannot be provided; never falls back."""
 
@@ -298,51 +376,56 @@ class Direct3DFixture:
 
         if sys.platform != "win32":
             self._fail("Direct3D11 requires Windows host")
+            self._stopped.set()
             return
+        hwnd = 0
+        hinst: Any = None
+        user32: Any = None
+        kernel32: Any = None
+        d3d11: Any = None
         try:
-            user32 = ctypes.WinDLL("user32", use_last_error=True)
-            kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
-            d3d11 = ctypes.WinDLL("d3d11")
-            ctypes.WinDLL("dxgi")
-        except OSError as err:
-            self._fail("Required Win32/D3D11 DLLs unavailable: %s" % (err,), err)
-            return
-        try:
-            hwnd = self._create_window(user32, kernel32)
-        except OSError as err:
-            self._fail("Failed to create Win32 window: %s" % (err,), err)
-            return
-        self._hwnd = hwnd
-        with self._lock:
-            self._window_handle = str(hwnd)
-        try:
-            info = self._create_device(d3d11, hwnd)
-        except OSError as err:
             try:
-                user32.DestroyWindow(hwnd)
+                user32 = ctypes.WinDLL("user32", use_last_error=True)
+                kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+                d3d11 = ctypes.WinDLL("d3d11")
+                ctypes.WinDLL("dxgi")
+            except OSError as err:
+                self._fail("Required Win32/D3D11 DLLs unavailable: %s" % (err,), err)
+                return
+            try:
+                kernel32.GetModuleHandleW.argtypes = [ctypes.c_wchar_p]
+                kernel32.GetModuleHandleW.restype = ctypes.c_void_p
+                hinst = kernel32.GetModuleHandleW(None)
+                hwnd = self._create_window(user32, kernel32)
+            except OSError as err:
+                self._fail("Failed to create Win32 window: %s" % (err,), err)
+                return
+            self._hwnd = hwnd
+            with self._lock:
+                self._window_handle = str(hwnd)
+            try:
+                info = self._create_device(d3d11, hwnd)
+            except OSError as err:
+                self._fail("Direct3D11 hardware acceleration unavailable on host: %s" % (err,), err)
+                return
+            with self._lock:
+                self._is_hardware_accelerated = True
+                self._device_info = info
+                self._running = True
+            try:
+                user32.ShowWindow.argtypes = [ctypes.c_void_p, ctypes.c_int]
+                user32.ShowWindow.restype = ctypes.c_int
+                user32.UpdateWindow.argtypes = [ctypes.c_void_p]
+                user32.UpdateWindow.restype = ctypes.c_int
+                user32.ShowWindow(hwnd, 5)
+                user32.UpdateWindow(hwnd)
             except OSError:
                 pass
-            self._fail("Direct3D11 hardware acceleration unavailable on host: %s" % (err,), err)
-            return
-        with self._lock:
-            self._is_hardware_accelerated = True
-            self._device_info = info
-            self._running = True
-        try:
-            user32.ShowWindow.argtypes = [ctypes.c_void_p, ctypes.c_int]
-            user32.ShowWindow.restype = ctypes.c_int
-            user32.UpdateWindow.argtypes = [ctypes.c_void_p]
-            user32.UpdateWindow.restype = ctypes.c_int
-            user32.ShowWindow(hwnd, 5)
-            user32.UpdateWindow(hwnd)
-        except OSError:
-            pass
-        self._ready.set()
-        # IMPLEMENTATION DECISION: PeekMessageW pump with Present-free clear loop.
-        # Rationale: full swapchain Present via vtable adds fragility; the fixture's
-        # sole purpose is proving an accelerated surface exists, not rendering.
-        # Alternatives: IDXGISwapChain::Present via _vtable_fn (rejected: brittle).
-        try:
+            self._ready.set()
+            # IMPLEMENTATION DECISION: PeekMessageW pump with Present-free clear loop.
+            # Rationale: full swapchain Present via vtable adds fragility; the fixture's
+            # sole purpose is proving an accelerated surface exists, not rendering.
+            # Alternatives: IDXGISwapChain::Present via _vtable_fn (rejected: brittle).
             msg = (ctypes.c_byte * 48)()
             while True:
                 with self._lock:
@@ -355,10 +438,12 @@ class Direct3DFixture:
                 except OSError:
                     pass
                 time.sleep(0.01)
+        except OSError as err:
+            self._fail("Direct3D11 fixture pump failed: %s" % (err,), err)
         finally:
             try:
-                user32.DestroyWindow(hwnd)
-            except OSError:
+                _teardown_d3d_and_window(user32, kernel32, hwnd, self._device_ptrs, hinst)
+            except Exception:  # noqa: BLE001 — teardown must never skip _stopped
                 pass
             with self._lock:
                 self._running = False
@@ -396,11 +481,22 @@ class Direct3DFixture:
         Args:
             timeout_sec: Maximum seconds to wait for the stopped event.
         """
-        thread = self._thread
-        if thread is None and not self._running:
+        with self._lock:
+            thread = self._thread
+            hwnd = self._hwnd
+            is_running = self._running
+        if thread is None and not is_running:
             return
         with self._lock:
             self._running = False
+        if hwnd is not None and hwnd != 0 and sys.platform == "win32":
+            try:
+                import ctypes as _ctypes
+
+                _user32 = _ctypes.WinDLL("user32", use_last_error=True)
+                _user32.PostMessageW(hwnd, 0, 0, 0)
+            except Exception:  # noqa: BLE001 — wakeup is best-effort; wait/join stay bounded
+                pass
         self._stopped.wait(timeout_sec)
         if thread is not None and thread.is_alive():
             thread.join(timeout=min(timeout_sec, 2.0))

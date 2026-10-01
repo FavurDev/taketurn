@@ -6,6 +6,7 @@ import ast
 import asyncio
 import importlib.util
 import sys
+import threading
 from pathlib import Path
 from types import ModuleType
 from typing import Any
@@ -218,6 +219,13 @@ async def test_transcript_tool_bounded_teardown_on_cancelled_task() -> None:
     from tests.contract import launcher as launcher_mod
 
     stop_calls: list[bool] = []
+    # TD-604: the simulated hang must release its executor thread when the
+    # test ends. A raw time.sleep(3600) keeps the asyncio.to_thread worker
+    # (non-daemon `asyncio_0`) blocked for an hour, hanging interpreter
+    # shutdown long after the suite summary. Block on an event the test
+    # signals in `finally` instead (30s fallback keeps it bounded if the
+    # signal path itself fails).
+    _hang_over = threading.Event()
 
     def _hanging_launch(
         self: FixtureLauncher,
@@ -225,10 +233,8 @@ async def test_transcript_tool_bounded_teardown_on_cancelled_task() -> None:
         env_vars: dict[str, str],
         timeout_override: float | None = None,
     ) -> Any:
-        import time
-
-        time.sleep(3600)
-        raise AssertionError("unreachable")
+        _hang_over.wait(timeout=30.0)
+        raise AssertionError("unreachable: hang released by test teardown")
 
     class _StopSpy:
         def __init__(self, inner: Any) -> None:
@@ -253,8 +259,13 @@ async def test_transcript_tool_bounded_teardown_on_cancelled_task() -> None:
         mock.patch.object(launcher_mod.FixtureLauncher, "launch_and_reap", _hanging_launch),
         mock.patch.object(listener_mod, "TticListener", _spy_factory),
     ):
-        with pytest.raises(asyncio.TimeoutError):
-            await asyncio.wait_for(tool.capture_matrix_row_async("python"), timeout=2.0)
+        try:
+            with pytest.raises(asyncio.TimeoutError):
+                await asyncio.wait_for(tool.capture_matrix_row_async("python"), timeout=2.0)
+        finally:
+            # TD-604: release the to_thread worker so no non-daemon
+            # `asyncio_0` thread outlives the test and blocks exit.
+            _hang_over.set()
     # Assert: listener.stop awaited and no stray tasks left behind.
     assert stop_calls, "listener.stop was not awaited during teardown"
     pending = [t for t in asyncio.all_tasks() if t is not asyncio.current_task() and not t.done()]

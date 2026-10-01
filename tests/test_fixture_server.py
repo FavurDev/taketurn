@@ -365,8 +365,9 @@ def test_transport_parity_stdio_and_streamable_http() -> None:
                 "--fixed-timestamp",
                 FIXED_TIMESTAMP,
             ],
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
+            # TD-604: DEVNULL avoids PIPE-buffer deadlock; early-exit output unavailable here.
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
         )
         _wait_for_port("127.0.0.1", port, timeout_s=10.0)
         assert http_proc.poll() is None, "http fixture exited early (missing CLI flags?)"
@@ -447,11 +448,16 @@ def test_transport_parity_stdio_and_streamable_http() -> None:
             if proc is not None:
                 try:
                     proc.terminate()
-                    proc.wait(timeout=3.0)
-                except Exception:
+                    try:
+                        proc.wait(timeout=3.0)
+                    except Exception:  # noqa: BLE001 - terminate timed out; fall through to kill
+                        proc.kill()
+                        proc.wait(timeout=3.0)
+                except Exception:  # noqa: BLE001 - teardown must never fail the suite
                     try:
                         proc.kill()
-                    except Exception:
+                        proc.wait(timeout=3.0)
+                    except Exception:  # noqa: BLE001 - last-resort reap; process may be gone
                         pass
 
 
