@@ -15,7 +15,6 @@ import pytest
 from taketurn.artifacts import StorageManager
 from taketurn.capabilities import CapabilityGate
 from taketurn.config import RuntimeConfig
-from taketurn.errors import TargetOperationError
 from taketurn.models import SessionId
 from taketurn.runtime import AsyncRuntime
 from taketurn.sequence.builder import InteractionBuilder
@@ -23,10 +22,8 @@ from taketurn.sequence.dispatch import DispatchOutcome, RunContext
 from taketurn.sequence.executor import SequenceExecutor
 from taketurn.sequence.model import Operation, RecordingPolicy
 from taketurn.sequence.recording import (
-    FrameRecorder,
     NullVideoBackend,
     VideoAvailability,
-    VideoBackend,
     VideoOutcome,
 )
 from taketurn.sequence.results import CleanupIssue
@@ -144,8 +141,12 @@ class TestRaisingBackendIsolation:
         # Assert
         assert result.status == "completed"
         assert result.video.status == "unavailable"
-        assert ("backend exploded" in result.video.reason) or ("backend stop failed" in result.video.reason)
-        assert any(isinstance(i, CleanupIssue) and i.stage == "video" for i in result.cleanup_issues)
+        assert ("backend exploded" in result.video.reason) or (
+            "backend stop failed" in result.video.reason
+        )
+        assert any(
+            isinstance(i, CleanupIssue) and i.stage == "video" for i in result.cleanup_issues
+        )
         registry._runtime.shutdown()
 
 
@@ -174,7 +175,11 @@ class TestFramesBoundariesAndIntervals:
         # Act
         result = executor.run(interaction)
         # Assert
-        frame_ops = [s for s in seen if s[0] == "observe.screenshot" and "frames/" in str(s[1].get("image_ref", ""))]
+        frame_ops = [
+            s
+            for s in seen
+            if s[0] == "observe.screenshot" and "frames/" in str(s[1].get("image_ref", ""))
+        ]
         assert len(frame_ops) >= 3
         for _, args in frame_ops:
             assert args.get("detect_stale") is False
@@ -202,7 +207,9 @@ class TestFramesCap:
         assert result.frames_captured == 3
         index_path = tmp_path / "runs" / result.run_id / "frames" / "index.json"
         data = json.loads(index_path.read_text())
-        assert any("max_frames cap exceeded" in str(s.get("reason", "")) for s in data["skipped_frames"])
+        assert any(
+            "max_frames cap exceeded" in str(s.get("reason", "")) for s in data["skipped_frames"]
+        )
         registry._runtime.shutdown()
 
 
@@ -217,13 +224,18 @@ class FailingFrameTarget(FakeTarget):
 
 
 class TestFrameObserveError:
-    def test_frame_observe_error_recorded_as_skipped_and_run_completes(self, tmp_path: Path) -> None:
+    def test_frame_observe_error_recorded_as_skipped_and_run_completes(
+        self, tmp_path: Path
+    ) -> None:
         # Arrange
         storage = StorageManager(RuntimeConfig(storage_root=tmp_path))
         runtime = AsyncRuntime()
         registry = SessionRegistry(
-            storage_manager=storage, runtime=runtime, coordinator=None,
-            capability_gate=CapabilityGate(), clock=SystemClock(),
+            storage_manager=storage,
+            runtime=runtime,
+            coordinator=None,
+            capability_gate=CapabilityGate(),
+            clock=SystemClock(),
         )
         target = FailingFrameTarget()
         sid = registry.attach(target)
@@ -240,7 +252,10 @@ class TestFrameObserveError:
         assert result.status == "completed"
         index_path = tmp_path / "runs" / result.run_id / "frames" / "index.json"
         data = json.loads(index_path.read_text())
-        assert any("TT-014" in str(s.get("reason", "")) or "StaleFrame" in str(s.get("reason", "")) for s in data["skipped_frames"])
+        assert any(
+            "TT-014" in str(s.get("reason", "")) or "StaleFrame" in str(s.get("reason", ""))
+            for s in data["skipped_frames"]
+        )
         assert result.frames_captured >= 1
         registry._runtime.shutdown()
 
@@ -283,7 +298,11 @@ class TestExplicitScreenshotPreserved:
         # Act
         result = executor.run(interaction)
         # Assert
-        explicit = [s for s in result.steps if s.family == "observe" and "frames/" not in str(s.artifact_ref or "")]
+        explicit = [
+            s
+            for s in result.steps
+            if s.family == "observe" and "frames/" not in str(s.artifact_ref or "")
+        ]
         assert len(explicit) >= 1
         assert explicit[0].verb == "screenshot"
         frames = [s for s in result.steps if "frames/" in str(s.artifact_ref or "")]

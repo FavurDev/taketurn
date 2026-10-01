@@ -8,6 +8,7 @@ import re
 import subprocess
 import sys
 import time
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -22,29 +23,34 @@ def _run_script(script: Path) -> subprocess.CompletedProcess[str]:
     )
 
 
+def _wait_for_settle(
+    predicate: Callable[[], bool], timeout_sec: float = 2.0, poll_sec: float = 0.05
+) -> bool:
+    """Poll predicate until truthy or monotonic deadline expiry."""
+    deadline = time.monotonic() + timeout_sec
+    while True:
+        if predicate():
+            return True
+        now = time.monotonic()
+        if now >= deadline:
+            return False
+        sleep_duration = min(poll_sec, deadline - now)
+        if sleep_duration > 0:
+            time.sleep(sleep_duration)
+        else:
+            return False
+
+
 def _gate_desktop() -> None:
     """Skip unless an interactive Windows desktop is available."""
     try:
         gate = importlib.import_module("tests.gui._require_desktop")
         gate._require_windows_interactive_desktop()
     except ImportError:
-        if sys.platform != "win32":
-            pytest.skip(
-                "ENVIRONMENT_LIMITED: non-Windows host; interactive WinSta0 desktop unavailable"
-            )
-        try:
-            import ctypes
-
-            hwnd = ctypes.windll.user32.GetDesktopWindow()
-            if not hwnd:
-                pytest.skip("ENVIRONMENT_LIMITED: no WinSta0 interactive desktop")
-            tkinter = importlib.import_module("tkinter")
-            root = tkinter.Tk()
-            root.withdraw()
-            root.update()
-            root.destroy()
-        except Exception as exc:
-            pytest.skip(f"ENVIRONMENT_LIMITED: desktop probe failed: {exc}")
+        pytest.skip(
+            "ENVIRONMENT_LIMITED: shared desktop-gate helper "
+            "tests.gui._require_desktop unavailable"
+        )
 
 
 def _run_script_bounded(

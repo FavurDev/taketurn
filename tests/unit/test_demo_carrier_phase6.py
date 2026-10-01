@@ -148,7 +148,9 @@ def test_workflow6_prints_evidence_frames_and_video_lines(tmp_path: Path, monkey
     assert "a2_single_session.json" in out
 
 
-def test_workflow6_regression_honest_video_and_guaranteed_teardown(tmp_path: Path, monkeypatch) -> None:
+def test_workflow6_regression_honest_video_and_guaranteed_teardown(
+    tmp_path: Path, monkeypatch
+) -> None:
     # Arrange
     monkeypatch.chdir(ROOT)
     # Act
@@ -158,7 +160,9 @@ def test_workflow6_regression_honest_video_and_guaranteed_teardown(tmp_path: Pat
     assert exit_code == 0
     assert elapsed < _BOUND_SEC, f"example ran unbounded: {elapsed:.1f}s"
     video_lines = [line for line in lines if line.startswith("[WORKFLOW 6] Video outcome:")]
-    assert len(video_lines) == 1, f"expected exactly one video outcome line, got {len(video_lines)}:\n{out}"
+    assert (
+        len(video_lines) == 1
+    ), f"expected exactly one video outcome line, got {len(video_lines)}:\n{out}"
     assert "status=unavailable" in video_lines[0]
     from taketurn.sequence.recording import NullVideoBackend
 

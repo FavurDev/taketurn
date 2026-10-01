@@ -166,6 +166,7 @@ def test_m1_error_reachability_exhaustiveness() -> None:
         "InvalidOperationError",
         "SequenceStepError",
         "EvidenceWriteError",
+        "StaleFrameRefusalError",
     }
     for unreachable in ("TakeTurnTimeoutError",):
         assert unreachable not in names
@@ -522,9 +523,9 @@ def test_sequence_error_band_uniqueness_and_reservation() -> None:
         and "code" in cls.__dict__
     ]
     # Assert
-    for code in ("TT-120", "TT-121", "TT-122", "TT-123", "TT-124", "TT-125", "TT-126"):
+    for code in ("TT-120", "TT-121", "TT-122", "TT-123", "TT-124", "TT-125", "TT-126", "TT-127"):
         assert codes.count(code) == 1
-    for reserved in ("TT-127", "TT-128", "TT-129"):
+    for reserved in ("TT-128", "TT-129"):
         assert reserved not in codes
     assert len(codes) == len(set(codes))
 

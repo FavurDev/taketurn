@@ -1,4 +1,4 @@
-"""TakeTurn typed exception taxonomy (TT-001, TT-010..TT-014, TT-070..TT-073, TT-080..TT-083, TT-090, TT-100..TT-101, TT-110..TT-111, TT-120..TT-126, TT-130..TT-139).
+"""TakeTurn typed exception taxonomy (TT-001, TT-010..TT-014, TT-070..TT-073, TT-080..TT-083, TT-090, TT-100..TT-101, TT-110..TT-111, TT-120..TT-127, TT-130..TT-139).
 
 Leaf module: imports standard library only; nothing from taketurn.
 """
@@ -27,6 +27,8 @@ Leaf module: imports standard library only; nothing from taketurn.
 #   NestedCaptureError TT-122, RuntimeLimitExceededError TT-123,
 #   InvalidOperationError TT-124, SequenceStepError TT-125,
 #   EvidenceWriteError TT-126; TT-127..TT-129 reserved for Phase 7).
+# - Phase 6 Sprint 3 Task 9: Added StaleFrameRefusalError TT-127
+#   (consuming the first reserved slot; TT-128..TT-129 remain reserved).
 
 from __future__ import annotations
 
@@ -927,3 +929,9 @@ class EvidenceWriteError(SequenceError):
         else:
             msg = f"Evidence write failed: {reason}"
         super().__init__(msg)
+
+
+class StaleFrameRefusalError(ObservationError):
+    """Raised when a frame capture is refused as stale (TT-127)."""
+
+    code: ClassVar[str] = "TT-127"

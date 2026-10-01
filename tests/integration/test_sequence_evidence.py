@@ -245,13 +245,22 @@ def test_observation_png_routing_and_decodability(tmp_path: Path) -> None:
     record = _build_record("run_screenshot_001")
     steps_list = list(record.result.steps)
     steps_list[0] = StepResult(
-        operation_id="op_0001", index=0, family="observe", verb="screenshot",
-        status="ok", started_ms=10, ended_ms=40, artifact_ref=outcome.artifact_ref,
+        operation_id="op_0001",
+        index=0,
+        family="observe",
+        verb="screenshot",
+        status="ok",
+        started_ms=10,
+        ended_ms=40,
+        artifact_ref=outcome.artifact_ref,
     )
     import dataclasses as _dc
+
     record2 = _dc.replace(record, result=_dc.replace(record.result, steps=tuple(steps_list)))
     EvidenceWriter(storage).write(record2, EvidencePolicy(retention="always"))
-    steps_doc = json.loads((tmp_path / "runs" / "run_screenshot_001" / "steps.json").read_text(encoding="utf-8"))
+    steps_doc = json.loads(
+        (tmp_path / "runs" / "run_screenshot_001" / "steps.json").read_text(encoding="utf-8")
+    )
     assert steps_doc["op_0001"]["artifact_ref"] == expected
 
 
@@ -265,7 +274,9 @@ def test_mid_sequence_failure_diagnostics_retention_always(tmp_path: Path) -> No
         primary_code="TT-013",
         primary_class="WindowNotFoundError",
         primary_message="Target window w-123 closed",
-        cleanup_issues=(CleanupIssue(stage="release_hold", code="TT-010", message="Simulated release error"),),
+        cleanup_issues=(
+            CleanupIssue(stage="release_hold", code="TT-010", message="Simulated release error"),
+        ),
     )
     # Act
     rel_dir = writer.write(record, EvidencePolicy(retention="always"))
@@ -301,7 +312,9 @@ def test_evidence_write_failure_preserves_primary_error_with_tt126(tmp_path: Pat
     assert record.result.status == "failed"
     assert record.primary_code == "TT-130"
     assert record.primary_class == "TransportError"
-    issues = [i for i in record.result.cleanup_issues if i.stage == "evidence" and i.code == "TT-126"]
+    issues = [
+        i for i in record.result.cleanup_issues if i.stage == "evidence" and i.code == "TT-126"
+    ]
     assert len(issues) == 1
     assert "Simulated storage write failure" in issues[0].message
 
@@ -319,7 +332,9 @@ def test_retention_off_failed_run_leaves_no_directory(tmp_path: Path) -> None:
     res = writer.write(record, EvidencePolicy(retention="off"))
     # Assert
     assert res is None
-    assert (tmp_path / "runs" / "run_off_fail_001" / "observations" / "op_0001.png").exists() is False
+    assert (
+        tmp_path / "runs" / "run_off_fail_001" / "observations" / "op_0001.png"
+    ).exists() is False
     assert (tmp_path / "runs" / "run_off_fail_001" / "manifest.json").exists() is False
     run_dir = tmp_path / "runs" / "run_off_fail_001"
     leftover_files = [p for p in run_dir.rglob("*") if p.is_file()] if run_dir.exists() else []
