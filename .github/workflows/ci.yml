@@ -1,0 +1,26 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  ci:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install Poetry
+        run: pipx install poetry==1.8.3
+      - name: Install dependencies
+        run: poetry install --no-interaction
+      - name: Lint (ruff check)
+        run: poetry run ruff check .
+      - name: Format check (ruff format)
+        run: poetry run ruff format --check .
+      - name: Type check (mypy)
+        run: poetry run mypy src/taketurn
+      - name: Tests (pytest headless)
+        run: poetry run pytest tests/ -q -m "not gui and not windows and not linux and not d3d and not contract"
