@@ -21,6 +21,12 @@ from tests.gate.sprint2_registry import (
     collect_sprint2_nodeids,
     verify_sprint2_modules_present,
 )
+from tests.gate.sprint3_registry import (
+    SPRINT_3_MODULES,
+    check_sprint3_modules_present,
+    collect_sprint3_nodeids,
+    verify_sprint3_modules_present,
+)
 from tests.gate.summary_reconcile import (
     _GATE_ENV_VAR,
     _reconcile_full_suite,
@@ -44,4 +50,8 @@ __all__ = [
     "check_sprint2_modules_present",
     "collect_sprint2_nodeids",
     "verify_sprint2_modules_present",
+    "SPRINT_3_MODULES",
+    "check_sprint3_modules_present",
+    "collect_sprint3_nodeids",
+    "verify_sprint3_modules_present",
 ]

@@ -12,6 +12,11 @@ from tests.gate.sprint2_registry import (
     collect_sprint2_nodeids,
     verify_sprint2_modules_present,
 )
+from tests.gate.sprint3_registry import (
+    SPRINT_3_MODULES,
+    collect_sprint3_nodeids,
+    verify_sprint3_modules_present,
+)
 
 _GATE_ENV_VAR = "_TAKETURN_GATE_ACTIVE"
 
@@ -69,9 +74,13 @@ def _reconcile_full_suite(test_summary: dict[str, int] | None = None) -> None:
         return
     verify_no_deselection_in_process()
     verify_sprint2_modules_present(".")
+    verify_sprint3_modules_present(".")
     collected = collect_test_nodeids_in_process("tests/")
     total_collected = len(collected)
     assert total_collected > 0, "No tests collected!"
     grouped = collect_sprint2_nodeids(collected)
     for module in SPRINT_2_MODULES:
         assert len(grouped[module]) > 0, "Sprint 2 module not collected: " + module
+    grouped3 = collect_sprint3_nodeids(collected)
+    for module in SPRINT_3_MODULES:
+        assert len(grouped3[module]) > 0, "Sprint 3 module not collected: " + module
