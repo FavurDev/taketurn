@@ -125,7 +125,7 @@ def test_harness_imports_public_package_only() -> None:
             assert "taketurn.window.observer" not in module
             assert "taketurn.window.management" not in module
         if module.startswith("probes"):
-            assert module == "probes.spikes._contract", module
+            assert module in ("probes.spikes._contract", "probes.spikes._png_codec"), module
     # Assert: dynamic import is the single documented MEDIUM-005 exception
     dyn_targets = [
         c.args[0].value
