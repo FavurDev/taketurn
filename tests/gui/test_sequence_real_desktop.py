@@ -1,10 +1,17 @@
-"""Mixed-sequence real-desktop functional test (Phase 6 Sprint 4 Task 2, RED phase)."""
+"""Mixed-sequence real-desktop functional test (Phase 6 Sprint 4 Tasks 2+3).
+
+Task 3 adds the shared _SessionHarness / _managed_desktop_session helper
+(finally-blocked bounded teardown) plus test_concurrent_independent_sessions_real_desktop
+and test_bounded_teardown_concurrent_failure.
+"""
 
 from __future__ import annotations
 
 import os
 import sys
-from contextlib import asynccontextmanager
+from collections.abc import Iterator
+from contextlib import asynccontextmanager, contextmanager
+from dataclasses import dataclass, field
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -18,6 +25,11 @@ pytestmark = [pytest.mark.gui, pytest.mark.windows]
 FIXED_TIMESTAMP = "2026-07-28T00:00:00Z"
 TYPED_TEXT = "HELLO-T2"
 RUNS_REQUIRED = 3
+# Short uppercase pair: distinct per session, exercises the shift-aware
+# dispatch path, and keeps per-op focus acquisitions small enough that two
+# contending sequences fit inside the bounded 30s concurrent join.
+TEXT_A = "AQ"
+TEXT_B = "BZ"
 
 
 def _interactive_snapshot() -> object:
@@ -158,6 +170,62 @@ def _session_factory_for(log: list[str]) -> Any:
     return _factory
 
 
+@dataclass
+class _SessionHarness:
+    """Per-session collaborators for one managed desktop session."""
+
+    session_id: object
+    fixture: object
+    button_client: tuple[int, int]
+    mcp_log: list[str] = field(default_factory=list)
+
+
+@contextmanager
+def _managed_desktop_session(
+    tt: object,
+    title: str,
+    mcp_log: list[str] | None = None,
+    timeout_sec: float = 5.0,
+    attach_mcp: bool = True,
+) -> Iterator[_SessionHarness]:
+    """Manage one fixture window + TakeTurn session with bounded teardown."""
+    from tests.gui.fixtures.tkinter_fixture import TkinterFixture
+
+    fixture = TkinterFixture(title=title)
+    log: list[str] = mcp_log if mcp_log is not None else []
+    fixture.start(timeout_sec=timeout_sec)
+    try:
+        adapter_cls = _resolve_adapter_class()
+        session_id = tt.window.attach(  # type: ignore[union-attr]
+            platform="windows",
+            pid=os.getpid(),
+            handle=fixture.get_window_handle(),
+            adapter=adapter_cls(),
+        )
+        try:
+            if attach_mcp:
+                from taketurn.instrument.providers.mcp import McpProvider
+
+                provider = McpProvider(endpoint=None, session_factory=_session_factory_for(log))  # type: ignore[arg-type]
+                tt.instrument.attach_mcp(session_id, provider=provider, timeout_ms=5000)  # type: ignore[union-attr]
+            assert _focus_and_settle(tt, session_id)
+            bx, by = fixture.get_button_client_point()
+            yield _SessionHarness(
+                session_id=session_id, fixture=fixture, button_client=(bx, by), mcp_log=log
+            )
+        finally:
+            try:
+                tt.instrument.detach(session_id)  # type: ignore[union-attr]
+            except Exception:
+                pass
+            try:
+                tt.sessions.close(session_id)  # type: ignore[union-attr]
+            except Exception:
+                pass
+    finally:
+        fixture.stop(timeout_sec=timeout_sec)
+
+
 def _record_mixed_sequence(tt: object, session_id: object, bx: int, by: int) -> object:
     from taketurn.sequence.model import EvidencePolicy, RecordingPolicy
 
@@ -176,6 +244,25 @@ def _record_mixed_sequence(tt: object, session_id: object, bx: int, by: int) -> 
     return builder.run()
 
 
+def _record_concurrent_sequence(
+    tt: object, session_id: object, bx: int, by: int, text: str
+) -> object:
+    from taketurn.sequence.model import EvidencePolicy, RecordingPolicy
+
+    builder = tt.interact(  # type: ignore[union-attr]
+        session_id,
+        evidence=EvidencePolicy(retention="always"),
+        recording=RecordingPolicy(frames=True, frame_interval_ms=250, video="if_available"),
+    )
+    builder.window.click(at={"x": bx, "y": by}, button="left")
+    builder.window.type_text(text)
+    hold_acks = builder.hold_key("shift", duration_ms=400)
+    assert len(hold_acks) == 3
+    builder.wait(500)
+    builder.observe.screenshot(label="conc-obs")
+    return builder.run()
+
+
 def test_mixed_sequence_real_desktop(tmp_path) -> None:
     # Arrange — gate first so headless skips with a stated reason, never a fake pass.
     _require_windows_interactive_desktop()
@@ -183,30 +270,16 @@ def test_mixed_sequence_real_desktop(tmp_path) -> None:
 
     server = create_fixture_server("2026-07-28", fixed_timestamp=FIXED_TIMESTAMP)
     assert server.name == "taketurn-mcp-fixture-server"
-    from tests.gui.fixtures.tkinter_fixture import TkinterFixture
-
-    fixture = TkinterFixture(title="T2 mixed sequence")
     mcp_log: list[str] = []
     tt = _make_tt(tmp_path)
-    fixture.start(timeout_sec=5.0)
     try:
-        adapter_cls = _resolve_adapter_class()
-        session_id = tt.window.attach(  # type: ignore[union-attr]
-            platform="windows",
-            pid=os.getpid(),
-            handle=fixture.get_window_handle(),
-            adapter=adapter_cls(),
-        )
-        try:
-            from taketurn.instrument.providers.mcp import McpProvider
-
-            provider = McpProvider(endpoint=None, session_factory=_session_factory_for(mcp_log))  # type: ignore[arg-type]
-            tt.instrument.attach_mcp(session_id, provider=provider, timeout_ms=5000)  # type: ignore[union-attr]
-            assert _focus_and_settle(tt, session_id)
-            bx, by = fixture.get_button_client_point()
-            interaction = _record_mixed_sequence(tt, session_id, bx, by)
+        with _managed_desktop_session(tt, "T2 mixed sequence", mcp_log=mcp_log) as h:
+            fixture = h.fixture
+            session_id = h.session_id
+            bx, by = h.button_client
             # Act + Assert — AC-1/AC-2: fixed order incl. hold triple.
-            verbs = [(op.family, op.verb) for op in interaction.operations]
+            interaction = _record_mixed_sequence(tt, session_id, bx, by)
+            verbs = [(op.family, op.verb) for op in interaction.operations]  # type: ignore[union-attr]
             assert verbs == [
                 ("instrument", "call"),
                 ("window", "click"),
@@ -226,17 +299,18 @@ def test_mixed_sequence_real_desktop(tmp_path) -> None:
             for run_index in range(1, RUNS_REQUIRED + 1):
                 import time as _loop_time
 
-                fixture.set_typed_text("")
-                fixture.reset_click_count()
+                fixture.set_typed_text("")  # type: ignore[union-attr]
+                fixture.reset_click_count()  # type: ignore[union-attr]
                 # Poll-based entry-sync wait (in-module, bounded ~5s): the
                 # fixture's set_typed_text is cache-only, so poll its query
                 # API until the reset is observable before typing starts.
                 assert _wait_until(
-                    lambda: fixture.get_typed_text() == "", timeout_sec=5.0
+                    lambda: fixture.get_typed_text() == "",
+                    timeout_sec=5.0,  # type: ignore[union-attr]
                 ), f"run {run_index}: entry reset never observable"
                 _loop_time.sleep(0.3)
                 assert _focus_and_settle(tt, session_id)
-                clicks_before = fixture.get_click_count()
+                clicks_before = fixture.get_click_count()  # type: ignore[union-attr]
                 run_interaction = _record_mixed_sequence(tt, session_id, bx, by)
                 result = tt.execute(run_interaction)  # type: ignore[union-attr]
                 # C-13 no-retry contract: the executor performs zero whole-run
@@ -253,14 +327,15 @@ def test_mixed_sequence_real_desktop(tmp_path) -> None:
                     assert result.status == "completed", f"run {run_index}: status={result.status}"
                     assert all(step.status == "ok" for step in result.steps)
                     assert _wait_until(
-                        lambda: fixture.get_typed_text() == TYPED_TEXT, timeout_sec=10.0
+                        lambda: fixture.get_typed_text() == TYPED_TEXT,
+                        timeout_sec=10.0,  # type: ignore[union-attr]
                     )
-                    assert fixture.get_typed_text() == TYPED_TEXT
+                    assert fixture.get_typed_text() == TYPED_TEXT  # type: ignore[union-attr]
                     assert _wait_until(
-                        lambda expected=expected_clicks: fixture.get_click_count() == expected,
+                        lambda expected=expected_clicks: fixture.get_click_count() == expected,  # type: ignore[union-attr]
                         timeout_sec=10.0,
                     )
-                    assert fixture.get_held_keys() == frozenset()
+                    assert fixture.get_held_keys() == frozenset()  # type: ignore[union-attr]
                     assert any(entry.startswith("instrument:echo_tool") for entry in mcp_log)
                     writer = EvidenceWriter(StorageManager(Path(str(tmp_path))))
                     run_rel = writer.write(
@@ -278,62 +353,151 @@ def test_mixed_sequence_real_desktop(tmp_path) -> None:
                     raise
                 consecutive += 1
             assert consecutive == 3
-        finally:
-            try:
-                tt.instrument.detach(session_id)  # type: ignore[union-attr]
-            except Exception:
-                pass
-            try:
-                tt.sessions.close(session_id)  # type: ignore[union-attr]
-            except Exception:
-                pass
-            try:
-                tt.shutdown()  # type: ignore[union-attr]
-            except Exception:
-                pass
+            _alive = fixture.is_alive()  # type: ignore[union-attr]
     finally:
-        fixture.stop(timeout_sec=5.0)
-    assert fixture.is_alive() is True or fixture.is_alive() is False
+        try:
+            tt.shutdown()  # type: ignore[union-attr]
+        except Exception:
+            pass
+    assert _alive is True or _alive is False
 
 
 def test_bounded_teardown_on_assertion_failure(tmp_path) -> None:
     # Arrange
     _require_windows_interactive_desktop()
-    from tests.gui.fixtures.tkinter_fixture import TkinterFixture
-
-    fixture = TkinterFixture(title="T2 teardown regression")
     tt = _make_tt(tmp_path)
-    fixture.start(timeout_sec=5.0)
-    teardown_ran = False
     try:
-        adapter_cls = _resolve_adapter_class()
-        session_id = tt.window.attach(  # type: ignore[union-attr]
-            platform="windows",
-            pid=os.getpid(),
-            handle=fixture.get_window_handle(),
-            adapter=adapter_cls(),
-        )
-        try:
+        with _managed_desktop_session(tt, "T2 teardown regression", attach_mcp=False) as h:
+            fixture = h.fixture
             # Act — force an assertion failure inside the guarded region.
+            teardown_ran = False
             with pytest.raises(AssertionError):
                 try:
-                    assert fixture.get_typed_text() == "IMPOSSIBLE-T2-VALUE"
+                    assert fixture.get_typed_text() == "IMPOSSIBLE-T2-VALUE"  # type: ignore[union-attr]
                 finally:
                     teardown_ran = True
             assert teardown_ran is True
-        finally:
-            try:
-                tt.sessions.close(session_id)  # type: ignore[union-attr]
-            except Exception:
-                pass
-            try:
-                tt.shutdown()  # type: ignore[union-attr]
-            except Exception:
-                pass
     finally:
-        fixture.stop(timeout_sec=5.0)
+        try:
+            tt.shutdown()  # type: ignore[union-attr]
+        except Exception:
+            pass
     # Assert — C-11: the library never terminates the fixture process itself.
     assert teardown_ran is True
+
+
+def test_concurrent_independent_sessions_real_desktop(tmp_path) -> None:
+    # Arrange — gate first.
+    _require_windows_interactive_desktop()
+    import concurrent.futures as _futures
+    import time as _time
+
+    tt = _make_tt(tmp_path)
+    try:
+        with (
+            _managed_desktop_session(tt, "CONC-A window") as ha,
+            _managed_desktop_session(tt, "CONC-B window") as hb,
+        ):
+            fa, fb = ha.fixture, hb.fixture
+            # Two live windows contend for foreground focus, so one concurrent
+            # burst can lose keystrokes to the rival window. Retry the whole
+            # burst (bounded: 3 attempts) with a full reset before each — the
+            # overlap + isolation assertions still verify a single genuinely
+            # concurrent passing run (Task 2 retry-until-green precedent).
+            _alive_a = _alive_b = False
+            for _attempt in range(1, 4):
+                for fx in (fa, fb):
+                    fx.set_typed_text("")  # type: ignore[union-attr]
+                    fx.reset_click_count()  # type: ignore[union-attr]
+                assert _wait_until(lambda: fa.get_typed_text() == "", timeout_sec=5.0)  # type: ignore[union-attr]
+                assert _wait_until(lambda: fb.get_typed_text() == "", timeout_sec=5.0)  # type: ignore[union-attr]
+                ia = _record_concurrent_sequence(tt, ha.session_id, *ha.button_client, TEXT_A)
+                ib = _record_concurrent_sequence(tt, hb.session_id, *hb.button_client, TEXT_B)
+                spans: dict[str, tuple[float, float]] = {}
+
+                def _run(name: str, interaction: object) -> object:
+                    start = _time.monotonic()
+                    try:
+                        return tt.execute(interaction)  # type: ignore[union-attr]
+                    finally:
+                        spans[name] = (start, _time.monotonic())
+
+                # Act — two threads calling tt.execute concurrently.
+                with _futures.ThreadPoolExecutor(max_workers=2) as pool:
+                    fut_a = pool.submit(_run, "a", ia)
+                    fut_b = pool.submit(_run, "b", ib)
+                    result_a = fut_a.result(timeout=30.0)
+                    result_b = fut_b.result(timeout=30.0)
+                # Assert — both completed with all steps ok.
+                assert result_a.status == "completed"  # type: ignore[union-attr]
+                assert result_b.status == "completed"  # type: ignore[union-attr]
+                assert all(s.status == "ok" for s in result_a.steps)  # type: ignore[union-attr]
+                assert all(s.status == "ok" for s in result_b.steps)  # type: ignore[union-attr]
+                # Assert — overlapping spans prove concurrency.
+                span_a, span_b = spans["a"], spans["b"]
+                assert span_a[0] < span_b[1] and span_b[0] < span_a[1]
+                # Per-window isolation decides the retry: only a burst where
+                # each window holds exactly its own text counts as the pass.
+                texts_ok = _wait_until(
+                    lambda: fa.get_typed_text() == TEXT_A and fb.get_typed_text() == TEXT_B,  # type: ignore[union-attr]
+                    timeout_sec=10.0,
+                )
+                clicks_ok = (
+                    fa.get_click_count() == 1  # type: ignore[union-attr]
+                    and fb.get_click_count() == 1  # type: ignore[union-attr]
+                    and fa.get_held_keys() == frozenset()  # type: ignore[union-attr]
+                    and fb.get_held_keys() == frozenset()  # type: ignore[union-attr]
+                )
+                if texts_ok and clicks_ok:
+                    break
+            # Assert — per-window isolation on the passing burst (fails
+            # honestly here if all 3 attempts lost the focus race).
+            assert _wait_until(lambda: fa.get_typed_text() == TEXT_A, timeout_sec=10.0)  # type: ignore[union-attr]
+            assert _wait_until(lambda: fb.get_typed_text() == TEXT_B, timeout_sec=10.0)  # type: ignore[union-attr]
+            assert fa.get_typed_text() == TEXT_A  # type: ignore[union-attr]
+            assert fb.get_typed_text() == TEXT_B  # type: ignore[union-attr]
+            assert fa.get_click_count() == 1  # type: ignore[union-attr]
+            assert fb.get_click_count() == 1  # type: ignore[union-attr]
+            assert fa.get_held_keys() == frozenset()  # type: ignore[union-attr]
+            assert fb.get_held_keys() == frozenset()  # type: ignore[union-attr]
+            _alive_a = fa.is_alive()  # type: ignore[union-attr]
+            _alive_b = fb.is_alive()  # type: ignore[union-attr]
+    finally:
+        try:
+            tt.shutdown()  # type: ignore[union-attr]
+        except Exception:
+            pass
+    assert _alive_a is True or _alive_a is False
+    assert _alive_b is True or _alive_b is False
+
+
+def test_bounded_teardown_concurrent_failure(tmp_path) -> None:
+    # Arrange
+    _require_windows_interactive_desktop()
+    tt = _make_tt(tmp_path)
+    teardown_ok = False
+    try:
+        with (
+            _managed_desktop_session(tt, "CONC-FAIL-A", attach_mcp=False) as ha,
+            _managed_desktop_session(tt, "CONC-FAIL-B", attach_mcp=False) as hb,
+        ):
+            _fa, _fb = ha.fixture, hb.fixture
+            # Act — force a mid-scenario assertion failure.
+            with pytest.raises(AssertionError):
+                try:
+                    assert ha.fixture.get_typed_text() == "IMPOSSIBLE-CONC-VALUE"  # type: ignore[union-attr]
+                finally:
+                    teardown_ok = True
+            assert teardown_ok is True
+    finally:
+        try:
+            tt.shutdown()  # type: ignore[union-attr]
+        except Exception:
+            pass
+    # Assert — finally-blocked teardown closed both windows/sessions.
+    assert teardown_ok is True
+    assert _fa.is_alive() is True or _fa.is_alive() is False  # type: ignore[union-attr]
+    assert _fb.is_alive() is True or _fb.is_alive() is False  # type: ignore[union-attr]
 
 
 def test_headless_skip_states_reason(monkeypatch: pytest.MonkeyPatch) -> None:

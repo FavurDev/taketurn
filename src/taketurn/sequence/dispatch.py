@@ -146,6 +146,12 @@ class OperationDispatcher:
                 ctx.session_id, "type_text", dict(op.args), None
             )
             return DispatchOutcome(value=_as_json_value(result))
+        # Type narrowing only: needs_shift true implies text is str; assert
+        # narrows JsonValue|None to str for the shift-expansion below.
+        # IMPLEMENTATION DECISION: assert over cast. Rationale: zero runtime
+        # change in practice (unreachable for non-str), fails loudly if
+        # invariant ever violated. Alternatives: cast() (silent), typed local.
+        assert isinstance(text, str)
         length = 0
         index = 0
         while index < len(text):
