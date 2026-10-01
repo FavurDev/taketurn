@@ -18,6 +18,7 @@ from unittest import mock
 import pytest
 
 from probes.spikes.spike_b_page_server import (
+    DEFAULT_CSP,
     ConditionServer,
     ConditionType,
     ThreeConditionHarness,
@@ -306,3 +307,90 @@ def test_https_missing_cert_honest_limited_failure() -> None:
     with pytest.raises(FileNotFoundError, match="nonexistent.pem"):
         server.start()
     # Assert (via pytest.raises match)
+
+def test_html_contains_lang_attribute() -> None:
+    # Arrange
+    ws_url = "ws://127.0.0.1:8765/"
+    # Act
+    result_html = generate_page_html(ws_url)
+    # Assert
+    assert '<html lang="en">' in result_html
+
+
+def test_html_contains_skip_link_and_main_landmark() -> None:
+    # Arrange
+    ws_url = "ws://127.0.0.1:8765/"
+    # Act
+    result_html = generate_page_html(ws_url)
+    # Assert
+    assert '<a href="#main-content" class="skip-link">Skip to main content</a>' in result_html
+    assert '<main id="main-content">' in result_html
+    assert "</main>" in result_html
+    skip_idx = result_html.index('<a href="#main-content"')
+    main_idx = result_html.index('<main id="main-content">')
+    end_idx = result_html.index("</main>")
+    assert skip_idx < main_idx
+    for marker in ("<h1>", "<p>Dial target:", '<pre id="log"'):
+        marker_idx = result_html.index(marker)
+        assert main_idx < marker_idx < end_idx, f"{marker} not inside main landmark"
+
+
+def test_html_log_has_aria_live_polite_status() -> None:
+    # Arrange
+    ws_url = "ws://127.0.0.1:8765/"
+    # Act
+    result_html = generate_page_html(ws_url)
+    # Assert
+    assert 'role="status"' in result_html
+    assert 'aria-live="polite"' in result_html
+    assert '<pre id="log" role="status" aria-live="polite"></pre>' in result_html
+
+
+def test_html_contains_focus_visible_contrast_css() -> None:
+    # Arrange
+    ws_url = "ws://127.0.0.1:8765/"
+    # Act
+    result_html = generate_page_html(ws_url)
+    # Assert
+    assert "<style>" in result_html
+    assert "</style>" in result_html
+    assert ":focus-visible" in result_html
+    assert "#005a9c" in result_html
+    assert ".skip-link:focus" in result_html
+    assert "position: static" in result_html
+    assert "#111111" in result_html or "#222222" in result_html
+
+
+def test_default_csp_includes_style_src_unsafe_inline() -> None:
+    # Arrange
+    csp = DEFAULT_CSP
+    # Act
+    _ = csp
+    # Assert
+    assert "style-src 'unsafe-inline'" in csp
+    assert "connect-src 'none'" in csp
+    assert "default-src 'self'" in csp
+
+
+def test_html_generation_rejects_hostile_ws_url() -> None:
+    # Arrange
+    hostile = [
+        'ws://127.0.0.1:8765/"<script>',
+        "http://127.0.0.1",
+        "ws://127.0.0.1\n",
+        "ws://127.0.0.1/ ",
+    ]
+    benign = "ws://127.0.0.1:8765/"
+    # Act
+    results = []
+    for payload in hostile:
+        try:
+            generate_page_html(payload)
+            results.append(False)
+        except ValueError:
+            results.append(True)
+    benign_html = generate_page_html(benign)
+    # Assert
+    assert all(results), "hostile payload must raise ValueError"
+    assert benign in benign_html or "ws://127.0.0.1:8765/" in benign_html
+    assert "var target_ws_url" in benign_html

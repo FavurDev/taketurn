@@ -30,7 +30,9 @@ from pathlib import Path
 
 __test__ = False
 
-DEFAULT_CSP = "default-src 'self'; connect-src 'none'; script-src 'unsafe-inline'"
+DEFAULT_CSP = (
+    "default-src 'self'; connect-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'"
+)
 _LOOPBACK = "127.0.0.1"
 
 
@@ -72,14 +74,31 @@ def generate_page_html(ws_url: str) -> str:
     # Alternatives: percent-encoding rewrite (changes URL semantics); allowlist regex (equivalent).
     escaped_paragraph = html.escape(ws_url, quote=True)
     js_literal = json.dumps(ws_url)
+    css_rules = (
+        "body { font-family: system-ui, -apple-system, sans-serif; background: #ffffff; color: #111111; margin: 0; padding: 0; line-height: 1.5; }\n"
+        ".skip-link { position: absolute; top: -9999px; left: -9999px; background: #000000; color: #ffffff; padding: 8px 16px; font-weight: bold; text-decoration: none; z-index: 1000; border-radius: 4px; }\n"
+        ".skip-link:focus, .skip-link:focus-visible { position: static; top: auto; left: auto; outline: 3px solid #005a9c; outline-offset: 2px; }\n"
+        ":focus-visible { outline: 3px solid #005a9c; outline-offset: 2px; }\n"
+        "main { display: block; max-width: 800px; margin: 24px auto; padding: 0 16px; }\n"
+        "h1 { font-size: 1.75rem; color: #111111; margin-top: 0; }\n"
+        "p { font-size: 1rem; color: #222222; }\n"
+        "pre#log { background: #f8f9fa; color: #212529; border: 1px solid #dee2e6; border-radius: 4px; padding: 12px; min-height: 120px; font-family: monospace; font-size: 0.9rem; white-space: pre-wrap; word-break: break-all; }\n"
+    )
     return (
         "<!DOCTYPE html>\n"
-        "<html>\n"
-        "<head><title>TakeTurn TTIC Outbound Probe</title></head>\n"
+        '<html lang="en">\n'
+        "<head>\n"
+        '<meta charset="utf-8">\n'
+        "<title>TakeTurn TTIC Outbound Probe</title>\n"
+        "<style>\n" + css_rules + "</style>\n"
+        "</head>\n"
         "<body>\n"
+        '<a href="#main-content" class="skip-link">Skip to main content</a>\n'
+        '<main id="main-content">\n'
         "<h1>TakeTurn TTIC Transport Spike</h1>\n"
         f"<p>Dial target: {escaped_paragraph}</p>\n"
-        '<pre id="log"></pre>\n'
+        '<pre id="log" role="status" aria-live="polite"></pre>\n'
+        "</main>\n"
         "<script>\n"
         f"var target_ws_url = {js_literal};\n"
         "function log_msg(m) { document.getElementById('log').textContent += m + '\\n'; console.log(m); }\n"

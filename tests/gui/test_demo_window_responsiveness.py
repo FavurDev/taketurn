@@ -111,3 +111,28 @@ def test_direct3d_fixture_bounded_stop_timeout() -> None:
     # Assert
     assert fixture.is_alive() is False
     assert elapsed < 3.0
+
+def test_workflow_5_builds_interactive_widgets() -> None:
+    # Arrange
+    _require_windows_interactive_desktop()
+    import tkinter
+
+    from examples import workflow_5_window
+
+    root = tkinter.Tk()
+    try:
+        # Act
+        entry, btn, status = workflow_5_window._build_demo_ui(root)
+        btn.invoke()
+        workflow_5_window.pump_events(root, duration_sec=0.05)
+        # Assert
+        assert isinstance(entry, tkinter.Entry)
+        assert isinstance(btn, tkinter.Button)
+        assert isinstance(status, tkinter.Label)
+        assert btn.cget("text") == "Primary Action"
+        assert "Primary Button Clicked" in status.cget("text")
+    finally:
+        try:
+            root.destroy()
+        except Exception:
+            pass
