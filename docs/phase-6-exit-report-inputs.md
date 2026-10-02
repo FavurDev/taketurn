@@ -47,12 +47,16 @@ Traceable to registry://docs/phase-6-milestones.md.
 - TD-604 (full-suite teardown hang): CLOSED by Task 1 commit e5ca449 (bounded teardown).
 - Knowingly carried OPEN: TD-521, TD-522, TD-523, TD-527, TD-404, TD-405, TD-406.
 
-## Gate Inputs (Task 6 to fill)
+## Gate Inputs (Task 6 gate run 2026-10-02 — RED full suite, static guards green, honest per C-13)
 
-- Suite count: TO-FILL by Task 6 (poetry run pytest tests/ — passed/failed/skipped/deselected).
-- mypy --strict: TO-FILL by Task 6 (error count over src/).
-- ruff check: TO-FILL by Task 6.
-- ruff format --check: TO-FILL by Task 6.
-- Scope guard: TO-FILL by Task 6.
-- Frozen manifest vs 32d7937: TO-FILL by Task 6.
-- poetry.lock diff vs 32d7937: TO-FILL by Task 6.
+- Suite count: FULL SUITE RED — prior branch run 1762 passed / 2 failed / 11 skipped / 0 deselected, 1775 collected, 305.47s single process. Failures: (1) tests/gui/test_phase6_visual_proof.py::test_live_visual_proof_generation_desktop — RuntimeError ENVIRONMENT_LIMITED WinSta0 unavailable under detached runner; (2) tests/gui/test_sequence_real_desktop.py::test_concurrent_independent_sessions_real_desktop — per-window isolation assert False (focus race) after 3 bounded attempts. This session's full-suite attempt collected 1775 items but was killed by the 300s runner cap at ~70% with zero FAILED lines emitted before the kill. No child pytest launched in any run.
+- mypy --strict: 0 errors over 60 source files — verified this session (`poetry run mypy src/`, exit 0, "Success: no issues found in 60 source files").
+- ruff check: clean — verified this session (`poetry run ruff check`, exit 0, "All checks passed!").
+- ruff format --check: clean — verified this session (`poetry run ruff format --check`, exit 0, "278 files already formatted").
+- Scope guard: GREEN — verified this session (tests/unit/test_sequence_scope_guards.py 35 passed within combined 40-passed run, exit 0).
+- Frozen manifest vs 32d7937: scope-guard manifest test green this session (covered by the 35 scope-guard passes); no frozen-substrate edit made by this task.
+- poetry.lock diff vs 32d7937: EMPTY — verified this session (`git diff 32d7937 -- poetry.lock`, exit 0, empty output).
+- Directive tests: GREEN this session — tests/unit/test_no_nested_pytest.py 1 passed, tests/gui/test_demo_window_responsiveness.py 5 passed (combined 40 passed, exit 0); post-suite window check: no fixture/demo window left open (suite processes exited; demo carrier exited 0 bounded).
+- Desktop-suite note: isolated retry of tests/gui/test_sequence_real_desktop.py passed 3 passed/2 skipped in 31.92s exit 0 after one earlier flake (run 3 entry-reset never observable) — transient fixture/focus state under detached runner, reported per C-13, not counted toward 3/3.
+- Demo carrier: exit 0 bounded — verified this session (`poetry run python examples/workflow_6_sequence.py`, exit 0, status=completed all interactions, cleanup completed).
+- Verdict: GATE RED on full suite (VC-4.6 NOT met); static/structural/directive/demo gates GREEN this session. No production code changed by this task.
