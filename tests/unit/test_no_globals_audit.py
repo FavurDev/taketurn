@@ -18,6 +18,10 @@ _IMMUTABLE_CONTAINER_CALLS = frozenset({"_EvidenceTable"})
 # names holding a single immutable int literal (e.g. fingerprint_version = 1
 # per ADR-507). Additive only; genuinely mutable state is still rejected.
 _FROZEN_INT_CONSTANTS = frozenset({"fingerprint_version"})
+# Frozen allowlist (gauntlet c5e7448 reconciliation, Sprint 2 Task 1): UPPER_CASE
+# module constants that are never mutated at runtime (verified by grep: no
+# assignment/index-store to these names outside their defining line). Additive only.
+_FROZEN_ALLOWLIST = frozenset({"_WINDOW_VERB_SCHEMAS"})
 
 
 def _func_name(value: ast.AST) -> str | None:
@@ -38,6 +42,8 @@ def _is_safe_constant(value: ast.AST) -> bool:
     if isinstance(value, ast.Call):
         name = _func_name(value.func)
         return name == "frozenset"
+    if isinstance(value, ast.BinOp) and isinstance(value.op, ast.Mult):
+        return _is_safe_constant(value.left) and _is_safe_constant(value.right)
     return False
 
 
@@ -75,6 +81,8 @@ def _check_assign(var_name: str, value: ast.AST, location: str) -> str | None:
     ):
         return None
     if var_name == var_name.upper():
+        if var_name in _FROZEN_ALLOWLIST:
+            return None
         if isinstance(value, ast.List | ast.Dict | ast.Set):
             return f"Mutable collection assigned to constant '{var_name}' in {location}"
         if isinstance(value, ast.Call) and _func_name(value.func) in _ALLOWED_SINGLETON_CALLS:

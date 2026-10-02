@@ -79,7 +79,8 @@
     },
     {
       "path": "src/taketurn/window/adapters/windows_capture.py",
-      "sha256": "dcc0ad80b286ca2f6dbc1dca3ac75351a458b9dd0e9defedee908b19899219ea"
+      "sha256": "0df05df25aed4a2f154aa94a93b04164a49c4934b281adf021f64f5c6ebe64b7",
+      "reason": "Gauntlet 4a3c800c fix round 2 (code review): BitBlt substantive gating so blank BitBlt cannot shadow legacy buffer, _try_printwindow helper dedup, early-exit substantive scan (authorized frozen-substrate exception)"
     },
     {
       "path": "src/taketurn/window/adapters/windows_enumeration.py",
@@ -103,7 +104,8 @@
     },
     {
       "path": "src/taketurn/window/held_input.py",
-      "sha256": "e4ceca7f0ae2030cac778a4691d98cf25c404643e52e53aa6bba081bfebe147e"
+      "sha256": "5843e406cf303d7d6b5ebb0adc10465515f5a593b71c54ce1a3f6c0e4d0c7a2f",
+      "reason": "Phase 7 Sprint 1 Task 3: release_code/active_for single owner (TD-GP6-3 single owner)"
     },
     {
       "path": "src/taketurn/window/management.py",

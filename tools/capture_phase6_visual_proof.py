@@ -34,8 +34,72 @@ _PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 _T2_TYPED_TEXT = "HELLO-T2"
 
 
+def _paeth_predictor(a: int, b: int, c: int) -> int:
+    """Return the RFC 2083 Paeth predictor for three neighboring bytes."""
+    p = a + b - c
+    pa = abs(p - a)
+    pb = abs(p - b)
+    pc = abs(p - c)
+    if pa <= pb and pa <= pc:
+        return a
+    if pb <= pc:
+        return b
+    return c
+
+
+def _unfilter_scanlines(raw: bytes, width: int, height: int, bytes_per_pixel: int) -> bytes:
+    """Reverse PNG per-row filters (None/Sub/Up/Average/Paeth) per RFC 2083.
+
+    Args:
+        raw: Decompressed IDAT bytes including per-row filter bytes.
+        width: Image width in pixels.
+        height: Image height in pixels.
+        bytes_per_pixel: Bytes per pixel (3 for RGB, 4 for RGBA).
+
+    Returns:
+        Reconstructed pixel bytes without filter bytes.
+
+    Raises:
+        ValueError: On unknown filter type or length mismatch.
+    """
+    stride = 1 + width * bytes_per_pixel
+    if len(raw) != stride * height:
+        raise ValueError("IDAT scanline length mismatch")
+    out = bytearray(width * bytes_per_pixel * height)
+    prev = bytearray(width * bytes_per_pixel)
+    for y in range(height):
+        row_start = y * stride
+        ftype = raw[row_start]
+        if ftype > 4:
+            raise ValueError(f"Unsupported PNG filter type: {ftype}")
+        filt = raw[row_start + 1 : row_start + stride]
+        recon = bytearray(width * bytes_per_pixel)
+        for i in range(len(recon)):
+            f = filt[i]
+            a = recon[i - bytes_per_pixel] if i >= bytes_per_pixel else 0
+            b = prev[i]
+            c = prev[i - bytes_per_pixel] if i >= bytes_per_pixel else 0
+            if ftype == 0:
+                val = f
+            elif ftype == 1:
+                val = (f + a) & 0xFF
+            elif ftype == 2:
+                val = (f + b) & 0xFF
+            elif ftype == 3:
+                val = (f + ((a + b) >> 1)) & 0xFF
+            else:
+                val = (f + _paeth_predictor(a, b, c)) & 0xFF
+            recon[i] = val
+        out[y * width * bytes_per_pixel : (y + 1) * width * bytes_per_pixel] = recon
+        prev = recon
+    return bytes(out)
+
+
 def validate_png_bytes(png_bytes: bytes) -> tuple[int, int]:
     """Validate PNG signature, IHDR dimensions, and non-blank IDAT payload.
+
+    Scanline rows are unfiltered per RFC 2083 (filter types 0-4) before
+    variance and lit-ratio computation.
 
     Args:
         png_bytes: Complete PNG file bytes.
@@ -45,8 +109,9 @@ def validate_png_bytes(png_bytes: bytes) -> tuple[int, int]:
 
     Raises:
         ValueError: If the payload is too small, has a bad signature, has a
-            non-IHDR first chunk, non-positive dimensions, or an
-            un-decompressible/all-zero IDAT stream.
+            non-IHDR first chunk, non-positive dimensions, an unsupported
+            bit depth or color type, or a uniform/under-illuminated IDAT
+            stream.
     """
     if len(png_bytes) < 8:
         raise ValueError("Payload too small for PNG")
@@ -64,6 +129,8 @@ def validate_png_bytes(png_bytes: bytes) -> tuple[int, int]:
     width, height, _bit_depth, _color_type = struct.unpack(">IIBB", png_bytes[pos + 8 : pos + 18])
     if width <= 0 or height <= 0:
         raise ValueError("Invalid dimensions in IHDR")
+    if _bit_depth != 8 or _color_type not in (2, 6):
+        raise ValueError("Unsupported PNG format: bit_depth must be 8 and color_type RGB/RGBA")
     pos += 12 + length
     idat = bytearray()
     while pos + 8 <= len(png_bytes):
@@ -81,8 +148,30 @@ def validate_png_bytes(png_bytes: bytes) -> tuple[int, int]:
         pixels = zlib.decompress(bytes(idat))
     except zlib.error as exc:
         raise ValueError(f"IDAT stream does not decompress: {exc}") from exc
-    if not any(b != 0 for b in pixels):
-        raise ValueError("Blank/zero image payload")
+    bytes_per_pixel = 4 if _color_type == 6 else 3
+    recon = _unfilter_scanlines(pixels, width, height, bytes_per_pixel)
+    first_rgb: tuple[int, int, int] | None = None
+    has_variance = False
+    lit_count = 0
+    total_pixels = width * height
+    for y in range(height):
+        row_start = y * width * bytes_per_pixel
+        for x in range(width):
+            px = row_start + x * bytes_per_pixel
+            r = recon[px + 0]
+            g = recon[px + 1]
+            b = recon[px + 2]
+            rgb = (r, g, b)
+            if first_rgb is None:
+                first_rgb = rgb
+            elif not has_variance and rgb != first_rgb:
+                has_variance = True
+            if r > 5 or g > 5 or b > 5:
+                lit_count += 1
+    if not has_variance:
+        raise ValueError("Uniform-color image payload detected: frame is monochromatic")
+    if (lit_count / total_pixels) < 0.005:
+        raise ValueError("Under-illuminated frame detected: less than 0.5% lit pixels")
     return width, height
 
 

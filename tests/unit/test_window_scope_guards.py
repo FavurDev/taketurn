@@ -67,6 +67,9 @@ ALLOWED_NUMERIC_CONSTANTS = frozenset(
         -2,
         96.0,
         0.05,
+        # Gauntlet 4a3c800c capture defect fix: minimum lit-pixel ratio for
+        # _is_substantive_bgra decoded-pixel blank detection (0.5%).
+        0.005,
         2048,
         8193,
         32768,

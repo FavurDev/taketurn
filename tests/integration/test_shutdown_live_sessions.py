@@ -20,7 +20,9 @@ from tests.fixtures.fake_target import FakeTarget
 from tests.fixtures.manual_clock import ManualClock
 
 
-def test_shutdown_live_session_mid_sequence_releases_key_once_within_bound(tmp_path: object) -> None:
+def test_shutdown_live_session_mid_sequence_releases_key_once_within_bound(
+    tmp_path: object,
+) -> None:
     # Arrange
     clock = ManualClock()
     target = FakeTarget()

@@ -345,13 +345,14 @@ class TestHoldCompensatorUnderLock:
         seen: dict[str, object] = {}
         orig_dispatch = executor._dispatcher.dispatch
         orig_register = executor._register_compensation
-        captured: dict[str, HoldCompensator] = {}
+        captured: dict[str, Any] = {}
 
-        def tracking_register(
+        async def tracking_register(
             op: Operation, compensator: HoldCompensator, session_id: SessionId
-        ) -> None:
+        ) -> object:
             captured["compensator"] = compensator
-            orig_register(op, compensator, session_id)
+            captured["session_id"] = session_id
+            return await orig_register(op, compensator, session_id)
 
         executor._register_compensation = tracking_register  # type: ignore[method-assign]
 
@@ -359,8 +360,10 @@ class TestHoldCompensatorUnderLock:
             if op.verb == "key_down":
                 seen["verb"] = op.verb
                 comp = captured.get("compensator")
-                assert comp is not None
-                assert comp.outstanding >= 1
+                assert isinstance(comp, HoldCompensator)
+                assert captured.get("session_id") == sid
+                tracker = comp._tracker_for(sid)
+                assert len(tracker.held()) >= 1
             return await orig_dispatch(op, ctx)
 
         executor._dispatcher.dispatch = spy  # type: ignore[method-assign]
