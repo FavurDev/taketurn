@@ -10,6 +10,9 @@ Pure in-memory mapping only; performs no filesystem or storage I/O.
 # narrowing makes most call-site ignores unused, but they document intentional Literal widening
 # at frozen-boundary constructors. Alternatives: strip all ignores (churn), cast() everywhere (noise).
 
+# CHANGELOG:
+# - Phase 7 Sprint 1 (T5, bf5ef8c, 2026-10-02): RunPackage v1 model + in-memory codec.
+
 from __future__ import annotations
 
 import re

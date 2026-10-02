@@ -6,6 +6,7 @@
 # - Phase 4 Sprint 3 Task 4: Added AC-7 selector-only discovery-and-attach path (55ea3a4).
 # - Phase 5 Sprint 1 Tasks 5-6: Wired tt.instrument namespace and paid facade debt
 #   (single adapter construction, loud TT-090 default-path refusal).
+# - Phase 7 Sprint 1 (T1, 03cb10c, 2026-10-02): TakeTurn.shutdown ordering rework + ShutdownReport.
 
 from __future__ import annotations
 
