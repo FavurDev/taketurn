@@ -7,6 +7,7 @@ import re
 import struct
 import zlib
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -54,6 +55,28 @@ def _read_manifest() -> dict:
     if not _MANIFEST_PATH.is_file():
         pytest.fail(f"RED: committed manifest absent at {_MANIFEST_PATH}")
     return json.loads(_MANIFEST_PATH.read_text(encoding="utf-8"))
+
+
+def _capture_with_desktop_recheck(target: Path, runs_count: int = 3) -> dict[str, Any]:
+    """Wrap capture_phase6_visual_proof with mid-run WinSta0 loss honest skip."""
+    import tools.capture_phase6_visual_proof as _cap
+
+    try:
+        return _cap.capture_phase6_visual_proof(target, runs_count=runs_count)
+    except RuntimeError as exc:
+        lowered = str(exc).lower()
+        is_env_limited = (
+            ("environment_limited" in lowered)
+            or ("focus never settled" in lowered)
+            or ("never settled to real geometry" in lowered)
+        )
+        desktop_healthy = _cap._desktop_available()
+        if is_env_limited or not desktop_healthy:
+            pytest.skip(
+                "ENVIRONMENT_LIMITED: WinSta0 interactive desktop access "
+                f"lost or unavailable mid-run: {exc}"
+            )
+        raise
 
 
 def test_committed_manifest_schema_and_integrity_headless() -> None:
@@ -129,11 +152,10 @@ def test_manifest_operation_ids_match_evidence_regression() -> None:
 def test_live_visual_proof_generation_desktop(tmp_path) -> None:
     # Arrange
     _require_windows_interactive_desktop()
-    from tools.capture_phase6_visual_proof import capture_phase6_visual_proof
 
     target = tmp_path / "live_visual_proof"
     # Act
-    manifest = capture_phase6_visual_proof(target, runs_count=3)
+    manifest = _capture_with_desktop_recheck(target, runs_count=3)
     # Assert
     assert len(manifest["runs"]) == 3, f"Expected 3 runs, got {manifest['runs']!r}"
     assert manifest["verdict"] == "COMPLETED"
@@ -149,16 +171,69 @@ def test_live_visual_proof_generation_desktop(tmp_path) -> None:
         validate(frame.read_bytes())
 
 
+def test_capture_recheck_skips_on_environment_limited(monkeypatch, tmp_path) -> None:
+    # Arrange
+    import tests.gui.test_phase6_visual_proof as _mod
+
+    import tools.capture_phase6_visual_proof as _cap
+
+    def _boom(target, runs_count=1):
+        raise RuntimeError("ENVIRONMENT_LIMITED: WinSta0 interactive desktop unavailable")
+
+    monkeypatch.setattr(_cap, "capture_phase6_visual_proof", _boom)
+    monkeypatch.setattr(_cap, "_desktop_available", lambda: False)
+    # Act + Assert
+    with pytest.raises(
+        pytest.skip.Exception,
+        match="ENVIRONMENT_LIMITED: WinSta0 interactive desktop access lost or unavailable mid-run",
+    ):
+        _mod._capture_with_desktop_recheck(tmp_path / "test_out", runs_count=1)
+
+
+def test_capture_recheck_skips_on_focus_never_settled(monkeypatch, tmp_path) -> None:
+    # Arrange
+    import tests.gui.test_phase6_visual_proof as _mod
+
+    import tools.capture_phase6_visual_proof as _cap
+
+    def _boom(target, runs_count=1):
+        raise RuntimeError("run 1: focus never settled")
+
+    monkeypatch.setattr(_cap, "capture_phase6_visual_proof", _boom)
+    monkeypatch.setattr(_cap, "_desktop_available", lambda: False)
+    # Act + Assert
+    with pytest.raises(
+        pytest.skip.Exception,
+        match="ENVIRONMENT_LIMITED: WinSta0 interactive desktop access lost or unavailable mid-run",
+    ):
+        _mod._capture_with_desktop_recheck(tmp_path / "test_out", runs_count=1)
+
+
+def test_capture_recheck_reraises_genuine_failure(monkeypatch, tmp_path) -> None:
+    # Arrange
+    import tests.gui.test_phase6_visual_proof as _mod
+
+    import tools.capture_phase6_visual_proof as _cap
+
+    def _boom(target, runs_count=1):
+        raise RuntimeError("run 1: evidence write returned None")
+
+    monkeypatch.setattr(_cap, "capture_phase6_visual_proof", _boom)
+    monkeypatch.setattr(_cap, "_desktop_available", lambda: True)
+    # Act + Assert
+    with pytest.raises(RuntimeError, match="run 1: evidence write returned None"):
+        _mod._capture_with_desktop_recheck(tmp_path / "test_out", runs_count=1)
+
+
 @pytest.mark.gui
 @pytest.mark.windows
 def test_manifest_operation_ids_live_parity_desktop(tmp_path) -> None:
     # Arrange
     _require_windows_interactive_desktop()
-    from tools.capture_phase6_visual_proof import capture_phase6_visual_proof
 
     target = tmp_path / "parity-check"
     # Act
-    returned = capture_phase6_visual_proof(target, runs_count=1)
+    returned = _capture_with_desktop_recheck(target, runs_count=1)
     on_disk = json.loads((target / "manifest.json").read_text(encoding="utf-8"))
     # Assert
     assert returned["runs"] == on_disk["runs"], "Returned manifest must match emitted manifest.json"

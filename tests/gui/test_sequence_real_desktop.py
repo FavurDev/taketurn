@@ -244,8 +244,14 @@ def _record_mixed_sequence(tt: object, session_id: object, bx: int, by: int) -> 
     return builder.run()
 
 
-def _record_concurrent_sequence(
-    tt: object, session_id: object, bx: int, by: int, text: str
+def _record_staged_concurrent_sequence(
+    tt: object,
+    session_id: object,
+    bx: int,
+    by: int,
+    text: str,
+    initial_delay_ms: int = 0,
+    trailing_delay_ms: int = 500,
 ) -> object:
     from taketurn.sequence.model import EvidencePolicy, RecordingPolicy
 
@@ -254,11 +260,14 @@ def _record_concurrent_sequence(
         evidence=EvidencePolicy(retention="always"),
         recording=RecordingPolicy(frames=True, frame_interval_ms=250, video="if_available"),
     )
+    if initial_delay_ms > 0:
+        builder.wait(initial_delay_ms)
     builder.window.click(at={"x": bx, "y": by}, button="left")
     builder.window.type_text(text)
     hold_acks = builder.hold_key("shift", duration_ms=400)
     assert len(hold_acks) == 3
-    builder.wait(500)
+    if trailing_delay_ms > 0:
+        builder.wait(trailing_delay_ms)
     builder.observe.screenshot(label="conc-obs")
     return builder.run()
 
@@ -411,8 +420,23 @@ def test_concurrent_independent_sessions_real_desktop(tmp_path) -> None:
                     fx.reset_click_count()  # type: ignore[union-attr]
                 assert _wait_until(lambda: fa.get_typed_text() == "", timeout_sec=5.0)  # type: ignore[union-attr]
                 assert _wait_until(lambda: fb.get_typed_text() == "", timeout_sec=5.0)  # type: ignore[union-attr]
-                ia = _record_concurrent_sequence(tt, ha.session_id, *ha.button_client, TEXT_A)
-                ib = _record_concurrent_sequence(tt, hb.session_id, *hb.button_client, TEXT_B)
+                _focus_and_settle(tt, ha.session_id, timeout_sec=5.0)
+                ia = _record_staged_concurrent_sequence(
+                    tt,
+                    ha.session_id,
+                    *ha.button_client,
+                    TEXT_A,
+                    initial_delay_ms=0,
+                    trailing_delay_ms=1000,
+                )
+                ib = _record_staged_concurrent_sequence(
+                    tt,
+                    hb.session_id,
+                    *hb.button_client,
+                    TEXT_B,
+                    initial_delay_ms=600,
+                    trailing_delay_ms=200,
+                )
                 spans: dict[str, tuple[float, float]] = {}
 
                 def _run(name: str, interaction: object) -> object:
@@ -498,6 +522,67 @@ def test_bounded_teardown_concurrent_failure(tmp_path) -> None:
     assert teardown_ok is True
     assert _fa.is_alive() is True or _fa.is_alive() is False  # type: ignore[union-attr]
     assert _fb.is_alive() is True or _fb.is_alive() is False  # type: ignore[union-attr]
+
+
+def test_record_staged_concurrent_sequence_operation_stream_headless() -> None:
+    # Arrange
+    import tests.gui.test_sequence_real_desktop as _mod
+
+    recorded: list[tuple[str, str, dict]] = []
+
+    class _Window:
+        def click(self, at: dict, button: str) -> None:
+            recorded.append(("window", "click", {"at": at, "button": button}))
+
+        def type_text(self, text: str) -> None:
+            recorded.append(("window", "type_text", {"text": text}))
+
+    class _Observe:
+        def screenshot(self, label: str) -> None:
+            recorded.append(("observe", "screenshot", {"label": label}))
+
+    class _Builder:
+        def __init__(self) -> None:
+            self.window = _Window()
+            self.observe = _Observe()
+
+        def wait(self, duration_ms: int) -> None:
+            recorded.append(("timing", "wait", {"duration_ms": duration_ms}))
+
+        def hold_key(self, key: str, duration_ms: int) -> list[str]:
+            recorded.append(("window", "key_down", {"key": key}))
+            recorded.append(("timing", "wait", {"duration_ms": duration_ms}))
+            recorded.append(("window", "key_up", {"key": key}))
+            return ["down", "wait", "up"]
+
+        def run(self) -> object:
+            from types import SimpleNamespace
+
+            ops = [SimpleNamespace(family=f, verb=v, params=p) for f, v, p in recorded]
+            return SimpleNamespace(operations=ops)
+
+    class _FakeTT:
+        def interact(self, session_id: object, **kwargs: object) -> _Builder:
+            return _Builder()
+
+    tt = _FakeTT()
+    # Act
+    interaction = _mod._record_staged_concurrent_sequence(
+        tt, "test_sess", 20, 30, "AQ", initial_delay_ms=600, trailing_delay_ms=200
+    )
+    # Assert
+    ops = [(op.family, op.verb, op.params) for op in interaction.operations]
+    assert ops == [
+        ("timing", "wait", {"duration_ms": 600}),
+        ("window", "click", {"at": {"x": 20, "y": 30}, "button": "left"}),
+        ("window", "type_text", {"text": "AQ"}),
+        ("window", "key_down", {"key": "shift"}),
+        ("timing", "wait", {"duration_ms": 400}),
+        ("window", "key_up", {"key": "shift"}),
+        ("timing", "wait", {"duration_ms": 200}),
+        ("observe", "screenshot", {"label": "conc-obs"}),
+    ]
+    assert len(ops) == 8
 
 
 def test_headless_skip_states_reason(monkeypatch: pytest.MonkeyPatch) -> None:
