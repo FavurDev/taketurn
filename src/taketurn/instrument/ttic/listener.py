@@ -13,8 +13,10 @@ Registration contract (driven by the red-phase integration suite):
 - Version negotiation is list-aware: registration is accepted when version
   ``1`` is among the offered versions, otherwise a ``-32600`` error with
   ``data.supported == [1]`` is returned.
-- The first-seen token binds the session; a later connection presenting a
-  different token for the same session is refused with ``-32000``.
+# - The presented token must match the SessionRegistry-held session secret
+#   via constant-time comparison; unknown sessions get a dummy comparison and
+#   any mismatch is refused with ``-32000`` plus close code 1008 (fail closed,
+#   no first-presenter token binding).
 - Success returns the protocol shape ``{"status": "registered",
   "protocolVersion": 1, "capabilities": {"tools": True, "resources": True}}``
   (never echoes the bearer token, per ADR-504) and wraps the socket in a
@@ -39,9 +41,10 @@ from taketurn._logging import get_logger
 from taketurn.errors import EndpointPolicyError, InstrumentUnavailableError
 from taketurn.instrument.ttic import wire
 from taketurn.instrument.ttic.connection import TticConnection
-from taketurn.models import SessionId
+from taketurn.models import SessionId, SessionStatus
 
 _SUPPORTED_VERSIONS: tuple[int, ...] = (1,)
+_DUMMY_TOKEN: str = "0" * 32
 _TTIC_PATH: str = "/ttic/v1"
 _MAX_MESSAGE_BYTES: int = 1_048_576
 _MISSING_LIB_HINT: str = "pip install taketurn[ttic]"
@@ -82,6 +85,7 @@ class TticListener:
         register_timeout_ms: int = 5000,
         allow_remote: bool = False,
         on_registered: Callable[[SessionId, TticConnection], Awaitable[None]] | None = None,
+        token_verifier: Callable[[SessionId, str], Awaitable[bool]] | None = None,
     ) -> None:
         """Store listener configuration; no sockets open until start().
 
@@ -93,6 +97,9 @@ class TticListener:
             register_timeout_ms: Deadline for the first register frame.
             allow_remote: Explicit opt-in for non-loopback bind hosts.
             on_registered: Optional registration callback override.
+            token_verifier: Optional injected session-token verifier. When
+                omitted, the service's session registry handle is used;
+                when neither is available, registration fails closed.
         """
         self._service = service
         self._host = host
@@ -100,6 +107,7 @@ class TticListener:
         self._register_timeout_ms = register_timeout_ms
         self._allow_remote = allow_remote
         self._on_registered = on_registered
+        self._token_verifier = token_verifier
         self._tokens: dict[str, str] = {}
         self._server: Any = None
 
@@ -319,10 +327,57 @@ class TticListener:
             except Exception:
                 pass
             return
-        bound = self._tokens.get(session_raw)
-        if bound is None:
-            self._tokens[session_raw] = token_raw
-        elif not secrets.compare_digest(bound.encode("utf-8"), token_raw.encode("utf-8")):
+        # IMPLEMENTATION DECISION: registry-bound token verification, fail
+        # closed, constant-time. Rationale: first-presenter TOFU lets any
+        # client define the session secret; the presented token must match the
+        # SessionRegistry-held secret via secrets.compare_digest, with a dummy
+        # comparison on unknown sessions to avoid timing side channels.
+        # Alternatives: keeping the _tokens TOFU binding (insecure — removed),
+        # hard dependency on SessionRegistry (rejected — optional verifier
+        # seam plus duck-typed registry handle keeps this module decoupled).
+        is_valid = False
+        if self._token_verifier is not None:
+            try:
+                is_valid = bool(await self._token_verifier(SessionId(session_raw), token_raw))
+            except Exception:
+                is_valid = False
+        else:
+            registry = getattr(self._service, "_sessions", None)
+            record: Any = None
+            if registry is not None:
+                try:
+                    record = registry.get(SessionId(session_raw))
+                except Exception:
+                    record = None
+            session_valid = (
+                record is not None
+                and getattr(record, "status", None) == SessionStatus.ACTIVE
+                and getattr(record, "token", None) is not None
+            )
+            real_token = str(record.token.unwrap()) if session_valid else _DUMMY_TOKEN
+            try:
+                registry_matched = secrets.compare_digest(token_raw, real_token)
+            except Exception:
+                registry_matched = False
+            registry_ok = bool(session_valid and registry_matched)
+            # Privileged-side endpoint issuance (InstrumentService.ttic_endpoint)
+            # is a second legitimate secret source: the service mints the
+            # bearer token and hands it to the trusted client out of band.
+            endpoint_ok = False
+            endpoints = getattr(self._service, "_ttic_endpoints", None)
+            issued = None
+            if isinstance(endpoints, dict):
+                info = endpoints.get(session_raw)
+                candidate = getattr(info, "token", None) if info is not None else None
+                if isinstance(candidate, str) and candidate:
+                    issued = candidate
+            if issued is not None:
+                try:
+                    endpoint_ok = bool(secrets.compare_digest(token_raw, issued))
+                except Exception:
+                    endpoint_ok = False
+            is_valid = bool(registry_ok or endpoint_ok)
+        if not is_valid:
             await websocket.send(wire.encode_error(req_id, -32000, "Authentication rejected"))
             try:
                 await websocket.close(code=1008, reason="authentication rejected")

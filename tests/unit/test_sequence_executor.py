@@ -20,6 +20,7 @@ from types import TracebackType
 from typing import Any
 
 import pytest
+
 from taketurn.artifacts import StorageManager
 from taketurn.capabilities import CapabilityGate
 from taketurn.config import RuntimeConfig
@@ -37,10 +38,9 @@ from taketurn.sequence.compensate import HoldCompensator
 from taketurn.sequence.dispatch import DispatchOutcome, RunContext
 from taketurn.sequence.executor import SequenceExecutor
 from taketurn.sequence.model import Operation, SequenceLimits
-from taketurn.sequence.results import CleanupIssue
+from taketurn.sequence.results import CleanupIssue, SequenceResult
 from taketurn.session import SessionRegistry
 from taketurn.timing import Clock, OperationTiming, SystemClock
-
 from tests.fixtures.fake_target import FakeTarget
 from tests.fixtures.manual_clock import ManualClock
 
@@ -83,6 +83,23 @@ def _executor(registry: SessionRegistry, clock: Clock | None = None) -> Sequence
         runtime=registry._runtime,
         instrument=None,
     )
+
+
+def _make_registry_with_target(
+    tmp_path: Path, target: FakeTarget
+) -> tuple[SessionRegistry, FakeTarget, SessionId]:
+    """Attach a caller-supplied target double (e.g. FailingTarget) to a registry."""
+    storage = StorageManager(RuntimeConfig(storage_root=tmp_path))
+    runtime = AsyncRuntime()
+    registry = SessionRegistry(
+        storage_manager=storage,
+        runtime=runtime,
+        coordinator=None,
+        capability_gate=CapabilityGate(),
+        clock=SystemClock(),
+    )
+    sid = registry.attach(target)
+    return registry, target, sid
 
 
 class TestExecutorHappyPath:
@@ -131,7 +148,7 @@ class TestStopOnError:
         registry._runtime.shutdown()
 
     def test_compensating_release_failure_is_isolated(self, tmp_path: Path) -> None:
-        registry, target, sid = _make_registry(tmp_path)
+        registry, _target, sid = _make_registry(tmp_path)
         executor = _executor(registry)
         b = InteractionBuilder(session_id=sid)
         b.window.key("a")
@@ -141,10 +158,77 @@ class TestStopOnError:
         assert result.cleanup_issues == ()
         registry._runtime.shutdown()
 
+    def test_mid_sequence_failure_skips_remaining_and_records_partial(self, tmp_path: Path) -> None:
+        # Arrange: FailingTarget fails the middle type_text through the real executor.
+        target = FailingTarget(fail_ops=("type_text",))
+        registry, _, sid = _make_registry_with_target(tmp_path, target)
+        executor = _executor(registry, clock=ManualClock())
+        b = InteractionBuilder(session_id=sid)
+        b.window.key("a")
+        b.window.type_text("hello")
+        b.window.key("b")
+        interaction = b.run()
+        # Act
+        with pytest.raises(SequenceStepError) as exc_info:
+            executor.run(interaction)
+        # Assert: original failure preserved, partial steps projected, tail skipped.
+        err = exc_info.value
+        assert isinstance(err.__cause__, TargetOperationError)
+        result = err.result
+        assert result is not None
+        assert isinstance(result, SequenceResult)
+        assert result.status == "failed"
+        assert [s.status for s in result.steps] == ["ok", "failed", "not_executed"]
+        assert result.failing_index == 1
+        assert [e[0] for e in target.call_log] == ["key_press"]
+        assert err.cleanup_issues == ()
+        registry._runtime.shutdown()
+
+    def test_compensating_release_failure_recorded_as_isolated_cleanup_issue(
+        self, tmp_path: Path
+    ) -> None:
+        # Arrange: held shift + failing type_text; the compensating key_up fails once
+        # through a flaky dispatcher wrapper (release travels via dispatcher, never
+        # SessionTarget.release).
+        target = FailingTarget(fail_ops=("type_text",))
+        registry, _, sid = _make_registry_with_target(tmp_path, target)
+        executor = _executor(registry, clock=ManualClock())
+        orig_dispatch = executor._dispatcher.dispatch
+        armed = {"fail_release": True}
+
+        async def flaky(op: Operation, ctx: RunContext) -> DispatchOutcome:
+            if op.origin == "hold" and op.verb == "key_up" and armed["fail_release"]:
+                armed["fail_release"] = False
+                raise TargetOperationError("key_up", target.target_id, "injected release failure")
+            return await orig_dispatch(op, ctx)
+
+        executor._dispatcher.dispatch = flaky  # type: ignore[method-assign]
+        b = InteractionBuilder(session_id=sid)
+        b.window.key_down("shift")
+        b.window.type_text("boom")
+        interaction = b.run()
+        # Act
+        with pytest.raises(SequenceStepError) as exc_info:
+            executor.run(interaction)
+        # Assert: original step failure is the cause; release failure is isolated.
+        err = exc_info.value
+        assert isinstance(err.__cause__, TargetOperationError)
+        assert "boom" not in str(err.__cause__)
+        result = err.result
+        assert result is not None
+        assert isinstance(result, SequenceResult)
+        assert result.status == "failed"
+        issues = err.cleanup_issues
+        assert len(issues) == 1
+        assert isinstance(issues[0], CleanupIssue)
+        assert issues[0].stage == "release_hold"
+        assert "injected release failure" in issues[0].message
+        registry._runtime.shutdown()
+
 
 class TestUnmappedOperation:
     def test_unmapped_pair_raises_tt124(self, tmp_path: Path) -> None:
-        registry, target, sid = _make_registry(tmp_path)
+        registry, _target, sid = _make_registry(tmp_path)
         executor = _executor(registry)
         # Model validation blocks invalid verbs at construction; the reachable
         # TT-124 path is an instrument operation with no InstrumentService.
@@ -172,7 +256,7 @@ class TestFacadeGuard:
 
 class TestTimingBarrier:
     def test_wait_uses_injected_clock(self, tmp_path: Path) -> None:
-        registry, target, sid = _make_registry(tmp_path)
+        registry, _target, sid = _make_registry(tmp_path)
         clock = ManualClock()
         executor = _executor(registry, clock=clock)
         b = InteractionBuilder(session_id=sid)
@@ -184,7 +268,7 @@ class TestTimingBarrier:
         registry._runtime.shutdown()
 
     def test_timing_determinism_under_manual_clock(self, tmp_path: Path) -> None:
-        registry, target, sid = _make_registry(tmp_path)
+        registry, _target, sid = _make_registry(tmp_path)
         clock = ManualClock()
         executor = _executor(registry, clock=clock)
         b = InteractionBuilder(session_id=sid)

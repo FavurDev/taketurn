@@ -49,7 +49,7 @@ class StorageManager:
             self._config = RuntimeConfig(storage_root=Path(config))
         self._storage_root = self._config.storage_root
         for name in ("connections", "sessions", "runs"):
-            (self._storage_root / name).mkdir(parents=True, exist_ok=True)
+            self._ensure_dir(self._storage_root / name)
         layout_file = self._storage_root / "layout.json"
         if not layout_file.exists():
             self.write_json("layout.json", {"layout_version": self.LAYOUT_VERSION})
@@ -60,6 +60,23 @@ class StorageManager:
                 raise SchemaVersionError(existing_version, self.LAYOUT_VERSION)  # type: ignore[arg-type]
             if existing_version > self.LAYOUT_VERSION:
                 raise SchemaVersionError(existing_version, self.LAYOUT_VERSION)
+
+    def _ensure_dir(self, path: Path) -> None:
+        """Create a directory with owner-only permissions on POSIX hosts.
+
+        Args:
+            path: Directory to create idempotently with parents.
+        """
+        # IMPLEMENTATION DECISION: explicit os.chmod after mkdir, guarded by
+        # os.name == "posix". Rationale: mkdir mode is masked by the process
+        # umask, so chmod is required to guarantee 0o700; the posix guard
+        # keeps Windows NTFS hosts exception-free. Alternatives: mkdir alone
+        # (umask-dependent, fails the 0700 guarantee), os.makedirs (same).
+        if os.name == "posix":
+            path.mkdir(parents=True, exist_ok=True, mode=0o700)
+            os.chmod(path, 0o700)
+        else:
+            path.mkdir(parents=True, exist_ok=True)
 
     @property
     def config(self) -> RuntimeConfig:
@@ -115,7 +132,7 @@ class StorageManager:
             raise ValueError("payload must be a Mapping")
         target_file = self.resolve(relative_path)
         parent_dir = target_file.parent
-        parent_dir.mkdir(parents=True, exist_ok=True)
+        self._ensure_dir(parent_dir)
         temp_file = parent_dir / (".tmp." + uuid.uuid4().hex + ".json")
         json_text = json.dumps(payload, indent=2, sort_keys=True, ensure_ascii=False)
         try:
@@ -127,6 +144,8 @@ class StorageManager:
                 except OSError:
                     pass
             os.replace(temp_file, target_file)
+            if os.name == "posix":
+                os.chmod(target_file, 0o600)
         except Exception:
             try:
                 if temp_file.exists():

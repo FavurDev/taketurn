@@ -44,6 +44,26 @@ def _make_service() -> object:
     return InstrumentService()
 
 
+def _provisioned_pairs(tmp_path: object, keys: list[str]) -> tuple[object, list[tuple[str, str]]]:
+    # Arrange helper: build an InstrumentService bound to a real SessionRegistry
+    # with one ACTIVE session per key; return (service, [(session_id, token)]).
+    from taketurn.artifacts import StorageManager
+    from taketurn.instrument.service import InstrumentService
+    from taketurn.session import SessionRegistry
+    from tests.fixtures.fake_target import FakeTarget
+    from tests.fixtures.manual_clock import ManualClock
+
+    storage = StorageManager(tmp_path)  # type: ignore[arg-type]
+    registry = SessionRegistry(storage_manager=storage, clock=ManualClock())
+    pairs: list[tuple[str, str]] = []
+    for key in keys:
+        session_id = str(registry.create(FakeTarget(target_key=key)))
+        token = str(registry.get(session_id).token.unwrap())  # type: ignore[union-attr]
+        pairs.append((session_id, token))
+    service = InstrumentService(sessions=registry)
+    return service, pairs
+
+
 async def _start_listener(service: object) -> TticListener:
     listener = TticListener(service=service, host="127.0.0.1", port=0)  # type: ignore[arg-type]
     await asyncio.wait_for(listener.start(), timeout=_BOUND)
@@ -58,18 +78,19 @@ async def _register_client(listener: TticListener, frame: str) -> object:
     return ws
 
 
-async def test_ttic_listener_two_sessions_distinct_tokens() -> None:
-    # Arrange
-    service = _make_service()
+async def test_ttic_listener_two_sessions_distinct_tokens(tmp_path) -> None:  # type: ignore[no-untyped-def]
+    # Arrange: two ACTIVE sessions provisioned with distinct registry tokens.
+    service, pairs = _provisioned_pairs(tmp_path, ["sess-a-target", "sess-b-target"])
+    (session_a, token_a), (session_b, token_b) = pairs
     listener = await _start_listener(service)
     try:
         # Act
-        ws_a = await _register_client(listener, _register_frame("sess-a", "tok-a", [1]))
+        ws_a = await _register_client(listener, _register_frame(session_a, token_a, [1]))
         try:
             raw_a = await asyncio.wait_for(ws_a.recv(), timeout=_BOUND)  # type: ignore[union-attr]
         finally:
             await ws_a.close()  # type: ignore[union-attr]
-        ws_b = await _register_client(listener, _register_frame("sess-b", "tok-b", [1]))
+        ws_b = await _register_client(listener, _register_frame(session_b, token_b, [1]))
         try:
             raw_b = await asyncio.wait_for(ws_b.recv(), timeout=_BOUND)  # type: ignore[union-attr]
         finally:
@@ -78,26 +99,28 @@ async def test_ttic_listener_two_sessions_distinct_tokens() -> None:
         res_a = json.loads(str(raw_a))["result"]
         res_b = json.loads(str(raw_b))["result"]
         assert "token" not in res_a and "token" not in res_b
+        assert "token" not in str(raw_a) and token_a not in str(raw_a)
         assert res_a["status"] == "registered"
         assert res_b["status"] == "registered"
         assert res_a["protocolVersion"] == 1
         assert res_a["capabilities"] == {"tools": True, "resources": True}
-        # Assert: distinct session tokens via service-side binding state
-        assert listener._tokens["sess-a"] != listener._tokens["sess-b"]
+        # Assert: distinct session tokens via registry-held secrets
+        assert token_a != token_b
     finally:
         await asyncio.wait_for(listener.stop(), timeout=_BOUND)
 
 
-async def test_ttic_listener_auth_refusal_bound_session_serves() -> None:
-    # Arrange
-    service = _make_service()
+async def test_ttic_listener_auth_refusal_bound_session_serves(tmp_path) -> None:  # type: ignore[no-untyped-def]
+    # Arrange: one ACTIVE session provisioned with a registry-held token.
+    service, pairs = _provisioned_pairs(tmp_path, ["sess-ok-target"])
+    (session_ok, token_ok) = pairs[0]
     listener = await _start_listener(service)
     try:
-        ws_ok = await _register_client(listener, _register_frame("sess-ok", "tok-ok", [1]))
+        ws_ok = await _register_client(listener, _register_frame(session_ok, token_ok, [1]))
         try:
             await asyncio.wait_for(ws_ok.recv(), timeout=_BOUND)  # type: ignore[union-attr]
             # Act: bad token refused with -32000
-            ws_bad = await _register_client(listener, _register_frame("sess-ok", "wrong", [1]))
+            ws_bad = await _register_client(listener, _register_frame(session_ok, "wrong", [1]))
             try:
                 raw = await asyncio.wait_for(ws_bad.recv(), timeout=_BOUND)  # type: ignore[union-attr]
             finally:
@@ -129,9 +152,10 @@ async def test_ttic_listener_version_negotiation() -> None:
         await asyncio.wait_for(listener.stop(), timeout=_BOUND)
 
 
-async def test_ttic_listener_survives_connection_faults() -> None:
-    # Arrange
-    service = _make_service()
+async def test_ttic_listener_survives_connection_faults(tmp_path) -> None:  # type: ignore[no-untyped-def]
+    # Arrange: one ACTIVE session provisioned with a registry-held token.
+    service, pairs = _provisioned_pairs(tmp_path, ["sess-clean-target"])
+    (session_clean, token_clean) = pairs[0]
     listener = await _start_listener(service)
     try:
         # Act: garbage bytes then oversize, listener must survive
@@ -143,7 +167,7 @@ async def test_ttic_listener_survives_connection_faults() -> None:
         finally:
             await ws_g.close()
         # Assert: next compliant client registers cleanly
-        ws = await _register_client(listener, _register_frame("sess-clean", "tok-c", [1]))
+        ws = await _register_client(listener, _register_frame(session_clean, token_clean, [1]))
         try:
             raw = await asyncio.wait_for(ws.recv(), timeout=_BOUND)  # type: ignore[union-attr]
         finally:
@@ -153,9 +177,10 @@ async def test_ttic_listener_survives_connection_faults() -> None:
         await asyncio.wait_for(listener.stop(), timeout=_BOUND)
 
 
-async def test_ttic_listener_await_handshake() -> None:
-    # Arrange
-    service = _make_service()
+async def test_ttic_listener_await_handshake(tmp_path) -> None:  # type: ignore[no-untyped-def]
+    # Arrange: one ACTIVE session provisioned with a registry-held token.
+    service, pairs = _provisioned_pairs(tmp_path, ["sess-h-target"])
+    (session_h, token_h) = pairs[0]
     listener = await _start_listener(service)
     try:
         # Act: compliant client registers concurrently while await_ttic blocks
@@ -165,7 +190,7 @@ async def test_ttic_listener_await_handshake() -> None:
             )
             try:
                 await asyncio.wait_for(
-                    ws.send(_register_frame("sess-h", "tok-h", [1])), timeout=_BOUND
+                    ws.send(_register_frame(session_h, token_h, [1])), timeout=_BOUND
                 )
                 await asyncio.wait_for(ws.recv(), timeout=_BOUND)
                 await asyncio.sleep(0.2)
@@ -175,7 +200,7 @@ async def test_ttic_listener_await_handshake() -> None:
         task = asyncio.create_task(_register())
         try:
             handshake = await asyncio.wait_for(
-                service.await_ttic("sess-h", timeout_ms=2000), timeout=_BOUND
+                service.await_ttic(session_h, timeout_ms=2000), timeout=_BOUND
             )  # type: ignore[attr-defined]
         finally:
             await asyncio.wait_for(task, timeout=_BOUND)
@@ -210,5 +235,113 @@ async def test_ttic_listener_detach_idempotence() -> None:
         await asyncio.wait_for(service.detach("sess-d"), timeout=_BOUND)  # type: ignore[attr-defined]
         # Assert: reached without error
         assert True
+    finally:
+        await asyncio.wait_for(listener.stop(), timeout=_BOUND)
+
+
+# --- Gauntlet d21023f6 AC-1: registry-bound token verification (red phase) ---
+
+
+def _provisioned_service(tmp_path: object) -> tuple[object, object, str, str]:
+    # Arrange helper: build an InstrumentService bound to a real SessionRegistry
+    # holding one ACTIVE session; return (service, registry, session_id, token).
+    from taketurn.artifacts import StorageManager
+    from taketurn.instrument.service import InstrumentService
+    from taketurn.session import SessionRegistry
+    from tests.fixtures.fake_target import FakeTarget
+    from tests.fixtures.manual_clock import ManualClock
+
+    storage = StorageManager(tmp_path)  # type: ignore[arg-type]
+    registry = SessionRegistry(storage_manager=storage, clock=ManualClock())
+    session_id = str(registry.create(FakeTarget(target_key="ac1-target")))
+    token = str(registry.get(session_id).token.unwrap())  # type: ignore[union-attr]
+    service = InstrumentService(sessions=registry)
+    return service, registry, session_id, token
+
+
+async def _recv_error_and_close_code(ws: object) -> tuple[dict, int | None]:
+    # Act helper: read the error frame then observe the websocket close code.
+    raw = await asyncio.wait_for(ws.recv(), timeout=_BOUND)  # type: ignore[union-attr]
+    body = json.loads(str(raw))
+    try:
+        await asyncio.wait_for(ws.wait_closed(), timeout=_BOUND)  # type: ignore[union-attr]
+    except Exception:
+        pass
+    return body, ws.close_code  # type: ignore[union-attr]
+
+
+async def test_register_rejects_wrong_token_for_provisioned_session(tmp_path) -> None:  # type: ignore[no-untyped-def]
+    # Arrange: session provisioned in SessionRegistry with a known token.
+    service, _registry, session_id, real_token = _provisioned_service(tmp_path)
+    listener = await _start_listener(service)
+    try:
+        # Act: client presents the WRONG token for the provisioned session.
+        ws_bad = await _register_client(
+            listener, _register_frame(session_id, "wrong-token-xyz", [1])
+        )
+        try:
+            body, close_code = await _recv_error_and_close_code(ws_bad)
+        finally:
+            await ws_bad.close()  # type: ignore[union-attr]
+        # Assert: rejected with -32000 and close 1008 (no TOFU acceptance).
+        assert "error" in body, f"wrong token was accepted (TOFU): {body}"
+        assert body["error"]["code"] == -32000
+        assert close_code == 1008
+        # Act: the correct token must still succeed (no TOFU poisoning).
+        ws_ok = await _register_client(listener, _register_frame(session_id, real_token, [1]))
+        try:
+            raw_ok = await asyncio.wait_for(ws_ok.recv(), timeout=_BOUND)  # type: ignore[union-attr]
+        finally:
+            await ws_ok.close()  # type: ignore[union-attr]
+        # Assert
+        assert json.loads(str(raw_ok))["result"]["status"] == "registered"
+    finally:
+        await asyncio.wait_for(listener.stop(), timeout=_BOUND)
+
+
+async def test_register_rejects_token_for_unprovisioned_session(tmp_path) -> None:  # type: ignore[no-untyped-def]
+    # Arrange: registry holds no session for this id; first presenter must not
+    # define the secret.
+    from taketurn.artifacts import StorageManager
+    from taketurn.instrument.service import InstrumentService
+    from taketurn.session import SessionRegistry
+    from tests.fixtures.manual_clock import ManualClock
+
+    storage = StorageManager(tmp_path)
+    registry = SessionRegistry(storage_manager=storage, clock=ManualClock())
+    service = InstrumentService(sessions=registry)
+    listener = await _start_listener(service)
+    try:
+        # Act: first presenter offers a token for an UNPROVISIONED session.
+        ws = await _register_client(
+            listener, _register_frame("sess-never-provisioned", "attacker-token", [1])
+        )
+        try:
+            body, close_code = await _recv_error_and_close_code(ws)
+        finally:
+            await ws.close()  # type: ignore[union-attr]
+        # Assert: rejected, never bound.
+        assert "error" in body, f"unprovisioned token was accepted (TOFU): {body}"
+        assert body["error"]["code"] == -32000
+        assert close_code == 1008
+    finally:
+        await asyncio.wait_for(listener.stop(), timeout=_BOUND)
+
+
+async def test_register_accepts_correct_token_for_provisioned_session(tmp_path) -> None:  # type: ignore[no-untyped-def]
+    # Arrange: session provisioned in SessionRegistry with a known token.
+    service, _registry, session_id, real_token = _provisioned_service(tmp_path)
+    listener = await _start_listener(service)
+    try:
+        # Act: client presents the correct token.
+        ws = await _register_client(listener, _register_frame(session_id, real_token, [1]))
+        try:
+            raw = await asyncio.wait_for(ws.recv(), timeout=_BOUND)  # type: ignore[union-attr]
+        finally:
+            await ws.close()  # type: ignore[union-attr]
+        # Assert: registered, bearer token never echoed.
+        result = json.loads(str(raw))["result"]
+        assert result["status"] == "registered"
+        assert "token" not in result
     finally:
         await asyncio.wait_for(listener.stop(), timeout=_BOUND)

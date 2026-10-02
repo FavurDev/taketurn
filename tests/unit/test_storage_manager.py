@@ -211,3 +211,54 @@ def test_round_trip_write_read_and_redaction(storage_manager: StorageManager) ->
     raw = Path(path).read_text(encoding="utf-8")
     assert "\n" in raw
     assert json.loads(raw) == payload
+
+
+# --- Gauntlet d21023f6 AC-4: owner-only permissions, POSIX-guarded (red phase) ---
+
+
+def test_storage_creates_directories_with_0700_posix(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Arrange: build all paths before simulating POSIX (pathlib dispatches on
+    # os.name, so no Path may be constructed while it is patched on Windows).
+    sm = StorageManager(tmp_path / "guarded")
+    monkeypatch.setattr(os, "name", "posix")
+    chmod_calls: list[tuple[str, int]] = []
+    monkeypatch.setattr(os, "chmod", lambda path, mode: chmod_calls.append((str(path), mode)))
+    # Act
+    sm.write_json("sessions/nested/deep.json", {"k": "v"})
+    # Assert: a created directory received owner-only 0o700.
+    assert chmod_calls, "expected os.chmod calls on posix, got none"
+    assert any(
+        mode == 0o700 for _, mode in chmod_calls
+    ), f"no 0o700 directory chmod observed: {chmod_calls}"
+
+
+def test_storage_writes_json_with_0600_posix(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Arrange: build all paths before simulating POSIX (see above).
+    sm = StorageManager(tmp_path)
+    monkeypatch.setattr(os, "name", "posix")
+    chmod_calls: list[tuple[str, int]] = []
+    monkeypatch.setattr(os, "chmod", lambda path, mode: chmod_calls.append((str(path), mode)))
+    # Act
+    target = sm.write_json("runs/evidence.json", {"a": 1})
+    # Assert: the written JSON file received owner-only 0o600.
+    file_chmods = [(path, mode) for path, mode in chmod_calls if path == str(target)]
+    assert file_chmods, f"expected chmod on {target}, got {chmod_calls}"
+    assert file_chmods[-1][1] == 0o600, f"expected 0o600, got {file_chmods}"
+
+
+def test_storage_windows_noop_guard(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # Arrange: simulate a Windows host and spy permission calls.
+    monkeypatch.setattr(os, "name", "nt")
+    chmod_calls: list[tuple[str, int]] = []
+    monkeypatch.setattr(os, "chmod", lambda path, mode: chmod_calls.append((str(path), mode)))
+    # Act: construction and write must succeed without POSIX permission calls.
+    sm = StorageManager(tmp_path)
+    written = sm.write_json("runs/probe.json", {"ok": True})
+    # Assert
+    assert written.exists()
+    assert sm.read_json("runs/probe.json") == {"ok": True}
+    assert chmod_calls == []

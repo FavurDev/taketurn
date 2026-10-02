@@ -101,6 +101,31 @@ def test_redactor_truncates_large_bytes_payload() -> None:
     assert result == {"truncated": True, "original_bytes": 300000}
 
 
+def test_regression_secret_across_truncation_boundary_never_leaks() -> None:
+    """Regression: gauntlet-0bf07e4eee61 qa_engineer — secret leakage in truncated evidence.
+
+    A Bearer secret planted so it straddles the 1024-char preview boundary must
+    never survive in the truncated preview produced by the real
+    EvidenceRedactor (redact-before-truncate). Fails on truncate-then-redact.
+    """
+    # Arrange: filler pushes the secret across the preview cut point.
+    planted_token = "AbCdEfGhIjKlMnOpQrStUvWxYz0123456789ab"
+    secret = "Bearer " + planted_token
+    prefix = "x" * 1000
+    assert len(prefix) < 1024 < len(prefix) + len(secret)
+    large_str = prefix + secret + ("y" * 300000)
+    assert len(large_str.encode("utf-8")) > 262144
+    # Act
+    result = EvidenceRedactor.redact(large_str)
+    # Assert: preview carries the redaction marker, never the secret.
+    assert isinstance(result, dict)
+    assert result["truncated"] is True
+    preview = result["preview"]
+    assert planted_token not in preview
+    assert secret not in preview
+    assert "[REDACTED]" in preview
+
+
 def test_redactor_purity_totality_on_odd_shapes() -> None:
     # Arrange
     @dataclass

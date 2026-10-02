@@ -237,16 +237,14 @@ class TticHandshake:
             raise fresh_ver
 
         validated = self._validate_application(app_data)
+        # IMPLEMENTATION DECISION: allowlist-only instrumentation. Rationale:
+        # arbitrary handshake params and app-descriptor extras must never reach
+        # persisted telemetry. Alternatives: denylist filtering (incomplete by
+        # construction — unknown future keys leak through).
         instrumentation: dict[str, Any] = {
             "ttic_version": protocol_version_raw,
             "ttic_application": validated,
         }
-        for key, val in params.items():
-            if key not in ("sessionId", "token", "protocolVersion", "application"):
-                instrumentation[str(key)] = val
-        for key, val in validated.items():
-            if key not in ("name", "version") and key not in instrumentation:
-                instrumentation[str(key)] = val
         self._registry.record_instrumentation(SessionId(session_id_raw), instrumentation)
 
         result: dict[str, Any] = {
@@ -271,7 +269,8 @@ class TticHandshake:
             app_data: Raw application value from params.
 
         Returns:
-            Validated mapping with name/version defaults and extras preserved.
+            Validated mapping with only name/version (defaults applied,
+            extras discarded).
         """
         if not isinstance(app_data, Mapping):
             return {"name": "unnamed", "version": "0.0.0"}
@@ -281,10 +280,7 @@ class TticHandshake:
             name = "unnamed"
         if not isinstance(version, str) or not version.strip():
             version = "0.0.0"
-        res: dict[str, Any] = dict(app_data)
-        res["name"] = name
-        res["version"] = version
-        return res
+        return {"name": str(name).strip(), "version": str(version).strip()}
 
 
 __all__ = ["HandshakeSuccess", "TticHandshake"]

@@ -12,6 +12,7 @@ from collections.abc import Mapping
 from pathlib import Path
 
 import pytest
+
 from taketurn.artifacts import StorageManager
 from taketurn.capabilities import CapabilityGate
 from taketurn.config import RuntimeConfig
@@ -29,7 +30,6 @@ from taketurn.sequence.recording import (
 from taketurn.sequence.results import CleanupIssue
 from taketurn.session import SessionRegistry
 from taketurn.timing import Clock, SystemClock
-
 from tests.fixtures.fake_target import FakeTarget
 from tests.fixtures.manual_clock import ManualClock
 
@@ -90,7 +90,7 @@ class TestVideoOutcomeValidationMatrix:
         assert unavailable.reason == "ADR-609 citation"
         not_requested = VideoOutcome(status="not_requested")
         assert not_requested.status == "not_requested"
-        with pytest.raises(Exception):
+        with pytest.raises(AttributeError):
             object.__setattr__(recorded, "status", "unavailable")
 
 
@@ -127,7 +127,7 @@ class RaisingVideoBackend:
 class TestRaisingBackendIsolation:
     def test_raising_video_backend_isolated_with_cleanup_issue(self, tmp_path: Path) -> None:
         # Arrange
-        registry, target, sid = _make_registry(tmp_path)
+        registry, _target, sid = _make_registry(tmp_path)
         executor = _executor(registry, clock=ManualClock())
         executor._video_backend = RaisingVideoBackend()  # type: ignore[assignment]
         builder = InteractionBuilder(session_id=sid)
@@ -153,7 +153,7 @@ class TestRaisingBackendIsolation:
 class TestFramesBoundariesAndIntervals:
     def test_frames_captured_at_boundaries_and_intervals_under_lock(self, tmp_path: Path) -> None:
         # Arrange
-        registry, target, sid = _make_registry(tmp_path)
+        registry, _target, sid = _make_registry(tmp_path)
         clock = ManualClock()
         executor = _executor(registry, clock=clock)
         builder = InteractionBuilder(session_id=sid)
@@ -193,7 +193,7 @@ class TestFramesBoundariesAndIntervals:
 class TestFramesCap:
     def test_frames_capped_at_max_frames_with_warning(self, tmp_path: Path) -> None:
         # Arrange
-        registry, target, sid = _make_registry(tmp_path)
+        registry, _target, sid = _make_registry(tmp_path)
         executor = _executor(registry, clock=ManualClock())
         builder = InteractionBuilder(session_id=sid)
         for _ in range(10):
@@ -263,7 +263,7 @@ class TestFrameObserveError:
 class TestFramesIndexJson:
     def test_frames_index_json_written_with_manifest_and_skipped(self, tmp_path: Path) -> None:
         # Arrange
-        registry, target, sid = _make_registry(tmp_path)
+        registry, _target, sid = _make_registry(tmp_path)
         executor = _executor(registry, clock=ManualClock())
         builder = InteractionBuilder(session_id=sid)
         for _ in range(5):
@@ -284,10 +284,39 @@ class TestFramesIndexJson:
         registry._runtime.shutdown()
 
 
+class TestRegressionHonestVideoOutcome:
+    def test_regression_null_backend_video_outcome_is_honest(self, tmp_path: Path) -> None:
+        """Regression: gauntlet-0bf07e4eee61 qa_engineer — dishonest VideoOutcome.
+
+        A run requesting video through the real SequenceExecutor with the real
+        NullVideoBackend must report unavailable (never recorded), zero frames,
+        and a non-empty reason. Fails if the outcome ever claims recorded
+        frames without a backend.
+        """
+        # Arrange
+        registry, _target, sid = _make_registry(tmp_path)
+        executor = _executor(registry, clock=ManualClock())
+        builder = InteractionBuilder(session_id=sid)
+        builder.window.key("a")
+        interaction = builder.run()
+        object.__setattr__(
+            interaction, "recording", RecordingPolicy(frames=False, video="if_available")
+        )
+        # Act
+        result = executor.run(interaction)
+        # Assert
+        assert result.status == "completed"
+        assert result.video.status == "unavailable"
+        assert result.video.reason.strip() != ""
+        assert result.video.path is None
+        assert result.frames_captured == 0
+        registry._runtime.shutdown()
+
+
 class TestExplicitScreenshotPreserved:
     def test_explicit_screenshot_never_replaced_by_frames(self, tmp_path: Path) -> None:
         # Arrange
-        registry, target, sid = _make_registry(tmp_path)
+        registry, _target, sid = _make_registry(tmp_path)
         executor = _executor(registry, clock=ManualClock())
         builder = InteractionBuilder(session_id=sid)
         builder.window.click(at={"x": 50, "y": 50})

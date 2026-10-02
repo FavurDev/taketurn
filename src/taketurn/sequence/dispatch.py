@@ -32,6 +32,41 @@ if TYPE_CHECKING:
 
 _DEFAULT_INSTRUMENT_TIMEOUT_MS = 5000
 
+# IMPLEMENTATION DECISION: closed window verb allowlist + typed per-verb schemas
+# derived from WindowRecorder in builder.py (the authoritative 12-verb surface,
+# matching WINDOW_VERBS in model.py). Rationale: dispatch is the only place an
+# Operation becomes an effect, so unmapped verbs / extra keys / wrong types must
+# raise TT-124 here, before SessionRegistry.execute_async. Alternatives:
+# validating in the model (insufficient — raw Operations can bypass
+# __post_init__) or in the executor (too late — wrong layer).
+# Each entry maps verb -> (required args, optional args) with expected types.
+_WINDOW_VERB_SCHEMAS: dict[str, tuple[dict[str, type], dict[str, type]]] = {
+    "key": ({"key": str}, {}),
+    "key_down": ({"key": str}, {}),
+    "key_up": ({"key": str}, {}),
+    "type_text": ({"text": str}, {}),
+    "hotkey": ({"keys": list}, {}),
+    "click": ({}, {"x": int, "y": int, "button": str}),
+    "double_click": ({}, {"x": int, "y": int, "button": str}),
+    "move": ({"x": int, "y": int}, {}),
+    "pointer_down": ({}, {"x": int, "y": int, "button": str}),
+    "pointer_up": ({}, {"x": int, "y": int, "button": str}),
+    "drag": (
+        {"start_x": int, "start_y": int, "end_x": int, "end_y": int},
+        {"button": str},
+    ),
+    "scroll": ({"delta": int}, {"x": int, "y": int}),
+}
+
+
+def _window_arg_matches(value: Any, expected: type) -> bool:
+    """Check a window arg value against its expected schema type."""
+    if expected is int:
+        return isinstance(value, int) and not isinstance(value, bool)
+    if expected is list:
+        return isinstance(value, (list, tuple))
+    return isinstance(value, expected)
+
 
 @dataclass(frozen=True)
 class RunContext:
@@ -119,10 +154,47 @@ class OperationDispatcher:
 
     async def _dispatch_window(self, op: Operation, ctx: RunContext, verb: str) -> DispatchOutcome:
         """Dispatch a window verb through SessionRegistry.execute_async with zero timing."""
+        schema = _WINDOW_VERB_SCHEMAS.get(verb)
+        if schema is None:
+            raise InvalidOperationError(
+                f"Window operation verb '{verb}' is not supported",
+                operation_id=op.operation_id,
+                family="window",
+                verb=verb,
+            )
+        required, optional = schema
+        op_args = dict(op.args)
+        allowed = set(required) | set(optional)
+        for key in op_args:
+            if key not in allowed:
+                raise InvalidOperationError(
+                    f"Unexpected argument '{key}' for window verb '{verb}'",
+                    operation_id=op.operation_id,
+                    family="window",
+                    verb=verb,
+                )
+        for req_key, req_type in required.items():
+            if req_key not in op_args:
+                raise InvalidOperationError(
+                    f"Missing required argument '{req_key}' for window verb '{verb}'",
+                    operation_id=op.operation_id,
+                    family="window",
+                    verb=verb,
+                )
+        for key, value in op_args.items():
+            expected = required.get(key, optional.get(key))
+            assert expected is not None
+            if not _window_arg_matches(value, expected):
+                raise InvalidOperationError(
+                    f"Argument '{key}' for window verb '{verb}' must be of type {expected.__name__}",
+                    operation_id=op.operation_id,
+                    family="window",
+                    verb=verb,
+                )
         if verb == "type_text":
             return await self._dispatch_type_text(op, ctx)
         target_op = "key_press" if verb == "key" else verb
-        payload = dict(op.args)
+        payload = dict(op_args)
         result = await self._sessions.execute_async(ctx.session_id, target_op, payload, None)
         return DispatchOutcome(value=_as_json_value(result))
 

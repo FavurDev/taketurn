@@ -229,22 +229,28 @@ def test_07_record_instrumentation_closed_session_raises_and_token_key_rejected(
     assert registry.get(session_id2).metadata == before  # type: ignore[arg-type]
 
 
-def test_08_unknown_fields_preserved(tmp_path: Path) -> None:
-    # Arrange
+def test_08_unknown_fields_discarded_by_allowlist(tmp_path: Path) -> None:
+    # Arrange: AC-3 allowlist — extra params must NOT reach persisted telemetry.
     registry = _registry(tmp_path)
     session_id, token = _session_with_token(registry, "t1")
     handshake = TticHandshake(registry)
-    params = {"sessionId": session_id, "token": token, "protocolVersion": 1, "extraField": "kept"}
+    params = {
+        "sessionId": session_id,
+        "token": token,
+        "protocolVersion": 1,
+        "extraField": "drop-me",
+    }
     frame = json.dumps(
         {"jsonrpc": "2.0", "id": 1, "method": "taketurn/register", "params": params},
         separators=(",", ":"),
     )
     # Act
     result, _ = handshake.handle_register(frame)
-    # Assert
+    # Assert: only allowlisted keys persisted; the extra field is discarded.
     assert isinstance(result, HandshakeSuccess)
     record = registry.get(session_id)  # type: ignore[arg-type]
-    assert record.metadata["instrumentation"]["extraField"] == "kept"
+    assert set(record.metadata["instrumentation"].keys()) == {"ttic_version", "ttic_application"}
+    assert "extraField" not in record.metadata["instrumentation"]
 
 
 def test_09_empty_token_rejected(tmp_path: Path) -> None:
@@ -406,3 +412,47 @@ def test_register_overlength_frame_boundary_and_error_wire(tmp_path: Path) -> No
     assert isinstance(wire_text, str)
     decoded = _json.loads(wire_text)
     assert decoded["error"]["code"] in (-32600, -32700)
+
+
+# --- Gauntlet d21023f6 AC-3: handshake instrumentation allowlist (red phase) ---
+
+
+def test_15_handshake_persists_only_allowlisted_telemetry(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Arrange: session with a valid token; register frame carries extra params
+    # and extra application descriptor fields.
+    registry = _registry(tmp_path)
+    session_id, token = _session_with_token(registry, "t1")
+    handshake = TticHandshake(registry)
+    captured: dict[str, object] = {}
+    real_record = registry.record_instrumentation
+
+    def _spy(session_id_arg: object, instrumentation: object) -> object:
+        captured["instrumentation"] = dict(instrumentation)  # type: ignore[arg-type]
+        return real_record(session_id_arg, instrumentation)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(registry, "record_instrumentation", _spy)
+    params: dict[str, object] = {
+        "sessionId": session_id,
+        "token": token,
+        "protocolVersion": 1,
+        "customParam": "drop-me",
+        "debugInfo": {"level": 9},
+        "application": {"name": "app", "version": "1.2.3", "extraField": "drop-me", "debug": True},
+    }
+    frame = json.dumps(
+        {"jsonrpc": "2.0", "id": 1, "method": "taketurn/register", "params": params},
+        separators=(",", ":"),
+    )
+    # Act
+    result, _ = handshake.handle_register(frame)
+    # Assert: only the allowlisted keys are persisted.
+    assert isinstance(result, HandshakeSuccess)
+    recorded = captured["instrumentation"]
+    assert isinstance(recorded, dict)
+    assert set(recorded.keys()) == {
+        "ttic_version",
+        "ttic_application",
+    }, f"extras leaked into instrumentation: {sorted(recorded.keys())}"
+    assert recorded["ttic_application"] == {"name": "app", "version": "1.2.3"}
