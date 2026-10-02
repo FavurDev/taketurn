@@ -2,16 +2,17 @@
 
 # CHANGELOG:
 # - Phase 2 Sprint 3 Task 1: Created AsyncRuntime (ADR-206 single crossing).
+# - Phase 7 Sprint 1 Task 2: Added submit done-callback worker-failure observer (ADR-708).
 
 from __future__ import annotations
 
 import asyncio
 import concurrent.futures
 import threading
-from collections.abc import Coroutine
+from collections.abc import Callable, Coroutine
 from typing import Any
 
-from taketurn._logging import get_logger
+from taketurn._logging import _redact_value, get_logger
 from taketurn.errors import RuntimeConflictError, RuntimeShutdownError
 
 
@@ -94,10 +95,41 @@ class AsyncRuntime:
         future: concurrent.futures.Future[T] = asyncio.run_coroutine_threadsafe(coro, loop)
         return future.result()
 
+    def _make_observer(
+        self, session_id: object
+    ) -> Callable[[concurrent.futures.Future[Any]], None]:
+        """Return a done-callback closure that logs worker exceptions without raising.
+
+        Args:
+            session_id: Owning session identifier to bind into log context.
+
+        Returns:
+            Callback accepting a completed Future.
+        """
+
+        def observer(completed_future: concurrent.futures.Future[Any]) -> None:
+            try:
+                if completed_future.cancelled():
+                    return
+                exc = completed_future.exception()
+                if exc is None:
+                    return
+                exc_type_name = type(exc).__name__
+                redacted_msg = _redact_value(str(exc))
+                message = f"runtime worker failed: {exc_type_name}: {redacted_msg}"
+                get_logger().bind(session_id=session_id).error(message)
+            except BaseException:
+                # Never let observer faults escape into the event loop — swallow deliberately.
+                pass
+
+        return observer
+
     def submit[T](
         self, session_id: object, coro: Coroutine[Any, Any, T]
     ) -> concurrent.futures.Future[T]:
         """Schedule coro concurrently without blocking the caller.
+
+        Attaches a worker-failure observer done-callback before returning.
 
         Args:
             session_id: Owning session identifier (bookkeeping only).
@@ -109,7 +141,6 @@ class AsyncRuntime:
         Raises:
             RuntimeShutdownError: If the runtime is shut down.
         """
-        _ = session_id
         with self._lock:
             if self._shutdown_event.is_set():
                 raise RuntimeShutdownError(
@@ -117,7 +148,9 @@ class AsyncRuntime:
                 )
         loop = self._loop
         assert loop is not None
-        return asyncio.run_coroutine_threadsafe(coro, loop)
+        future = asyncio.run_coroutine_threadsafe(coro, loop)
+        future.add_done_callback(self._make_observer(session_id))
+        return future
 
     def shutdown(self, timeout_s: float = 5.0) -> None:
         """Idempotently stop the loop and join the background thread.
