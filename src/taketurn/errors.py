@@ -1,4 +1,4 @@
-"""TakeTurn typed exception taxonomy (TT-001, TT-010..TT-014, TT-070..TT-073, TT-080..TT-083, TT-090, TT-100..TT-101, TT-110..TT-111, TT-120..TT-127, TT-130..TT-139).
+"""TakeTurn typed exception taxonomy (TT-001, TT-010..TT-014, TT-070..TT-073, TT-080..TT-083, TT-090, TT-100..TT-101, TT-110..TT-111, TT-120..TT-127, TT-130..TT-139, TT-140..TT-145).
 
 Leaf module: imports standard library only; nothing from taketurn.
 """
@@ -29,11 +29,15 @@ Leaf module: imports standard library only; nothing from taketurn.
 #   EvidenceWriteError TT-126; TT-127..TT-129 reserved for Phase 7).
 # - Phase 6 Sprint 3 Task 9: Added StaleFrameRefusalError TT-127
 #   (consuming the first reserved slot; TT-128..TT-129 remain reserved).
+# - Phase 7 Sprint 1 Task 4: Added replay and package error band (ReplayError base TT-141,
+#   SequenceVersionError TT-140, InstrumentationSchemaDriftError TT-142,
+#   ReplayBindingError TT-143, RunPackageCorruptError TT-144, RunNotFoundError TT-145;
+#   TT-128..TT-129 remain reserved).
 
 from __future__ import annotations
 
 from pathlib import Path
-from typing import ClassVar
+from typing import ClassVar, Literal, Protocol, Sequence
 
 
 class TakeTurnError(Exception):
@@ -714,7 +718,7 @@ class CapabilityNotAdvertisedError(InstrumentationError):
 
 
 class SequenceError(TakeTurnError):
-    """Shared intermediate base for the TT-120..TT-129 sequence band."""
+    """Shared intermediate base for the sequence band, including the TT-140..TT-145 replay/run-package errors."""
 
     def __init__(self, message: str = "Sequence error occurred") -> None:
         """Initialise with a diagnostic message.
@@ -935,3 +939,133 @@ class StaleFrameRefusalError(ObservationError):
     """Raised when a frame capture is refused as stale (TT-127)."""
 
     code: ClassVar[str] = "TT-127"
+
+
+class DriftItemProtocol(Protocol):
+    """Structural drift item record for TT-142 diagnostics."""
+
+    provider_type: str
+    subject_kind: str
+    subject_name: str
+    expected: str
+    actual: str
+
+
+class ReplayError(SequenceError):
+    """Base class for replay refusals (TT-141). Shared intermediate base for the TT-140..TT-143 replay error band. Never raised directly."""
+
+    code: ClassVar[str] = "TT-141"
+
+
+class SequenceVersionError(ReplayError):
+    """Raised when run package schema version is unsupported (TT-140)."""
+
+    code: ClassVar[str] = "TT-140"
+
+    def __init__(self, found: int, supported: tuple[int, ...] | Sequence[int]) -> None:
+        """Initialise with found and supported versions.
+
+        Args:
+            found: Unrecognized package schema version encountered.
+            supported: Supported package versions, normalized to a sorted tuple.
+        """
+        sorted_tuple = tuple(sorted(supported))
+        self.found: int = found
+        self.supported: tuple[int, ...] = sorted_tuple
+        if sorted_tuple:
+            supported_str = ", ".join(str(v) for v in sorted_tuple)
+        else:
+            supported_str = "none"
+        super().__init__(f"unsupported run package version {found}; supported: {supported_str}")
+
+
+class InstrumentationSchemaDriftError(ReplayError):
+    """Raised when live provider schema fingerprints drift from recorded package (TT-142)."""
+
+    code: ClassVar[str] = "TT-142"
+
+    def __init__(
+        self, drift_items: tuple[DriftItemProtocol, ...] | Sequence[DriftItemProtocol]
+    ) -> None:
+        """Initialise with drift item diagnostics.
+
+        Args:
+            drift_items: Schema drift records, normalized to a sorted tuple.
+        """
+        sorted_items = tuple(
+            sorted(
+                drift_items,
+                key=lambda item: (item.provider_type, item.subject_kind, item.subject_name),
+            )
+        )
+        self.drift_items: tuple[DriftItemProtocol, ...] = sorted_items
+        lines = ["instrumentation schema drift:"]
+        for item in sorted_items:
+            lines.append(
+                f"  {item.provider_type} {item.subject_kind} '{item.subject_name}'"
+                f" expected {item.expected} actual {item.actual}"
+            )
+        super().__init__("\n".join(lines))
+
+
+class ReplayBindingError(ReplayError):
+    """Raised when a required instrument binding or window target is missing or ambiguous (TT-143)."""
+
+    code: ClassVar[str] = "TT-143"
+
+    def __init__(
+        self, kind: Literal["instrument_binding", "window_target"], name: str = ""
+    ) -> None:
+        """Initialise with binding kind and name.
+
+        Args:
+            kind: Missing resource category.
+            name: Name or label of the missing binding.
+        """
+        self.kind: Literal["instrument_binding", "window_target"] = kind
+        if kind == "window_target" and not name:
+            self.name: str = "window_target"
+        else:
+            self.name = name
+        if kind == "window_target":
+            if name and name != "window_target":
+                msg = f"Replay requires window target '{self.name}'"
+            else:
+                msg = "Replay requires window target"
+        else:
+            msg = f"Replay requires instrument binding '{self.name}'"
+        super().__init__(msg)
+
+
+class RunPackageCorruptError(SequenceError):
+    """Raised when a run package contains malformed, truncated, or foreign content (TT-144). Follows normative resolution: assigned when run directory is present on disk but manifest.json is missing (e.g. interrupted write, orphan parts with reason='manifest_missing'), or any part file is corrupt, malformed, or fails validation. Contrasts with TT-145 where run directory itself is missing."""
+
+    code: ClassVar[str] = "TT-144"
+
+    def __init__(self, run_id: str, part: str, reason: str) -> None:
+        """Initialise with corrupt package diagnostics.
+
+        Args:
+            run_id: Identifier of the corrupt run package.
+            part: Package part or file that is corrupt or missing.
+            reason: Specific corruption cause.
+        """
+        self.run_id: str = run_id
+        self.part: str = part
+        self.reason: str = reason
+        super().__init__(f"Run package '{run_id}' part '{part}' is corrupt: {reason}")
+
+
+class RunNotFoundError(SequenceError):
+    """Raised when a run package is not found (TT-145). Follows normative resolution: assigned when the run directory 'runs/<run_id>/' does not exist on disk, or the run_id fails the syntactic regex pattern ^run_[0-9a-f]{12,32}$. Contrasts with TT-144 where run directory exists but manifest.json is absent."""
+
+    code: ClassVar[str] = "TT-145"
+
+    def __init__(self, run_id: str) -> None:
+        """Initialise with the missing run identifier.
+
+        Args:
+            run_id: Identifier of the missing run package.
+        """
+        self.run_id: str = run_id
+        super().__init__(f"Run package '{run_id}' not found")

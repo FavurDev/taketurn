@@ -1,4 +1,4 @@
-"""Red-phase unit tests for the TakeTurn error taxonomy (TEST-ERR-01..09, TT-014)."""
+"""Red-phase unit tests for the TakeTurn error taxonomy (TEST-ERR-01..09, TT-014, TT-140..TT-145 replay band)."""
 
 from __future__ import annotations
 
@@ -167,6 +167,12 @@ def test_m1_error_reachability_exhaustiveness() -> None:
         "SequenceStepError",
         "EvidenceWriteError",
         "StaleFrameRefusalError",
+        "ReplayError",
+        "SequenceVersionError",
+        "InstrumentationSchemaDriftError",
+        "ReplayBindingError",
+        "RunPackageCorruptError",
+        "RunNotFoundError",
     }
     for unreachable in ("TakeTurnTimeoutError",):
         assert unreachable not in names
@@ -523,7 +529,22 @@ def test_sequence_error_band_uniqueness_and_reservation() -> None:
         and "code" in cls.__dict__
     ]
     # Assert
-    for code in ("TT-120", "TT-121", "TT-122", "TT-123", "TT-124", "TT-125", "TT-126", "TT-127"):
+    for code in (
+        "TT-120",
+        "TT-121",
+        "TT-122",
+        "TT-123",
+        "TT-124",
+        "TT-125",
+        "TT-126",
+        "TT-127",
+        "TT-140",
+        "TT-141",
+        "TT-142",
+        "TT-143",
+        "TT-144",
+        "TT-145",
+    ):
         assert codes.count(code) == 1
     for reserved in ("TT-128", "TT-129"):
         assert reserved not in codes
@@ -729,3 +750,176 @@ def test_tt126_evidence_write_error_fields() -> None:
     assert "[TT-126]" in str(err)
     assert "run 'run_20260924T120000Z_abcdef'" in str(err)
     assert "Read-only file system" in str(err)
+
+
+def test_tt140_sequence_version_error_fields() -> None:
+    # Arrange
+    cls: type = getattr(errors_module, "SequenceVersionError")
+    # Act
+    err = cls(found=2, supported=(1,))  # type: ignore[call-arg]
+    # Assert
+    assert isinstance(err, getattr(errors_module, "ReplayError")) is True
+    assert isinstance(err, getattr(errors_module, "SequenceError")) is True
+    assert err.code == "TT-140"
+    assert err.found == 2
+    assert err.supported == (1,)
+    assert "[TT-140]" in str(err)
+    assert "unsupported run package version 2; supported: 1" in str(err)
+
+
+def test_tt141_replay_error_base() -> None:
+    # Arrange
+    cls: type = getattr(errors_module, "ReplayError")
+    msg = "Replay pre-flight check failed"
+    # Act
+    err = cls(msg)  # type: ignore[call-arg]
+    default_err = cls()  # type: ignore[call-arg]
+    # Assert
+    assert err.code == "TT-141"
+    assert isinstance(err, getattr(errors_module, "SequenceError")) is True
+    assert "[TT-141]" in str(err)
+    assert "Replay pre-flight check failed" in str(err)
+    assert "Sequence error occurred" in str(default_err)
+
+
+def test_tt142_schema_drift_error_fields() -> None:
+    # Arrange
+    cls: type = getattr(errors_module, "InstrumentationSchemaDriftError")
+
+    class DummyDriftItem:
+        def __init__(
+            self,
+            provider_type: str,
+            subject_kind: str,
+            subject_name: str,
+            expected: str,
+            actual: str,
+        ) -> None:
+            self.provider_type = provider_type
+            self.subject_kind = subject_kind
+            self.subject_name = subject_name
+            self.expected = expected
+            self.actual = actual
+
+    item1 = DummyDriftItem("mcp", "tool", "fetch", "sha256:1111", "sha256:2222")
+    item2 = DummyDriftItem("mcp", "tool", "calculate", "sha256:aaaa", "<absent>")
+    # Act
+    err = cls(drift_items=[item1, item2])  # type: ignore[call-arg]
+    # Assert
+    assert err.code == "TT-142"
+    assert isinstance(err, getattr(errors_module, "ReplayError")) is True
+    names = [item.subject_name for item in err.drift_items]
+    assert names == ["calculate", "fetch"]
+    assert "[TT-142]" in str(err)
+    assert "instrumentation schema drift:" in str(err)
+    assert "sha256:1111" in str(err)
+    assert "sha256:2222" in str(err)
+    assert "<absent>" in str(err)
+
+
+def test_tt143_replay_binding_error_fields() -> None:
+    # Arrange
+    cls: type = getattr(errors_module, "ReplayBindingError")
+    # Act
+    err_binding = cls(kind="instrument_binding", name="mcp:calc")  # type: ignore[call-arg]
+    err_target = cls(kind="window_target")  # type: ignore[call-arg]
+    # Assert
+    assert err_binding.code == "TT-143"
+    assert isinstance(err_binding, getattr(errors_module, "ReplayError")) is True
+    assert "[TT-143]" in str(err_binding)
+    assert "Replay requires instrument binding 'mcp:calc'" in str(err_binding)
+    assert err_target.code == "TT-143"
+    assert "[TT-143]" in str(err_target)
+    assert "Replay requires window target" in str(err_target)
+
+
+def test_tt144_run_package_corrupt_error_fields() -> None:
+    # Arrange
+    cls: type = getattr(errors_module, "RunPackageCorruptError")
+    run_id = "run_0123456789ab"
+    # Act
+    err = cls(run_id=run_id, part="manifest.json", reason="manifest_missing")  # type: ignore[call-arg]
+    # Assert
+    assert err.code == "TT-144"
+    assert isinstance(err, getattr(errors_module, "SequenceError")) is True
+    assert isinstance(err, getattr(errors_module, "ReplayError")) is False
+    assert err.run_id == run_id
+    assert err.part == "manifest.json"
+    assert err.reason == "manifest_missing"
+    assert "[TT-144]" in str(err)
+    assert (
+        "Run package 'run_0123456789ab' part 'manifest.json' is corrupt: manifest_missing"
+        in str(err)
+    )
+
+
+def test_tt145_run_not_found_error_fields() -> None:
+    # Arrange
+    cls: type = getattr(errors_module, "RunNotFoundError")
+    run_id = "run_nonexistent_123"
+    # Act
+    err = cls(run_id=run_id)  # type: ignore[call-arg]
+    # Assert
+    assert err.code == "TT-145"
+    assert isinstance(err, getattr(errors_module, "SequenceError")) is True
+    assert isinstance(err, getattr(errors_module, "ReplayError")) is False
+    assert err.run_id == run_id
+    assert "[TT-145]" in str(err)
+    assert "Run package 'run_nonexistent_123' not found" in str(err)
+
+
+def test_replay_error_band_catchability() -> None:
+    # Arrange
+    replay_base: type = getattr(errors_module, "ReplayError")
+    sequence_base: type = getattr(errors_module, "SequenceError")
+    # Act + Assert
+    for cls_name, kwargs in [
+        ("SequenceVersionError", {"found": 2, "supported": (1,)}),
+        ("InstrumentationSchemaDriftError", {"drift_items": []}),
+        ("ReplayBindingError", {"kind": "instrument_binding", "name": "mcp:calc"}),
+    ]:
+        cls: type = getattr(errors_module, cls_name)
+        for caught_as in (replay_base, sequence_base):
+            try:
+                raise cls(**kwargs)  # type: ignore[call-arg]
+            except caught_as:
+                pass
+            else:
+                raise AssertionError(f"{cls_name} not catchable as {caught_as}")
+    for cls_name, kwargs in [
+        (
+            "RunPackageCorruptError",
+            {"run_id": "run_0123456789ab", "part": "manifest.json", "reason": "x"},
+        ),
+        ("RunNotFoundError", {"run_id": "run_nonexistent_123"}),
+    ]:
+        cls2: type = getattr(errors_module, cls_name)
+        try:
+            raise cls2(**kwargs)  # type: ignore[call-arg]
+        except sequence_base:
+            pass
+        else:
+            raise AssertionError(f"{cls_name} not catchable as SequenceError")
+        caught = False
+        try:
+            raise cls2(**kwargs)  # type: ignore[call-arg]
+        except replay_base:
+            caught = True
+        except sequence_base:
+            caught = False
+        assert caught is False
+
+
+def test_tt144_tt145_normative_docstrings() -> None:
+    # Arrange
+    corrupt_cls: type = getattr(errors_module, "RunPackageCorruptError")
+    not_found_cls: type = getattr(errors_module, "RunNotFoundError")
+    # Act
+    corrupt_doc = corrupt_cls.__doc__ or ""
+    not_found_doc = not_found_cls.__doc__ or ""
+    # Assert
+    assert "manifest.json is missing" in corrupt_doc
+    assert "present on disk" in corrupt_doc
+    assert "manifest_missing" in corrupt_doc
+    assert "directory 'runs/<run_id>/' does not exist" in not_found_doc
+    assert "regex pattern" in not_found_doc
