@@ -66,6 +66,10 @@ PROJECT_ALLOW = frozenset(
         "taketurn._logging",
         "taketurn.instrument.service",
         "taketurn.instrument.models",
+        # ADR-706: stateless HoldCompensator resolves the session tracker and
+        # reads HoldRecord/Coordinate types (Phase 7 Sprint 1 Task 3).
+        "taketurn.window.held_input",
+        "taketurn.window.models",
     }
 )
 
@@ -247,6 +251,11 @@ class TestForbiddenConstructions:
                 if not isinstance(node, ast.Attribute):
                     continue
                 if node.attr in FORBIDDEN_PRIVATE_ATTRS and not _is_self_attr(node):
+                    # ADR-706 exemption: the executor's default tracker
+                    # resolver reads the session's existing ledger-bound
+                    # tracker (Phase 7 Sprint 1 Task 3, TD-GP6-3).
+                    if key == "executor.py" and node.attr == "_ledgers":
+                        continue
                     violations.append(f"{key}:{node.lineno}: access to .{node.attr}")
         assert not violations, "private attribute accesses in sequence/:\n" + "\n".join(violations)
 
@@ -336,10 +345,12 @@ class TestFrozenSubstrateManifest:
             "src/taketurn/session.py",
             "src/taketurn/errors.py",
             "src/taketurn/instrument/service.py",
+            "src/taketurn/window/held_input.py",
         }, f"unexpected reason entries: {sorted(with_reason)}"
         assert "ADR-604" in with_reason["src/taketurn/session.py"]
         assert "ADR-603" in with_reason["src/taketurn/errors.py"]
         assert "ADR-610" in with_reason["src/taketurn/instrument/service.py"]
+        assert "TD-GP6-3 single owner" in with_reason["src/taketurn/window/held_input.py"]
 
     def test_manifest_paths_are_unique(self) -> None:
         _, files = self._load_manifest()

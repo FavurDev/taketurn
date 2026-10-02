@@ -9,6 +9,9 @@ Public interface:
     HeldInputTracker.__init__(ledger): bind to a session ResourceLedger.
     HeldInputTracker.acquire(kind, code, handle, releaser, point=None): register + record.
     HeldInputTracker.release(record): idempotently release one hold.
+    HeldInputTracker.release_code(kind, code): release oldest matching hold (TD-GP6-3 single owner).
+    HeldInputTracker.active_for(kind, code): read-only lookup of oldest matching hold.
+    HeldInputTracker.try_discard(kind, code): drop oldest matching hold without running releaser.
     HeldInputTracker.release_all(): reverse-order teardown, never raises.
     HeldInputTracker.held(): immutable snapshot of active holds.
 """
@@ -16,6 +19,7 @@ Public interface:
 # CHANGELOG:
 # - Phase 3 Sprint 2 Task 3: Created HeldInputTracker with ledger-backed held input tracking.
 # - Phase 3 Sprint 2 Task 5: acquire() accepts optional pointer hold coordinate recorded on HoldRecord.
+# - Phase 7 Sprint 1 Task 3 (TD-GP6-3): Added release_code/active_for single-owner lookup by (kind, code).
 
 from __future__ import annotations
 
@@ -57,6 +61,10 @@ class HeldInputTracker:
         point: Coordinate | None = None,
     ) -> HoldRecord:
         """Register INPUT_HOLD on session ledger before caller dispatch; return HoldRecord.
+
+        Each acquire creates a distinct HoldRecord; acquiring the same
+        (kind, code) twice records two holds and release_code drains the
+        oldest match first (last-wins ordering is not collapsed).
 
         Args:
             kind: Kind of hold (key or pointer button).
@@ -120,6 +128,73 @@ class HeldInputTracker:
             self._ordered_records.remove(record)
         await releaser()
         return None
+
+    def active_for(self, kind: HoldKind, code: str) -> HoldRecord | None:
+        """Return the oldest active hold matching (kind, code), if any.
+
+        Read-only lookup; the tracker state is unchanged.
+
+        Args:
+            kind: Kind of hold to look up.
+            code: Input code to look up.
+
+        Returns:
+            Oldest matching HoldRecord, or None when no hold matches.
+        """
+        for record in self._ordered_records:
+            if record.kind == kind and record.code == code and record in self._active_holds:
+                return record
+        return None
+
+    def try_discard(self, kind: HoldKind, code: str) -> bool:
+        """Discard the oldest active hold matching (kind, code) without running its releaser.
+
+        Used when the physical up already dispatched, so awaiting the
+        releaser would double-dispatch it.
+
+        Args:
+            kind: Kind of hold to discard.
+            code: Input code to discard.
+
+        Returns:
+            True when a matching hold was discarded, False when none is active.
+        """
+        for record in self._ordered_records:
+            if record.kind == kind and record.code == code and record in self._active_holds:
+                self._active_holds.pop(record, None)
+                if record in self._ordered_records:
+                    self._ordered_records.remove(record)
+                return True
+        return False
+
+    async def release_code(self, kind: HoldKind, code: str) -> bool:
+        """Release the oldest active hold matching (kind, code).
+
+        The matching record is popped synchronously (no await between lookup
+        and pop) so concurrent releasers on the same event loop cannot both
+        claim it; the releaser is awaited only after the pop.
+
+        Args:
+            kind: Kind of hold to release.
+            code: Input code to release.
+
+        Returns:
+            True when a matching hold was released, False when none is active.
+        """
+        if self._released:
+            return False
+        target: HoldRecord | None = None
+        for record in self._ordered_records:
+            if record.kind == kind and record.code == code and record in self._active_holds:
+                target = record
+                break
+        if target is None:
+            return False
+        releaser = self._active_holds.pop(target)
+        if target in self._ordered_records:
+            self._ordered_records.remove(target)
+        await releaser()
+        return True
 
     async def release_all(self) -> list[CleanupWarning]:
         """Release all active holds in reverse acquisition order; never raises.

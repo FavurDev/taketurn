@@ -23,7 +23,7 @@ cleanup via HoldCompensator. Never calls SessionTarget.release() (C-11).
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
@@ -50,14 +50,17 @@ if TYPE_CHECKING:
     from taketurn.instrument.service import InstrumentService
     from taketurn.models import SessionId, SessionRecord
     from taketurn.sequence.recording import VideoBackend
-    from taketurn.session import SessionRegistry
+from taketurn.session import ResourceLedger, SessionRegistry
+from taketurn.window.held_input import HeldInputTracker
+from taketurn.window.models import HoldRecord
 
 
 class SequenceExecutor:
     """Ordered, stop-on-error executor over the existing substrate.
 
     Constructed once by the facade and reused for every run; it owns no
-    per-run state besides the run-scoped compensator ledger.
+    per-run state besides the tracker resolver. Each run keeps its hold
+    records in a run-local list; the session tracker is the single owner.
     """
 
     def __init__(
@@ -68,6 +71,7 @@ class SequenceExecutor:
         runtime: AsyncRuntime,
         instrument: "InstrumentService | None" = None,
         video_backend: "VideoBackend | None" = None,
+        tracker_for: Callable[[SessionId], HeldInputTracker] | None = None,
     ) -> None:
         """Store substrate handles and build the dispatcher.
 
@@ -77,6 +81,8 @@ class SequenceExecutor:
             clock: Injected Clock for timing sleeps and run ids.
             runtime: Shared AsyncRuntime for the sync crossing.
             instrument: Optional InstrumentService for instrument operations.
+            tracker_for: Optional resolver for the session's HeldInputTracker.
+                Defaults to the session registry's ledger-bound tracker.
         """
         self._sessions = sessions
         self._coordinator = coordinator
@@ -91,6 +97,24 @@ class SequenceExecutor:
         self._dispatcher = OperationDispatcher(
             sessions=sessions, instrument=instrument, clock=clock
         )
+        if tracker_for is not None:
+            self._tracker_for = tracker_for
+        else:
+            self._trackers: dict[SessionId, HeldInputTracker] = {}
+
+            def _default_tracker_for(session_id: SessionId) -> HeldInputTracker:
+                cached = self._trackers.get(session_id)
+                if cached is not None:
+                    return cached
+                # ADR-706: resolve the session's existing ledger-bound tracker.
+                ledger = self._sessions._ledgers.get(session_id)
+                if ledger is None:
+                    ledger = ResourceLedger()
+                tracker = HeldInputTracker(ledger)
+                self._trackers[session_id] = tracker
+                return tracker
+
+            self._tracker_for = _default_tracker_for
 
     def run(self, interaction: "Interaction") -> SequenceResult:
         """Execute the interaction synchronously on the shared runtime.
@@ -140,7 +164,7 @@ class SequenceExecutor:
         start_ms = self._clock.monotonic_ms()
         deadline = start_ms + interaction.limits.max_runtime_ms
         lock_key = self._derive_lock_key(session_record)
-        compensator = HoldCompensator(self._dispatcher)
+        compensator = HoldCompensator(self._tracker_for, self._dispatcher)
         remaining_ms = deadline - self._clock.monotonic_ms()
         remaining_s = max(0.0, remaining_ms / 1000.0)
         lock_cm = self._coordinator.target_lock(lock_key)
@@ -221,6 +245,7 @@ class SequenceExecutor:
         failing_index: int | None = None
         failing_started: int | None = None
         cleanup_issues: tuple[CleanupIssue, ...] = ()
+        run_holds: list[HoldRecord] = []
         op: "Operation | None" = None
         index = 0
         step_started = 0
@@ -284,7 +309,11 @@ class SequenceExecutor:
                             limit_ms=interaction.limits.max_runtime_ms,
                             result=partial,
                         )
-                self._register_compensation(op, compensator, interaction.session_id)
+                hold_record = await self._register_compensation(
+                    op, compensator, interaction.session_id
+                )
+                if hold_record is not None:
+                    run_holds.append(hold_record)
                 step_started = self._clock.monotonic_ms() - start_ms
                 if op.family == "timing" and op.verb == "wait":
                     raw_wait = op.args.get("duration_ms", 0)
@@ -323,7 +352,7 @@ class SequenceExecutor:
                     )
                 )
                 results_by_op[op.operation_id] = outcome.value
-                self._deregister_compensation(op, compensator)
+                await self._deregister_compensation(op, compensator, interaction.session_id)
                 if interaction.recording.frames:
                     await frame_recorder.capture_boundary(self._clock.monotonic_ms() - start_ms)
         except RuntimeLimitExceededError as limit_exc:
@@ -338,7 +367,9 @@ class SequenceExecutor:
         finally:
             # --- Cleanup, always, shielded from caller cancellation. ---
             try:
-                cleanup_issues = await asyncio.shield(compensator.release_all())
+                cleanup_issues = await asyncio.shield(
+                    compensator.release_all(interaction.session_id, run_holds)
+                )
             except BaseException:
                 cleanup_issues = ()
             if interaction.recording.frames:
@@ -475,16 +506,18 @@ class SequenceExecutor:
                 )
         return projected
 
-    def _register_compensation(
+    async def _register_compensation(
         self, op: "Operation", compensator: HoldCompensator, session_id: "SessionId"
-    ) -> None:
+    ) -> HoldRecord | None:
         """Register the compensating up BEFORE dispatching a down (ADR-304)."""
         if op.family != "window":
-            return
+            return None
         if op.verb == "key_down":
             key = op.args.get("key")
             if isinstance(key, str):
-                compensator.register(self._compensating_op(op, "key_up", {"key": key}), session_id)
+                return await compensator.register(
+                    self._compensating_op(op, "key_up", {"key": key}), session_id
+                )
         elif op.verb == "pointer_down":
             button = op.args.get("button")
             if isinstance(button, str):
@@ -492,20 +525,25 @@ class SequenceExecutor:
                 if "x" in op.args and "y" in op.args:
                     comp_args["x"] = op.args["x"]
                     comp_args["y"] = op.args["y"]
-                compensator.register(self._compensating_op(op, "pointer_up", comp_args), session_id)
+                return await compensator.register(
+                    self._compensating_op(op, "pointer_up", comp_args), session_id
+                )
+        return None
 
-    def _deregister_compensation(self, op: "Operation", compensator: HoldCompensator) -> None:
-        """Remove the ledger entry after a successful matching up."""
+    async def _deregister_compensation(
+        self, op: "Operation", compensator: HoldCompensator, session_id: "SessionId"
+    ) -> None:
+        """Remove the tracker hold after a successful matching up."""
         if op.family != "window":
             return
         if op.verb == "key_up":
             key = op.args.get("key")
             if isinstance(key, str):
-                compensator.deregister(key=key)
+                await compensator.deregister(session_id, key=key)
         elif op.verb == "pointer_up":
             button = op.args.get("button")
             if isinstance(button, str):
-                compensator.deregister(button=button)
+                await compensator.deregister(session_id, button=button)
 
     def _compensating_op(
         self, source: "Operation", verb: str, args: Mapping[str, JsonValue]

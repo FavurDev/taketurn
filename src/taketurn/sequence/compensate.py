@@ -1,122 +1,153 @@
-"""HoldCompensator: executor-local held-input ledger with compensating release (ADR-606).
+"""HoldCompensator: stateless held-input compensation over the session tracker (ADR-706).
 
-Per-run ledger of compensating key_up/pointer_up operations still owed. Downs
-register their matching up BEFORE dispatch (ADR-304); a successful matching up
-removes the entry. release_all() dispatches remaining entries in reverse order
-through OperationDispatcher with zero timing, isolating each failure as a
-CleanupIssue. It never calls SessionTarget.release() (C-11).
+The compensator holds no per-run state: the session's HeldInputTracker is the
+single owner of active holds. Downs register their matching up on the tracker
+BEFORE dispatch (ADR-304); a successful matching up deregisters via the
+tracker. release_all() releases a run's records in reverse order through the
+tracker, isolating each failure as a CleanupIssue. It never calls
+SessionTarget.release() (C-11).
 """
 
 # CHANGELOG:
 # - Phase 6 Sprint 1 Task 6: Created HoldCompensator with registration-before-
 #   dispatch, reverse-order compensating release, isolation, and idempotence.
+# - Phase 7 Sprint 1 Task 3 (TD-GP6-3): Refactored to stateless
+#   HoldCompensator(tracker_for, dispatcher); the session HeldInputTracker is
+#   the single owner of active holds (ADR-706).
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from collections.abc import Callable, Sequence
 from typing import TYPE_CHECKING
 
 from taketurn.sequence.dispatch import OperationDispatcher, RunContext
 from taketurn.sequence.model import Operation
 from taketurn.sequence.results import CleanupIssue
+from taketurn.window.models import Coordinate, CoordinateSpace, HoldKind, HoldRecord
 
 if TYPE_CHECKING:
     from taketurn.models import SessionId
-
-
-@dataclass(frozen=True)
-class _CompensationEntry:
-    """One owed compensating up operation for a session."""
-
-    operation: Operation
-    session_id: "SessionId"
+    from taketurn.window.held_input import HeldInputTracker
 
 
 class HoldCompensator:
-    """Executor-local ledger of compensating releases still owed."""
+    """Stateless compensation over the session-owned HeldInputTracker."""
 
-    def __init__(self, dispatcher: OperationDispatcher) -> None:
-        """Bind the compensator to the run's dispatcher.
+    def __init__(
+        self,
+        tracker_for: Callable[[SessionId], HeldInputTracker],
+        dispatcher: OperationDispatcher,
+    ) -> None:
+        """Bind the compensator to a tracker resolver and a dispatcher.
 
         Args:
+            tracker_for: Callable resolving the session's HeldInputTracker.
             dispatcher: OperationDispatcher used to dispatch compensating ups.
         """
+        self._tracker_for = tracker_for
         self._dispatcher = dispatcher
-        self._entries: list[_CompensationEntry] = []
-        self._released = False
 
-    def register(self, operation: Operation, session_id: "SessionId") -> None:
-        """Register a compensating up operation before its down dispatches.
+    async def register(self, operation: Operation, session_id: SessionId) -> HoldRecord | None:
+        """Acquire the compensating up on the session tracker before the down dispatches.
 
         Args:
             operation: The compensating key_up/pointer_up operation to owe.
-            session_id: Session the compensating dispatch targets.
+            session_id: Session whose tracker owns the hold.
+
+        Returns:
+            The acquired HoldRecord, or None when the operation carries no
+            usable key/button code.
 
         Raises:
-            RuntimeError: If called after release_all has run.
             ValueError: If the operation is not a key_up/pointer_up verb.
         """
-        if self._released:
-            raise RuntimeError("Cannot register compensation after release_all")
         if operation.verb not in ("key_up", "pointer_up"):
             raise ValueError("compensation operations must be key_up or pointer_up")
-        self._entries.append(_CompensationEntry(operation=operation, session_id=session_id))
+        tracker = self._tracker_for(session_id)
+        if operation.verb == "key_up":
+            kind = HoldKind.KEY
+            raw_code = operation.args.get("key")
+        else:
+            kind = HoldKind.POINTER_BUTTON
+            raw_code = operation.args.get("button")
+        if not isinstance(raw_code, str) or not raw_code:
+            return None
+        raw_handle = operation.args.get("handle")
+        handle = raw_handle if isinstance(raw_handle, str) and raw_handle else "default_handle"
+        point: Coordinate | None = None
+        raw_x = operation.args.get("x")
+        raw_y = operation.args.get("y")
+        if (
+            isinstance(raw_x, int)
+            and not isinstance(raw_x, bool)
+            and isinstance(raw_y, int)
+            and not isinstance(raw_y, bool)
+        ):
+            point = Coordinate(space=CoordinateSpace.CLIENT, x=float(raw_x), y=float(raw_y))
 
-    def deregister(self, key: str | None = None, button: str | None = None) -> None:
-        """Remove the matching up entry after a successful up dispatch.
+        async def releaser() -> None:
+            ctx = RunContext(session_id=session_id, run_id="", results={})
+            await self._dispatcher.dispatch(operation, ctx)
+
+        return tracker.acquire(
+            kind=kind, code=raw_code, handle=handle, releaser=releaser, point=point
+        )
+
+    async def deregister(
+        self,
+        session_id: SessionId,
+        key: str | None = None,
+        button: str | None = None,
+    ) -> None:
+        """Remove the matching hold from the tracker after a successful up dispatch.
+
+        The record is popped synchronously without awaiting its releaser: the
+        physical up already dispatched, so awaiting would double-dispatch it.
 
         Args:
+            session_id: Session whose tracker owns the hold.
             key: Key name for key_up compensation.
             button: Button name for pointer_up compensation.
         """
         if key is not None:
-            self._entries = [
-                e
-                for e in self._entries
-                if not (e.operation.verb == "key_up" and e.operation.args.get("key") == key)
-            ]
+            kind = HoldKind.KEY
+            code = key
         elif button is not None:
-            self._entries = [
-                e
-                for e in self._entries
-                if not (
-                    e.operation.verb == "pointer_up" and e.operation.args.get("button") == button
-                )
-            ]
+            kind = HoldKind.POINTER_BUTTON
+            code = button
+        else:
+            return None
+        tracker = self._tracker_for(session_id)
+        tracker.try_discard(kind, code)
+        return None
 
-    @property
-    def outstanding(self) -> int:
-        """Return the number of compensating operations still owed."""
-        return len(self._entries)
+    async def release_all(
+        self, session_id: SessionId, records: Sequence[HoldRecord]
+    ) -> tuple[CleanupIssue, ...]:
+        """Release the run's records in reverse order through the tracker; never raises.
 
-    async def release_all(self) -> tuple[CleanupIssue, ...]:
-        """Dispatch remaining compensating ups in reverse order; never raises.
+        Args:
+            session_id: Session whose tracker owns the holds.
+            records: Run-local hold records still owed.
 
         Returns:
             Tuple of CleanupIssue entries for each failed release.
         """
-        if self._released:
-            return ()
-        self._released = True
+        tracker = self._tracker_for(session_id)
         issues: list[CleanupIssue] = []
-        remaining = list(self._entries)
-        self._entries = []
-        while remaining:
-            entry = remaining.pop()
-            ctx = RunContext(
-                session_id=entry.session_id,
-                run_id="",
-                results={},
-            )
+        for record in reversed(list(records)):
             try:
-                await self._dispatcher.dispatch(entry.operation, ctx)
+                await tracker.release_code(record.kind, record.code)
             except Exception as exc:
+                code = str(getattr(exc, "code", "UNKNOWN") or "UNKNOWN")
+                if not code:
+                    code = "UNKNOWN"
                 issues.append(
                     CleanupIssue(
                         stage="release_hold",
-                        code=str(getattr(exc, "code", "UNKNOWN")),
+                        code=code,
                         message=str(exc),
-                        operation_id=entry.operation.operation_id,
+                        operation_id=record.ledger_handle,
                     )
                 )
         return tuple(issues)
