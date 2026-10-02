@@ -24,6 +24,10 @@ from taketurn.models import CONNECTION_ID_PREFIX, ConnectionDefinition, Connecti
 
 IdSource = Callable[[], str]
 
+_MASKED_SENSITIVE_KEYS: frozenset[str] = frozenset(
+    {"secret", "token", "password", "api_key", "credential", "auth"}
+)
+
 
 def _default_id_source() -> str:
     """Generate a default connection ID per ADR-202.
@@ -132,6 +136,57 @@ class ConnectionRegistry:
         except StorageEntryNotFoundError:
             raise ConnectionNotFoundError(connection_id=str(connection_id)) from None
         return ConnectionDefinition.from_dict(payload)
+
+    def get_by_name(self, name: str) -> ConnectionDefinition:
+        """Retrieve a connection definition by unique name.
+
+        Args:
+            name: Unique connection name to look up.
+
+        Returns:
+            The stored ConnectionDefinition with the given name.
+
+        Raises:
+            ValueError: If name is empty or not a string.
+            ConnectionNotFoundError: If no definition carries the name.
+        """
+        if not isinstance(name, str) or not name.strip():
+            raise ValueError("name must be a non-empty string")
+        for definition in self.list():
+            if definition.name == name:
+                return definition
+        raise ConnectionNotFoundError(connection_id=name)
+
+    def list_masked(self) -> list[ConnectionDefinition]:
+        """Return all connection definitions with secret credentials masked.
+
+        Returns:
+            List of stored ConnectionDefinition records where secret_ref is
+            replaced with "[REDACTED]" (when set) and sensitive extra keys
+            are replaced with "[REDACTED]"; all other fields are preserved.
+        """
+        masked: list[ConnectionDefinition] = []
+        for definition in self.list():
+            masked_extra = {
+                key: ("[REDACTED]" if key in _MASKED_SENSITIVE_KEYS else value)
+                for key, value in definition.extra.items()
+            }
+            masked.append(
+                ConnectionDefinition(
+                    connection_id=definition.connection_id,
+                    name=definition.name,
+                    provider_kind=definition.provider_kind,
+                    transport=definition.transport,
+                    endpoint=definition.endpoint,
+                    created_at=definition.created_at,
+                    schema_version=definition.schema_version,
+                    allow_remote=definition.allow_remote,
+                    secret_ref=("[REDACTED]" if definition.secret_ref is not None else None),
+                    protocol_version=definition.protocol_version,
+                    extra=masked_extra,
+                )
+            )
+        return masked
 
     def list(self) -> list[ConnectionDefinition]:
         """Return all stored connection definitions.

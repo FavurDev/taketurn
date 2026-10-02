@@ -425,3 +425,12 @@ Run Windows and Linux GUI suites, concurrency stress tests, seven-language TTIC 
 |---|---|---|
 
 _No open questions._
+
+## Resumed Run Protocol
+
+This project is a **resumed run (--force)** of a previously interrupted TakeTurn development cycle. The workspace already contains work from a prior run, so this SOW is executed under the following resume rules, which are part of the working agreement for every phase and sprint of this run:
+
+1. **Read current state before acting.** Before any planning or delegation, read `registry://active_context.md` and `registry://progress.md` to understand the current project state and what has already been completed, and read `registry://sprints/` to see which sprints are done and which remain.
+2. **Determine the lifecycle position.** Identify the current phase, sprint, and wave from the registry documents and the sprint plan's Parallel Execution Plan, and continue from where the prior run left off.
+3. **Do NOT restart from scratch.** Completed phases, sprints, and reviewed work are authoritative; re-planning or re-implementing finished deliverables is out of scope for this run. Only incomplete work (the current sprint's remaining tasks and all later sprints/phases) is executed.
+4. **Resume point at intake (2026-09-30).** Phases 1-5 are complete (all sprints reviewed APPROVE). Phase 6 Sprints 1-2 are complete and reviewed APPROVE. Phase 6 Sprint 3 is planned (registry://sprints/phase-6-sprint-3.md, 9 tasks, 3 waves) with Wave 1 pseudocode already authored; development resumes at Phase 6 Sprint 3 Wave 1 (Tasks 1, 2, 3, 7), then proceeds through Waves 2-3, sprint review, and Phases 7-10 per the Implementation Phases section above.

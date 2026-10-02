@@ -55,12 +55,16 @@ def scan_source_for_nested_pytest(source: str) -> list[str]:
                             if isinstance(elt, ast.Constant) and isinstance(elt.value, str):
                                 lowered = elt.value.strip().lower()
                                 if lowered == "pytest" or "pytest.main" in lowered:
-                                    violations.append(f"Forbidden nested pytest subprocess: {elt.value!r}")
+                                    violations.append(
+                                        f"Forbidden nested pytest subprocess: {elt.value!r}"
+                                    )
                 for kw in node.keywords:
                     if isinstance(kw.value, ast.Constant) and isinstance(kw.value.value, str):
                         lowered = kw.value.value.strip().lower()
                         if "pytest" in lowered:
-                            violations.append(f"Forbidden nested pytest subprocess: {kw.value.value!r}")
+                            violations.append(
+                                f"Forbidden nested pytest subprocess: {kw.value.value!r}"
+                            )
     return violations
 
 

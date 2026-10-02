@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
-from tests.gate.nested_pytest_guard import scan_source_for_nested_pytest, scan_tree_for_nested_pytest
+from tests.gate.nested_pytest_guard import (
+    scan_source_for_nested_pytest,
+    scan_tree_for_nested_pytest,
+)
 
 
 def test_no_nested_pytest_processes() -> None:

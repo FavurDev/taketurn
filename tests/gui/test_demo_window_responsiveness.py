@@ -112,6 +112,7 @@ def test_direct3d_fixture_bounded_stop_timeout() -> None:
     assert fixture.is_alive() is False
     assert elapsed < 3.0
 
+
 def test_workflow_5_builds_interactive_widgets() -> None:
     # Arrange
     _require_windows_interactive_desktop()

@@ -231,3 +231,71 @@ def test_mcp_pin_allowlist_contains_connections_py() -> None:
     found = re.findall(r"connections\.py", source_text)
     # Assert
     assert found != []
+
+
+# --- Gauntlet 5b56a736 red-phase connection tests (append-only) ---
+
+
+def test_connection_registry_get_by_name(tmp_path: Path) -> None:
+    # Arrange
+    storage = StorageManager(tmp_path)
+    reg = ConnectionRegistry(storage_manager=storage)
+    reg.register(_make_definition(name="prod_mcp"))
+    # Act
+    found = reg.get_by_name("prod_mcp")
+    # Assert
+    assert found.name == "prod_mcp"
+
+
+def test_connection_registry_get_by_name_unknown_raises(tmp_path: Path) -> None:
+    # Arrange
+    from taketurn.errors import ConnectionNotFoundError
+
+    storage = StorageManager(tmp_path)
+    reg = ConnectionRegistry(storage_manager=storage)
+    # Act & Assert
+    with pytest.raises(ConnectionNotFoundError) as exc_info:
+        reg.get_by_name("missing_conn")
+    assert exc_info.value.code == "TT-100"
+
+
+def test_connection_registry_masks_secrets(tmp_path: Path) -> None:
+    # Arrange
+    from datetime import datetime, timezone
+
+    storage = StorageManager(tmp_path)
+    reg = ConnectionRegistry(storage_manager=storage)
+    reg.register(
+        ConnectionDefinition(
+            connection_id=ConnectionId("c1"),
+            name="prod_mcp",
+            provider_kind="mcp",
+            transport="streamable_http",
+            endpoint="https://api.example.com",
+            created_at=datetime.now(timezone.utc),
+            allow_remote=False,
+            secret_ref="vault://key1",
+            protocol_version="2026-07-28",
+            extra={"api_key": "live_secret_12345", "timeout": 30},
+        )
+    )
+    # Act
+    masked_list = reg.list_masked()
+    # Assert
+    assert masked_list[0].secret_ref == "[REDACTED]"
+    assert masked_list[0].extra["api_key"] == "[REDACTED]"
+    assert masked_list[0].extra["timeout"] == 30
+    assert "live_secret_12345" not in str(masked_list[0])
+    assert "vault://key1" not in str(masked_list[0])
+
+
+def test_connection_registry_masking_noop(tmp_path: Path) -> None:
+    # Arrange
+    storage = StorageManager(tmp_path)
+    reg = ConnectionRegistry(storage_manager=storage)
+    reg.register(_make_definition(name="plain", secret_ref=None))
+    # Act
+    masked_list = reg.list_masked()
+    # Assert
+    assert masked_list[0].secret_ref is None
+    assert masked_list[0].extra == {"custom_field": "val"}

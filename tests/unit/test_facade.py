@@ -387,3 +387,275 @@ def test_facade_attach_window_explicit_adapter_single_instantiation(tmp_path) ->
     # Assert
     assert _Task6SpyAdapter.construction_count == 1
     assert str(session_id).startswith("ses_")
+
+
+# --- Gauntlet 5b56a736 red-phase tests (append-only, TEST G-01..G-12) ---
+
+
+def test_fluent_session_handle_lifecycle(tmp_path) -> None:
+    # Arrange
+    from taketurn import SessionHandle, TakeTurn
+    from tests.fixtures.fake_target import FakeTarget
+
+    client = TakeTurn(storage_root=tmp_path)
+    target = FakeTarget(target_key="tgt-1")
+    # Act
+    handle = client.open(target)
+    builder = handle.interact()
+    builder.window.click(at={"x": 10, "y": 20})
+    interaction = builder.run()
+    result = handle.execute(interaction)
+    close_report = handle.close()
+    # Assert
+    assert isinstance(handle, SessionHandle) is True
+    assert handle.session_id is not None
+    assert result.status == "completed"
+    assert close_report.status in ("closed", "completed")
+
+
+def test_fluent_session_handle_context_manager(tmp_path) -> None:
+    # Arrange
+    from taketurn import TakeTurn
+    from tests.fixtures.fake_target import FakeTarget
+
+    client = TakeTurn(storage_root=tmp_path)
+    target = FakeTarget(target_key="tgt-2")
+    # Act
+    with client.open(target) as session:
+        # Assert
+        session_id = session.session_id
+        assert session_id in [s.session_id for s in client.sessions.list()]
+    # Assert
+    assert session_id not in [s.session_id for s in client.sessions.list()]
+
+
+def test_fluent_session_handle_double_close(tmp_path) -> None:
+    # Arrange
+    from taketurn import TakeTurn
+    from tests.fixtures.fake_target import FakeTarget
+
+    session = TakeTurn(storage_root=tmp_path).open(FakeTarget(target_key="tgt-3"))
+    # Act
+    r1 = session.close()
+    r2 = session.close()
+    # Assert
+    assert r1 is not None
+    assert r2.already_closed is True
+
+
+def test_fluent_session_handle_closed_refusal(tmp_path) -> None:
+    # Arrange
+    import pytest
+
+    from taketurn import TakeTurn
+    from taketurn.errors import SessionClosedError
+    from tests.fixtures.fake_target import FakeTarget
+
+    client = TakeTurn(storage_root=tmp_path)
+    handle = client.open(FakeTarget(target_key="tgt-closed"))
+    # Act
+    handle.close()
+    # Assert
+    with pytest.raises(SessionClosedError) as exc_info:
+        handle.interact()
+    assert exc_info.value.code == "TT-081"
+
+
+def test_attach_mcp_by_connection_name_and_id(tmp_path) -> None:
+    # Arrange
+    from unittest import mock
+
+    from taketurn import TakeTurn
+    from taketurn.models import ConnectionDefinition, ConnectionId
+    from tests.fixtures.fake_target import FakeTarget
+    from datetime import datetime, timezone
+
+    client = TakeTurn(storage_root=tmp_path)
+    conn_def = ConnectionDefinition(
+        connection_id=ConnectionId("con_echo01"),
+        name="echo_stdio",
+        provider_kind="mcp",
+        transport="stdio",
+        endpoint="echo hi",
+        created_at=datetime.now(timezone.utc),
+        allow_remote=False,
+        secret_ref=None,
+        protocol_version="2026-07-28",
+        extra={},
+    )
+    client.connections.register(conn_def)
+    session_id = client.sessions.create(FakeTarget(target_key="mcp-tgt"))
+    # Act
+    with mock.patch.object(
+        client.instrument._service, "attach_mcp", return_value={"ok": True}
+    ) as spy:
+        client.instrument.attach_mcp(session_id, connection="echo_stdio")
+    # Assert
+    assert spy.called is True
+    _, kwargs = spy.call_args
+    assert kwargs["endpoint"].command == ("echo", "hi")
+
+
+def test_attach_mcp_unknown_connection_name(tmp_path) -> None:
+    # Arrange
+    import pytest
+
+    from taketurn import TakeTurn
+    from taketurn.errors import ConnectionNotFoundError
+    from tests.fixtures.fake_target import FakeTarget
+
+    client = TakeTurn(storage_root=tmp_path)
+    session_id = client.sessions.create(FakeTarget(target_key="mcp-tgt2"))
+    # Act & Assert
+    with pytest.raises(ConnectionNotFoundError) as exc_info:
+        client.instrument.attach_mcp(session_id, connection="non_existent_conn")
+    assert exc_info.value.code == "TT-100"
+
+
+def test_attach_window_process_owned_default_caps(tmp_path) -> None:
+    # Arrange
+    import os
+
+    from taketurn import TakeTurn
+    from taketurn.window.adapters.fake import FakeWindowAdapter
+    from taketurn.window.models import Size, WindowInfo
+
+    client = TakeTurn(storage_root=tmp_path)
+    info = WindowInfo(
+        handle="1001",
+        process_id=os.getpid(),
+        process_name="proc",
+        title="App",
+        client_size=Size(width=800, height=600),
+        is_visible=True,
+        is_minimized=False,
+    )
+    adapter = FakeWindowAdapter(initial_windows=[info])
+    # Act
+    session_id = client.window.attach_window(title_contains="App", adapter=adapter)
+    # Assert
+    assert str(session_id).startswith("ses_")
+
+
+def test_attach_window_foreign_process_preserves_gating(tmp_path) -> None:
+    # Arrange
+    import os
+
+    import pytest
+
+    from taketurn import TakeTurn
+    from taketurn.errors import CapabilityUnavailableError
+    from taketurn.window.adapters.fake import FakeWindowAdapter
+    from taketurn.window.models import Size, WindowInfo
+
+    client = TakeTurn(storage_root=tmp_path)
+    info = WindowInfo(
+        handle="2002",
+        process_id=os.getpid() + 9999,
+        process_name="proc",
+        title="Foreign App",
+        client_size=Size(width=800, height=600),
+        is_visible=True,
+        is_minimized=False,
+    )
+    adapter = FakeWindowAdapter(initial_windows=[info])
+    # Act & Assert: default required_caps derives focus_window for foreign pid,
+    # and the Fake default profile (records={}) has no focus_window record,
+    # so the adapter-profile gate must raise TT-090 naming focus_window.
+    with pytest.raises(CapabilityUnavailableError) as exc_info:
+        client.window.attach_window(title_contains="Foreign App", adapter=adapter)
+    assert exc_info.value.code == "TT-090"
+    assert str(exc_info.value.capability) == "focus_window"
+    assert exc_info.value.operation == "session_attached"
+    # Positive control: a process-owned window on the same client/adapter
+    # attaches cleanly under default required_caps (empty derived set).
+    owned_info = WindowInfo(
+        handle="2003",
+        process_id=os.getpid(),
+        process_name="proc",
+        title="Owned App",
+        client_size=Size(width=800, height=600),
+        is_visible=True,
+        is_minimized=False,
+    )
+    owned_adapter = FakeWindowAdapter(initial_windows=[owned_info])
+    owned_session = client.window.attach_window(title_contains="Owned App", adapter=owned_adapter)
+    assert str(owned_session).startswith("ses_")
+
+
+def test_window_click_named_anchor_and_observation(tmp_path) -> None:
+    # Arrange
+    from taketurn import TakeTurn
+    from taketurn.window.adapters.fake import FakeWindowAdapter
+    from taketurn.window.models import Bounds, CoordinateSpace, Size, WindowInfo
+
+    client = TakeTurn(storage_root=tmp_path)
+    info = WindowInfo(
+        handle="h-click",
+        process_id=101,
+        process_name="proc",
+        title="Click App",
+        client_size=Size(width=800, height=600),
+        is_visible=True,
+        is_minimized=False,
+    )
+    adapter = FakeWindowAdapter(initial_windows=[info])
+    session_id = client.window.attach_window(title_contains="Click App", adapter=adapter)
+    # Act
+    r_center = client.window.click(session_id, at="center")
+    r_tl = client.window.click(session_id, at="top_left")
+    bounds = Bounds(x=100, y=100, width=200, height=100, space=CoordinateSpace.CLIENT)
+    r_bounds = client.window.click(session_id, at=bounds)
+    # Assert
+    assert r_center is not None
+    assert r_tl is not None
+    assert r_bounds is not None
+
+
+def test_window_click_zero_bounds(tmp_path) -> None:
+    # Arrange
+    from taketurn import TakeTurn
+    from taketurn.window.adapters.fake import FakeWindowAdapter
+    from taketurn.window.models import Size, WindowInfo
+
+    client = TakeTurn(storage_root=tmp_path)
+    info = WindowInfo(
+        handle="h-zero",
+        process_id=102,
+        process_name="proc",
+        title="Zero App",
+        client_size=Size(width=800, height=600),
+        is_visible=True,
+        is_minimized=False,
+    )
+    adapter = FakeWindowAdapter(initial_windows=[info])
+    session_id = client.window.attach_window(title_contains="Zero App", adapter=adapter)
+    # Act
+    result = client.window.click(session_id, at="center")
+    # Assert
+    assert result is not None
+
+
+def test_window_click_invalid_target_type(tmp_path) -> None:
+    # Arrange
+    import pytest
+
+    from taketurn import TakeTurn
+    from taketurn.window.adapters.fake import FakeWindowAdapter
+    from taketurn.window.models import Size, WindowInfo
+
+    client = TakeTurn(storage_root=tmp_path)
+    info = WindowInfo(
+        handle="h-bad",
+        process_id=103,
+        process_name="proc",
+        title="Bad App",
+        client_size=Size(width=800, height=600),
+        is_visible=True,
+        is_minimized=False,
+    )
+    adapter = FakeWindowAdapter(initial_windows=[info])
+    session_id = client.window.attach_window(title_contains="Bad App", adapter=adapter)
+    # Act & Assert
+    with pytest.raises(ValueError, match="Unsupported click target"):
+        client.window.click(session_id, at=123)

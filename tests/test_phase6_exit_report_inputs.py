@@ -1,4 +1,5 @@
 """Headless documentation verification for Phase 6 exit report inputs (Sprint 4 Task 5)."""
+
 from __future__ import annotations
 
 from pathlib import Path

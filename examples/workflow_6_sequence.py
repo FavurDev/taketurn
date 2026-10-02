@@ -17,15 +17,17 @@ always-retention interaction persisted with EvidenceWriter.
 from __future__ import annotations
 
 import os
+import shlex
 import sys
 import tempfile
 from collections.abc import Mapping
+from datetime import UTC, datetime
 from pathlib import Path
 
 from taketurn import SessionId, TakeTurn
 from taketurn.artifacts import StorageManager
 from taketurn.errors import TakeTurnError
-from taketurn.instrument.models import StdioEndpoint
+from taketurn.models import ConnectionDefinition, ConnectionId
 from taketurn.sequence.evidence import EvidenceWriter
 from taketurn.sequence.model import EvidencePolicy, RecordingPolicy
 from taketurn.sequence.results import RunRecord
@@ -75,7 +77,7 @@ class SequenceExampleTarget:
         Returns:
             None; idempotent with no side effects.
         """
-        return None
+        return
 
 
 class _SilenceChildStderr:
@@ -114,12 +116,13 @@ def main() -> int:
         storage_path: Path = Path(temp_dir)
         client: TakeTurn = TakeTurn(storage_root=storage_path)
         print("[WORKFLOW 6] TakeTurn facade initialized")
-        session_id: SessionId = client.sessions.create(SequenceExampleTarget())
+        handle = client.open(SequenceExampleTarget())
+        session_id: SessionId = handle.session_id
         print(f"[WORKFLOW 6] Session created: {session_id}")
         try:
             fixture: Path = Path("probes/mcp/fixture_server.py").resolve()
-            endpoint = StdioEndpoint(
-                command=(
+            command = shlex.join(
+                (
                     sys.executable,
                     str(fixture),
                     "--revision",
@@ -128,12 +131,28 @@ def main() -> int:
                     "stdio",
                 )
             )
+            connection_def = ConnectionDefinition(
+                connection_id=ConnectionId("con_workflow6_stdio"),
+                name="workflow6_stdio",
+                provider_kind="mcp",
+                transport="stdio",
+                endpoint=command,
+                created_at=datetime.now(UTC),
+                allow_remote=False,
+                secret_ref=None,
+                protocol_version="2026-07-28",
+                extra={},
+            )
+            client.connections.register(connection_def)
+            print("[WORKFLOW 6] Registered MCP connection definition: workflow6_stdio")
             # ADR-610: provider omitted — the service constructs McpProvider
-            # from the endpoint and connects; TT-132 is never raised for it.
+            # from the resolved endpoint and connects; TT-132 is never raised.
             with _SilenceChildStderr():
-                client.instrument.attach_mcp(session_id, endpoint=endpoint, timeout_ms=10000)
-            print("[WORKFLOW 6] Attached MCP provider from endpoint only")
-            builder = client.interact(session_id)
+                client.instrument.attach_mcp(
+                    session_id, connection="workflow6_stdio", timeout_ms=10000
+                )
+            print("[WORKFLOW 6] Attached MCP provider from registered connection")
+            builder = handle.interact()
             builder.instrument.call(
                 "echo_tool",
                 arguments={"message": "hello from workflow 6"},
@@ -147,8 +166,10 @@ def main() -> int:
             builder.instrument.read(uri="fixture://info", timeout_ms=10000)
             interaction_1 = builder.run()
             print(f"[WORKFLOW 6] Interaction 1 captured: {interaction_1.interaction_id}")
-            result_1 = client.execute(interaction_1)
+            result_1 = handle.execute(interaction_1)
             print(f"[WORKFLOW 6] SequenceResult 1: status={result_1.status}")
+            print(f"[WORKFLOW 6] Sequence result.status={result_1.status}")
+            print(f"[WORKFLOW 6] Sequence failing_operation_id={result_1.failing_operation_id}")
             for step in result_1.steps:
                 print(
                     f"[WORKFLOW 6] Step {step.operation_id} index={step.index} "
@@ -158,13 +179,15 @@ def main() -> int:
                 print(f"[WORKFLOW 6] Unexpected status: {result_1.status}")
                 return 2
             print("[WORKFLOW 6] Starting Interaction 2 (serialized)...")
-            builder_2 = client.interact(session_id)
+            builder_2 = handle.interact()
             builder_2.window.click(at={"x": 80, "y": 80}, button="left")
             builder_2.window.type_text("Serialized step")
             interaction_2 = builder_2.run()
             print(f"[WORKFLOW 6] Interaction 2 captured: {interaction_2.interaction_id}")
-            result_2 = client.execute(interaction_2)
+            result_2 = handle.execute(interaction_2)
             print(f"[WORKFLOW 6] SequenceResult 2: status={result_2.status}")
+            print(f"[WORKFLOW 6] Sequence result.status={result_2.status}")
+            print(f"[WORKFLOW 6] Sequence failing_operation_id={result_2.failing_operation_id}")
             for step in result_2.steps:
                 print(
                     f"[WORKFLOW 6] Step {step.operation_id} index={step.index} "
@@ -174,7 +197,7 @@ def main() -> int:
                 print(f"[WORKFLOW 6] Unexpected status: {result_2.status}")
                 return 2
             print("[WORKFLOW 6] Starting Interaction 3 (small limits demonstration)...")
-            builder_3 = client.interact(session_id, max_runtime_ms=10)
+            builder_3 = handle.interact(max_runtime_ms=10)
             builder_3.wait(50)
             interaction_3 = builder_3.run()
             try:
@@ -188,16 +211,21 @@ def main() -> int:
             policy_recording = RecordingPolicy(
                 frames=True, frame_interval_ms=250, video="if_available"
             )
-            builder_4 = client.interact(
-                session_id, evidence=policy_evidence, recording=policy_recording
-            )
+            builder_4 = handle.interact(evidence=policy_evidence, recording=policy_recording)
             builder_4.window.click(at={"x": 100, "y": 100}, button="left")
             builder_4.window.type_text("Frames and evidence retention")
             builder_4.wait(50)
             interaction_4 = builder_4.run()
             print(f"[WORKFLOW 6] Interaction 4 captured: {interaction_4.interaction_id}")
-            result_4 = client.execute(interaction_4)
+            result_4 = handle.execute(interaction_4)
             print(f"[WORKFLOW 6] SequenceResult 4: status={result_4.status}")
+            print(f"[WORKFLOW 6] Sequence result.status={result_4.status}")
+            print(f"[WORKFLOW 6] Sequence failing_operation_id={result_4.failing_operation_id}")
+            for step in result_4.steps:
+                print(
+                    f"[WORKFLOW 6] Step {step.operation_id} index={step.index} "
+                    f"{step.family}.{step.verb} status={step.status}"
+                )
             if result_4.status != "completed":
                 print(f"[WORKFLOW 6] Unexpected status: {result_4.status}")
                 return 2
@@ -213,7 +241,7 @@ def main() -> int:
             client.instrument.detach(session_id)
             print("[WORKFLOW 6] Detached MCP provider")
         finally:
-            close_report = client.sessions.close(session_id)
+            close_report = handle.close()
             print(f"[WORKFLOW 6] Session closed: already_closed={close_report.already_closed}")
             client.shutdown()
             print("[WORKFLOW 6] Cleanup completed")

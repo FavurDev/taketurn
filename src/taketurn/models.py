@@ -110,7 +110,7 @@ class CleanupWarning:
         """Serialize including schema_version."""
         return {
             "schema_version": self.schema_version,
-            "kind": self.kind.value,
+            "kind": self.kind,
             "handle": self.handle,
             "message": self.message,
         }
@@ -233,6 +233,11 @@ class CloseReport:
     extra: dict[str, object] = field(default_factory=dict)
 
     SUPPORTED_SCHEMA_VERSION: ClassVar[int] = 1
+
+    @property
+    def status(self) -> str:
+        """Return a human-readable close status ("closed" or "already_closed")."""
+        return "already_closed" if self.already_closed else "closed"
 
     def to_dict(self) -> dict[str, object]:
         """Serialize including schema_version."""

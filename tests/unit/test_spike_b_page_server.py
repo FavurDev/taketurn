@@ -308,6 +308,7 @@ def test_https_missing_cert_honest_limited_failure() -> None:
         server.start()
     # Assert (via pytest.raises match)
 
+
 def test_html_contains_lang_attribute() -> None:
     # Arrange
     ws_url = "ws://127.0.0.1:8765/"
