@@ -84,7 +84,9 @@ def test_facade_all_export_consistency() -> None:
     # (additive only — all pre-existing expected names retained).
     # Phase 6 Sprint 1 Task 3: 'SessionsFacade' and 'TticListenerHandle' added
     # to the facade __all__ (ADR-610, additive only).
+    # Phase 7 Sprint 1 Task 1: 'ShutdownReport' added (ADR-707, additive only).
     expected_exports = {
+        "ShutdownReport",
         "TakeTurn",
         "WindowFacade",
         "ObserveFacade",

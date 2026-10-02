@@ -9,7 +9,10 @@
 
 from __future__ import annotations
 
+import asyncio
 import os
+import threading
+import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from importlib.metadata import PackageNotFoundError
@@ -31,6 +34,7 @@ from taketurn.errors import (
     ConnectionExistsError,
     ConnectionNotFoundError,
     InstrumentUnavailableError,
+    RuntimeConflictError,
     SchemaVersionError,
     SessionClosedError,
     StorageContainmentError,
@@ -76,6 +80,40 @@ def _as_int(value: object, field: str) -> int:
     if isinstance(value, bool) or not isinstance(value, int):
         raise ValueError(field + " must be an integer")
     return value
+
+
+@dataclass(frozen=True, slots=True)
+class ShutdownReport:
+    """Immutable result of TakeTurn.shutdown (ADR-707).
+
+    Attributes:
+        closed: Session ids closed cleanly during the close phase.
+        failures: Cleanup warnings recorded for failed or malformed closes.
+        timed_out: Session ids still open when the session budget expired.
+        elapsed_ms: Wall-clock teardown time in milliseconds.
+        runtime_stopped: True when the runtime loop stopped.
+    """
+
+    closed: tuple[SessionId, ...] = ()
+    failures: tuple[CleanupWarning, ...] = ()
+    timed_out: tuple[SessionId, ...] = ()
+    elapsed_ms: int = 0
+    runtime_stopped: bool = False
+
+    def to_dict(self) -> dict[str, object]:
+        """Serialize the shutdown report to plain types.
+
+        Returns:
+            Plain-types mapping of closed, failures, timed_out,
+            elapsed_ms, and runtime_stopped.
+        """
+        return {
+            "closed": [str(sid) for sid in self.closed],
+            "failures": [failure.to_dict() for failure in self.failures],
+            "timed_out": [str(sid) for sid in self.timed_out],
+            "elapsed_ms": self.elapsed_ms,
+            "runtime_stopped": self.runtime_stopped,
+        }
 
 
 class WindowFacade:
@@ -1203,6 +1241,7 @@ class TakeTurn:
             runtime=self._runtime,
             instrument=self._instrument._service,
         )
+        self._shutdown_report: ShutdownReport | None = None
 
     @property
     def config(self) -> RuntimeConfig:
@@ -1339,15 +1378,131 @@ class TakeTurn:
             session_id = self._sessions.create(target, timing)
         return SessionHandle(self, session_id)
 
-    def shutdown(self) -> None:
-        """Idempotently stop the runtime loop thread without closing sessions."""
-        if hasattr(self, "_runtime") and self._runtime is not None:
-            self._runtime.shutdown()
+    def shutdown(self, timeout_s: float = 5.0) -> ShutdownReport:
+        """Close active sessions concurrently, then stop the runtime (ADR-707).
+
+        Args:
+            timeout_s: Total bounded teardown budget in seconds. Must be > 0.
+
+        Returns:
+            Cached ShutdownReport describing closed, failed, and timed-out sessions.
+
+        Raises:
+            ValueError: If timeout_s is not strictly positive.
+            RuntimeConflictError: If called from the runtime loop thread (TT-110).
+        """
+        if timeout_s <= 0.0:
+            raise ValueError("timeout_s must be strictly positive")
+        if self._shutdown_report is not None:
+            return self._shutdown_report
+        runtime = self._runtime
+        thread = runtime._thread
+        if thread is not None and threading.current_thread() is thread:
+            raise RuntimeConflictError("Cannot call shutdown() from the runtime loop thread")
+        try:
+            if asyncio.get_running_loop() is runtime._loop:
+                raise RuntimeConflictError("Cannot call shutdown() from the runtime loop thread")
+        except RuntimeError:
+            pass
+        start = time.monotonic()
+        try:
+            active = self._sessions.list_active()
+        except Exception as exc:  # noqa: BLE001 - shutdown never raises outside TT-110
+            elapsed_ms = int((time.monotonic() - start) * 1000)
+            report = ShutdownReport(
+                closed=(),
+                failures=(
+                    CleanupWarning(kind=ResourceKind.TASK, handle="shutdown", message=str(exc)),
+                ),
+                timed_out=(),
+                elapsed_ms=elapsed_ms,
+                runtime_stopped=not runtime.is_running,
+            )
+            self._shutdown_report = report
+            return report
+        active_ids = [summary.session_id for summary in active]
+        if not runtime.is_running:
+            report = ShutdownReport(
+                closed=(),
+                failures=(),
+                timed_out=tuple(active_ids),
+                elapsed_ms=0,
+                runtime_stopped=True,
+            )
+            self._shutdown_report = report
+            return report
+        session_budget = timeout_s * 0.8
+        runtime_budget = max(0.5, timeout_s - session_budget)
+        closed_ids: list[SessionId] = []
+        failure_warnings: list[CleanupWarning] = []
+        timed_out_ids: list[SessionId] = []
+        if active_ids:
+            results: dict[SessionId, object] = {}
+
+            def _close_one(sid: SessionId) -> None:
+                try:
+                    results[sid] = self._sessions.close(sid)
+                except Exception as exc:  # noqa: BLE001 - quarantined into report
+                    results[sid] = exc
+
+            workers: list[threading.Thread] = []
+            for sid in active_ids:
+                worker = threading.Thread(target=_close_one, args=(sid,), daemon=True)
+                workers.append(worker)
+                worker.start()
+            deadline = time.monotonic() + session_budget
+            for worker in workers:
+                remaining = deadline - time.monotonic()
+                worker.join(timeout=max(0.0, remaining))
+            for sid in active_ids:
+                outcome = results.get(sid)
+                if outcome is None:
+                    timed_out_ids.append(sid)
+                elif isinstance(outcome, BaseException):
+                    failure_warnings.append(
+                        CleanupWarning(
+                            kind=ResourceKind.TASK, handle=str(sid), message=str(outcome)
+                        )
+                    )
+                else:
+                    closed_ids.append(sid)
+                    try:
+                        warnings = getattr(outcome, "warnings", ())
+                        if isinstance(warnings, (list, tuple)):
+                            items = list(warnings)
+                        else:
+                            raise TypeError("malformed warnings")
+                        for item in items:
+                            if not isinstance(item, CleanupWarning):
+                                raise TypeError("malformed warning item")
+                        failure_warnings.extend(items)
+                    except Exception as exc:  # noqa: BLE001 - never-raise quarantine
+                        failure_warnings.append(
+                            CleanupWarning(
+                                kind=ResourceKind.TASK, handle=str(sid), message=str(exc)
+                            )
+                        )
+        try:
+            runtime.shutdown(timeout_s=runtime_budget)
+        except Exception:  # noqa: BLE001 - shutdown never raises outside TT-110
+            pass
+        stopped = not runtime.is_running
+        elapsed_ms = int((time.monotonic() - start) * 1000)
+        report = ShutdownReport(
+            closed=tuple(closed_ids),
+            failures=tuple(failure_warnings),
+            timed_out=tuple(timed_out_ids),
+            elapsed_ms=elapsed_ms,
+            runtime_stopped=stopped,
+        )
+        self._shutdown_report = report
+        return report
 
 
 __all__: list[str] = [
     "CleanupWarning",
     "CloseReport",
+    "ShutdownReport",
     "ConnectionDefinition",
     "ConnectionExistsError",
     "ConnectionId",
