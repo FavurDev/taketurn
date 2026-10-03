@@ -4,11 +4,8 @@ Headless, deterministic, FakeTarget-only; AAA-structured.
 
 Implementation note: run packages are seeded through RunPackageWriter with
 RUN_ID_PATTERN-conforming ids (mirroring tests/unit/test_run_catalog.py).
-Allocator-generated ids (run_<UTC ts>_<hex> from IdAllocator.new_run_id) do
-not match RUN_ID_PATTERN (^run_[0-9a-f]{12,32}$), so executor-persisted runs
-are skipped by RunCatalog.list/load with TT-145. That allocator/pattern
-mismatch is owned by Task 5 / Phase 6 scope, not by this facade task; the
-facade itself delegates 1:1 and is fully exercised below.
+The facade delegates 1:1 to the underlying RunCatalog and is fully
+exercised below across listing, loading, and error boundaries.
 """
 
 from __future__ import annotations

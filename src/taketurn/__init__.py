@@ -849,14 +849,14 @@ class SessionsFacade:
 class RunsFacade:
     """Public run package inspection surface delegating 1:1 to RunCatalog."""
 
-    def __init__(self, taketurn: TakeTurn) -> None:
+    def __init__(self, owner: TakeTurn) -> None:
         """Bind the facade to its owning TakeTurn composition root.
 
         Args:
-            taketurn: Owning facade providing the storage manager.
+            owner: Owning facade providing the storage manager.
         """
-        self._tt = taketurn
-        self._catalog = RunCatalog(taketurn._storage)
+        self._tt = owner
+        self._catalog = RunCatalog(owner._storage)
 
     def list(self) -> tuple[RunSummary, ...]:
         """Enumerate committed run packages as sorted summaries.
