@@ -19,32 +19,40 @@ cleanup via HoldCompensator. Never calls SessionTarget.release() (C-11).
 #   budget refusal in _execute_locked (raised as itself with partial result).
 # - Phase 6 Sprint 2 Task 3: pointer_down compensation preserves down x/y in
 #   the compensating pointer_up (gap closure; key_down branch unchanged).
+# - Phase 7 Sprint 2 Task 3: shielded every-exit-path RunPackage persist
+#   (ADR-710) with TT-126 non-masking cleanup issue and TT-121 zero-write
+#   pre-flight.
 
 from __future__ import annotations
 
 import asyncio
 from collections.abc import Callable, Mapping
 from dataclasses import replace
+from datetime import UTC, datetime
+from pathlib import Path
 from typing import TYPE_CHECKING
 
-from pathlib import Path
-
+from taketurn._logging import get_logger
+from taketurn.artifacts import StorageManager
 from taketurn.concurrency import ConcurrencyCoordinator
 from taketurn.errors import (
+    EvidenceWriteError,
     QueueWaitTimeoutError,
     RuntimeLimitExceededError,
     SequenceStepError,
     StepLimitExceededError,
+    StorageContainmentError,
 )
 from taketurn.runtime import AsyncRuntime
 from taketurn.sequence.compensate import HoldCompensator
 from taketurn.sequence.dispatch import OperationDispatcher, RunContext
+from taketurn.sequence.evidence import RunPackageWriter
 from taketurn.sequence.ids import IdAllocator
+from taketurn.sequence.model import EvidencePolicy, Interaction, JsonValue, Operation
+from taketurn.sequence.package import PackageBuilder, RunPackage
 from taketurn.sequence.recording import FrameRecorder, NullVideoBackend
 from taketurn.sequence.results import CleanupIssue, SequenceResult, StepResult, VideoOutcome
 from taketurn.timing import Clock, OperationTiming, apply
-
-from taketurn.sequence.model import Interaction, JsonValue, Operation
 
 if TYPE_CHECKING:
     from taketurn.instrument.service import InstrumentService
@@ -72,6 +80,7 @@ class SequenceExecutor:
         instrument: "InstrumentService | None" = None,
         video_backend: "VideoBackend | None" = None,
         tracker_for: Callable[[SessionId], HeldInputTracker] | None = None,
+        package_writer: RunPackageWriter | None = None,
     ) -> None:
         """Store substrate handles and build the dispatcher.
 
@@ -83,6 +92,8 @@ class SequenceExecutor:
             instrument: Optional InstrumentService for instrument operations.
             tracker_for: Optional resolver for the session's HeldInputTracker.
                 Defaults to the session registry's ledger-bound tracker.
+            package_writer: Optional RunPackageWriter persistence seam.
+                Defaults to a writer bound to the sessions storage manager.
         """
         self._sessions = sessions
         self._coordinator = coordinator
@@ -115,6 +126,7 @@ class SequenceExecutor:
                 return tracker
 
             self._tracker_for = _default_tracker_for
+        self._package_writer = package_writer
 
     def run(self, interaction: "Interaction") -> SequenceResult:
         """Execute the interaction synchronously on the shared runtime.
@@ -159,48 +171,80 @@ class SequenceExecutor:
                 count=len(interaction.operations),
                 max_steps=interaction.limits.max_steps,
             )
+        started_utc = datetime.now(UTC)
         session_record = self._sessions.get(interaction.session_id)  # validates existence
         run_id = self._allocator.new_run_id()
         start_ms = self._clock.monotonic_ms()
         deadline = start_ms + interaction.limits.max_runtime_ms
         lock_key = self._derive_lock_key(session_record)
         compensator = HoldCompensator(self._tracker_for, self._dispatcher)
-        remaining_ms = deadline - self._clock.monotonic_ms()
-        remaining_s = max(0.0, remaining_ms / 1000.0)
-        lock_cm = self._coordinator.target_lock(lock_key)
+        final_result: SequenceResult | None = None
+        primary_exc: BaseException | None = None
         try:
-            async with asyncio.timeout(remaining_s):
-                await lock_cm.__aenter__()
-        except TimeoutError:
-            waited_ms = self._clock.monotonic_ms() - start_ms
-            partial_steps = tuple(
-                StepResult(
-                    operation_id=op.operation_id,
-                    index=op.position - 1,
-                    family=op.family,
-                    verb=op.verb,
-                    status="not_executed",
+            remaining_ms = deadline - self._clock.monotonic_ms()
+            remaining_s = max(0.0, remaining_ms / 1000.0)
+            lock_cm = self._coordinator.target_lock(lock_key)
+            try:
+                async with asyncio.timeout(remaining_s):
+                    await lock_cm.__aenter__()
+            except TimeoutError:
+                waited_ms = self._clock.monotonic_ms() - start_ms
+                partial_steps = tuple(
+                    StepResult(
+                        operation_id=op.operation_id,
+                        index=op.position - 1,
+                        family=op.family,
+                        verb=op.verb,
+                        status="not_executed",
+                    )
+                    for op in interaction.operations
                 )
-                for op in interaction.operations
-            )
-            partial = SequenceResult(
-                interaction_id=interaction.interaction_id,
-                run_id=run_id,
-                session_id=interaction.session_id,
-                status="failed",
-                steps=partial_steps,
-                cleanup_issues=(),
-            )
-            raise QueueWaitTimeoutError(
-                waited_ms=waited_ms,
-                limit_ms=interaction.limits.max_runtime_ms,
-                target_key=lock_key,
-                result=partial,
-            ) from None
-        try:
-            return await self._execute_locked(interaction, compensator, run_id, start_ms, deadline)
+                partial = SequenceResult(
+                    interaction_id=interaction.interaction_id,
+                    run_id=run_id,
+                    session_id=interaction.session_id,
+                    status="failed",
+                    steps=partial_steps,
+                    cleanup_issues=(),
+                )
+                raise QueueWaitTimeoutError(
+                    waited_ms=waited_ms,
+                    limit_ms=interaction.limits.max_runtime_ms,
+                    target_key=lock_key,
+                    result=partial,
+                ) from None
+            try:
+                final_result = await self._execute_locked(
+                    interaction, compensator, run_id, start_ms, deadline
+                )
+                return final_result
+            finally:
+                await lock_cm.__aexit__(None, None, None)
+        except asyncio.CancelledError as exc:
+            primary_exc = exc
+            if final_result is None:
+                final_result = self._terminal_result_from_error(interaction, run_id, exc)
+            raise
+        except BaseException as exc:
+            primary_exc = exc
+            if final_result is None:
+                adopted = getattr(exc, "result", None)
+                if isinstance(adopted, SequenceResult):
+                    final_result = adopted
+                else:
+                    final_result = self._terminal_result_from_error(interaction, run_id, exc)
+            raise
         finally:
-            await lock_cm.__aexit__(None, None, None)
+            if final_result is not None:
+                evidence_issue = await asyncio.shield(
+                    self._persist_package(interaction, final_result, started_utc, primary_exc)
+                )
+                if evidence_issue is not None:
+                    object.__setattr__(
+                        final_result,
+                        "cleanup_issues",
+                        (*final_result.cleanup_issues, evidence_issue),
+                    )
 
     def _resolve_storage_root(self) -> Path | str | None:
         """Resolve the storage root guard-safely without touching frozen seams."""
@@ -211,6 +255,98 @@ class SequenceExecutor:
             root = getattr(config, "storage_root", None)
         if root is None or isinstance(root, (str, Path)):
             return root
+        return None
+
+    def _resolve_package_writer(self) -> RunPackageWriter | None:
+        """Return the configured writer, lazily binding the sessions storage."""
+        if self._package_writer is not None:
+            return self._package_writer
+        manager = getattr(self._sessions, "_storage_manager", None)
+        if manager is None:
+            return None
+        if not isinstance(manager, StorageManager):
+            return None
+        writer = RunPackageWriter(manager)
+        self._package_writer = writer
+        return writer
+
+    def _terminal_result_from_error(
+        self,
+        interaction: Interaction,
+        run_id: str,
+        exc: BaseException,
+    ) -> SequenceResult:
+        """Project a terminal failed SequenceResult for errors lacking one."""
+        steps = tuple(
+            StepResult(
+                operation_id=op.operation_id,
+                index=op.position - 1,
+                family=op.family,
+                verb=op.verb,
+                status="not_executed",
+            )
+            for op in interaction.operations
+        )
+        return SequenceResult(
+            interaction_id=interaction.interaction_id,
+            run_id=run_id,
+            session_id=interaction.session_id,
+            status="failed",
+            steps=steps,
+            cleanup_issues=(),
+        )
+
+    async def _persist_package(
+        self,
+        interaction: Interaction,
+        result: SequenceResult,
+        started_utc: datetime,
+        primary_exc: BaseException | None,
+    ) -> CleanupIssue | None:
+        """Build the terminal RunPackage and persist it without masking outcome."""
+        writer = self._resolve_package_writer()
+        if writer is None:
+            return None
+        policy: EvidencePolicy = interaction.evidence
+        primary_code: str | None = None
+        primary_class: str | None = None
+        primary_message: str | None = None
+        if primary_exc is not None:
+            if isinstance(primary_exc, asyncio.CancelledError):
+                primary_code = "TT-CANCELLED"
+            else:
+                primary_code = getattr(primary_exc, "code", None)
+                if not isinstance(primary_code, str):
+                    primary_code = None
+            primary_class = type(primary_exc).__name__
+            primary_message = str(primary_exc)
+        pkg: RunPackage = PackageBuilder.build(
+            interaction,
+            result,
+            started_utc,
+            primary_code=primary_code,
+            primary_class=primary_class,
+            primary_message=primary_message,
+            primary_exception=primary_exc,
+            source_run_id=None,
+        )
+        return await self._write_package(writer, pkg, policy, result)
+
+    async def _write_package(
+        self,
+        writer: RunPackageWriter,
+        pkg: RunPackage,
+        policy: EvidencePolicy,
+        result: SequenceResult,
+    ) -> CleanupIssue | None:
+        """Persist one package, mapping failures to a TT-126 cleanup issue."""
+        try:
+            path = writer.write(pkg, policy)
+        except (EvidenceWriteError, StorageContainmentError, OSError) as exc:
+            get_logger().error(f"RunPackage persist failed for run {result.run_id}: {exc}")
+            return CleanupIssue(stage="evidence", code="TT-126", message=str(exc))
+        if path is not None:
+            object.__setattr__(result, "evidence_dir", path)
         return None
 
     def _derive_lock_key(self, session: "SessionRecord") -> str:
@@ -359,6 +495,8 @@ class SequenceExecutor:
             primary = limit_exc
             failing_op = limit_exc.operation_id
             failing_index = limit_exc.index
+        except asyncio.CancelledError:
+            raise
         except BaseException as exc:
             primary = exc
             failing_op = op.operation_id if op is not None else None
