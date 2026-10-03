@@ -12,6 +12,7 @@ Pure in-memory mapping only; performs no filesystem or storage I/O.
 
 # CHANGELOG:
 # - Phase 7 Sprint 1 (T5, bf5ef8c, 2026-10-02): RunPackage v1 model + in-memory codec.
+# - Phase 7 Sprint 2 (T5+T9, bb2850c/cbad3a9, TD-SP7S2-001): RunCatalog/RunSummary moved to sequence/catalog.py; package.py codec-pure.
 
 from __future__ import annotations
 

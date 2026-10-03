@@ -9,6 +9,9 @@ manifest-last RunPackage v1 persistence with every document redacted
 through :class:`EvidenceRedactor` before any write.
 """
 
+# CHANGELOG:
+# - Phase 7 Sprint 2 Task 2 (676723d): RunPackageWriter manifest-last persist with EvidenceRedactor redaction.
+
 from __future__ import annotations
 
 import re
