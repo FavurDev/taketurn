@@ -1,0 +1,156 @@
+"""Replay orchestration, equivalence envelope, and comparison models (Phase 7 Sprint 3 Task 2).
+
+Pure comparison via compare_runs under ADR-705 plus ReplayOrchestrator.replay
+which preflight-checks compatibility, reconstructs a faithful Interaction, and
+dispatches through SequenceExecutor.run_async with source_run_id linkage.
+"""
+
+# CHANGELOG:
+# - Phase 7 Sprint 3 Task 2: Created replay module with StepDifference,
+#   ReplayComparison, compare_runs, and ReplayOrchestrator.
+
+from __future__ import annotations
+
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
+from typing import Any, Literal
+
+from taketurn.sequence.compat import CompatibilityChecker, LiveSessionView
+from taketurn.sequence.ids import IdAllocator
+from taketurn.sequence.model import Interaction
+from taketurn.sequence.package import RunPackage
+from taketurn.sequence.results import SequenceResult
+
+DifferenceField = Literal["count", "family", "verb", "status"]
+
+
+@dataclass(frozen=True, slots=True)
+class StepDifference:
+    """Single divergence between original and replay runs."""
+
+    index: int
+    field: DifferenceField
+    expected: str
+    actual: str
+
+
+@dataclass(frozen=True, slots=True)
+class ReplayComparison:
+    """Equivalence comparison outcome for an original/replay run pair."""
+
+    equivalent: bool
+    original_run_id: str
+    replay_run_id: str
+    differences: tuple[StepDifference, ...]
+
+
+def compare_runs(
+    original: RunPackage,
+    replay: RunPackage | SequenceResult,
+) -> ReplayComparison:
+    """Compare an original RunPackage with a replay outcome under ADR-705."""
+    replay_source_id = getattr(replay, "source_run_id", None)
+    if replay_source_id is None or replay_source_id != original.run_id:
+        raise ValueError("replay run does not link to original run_id")
+    original_steps = original.steps
+    replay_steps = replay.steps
+    replay_run_id = replay.run_id
+    differences: list[StepDifference] = []
+    if len(original_steps) != len(replay_steps):
+        differences.append(
+            StepDifference(
+                index=-1,
+                field="count",
+                expected=str(len(original_steps)),
+                actual=str(len(replay_steps)),
+            )
+        )
+    common_count = min(len(original_steps), len(replay_steps))
+    for step_index in range(common_count):
+        orig_step = original_steps[step_index]
+        rep_step = replay_steps[step_index]
+        if orig_step.family != rep_step.family:
+            differences.append(
+                StepDifference(
+                    index=step_index,
+                    field="family",
+                    expected=str(orig_step.family),
+                    actual=str(rep_step.family),
+                )
+            )
+        if orig_step.verb != rep_step.verb:
+            differences.append(
+                StepDifference(
+                    index=step_index,
+                    field="verb",
+                    expected=str(orig_step.verb),
+                    actual=str(rep_step.verb),
+                )
+            )
+        if orig_step.status != rep_step.status:
+            differences.append(
+                StepDifference(
+                    index=step_index,
+                    field="status",
+                    expected=str(orig_step.status),
+                    actual=str(rep_step.status),
+                )
+            )
+    equivalent = len(differences) == 0
+    return ReplayComparison(
+        equivalent=equivalent,
+        original_run_id=original.run_id,
+        replay_run_id=replay_run_id,
+        differences=tuple(differences),
+    )
+
+
+class ReplayOrchestrator:
+    """Coordinate preflight checks, Interaction reconstruction, and dispatch."""
+
+    def __init__(
+        self,
+        executor: Any,
+        live_view_factory: Callable[[str], Awaitable[LiveSessionView]] | None = None,
+        allocator: IdAllocator | None = None,
+    ) -> None:
+        """Initialize orchestrator with executor and live session view factory."""
+        self._executor = executor
+        self._live_view_factory = live_view_factory
+        self._allocator = allocator if allocator is not None else IdAllocator()
+
+    async def replay(self, pkg: RunPackage, *, session_id: str) -> SequenceResult:
+        """Preflight-check compatibility, reconstruct Interaction, execute replay."""
+        from taketurn.models import SessionId
+
+        factory = self._live_view_factory
+
+        async def perform_preflight() -> None:
+            if factory is None:
+                live_view = LiveSessionView(session_id=session_id)
+            else:
+                live_view = await factory(session_id)
+            CompatibilityChecker.check(pkg, live_view)
+
+        fresh_id = self._allocator.next_interaction_id()
+        reconstructed_ops = [op.to_operation() for op in pkg.operations]
+        interaction = Interaction(
+            interaction_id=fresh_id,
+            session_id=SessionId(session_id),
+            operations=tuple(reconstructed_ops),
+            limits=pkg.limits,
+            evidence=pkg.evidence,
+            recording=pkg.recording,
+        )
+        execution_result: SequenceResult = await self._executor.run_async(
+            interaction,
+            source_run_id=pkg.run_id,
+            preflight=perform_preflight,
+        )
+        existing = getattr(execution_result, "source_run_id", None)
+        if existing is None:
+            try:
+                object.__setattr__(execution_result, "source_run_id", pkg.run_id)
+            except AttributeError:
+                pass
+        return execution_result

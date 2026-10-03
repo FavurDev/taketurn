@@ -26,7 +26,7 @@ cleanup via HoldCompensator. Never calls SessionTarget.release() (C-11).
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Callable, Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
@@ -147,11 +147,20 @@ class SequenceExecutor:
         """
         return self._runtime.run(self.run_async(interaction))
 
-    async def run_async(self, interaction: "Interaction") -> SequenceResult:
-        """Execute the interaction as one coroutine on the runtime loop.
+    async def run_async(
+        self,
+        interaction: "Interaction",
+        *,
+        source_run_id: str | None = None,
+        preflight: Callable[[], Awaitable[None]] | None = None,
+    ) -> SequenceResult:
+        """Execute interaction with optional preflight awaitable and source_run_id persist linkage.
 
         Args:
             interaction: Finalized interaction snapshot.
+            source_run_id: Optional originating run id forwarded to the persisted package.
+            preflight: Optional zero-side-effect check awaited after session
+                validation and before lock acquisition.
 
         Returns:
             SequenceResult with status "completed" on success.
@@ -173,6 +182,8 @@ class SequenceExecutor:
             )
         started_utc = datetime.now(UTC)
         session_record = self._sessions.get(interaction.session_id)  # validates existence
+        if preflight is not None:
+            await preflight()
         run_id = self._allocator.new_run_id()
         start_ms = self._clock.monotonic_ms()
         deadline = start_ms + interaction.limits.max_runtime_ms
@@ -237,7 +248,13 @@ class SequenceExecutor:
         finally:
             if final_result is not None:
                 evidence_issue = await asyncio.shield(
-                    self._persist_package(interaction, final_result, started_utc, primary_exc)
+                    self._persist_package(
+                        interaction,
+                        final_result,
+                        started_utc,
+                        primary_exc,
+                        source_run_id=source_run_id,
+                    )
                 )
                 if evidence_issue is not None:
                     object.__setattr__(
@@ -302,6 +319,7 @@ class SequenceExecutor:
         result: SequenceResult,
         started_utc: datetime,
         primary_exc: BaseException | None,
+        source_run_id: str | None = None,
     ) -> CleanupIssue | None:
         """Build the terminal RunPackage and persist it without masking outcome."""
         writer = self._resolve_package_writer()
@@ -328,7 +346,7 @@ class SequenceExecutor:
             primary_class=primary_class,
             primary_message=primary_message,
             primary_exception=primary_exc,
-            source_run_id=None,
+            source_run_id=source_run_id,
         )
         return await self._write_package(writer, pkg, policy, result)
 
