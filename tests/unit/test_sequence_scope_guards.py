@@ -66,6 +66,9 @@ PROJECT_ALLOW = frozenset(
         "taketurn._logging",
         "taketurn.instrument.service",
         "taketurn.instrument.models",
+        # Phase 7 Sprint 3 Task 1: compat.py consumes the frozen v1
+        # fingerprinter read-only for live discovery digests (DR-7.2-R1).
+        "taketurn.instrument.fingerprints",
         # ADR-706: stateless HoldCompensator resolves the session tracker and
         # reads HoldRecord/Coordinate types (Phase 7 Sprint 1 Task 3).
         "taketurn.window.held_input",
@@ -273,6 +276,11 @@ class TestDispatchClosure:
                     continue
                 name = _dotted_name(node.func) or ""
                 tail = name.split(".")[-1]
+                # Phase 7 Sprint 3 Task 1: compat.py performs read-only
+                # discovery (list_tools/list_resources) with zero call_tool,
+                # zero read_resource, zero adapter input (ADR-703).
+                if key == "compat.py" and tail in ("list_tools", "list_resources"):
+                    continue
                 # self.<attr> accesses are intra-object; the forbidden names are
                 # private seams and never legitimate method names here.
                 if tail in DISPATCH_ONLY_METHODS and not name.startswith("self."):
