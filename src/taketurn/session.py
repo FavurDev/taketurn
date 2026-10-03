@@ -27,13 +27,14 @@ import uuid
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from typing import Literal, Protocol, runtime_checkable
+from typing import ClassVar, Literal, Protocol, runtime_checkable
 
 from taketurn.artifacts import StorageManager
 from taketurn.capabilities import Capability, CapabilityGate
 from taketurn.concurrency import ConcurrencyCoordinator
 from taketurn.errors import (
     CapabilityUnavailableError,
+    SchemaVersionError,
     SessionClosedError,
     SessionNotFoundError,
     SessionTargetError,
@@ -45,6 +46,7 @@ from taketurn.models import (
     CloseReport,
     ResourceKind,
     SecretToken,
+    SessionAction,
     SessionId,
     SessionRecord,
     SessionStatus,
@@ -186,6 +188,8 @@ def _default_token_source() -> SecretToken:
 class SessionRegistry:
     """Session routing authority owning create/attach birth paths."""
 
+    API_VERSION: ClassVar[str] = "1.0.0"
+
     def __init__(
         self,
         id_source: IdSource | None = None,
@@ -241,6 +245,28 @@ class SessionRegistry:
         self._capability_gate = capability_gate if capability_gate is not None else CapabilityGate()
         self._clock: Clock = clock if clock is not None else SystemClock()
 
+    @property
+    def api_version(self) -> str:
+        """Return the registry API version string."""
+        return self.API_VERSION
+
+    @classmethod
+    def _validate_api_version(cls, api_version: str | None) -> str:
+        """Validate an explicit api_version or fall back to the registry default."""
+        if api_version is None:
+            return cls.API_VERSION
+        if not isinstance(api_version, str) or not api_version.strip():
+            raise ValueError("api_version must be a non-empty string")
+        cleaned = api_version.strip()
+        try:
+            major = int(cleaned.split(".")[0])
+        except ValueError:
+            raise ValueError("api_version must be a dotted version string") from None
+        supported_major = int(cls.API_VERSION.split(".")[0])
+        if major != supported_major:
+            raise SchemaVersionError(payload_version=major, supported_version=supported_major)
+        return cleaned
+
     def _validate_target(self, target: SessionTarget) -> str:
         """Validate target contract clause before any side effect.
 
@@ -266,6 +292,7 @@ class SessionRegistry:
         token: SecretToken,
         now: datetime,
         capabilities: dict[str, object] | None = None,
+        api_version: str | None = None,
     ) -> SessionRecord:
         """Build a SessionRecord for the given origin.
 
@@ -287,13 +314,19 @@ class SessionRegistry:
             target_key=target_key,
             created_at=now,
             schema_version=1,
+            api_version=self._validate_api_version(api_version),
             closed_at=None,
             token=token,
             capabilities=capabilities,
             cancel_scope_id=str(session_id),
         )
 
-    def create(self, target: SessionTarget, timing: OperationTiming | None = None) -> SessionId:
+    def create(
+        self,
+        target: SessionTarget,
+        timing: OperationTiming | None = None,
+        api_version: str | None = None,
+    ) -> SessionId:
         """Create and register a new session against a target.
 
         Args:
@@ -304,9 +337,14 @@ class SessionRegistry:
             New opaque SessionId.
         """
         _ = timing
-        return self._birth(target, "created")
+        return self._birth(target, "created", api_version=api_version)
 
-    def _birth(self, target: SessionTarget, origin: Literal["created", "attached"]) -> SessionId:
+    def _birth(
+        self,
+        target: SessionTarget,
+        origin: Literal["created", "attached"],
+        api_version: str | None = None,
+    ) -> SessionId:
         """Run the shared session birth sequence for create and attach.
 
         Fail-fast capability gating runs before any ID or token is minted,
@@ -333,10 +371,13 @@ class SessionRegistry:
             "platform": snap.platform,
             "backend": snap.backend,
         }
+        resolved_version = self._validate_api_version(api_version)
         session_id = SessionId(self._id_source())
         token = self._token_source()
         now = datetime.now(timezone.utc)
-        record = self._build_record(session_id, valid_key, origin, token, now, capabilities)
+        record = self._build_record(
+            session_id, valid_key, origin, token, now, capabilities, api_version=resolved_version
+        )
         self._sessions[session_id] = record
         self._targets[session_id] = target
         self._ledgers[session_id] = ResourceLedger()
@@ -344,7 +385,12 @@ class SessionRegistry:
         self._in_flight_tasks[session_id] = set()
         return session_id
 
-    def attach(self, target: SessionTarget, timing: OperationTiming | None = None) -> SessionId:
+    def attach(
+        self,
+        target: SessionTarget,
+        timing: OperationTiming | None = None,
+        api_version: str | None = None,
+    ) -> SessionId:
         """Attach and register an existing target.
 
         Args:
@@ -355,7 +401,7 @@ class SessionRegistry:
             New opaque SessionId.
         """
         _ = timing
-        return self._birth(target, "attached")
+        return self._birth(target, "attached", api_version=api_version)
 
     def cancel(self, session_id: SessionId) -> None:
         """Idempotently cancel the session's cancel scope.
@@ -379,6 +425,7 @@ class SessionRegistry:
                 target_key=record.target_key,
                 created_at=record.created_at,
                 schema_version=record.schema_version,
+                api_version=record.api_version,
                 closed_at=record.closed_at,
                 token=record.token,
                 capabilities=record.capabilities,
@@ -519,6 +566,7 @@ class SessionRegistry:
             target_key=record.target_key,
             created_at=record.created_at,
             schema_version=record.schema_version,
+            api_version=record.api_version,
             closed_at=closed_timestamp,
             token=record.token,
             capabilities=record.capabilities,
@@ -602,6 +650,7 @@ class SessionRegistry:
             target_key=record.target_key,
             created_at=record.created_at,
             schema_version=record.schema_version,
+            api_version=record.api_version,
             closed_at=record.closed_at,
             token=record.token,
             capabilities=record.capabilities,
@@ -632,9 +681,77 @@ class SessionRegistry:
                         created_at=record.created_at,
                         resource_count=count,
                         schema_version=1,
+                        api_version=record.api_version,
                     )
                 )
         return summaries
+
+    def get_summary(self, session_id: SessionId) -> SessionSummary:
+        """Return a SessionSummary projection for a session ID.
+
+        Args:
+            session_id: Session identifier to summarize.
+
+        Returns:
+            SessionSummary projection; never carries the token.
+
+        Raises:
+            SessionNotFoundError: If the session ID is unknown.
+        """
+        record = self.get(session_id)
+        ledger = self._ledgers.get(session_id)
+        count = ledger.resource_count if ledger is not None else 0
+        return SessionSummary(
+            session_id=record.session_id,
+            status=record.status,
+            origin=record.origin,
+            target_key=record.target_key,
+            created_at=record.created_at,
+            resource_count=count,
+            schema_version=record.schema_version,
+            api_version=record.api_version,
+            extra=dict(record.extra),
+        )
+
+    def list_records(self) -> list[SessionRecord]:
+        """Return all stored session records in creation order.
+
+        Returns:
+            List of SessionRecord for every known session; [] when empty.
+        """
+        return list(self._sessions.values())
+
+    def dispatch(
+        self,
+        session_id: SessionId,
+        action: SessionAction,
+    ) -> Mapping[str, object]:
+        """Dispatch a typed SessionAction through the existing execute path.
+
+        Args:
+            session_id: Session identifier to operate on.
+            action: Typed action with verb, payload, and optional timing.
+
+        Returns:
+            Result mapping from the target.
+        """
+        return self.execute(session_id, action.verb, action.payload, action.timing)
+
+    async def dispatch_async(
+        self,
+        session_id: SessionId,
+        action: SessionAction,
+    ) -> Mapping[str, object]:
+        """Async twin of dispatch() routing through execute_async.
+
+        Args:
+            session_id: Session identifier to operate on.
+            action: Typed action with verb, payload, and optional timing.
+
+        Returns:
+            Result mapping from the target.
+        """
+        return await self.execute_async(session_id, action.verb, action.payload, action.timing)
 
     def get(self, session_id: SessionId) -> SessionRecord:
         """Retrieve the full record for a session ID.

@@ -18,6 +18,7 @@ dependencies = [
 [project.urls]
 Homepage = "https://github.com/FavurDev/taketurn"
 Repository = "https://github.com/FavurDev/taketurn"
+Documentation = "https://github.com/FavurDev/taketurn/blob/main/docs/index.md"
 
 [project.optional-dependencies]
 ttic = [

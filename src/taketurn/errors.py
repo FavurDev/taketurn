@@ -52,7 +52,15 @@ class TakeTurnError(Exception):
             message: Human-readable explanation.
         """
         self.message: str = message
-        super().__init__(f"[{self.code}] {message}")
+        super().__init__(f"[{type(self).code}] {message}")
+
+    def envelope(self) -> dict[str, str]:
+        """Return a machine-readable error envelope.
+
+        Returns:
+            Dictionary with code and message keys.
+        """
+        return {"code": self.code, "message": self.message}
 
 
 class StorageRootError(TakeTurnError):
@@ -177,8 +185,9 @@ class TargetOperationError(TakeTurnError):
         """
         self.op: str = op
         self.target_key: str = target_key
-        super().__init__(f"Target '{target_key}' rejected op '{op}': {message}")
-        self.message: str = message
+        diagnostic = f"Target '{target_key}' rejected op '{op}': {message} (TT-083)"
+        self.message: str = diagnostic
+        super().__init__(diagnostic)
 
 
 class RuntimeConflictError(TakeTurnError):
@@ -248,7 +257,7 @@ class CapabilityUnavailableError(TakeTurnError):
         msg = (
             f"Capability '{capability}' is unavailable on platform '{platform}' "
             f"(backend '{backend}') for operation '{operation}'. "
-            f"Verdict: {verdict}. Evidence: {evidence}"
+            f"Verdict: {verdict}. Evidence: {evidence} (TT-090)"
         )
         super().__init__(msg)
 

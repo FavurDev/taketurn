@@ -87,7 +87,10 @@ def test_facade_all_export_consistency() -> None:
     # Phase 6 Sprint 1 Task 3: 'SessionsFacade' and 'TticListenerHandle' added
     # to the facade __all__ (ADR-610, additive only).
     # Phase 7 Sprint 1 Task 1: 'ShutdownReport' added (ADR-707, additive only).
+    # Gauntlet 76a9ac9f: 'SessionAction' and 'SessionHandle' added (additive only).
     expected_exports = {
+        "SessionAction",
+        "SessionHandle",
         "ShutdownReport",
         "TakeTurn",
         "WindowFacade",

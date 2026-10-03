@@ -37,7 +37,9 @@ def _launch_helper(
     repo_root = str(Path.cwd())
     src_dir = str(Path.cwd() / "src")
     existing = env.get("PYTHONPATH", "")
-    env["PYTHONPATH"] = src_dir + os.pathsep + repo_root + (os.pathsep + existing if existing else "")
+    env["PYTHONPATH"] = (
+        src_dir + os.pathsep + repo_root + (os.pathsep + existing if existing else "")
+    )
     return subprocess.run(command, capture_output=True, text=True, timeout=timeout, env=env)
 
 

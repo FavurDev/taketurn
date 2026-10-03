@@ -136,6 +136,12 @@ Pytest marker discipline (matching `pyproject.toml` markers):
 
 ## Architecture and Documentation Map
 
+- [User guide index](docs/index.md): task-oriented walkthroughs for every facade namespace.
+- [Window control](docs/window.md): discover, attach, focus, and send input.
+- [Observation](docs/observe.md): screenshots, crops, and grid-cell mapping.
+- [Instrumentation usage](docs/instrument.md): attach providers and call tools.
+- [Sequences](docs/sequence.md): record ordered interactions and run them.
+- [Sessions](docs/sessions.md): create, inspect, dispatch, and close sessions.
 - [Instrumentation guide](docs/instrumentation.md): guide to MCP and TTIC instrumentation architecture.
 - [TTIC v1 contract overview](docs/ttic-v1-contract.md): specification overview for the TakeTurn Instrumentation Contract.
 - [Windows platform report](docs/discovery/windows-platform.md): platform investigation and capabilities on Windows.

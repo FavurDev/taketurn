@@ -138,6 +138,43 @@ class CleanupWarning:
 
 
 @dataclass(frozen=True)
+class SessionAction:
+    """Typed, addressable target action dispatched through a session."""
+
+    verb: str
+    payload: Mapping[str, object] = field(default_factory=dict)
+    timing: Any | None = None
+
+    def __post_init__(self) -> None:
+        """Validate verb and payload shapes at construction time."""
+        if not isinstance(self.verb, str) or not self.verb.strip():
+            raise ValueError("verb must be a non-empty string")
+        if not isinstance(self.payload, Mapping):
+            raise ValueError("payload must be a mapping")
+
+    def to_dict(self) -> dict[str, object]:
+        """Serialize the action including verb, payload, and timing."""
+        timing_dict: object = None
+        if self.timing is not None:
+            to_dict = getattr(self.timing, "to_dict", None)
+            timing_dict = to_dict() if callable(to_dict) else self.timing
+        return {"verb": self.verb, "payload": dict(self.payload), "timing": timing_dict}
+
+    @classmethod
+    def from_dict(cls, data: Mapping[str, object]) -> SessionAction:
+        """Parse a SessionAction from a dictionary payload."""
+        if not isinstance(data, Mapping):
+            raise ValueError("payload must be a mapping")
+        verb = data.get("verb")
+        if not isinstance(verb, str) or not verb.strip():
+            raise ValueError("verb must be a non-empty string")
+        payload_raw = data.get("payload", {})
+        if not isinstance(payload_raw, Mapping):
+            raise ValueError("payload must be a mapping")
+        return SessionAction(verb=verb, payload=dict(payload_raw), timing=data.get("timing"))
+
+
+@dataclass(frozen=True)
 class SessionSummary:
     """Lightweight public projection; never carries the token."""
 
@@ -148,6 +185,7 @@ class SessionSummary:
     created_at: datetime
     resource_count: int = 0
     schema_version: int = 1
+    api_version: str = "1.0.0"
     extra: dict[str, object] = field(default_factory=dict)
 
     SUPPORTED_SCHEMA_VERSION: ClassVar[int] = 1
@@ -162,6 +200,7 @@ class SessionSummary:
             "target_key": self.target_key,
             "created_at": self.created_at.isoformat(),
             "resource_count": self.resource_count,
+            "api_version": self.api_version,
         }
         for key, value in self.extra.items():
             if key not in payload:
@@ -199,8 +238,12 @@ class SessionSummary:
             or resource_count < 0
         ):
             raise ValueError("resource_count must be a non-negative integer")
+        api_version_raw = payload.get("api_version", "1.0.0")
+        if not isinstance(api_version_raw, str) or not api_version_raw:
+            raise ValueError("api_version must be a non-empty string")
         known_keys = {
             "schema_version",
+            "api_version",
             "session_id",
             "status",
             "origin",
@@ -217,6 +260,7 @@ class SessionSummary:
             created_at=created_at,
             resource_count=resource_count,
             schema_version=schema_ver,
+            api_version=api_version_raw,
             extra=extra,
         )
 
@@ -469,6 +513,7 @@ class SessionRecord:
     target_key: str
     created_at: datetime
     schema_version: int = 1
+    api_version: str = "1.0.0"
     closed_at: datetime | None = None
     token: SecretToken | None = None
     capabilities: dict[str, object] | None = None
@@ -490,6 +535,7 @@ class SessionRecord:
         """
         payload: dict[str, object] = {
             "schema_version": self.schema_version,
+            "api_version": self.api_version,
             "session_id": str(self.session_id),
             "status": self.status.value,
             "origin": self.origin,
@@ -564,8 +610,12 @@ class SessionRecord:
         cancel_scope_raw = payload.get("cancel_scope_id", "")
         if not isinstance(cancel_scope_raw, str):
             raise ValueError("cancel_scope_id must be a string")
+        api_version_raw = payload.get("api_version", "1.0.0")
+        if not isinstance(api_version_raw, str) or not api_version_raw:
+            raise ValueError("api_version must be a non-empty string")
         known_keys = {
             "schema_version",
+            "api_version",
             "session_id",
             "status",
             "origin",
@@ -584,6 +634,7 @@ class SessionRecord:
             target_key=target_key,
             created_at=created_at,
             schema_version=schema_ver,
+            api_version=api_version_raw,
             closed_at=closed_at,
             token=None,
             capabilities=capabilities,

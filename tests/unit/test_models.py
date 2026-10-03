@@ -343,6 +343,7 @@ def test_session_record_m1_persisted_subset_only() -> None:
         "target_key",
         "created_at",
         "schema_version",
+        "api_version",
         "closed_at",
         "token",
         "capabilities",
