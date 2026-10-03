@@ -86,3 +86,41 @@ Net debt change at Sprint 3: 4 items CLOSED (TD-514/515/516/517), 7 new OPEN ite
 ## Summary
 
 Project-wide technical debt ledger for TakeTurn. Each entry carries an ID, severity, origin, description, and disposition. Entries are CLOSED when paid; DEFERRED entries carry their target phase/sprint.
+
+## Phase 7 Sprint 2 Reconciliation (Task 8, 2026-10-03, platform, commit pending)
+
+Final leave-it-green gate (Windows host, poetry toolchain; headless subset is the
+leave-it-green baseline per standing gate discipline): `poetry run pytest tests/unit
+tests/integration tests/contract tests/test_*.py` -> 1513 passed / 1 failed /
+4 skipped, exit 1. Sole failure: `tests/unit/test_run_package_codec.py::
+TestModuleScope::test_package_module_imports_restricted` — the Sprint-1 codec scope
+allowlist forbids `taketurn._logging` + `StorageManager`, both added by Task 5
+RunCatalog (package.py:25-26). Cross-task conflict T5-vs-codec-scope-test; FAIL
+recorded honestly, fix needs a Sprint 3 develop scope decision (widen the allowlist
+or split the catalog module) — NOT fixed here (blocked src/tests path). M2 scope
+confirmation from per-task evidence, all green at task close: UT-7.2.1-7.2.9 12/12
+(676723d), UT-7.2.10-7.2.16 9/9 (10db4c2), UT-7.2.17-7.2.21 10/10 (bb2850c),
+exit-path integration 8/8 (22f5626), IT-7.2.2 37/37 (18566b4), IT-7.2.1 6/6
+(1688ba8). Static: `mypy --strict src/` exit 0 (61 files); `ruff check` exit 0;
+`ruff format --check` FAIL (1 file: tests/integration/test_run_catalog_cross_process.py,
+formatting-only, blocked path, fix on next touch). Guards: scope guards +
+nested-pytest guard green (71 passed); zero child pytest in the gate run.
+`git diff 32d7937 -- poetry.lock` empty; frozen manifest diff vs 32d7937 holds only
+authorized re-pins (T1 held_input TD-GP6-3 rationale + T3/T5 entries). No new
+dependencies. Full `pytest tests/` remains BLOCKED at
+tests/gui/test_visual_proof_artifacts.py (demo-window hang) — owned by the GLOBAL
+demo-hang directive, OUT of Task 8 scope, not fixed here. OVERALL: gate FAIL
+(2 classified items, both in blocked paths) — recorded honestly, no laundering.
+
+| ID | Component | Description | Severity | Discovered | Status |
+|---|---|---|---|---|---|
+| TD-SP7S2-001 | src/taketurn/sequence/evidence.py (ex-T2 LOW-004) | EvidenceWriter/RunPackageWriter cleanup-helper duplication ~20 lines. | low | Phase 7 Sprint 2 Task 2 review | DEFERRED (remediate when a third copy appears; two copies do not justify extraction) |
+| TD-SP7S2-002 | tests/integration/test_runs_facade.py:1-12 (ex-T6 MEDIUM-001) | Stale header comment claiming allocator/pattern mismatch (fixed by Task 4 ids.py secrets.token_hex(8)). Comment-only reword deferred: blocked tests/ path for platform, zero behavior impact — Sprint 3 develop task. | medium-comment | Phase 7 Sprint 2 Task 6 review | DEFERRED (Sprint 3 develop, comment-only) |
+| TD-SP7S2-003 | src/taketurn/__init__.py RunsFacade (ex-T6 LOW-001) | Constructor param shadows RunCatalog type name. Optional rename, no behavior change; take on next facade touch. | low | Phase 7 Sprint 2 Task 6 review | DEFERRED (next facade touch) |
+| TD-SP7S2-004 | tests/helpers/list_load_run.py:62 (ex-T7 LOW-001) | typing.Dict alias. Optional polish; modernize alias on next helper touch. | low | Phase 7 Sprint 2 Task 7 review | DEFERRED (next helper touch) |
+
+New gate findings for Sprint 3 (this Task 8 run, neither laundered): (a) codec
+scope test vs RunCatalog imports (test_run_package_codec.py allowlist vs package.py
+_logging/StorageManager) — Sprint 3 develop scope decision required (widen allowlist
+or split catalog module); (b) ruff format drift in test_run_catalog_cross_process.py
+— fix with the formatter on next touch.
