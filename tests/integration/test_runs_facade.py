@@ -27,6 +27,7 @@ from taketurn.sequence.model import (
 )
 from taketurn.sequence.package import PackageBuilder, RunPackage
 from taketurn.sequence.results import SequenceResult, StepResult
+from tests.fixtures.fake_target import FakeTarget
 
 _INTERACTION_ID = "int_facade765432"
 _SESSION_ID = "ses_facade765432"
@@ -275,3 +276,158 @@ def test_runs_facade_cross_instance_storage_isolation(tmp_path: Path) -> None:
     finally:
         tt_a.shutdown()
         tt_b.shutdown()
+
+
+def test_runs_facade_replay_into_new_session_success(tmp_path: Path) -> None:
+    # Arrange
+    tt = _make_tt(tmp_path)
+    try:
+        _seed_package(tmp_path, "run_aaaaaaaa0001", "2026-10-03T12:00:00+00:00", "completed")
+        session_id = tt.sessions.create(FakeTarget(target_key="target_new_1"))
+        # Act
+        result = _runs(tt).replay("run_aaaaaaaa0001", session_id=session_id)
+        # Assert
+        assert isinstance(result, SequenceResult)
+        assert result.status == "completed"
+        assert len(result.steps) == 1
+        assert result.run_id != "run_aaaaaaaa0001"
+        assert getattr(result, "source_run_id", None) == "run_aaaaaaaa0001"
+        summaries = _runs(tt).list()
+        replay_summary = next((s for s in summaries if s.run_id == result.run_id), None)
+        assert replay_summary is not None
+        assert replay_summary.source_run_id == "run_aaaaaaaa0001"
+    finally:
+        tt.shutdown()
+
+
+def test_runs_facade_replay_into_attached_session_success(tmp_path: Path) -> None:
+    # Arrange
+    tt = _make_tt(tmp_path)
+    try:
+        _seed_package(tmp_path, "run_aaaaaaaa0002", "2026-10-03T12:00:00+00:00", "completed")
+        session_id = tt.sessions.attach(FakeTarget(target_key="target_attached_1"))
+        # Act
+        result = _runs(tt).replay("run_aaaaaaaa0002", session_id=session_id)
+        # Assert
+        assert result.status == "completed"
+        assert result.source_run_id == "run_aaaaaaaa0002"
+        assert _runs(tt).load(result.run_id).source_run_id == "run_aaaaaaaa0002"
+    finally:
+        tt.shutdown()
+
+
+def test_runs_facade_replay_accepts_run_package_instance(tmp_path: Path) -> None:
+    # Arrange
+    tt = _make_tt(tmp_path)
+    try:
+        _seed_package(tmp_path, "run_aaaaaaaa0001", "2026-10-03T12:00:00+00:00", "completed")
+        pkg = _runs(tt).load("run_aaaaaaaa0001")
+        session_id = tt.sessions.create(FakeTarget(target_key="target_new_2"))
+        # Act
+        result = _runs(tt).replay(pkg, session_id=session_id)
+        # Assert
+        assert result.status == "completed"
+        assert result.source_run_id == pkg.run_id
+    finally:
+        tt.shutdown()
+
+
+def test_runs_facade_compare_equivalent_runs(tmp_path: Path) -> None:
+    # Arrange
+    from taketurn.sequence.replay import ReplayComparison
+
+    tt = _make_tt(tmp_path)
+    try:
+        _seed_package(tmp_path, "run_cccccccc0001", "2026-10-03T12:00:00+00:00", "completed")
+        sid = tt.sessions.create(FakeTarget(target_key="target_comp_1"))
+        replay_result = _runs(tt).replay("run_cccccccc0001", session_id=sid)
+        # Act
+        comparison = _runs(tt).compare("run_cccccccc0001", replay_result.run_id)
+        # Assert
+        assert isinstance(comparison, ReplayComparison)
+        assert comparison.equivalent is True
+        assert comparison.original_run_id == "run_cccccccc0001"
+        assert comparison.replay_run_id == replay_result.run_id
+        assert len(comparison.differences) == 0
+    finally:
+        tt.shutdown()
+
+
+def test_runs_facade_compare_accepts_objects(tmp_path: Path) -> None:
+    # Arrange
+    tt = _make_tt(tmp_path)
+    try:
+        _seed_package(tmp_path, "run_cccccccc0001", "2026-10-03T12:00:00+00:00", "completed")
+        orig_pkg = _runs(tt).load("run_cccccccc0001")
+        sid = tt.sessions.create(FakeTarget(target_key="target_comp_2"))
+        replay_result = _runs(tt).replay(orig_pkg, session_id=sid)
+        # Act
+        comparison = _runs(tt).compare(orig_pkg, replay_result)
+        # Assert
+        assert comparison.equivalent is True
+        assert comparison.original_run_id == orig_pkg.run_id
+        assert comparison.replay_run_id == replay_result.run_id
+    finally:
+        tt.shutdown()
+
+
+def test_runs_facade_replay_unknown_run_id_propagates_tt145(tmp_path: Path) -> None:
+    # Arrange
+    from taketurn.errors import RunNotFoundError
+
+    tt = _make_tt(tmp_path)
+    try:
+        session_id = tt.sessions.create(FakeTarget(target_key="target_fail_1"))
+        # Act & Assert
+        with pytest.raises(RunNotFoundError) as exc_info:
+            _runs(tt).replay("run_nonexistent99", session_id=session_id)
+        assert exc_info.value.code == "TT-145"
+        assert exc_info.value.run_id == "run_nonexistent99"
+    finally:
+        tt.shutdown()
+
+
+def test_runs_facade_replay_unknown_session_id_propagates_tt080(tmp_path: Path) -> None:
+    # Arrange
+    from taketurn.errors import SessionNotFoundError
+
+    tt = _make_tt(tmp_path)
+    try:
+        _seed_package(tmp_path, "run_dddddddd0001", "2026-10-03T12:00:00+00:00", "completed")
+        # Act & Assert
+        with pytest.raises(SessionNotFoundError) as exc_info:
+            _runs(tt).replay("run_dddddddd0001", session_id="ses_nonexistent88")
+        assert exc_info.value.code == "TT-080"
+    finally:
+        tt.shutdown()
+
+
+def test_runs_facade_replay_corrupt_package_propagates_tt144_at_load(tmp_path: Path) -> None:
+    # Arrange
+    from taketurn.errors import RunPackageCorruptError
+
+    tt = _make_tt(tmp_path)
+    try:
+        corrupt_dir = tmp_path / "store" / "runs" / "run_abcdef000099"
+        corrupt_dir.mkdir(parents=True, exist_ok=True)
+        (corrupt_dir / "manifest.json").write_text("INVALID_JSON_CONTENT", encoding="utf-8")
+        session_id = tt.sessions.create(FakeTarget(target_key="target_corrupt_1"))
+        # Act & Assert
+        with pytest.raises(RunPackageCorruptError) as exc_info:
+            _runs(tt).replay("run_abcdef000099", session_id=session_id)
+        assert exc_info.value.code == "TT-144"
+    finally:
+        tt.shutdown()
+
+
+def test_runs_facade_compare_unlinked_runs_raises_value_error(tmp_path: Path) -> None:
+    # Arrange
+    tt = _make_tt(tmp_path)
+    try:
+        _seed_package(tmp_path, "run_aaaaaaaa0011", "2026-10-03T12:00:00+00:00", "completed")
+        _seed_package(tmp_path, "run_aaaaaaaa0012", "2026-10-03T12:00:00+00:00", "completed")
+        # Act & Assert
+        with pytest.raises(ValueError, match="replay run does not link to original run_id"):
+            _runs(tt).compare("run_aaaaaaaa0011", "run_aaaaaaaa0012")
+    finally:
+        tt.shutdown()
