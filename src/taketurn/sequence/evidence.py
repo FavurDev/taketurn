@@ -1,8 +1,12 @@
-"""Sequence evidence persistence and secret redaction boundary (Phase 6 Sprint 3 Task 1).
+"""Sequence evidence persistence and secret redaction boundary.
 
 Owns post-execution evidence authoring under ``runs/<run_id>/`` via
 :class:`taketurn.artifacts.StorageManager`. No load/deserialization path
 exists here per Constraint C-9.
+
+Also provides :class:`RunPackageWriter` (Phase 7 Sprint 2 Task 2):
+manifest-last RunPackage v1 persistence with every document redacted
+through :class:`EvidenceRedactor` before any write.
 """
 
 from __future__ import annotations
@@ -16,7 +20,9 @@ from typing import Any
 
 from taketurn._logging import _redact_value, get_logger
 from taketurn.artifacts import StorageManager
+from taketurn.errors import EvidenceWriteError, StorageContainmentError
 from taketurn.sequence.model import EvidencePolicy
+from taketurn.sequence.package import RunPackage, to_documents
 from taketurn.sequence.results import CleanupIssue, RunRecord
 
 
@@ -370,6 +376,84 @@ class EvidenceWriter:
         obs_dir = "runs/" + run_id + "/observations"
         try:
             self._storage.list_json(obs_dir)
+            resolved_obs = self._storage.resolve(obs_dir)
+            if resolved_obs.exists() and resolved_obs.is_dir():
+                root = self._storage.storage_root.resolve(strict=False)
+                for entry in resolved_obs.iterdir():
+                    if entry.is_file():
+                        try:
+                            rel_path = entry.resolve(strict=False).relative_to(root).as_posix()
+                        except ValueError:
+                            continue
+                        try:
+                            self._storage.delete(rel_path)
+                        except Exception:
+                            continue
+        except Exception:
+            pass
+
+
+class RunPackageWriter:
+    """Storage persistence engine for RunPackage v1 models."""
+
+    def __init__(self, storage: StorageManager) -> None:
+        """Initialize writer with containment-checked storage manager.
+
+        Args:
+            storage: Containment-checked storage boundary.
+        """
+        self._storage = storage
+
+    def write(self, pkg: RunPackage, policy: EvidencePolicy) -> str | None:
+        """Evaluate retention and persist redacted RunPackage documents.
+
+        Args:
+            pkg: Frozen RunPackage instance to persist.
+            policy: Retention policy controlling whether package is persisted.
+
+        Returns:
+            Relative run directory (``runs/<run_id>``) when written, else None.
+
+        Raises:
+            EvidenceWriteError: If any storage write or containment check fails.
+        """
+        run_rel_dir = "runs/" + pkg.run_id
+        if policy.retention == "off":
+            self._cleanup_suppressed_observations(pkg.run_id)
+            return None
+        if policy.retention == "on_failure" and pkg.status != "failed":
+            self._cleanup_suppressed_observations(pkg.run_id)
+            return None
+        docs = to_documents(pkg)
+        redacted: dict[str, dict[str, object]] = {}
+        for doc_name, doc_content in docs.items():
+            sanitized = EvidenceRedactor.redact(doc_content)
+            if isinstance(sanitized, Mapping):
+                redacted[doc_name] = dict(sanitized)
+            else:
+                redacted[doc_name] = {"value": sanitized}
+        try:
+            parts_order = ("operations", "steps", "timeline", "instrumentation", "diagnostics")
+            for part_name in parts_order:
+                if part_name in redacted:
+                    part_rel_path = run_rel_dir + "/" + part_name + ".json"
+                    self._storage.write_json(part_rel_path, redacted[part_name])
+            manifest_rel_path = run_rel_dir + "/manifest.json"
+            self._storage.write_json(manifest_rel_path, redacted["manifest"])
+            return run_rel_dir
+        except (OSError, StorageContainmentError) as storage_err:
+            raise EvidenceWriteError(
+                reason=str(storage_err), run_id=pkg.run_id, path=run_rel_dir
+            ) from storage_err
+
+    def _cleanup_suppressed_observations(self, run_id: str) -> None:
+        """Purge suppressed observation artifacts without raising.
+
+        Args:
+            run_id: Run identifier whose observations should be purged.
+        """
+        obs_dir = "runs/" + run_id + "/observations"
+        try:
             resolved_obs = self._storage.resolve(obs_dir)
             if resolved_obs.exists() and resolved_obs.is_dir():
                 root = self._storage.storage_root.resolve(strict=False)
