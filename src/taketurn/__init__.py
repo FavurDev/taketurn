@@ -66,6 +66,7 @@ from taketurn.sequence.model import (
     RecordingPolicy,
     SequenceLimits,
 )
+from taketurn.sequence.package import RunCatalog, RunPackage, RunSummary
 from taketurn.sequence.results import SequenceResult
 from taketurn.session import SessionRegistry, SessionTarget
 from taketurn.timing import Clock, SystemClock
@@ -842,6 +843,47 @@ class SessionsFacade:
         return self._tt._sessions.close(session_id)
 
 
+class RunsFacade:
+    """Public run package inspection surface delegating 1:1 to RunCatalog."""
+
+    def __init__(self, taketurn: TakeTurn) -> None:
+        """Bind the facade to its owning TakeTurn composition root.
+
+        Args:
+            taketurn: Owning facade providing the storage manager.
+        """
+        self._tt = taketurn
+        self._catalog = RunCatalog(taketurn._storage)
+
+    def list(self) -> tuple[RunSummary, ...]:
+        """Enumerate committed run packages as sorted summaries.
+
+        Returns:
+            RunSummary records sorted ascending by (started_utc, run_id).
+
+        Raises:
+            No error is raised for corrupt, foreign, or manifest-less
+            directories; each is skipped with exactly one WARNING log.
+        """
+        return self._catalog.list()
+
+    def load(self, run_id: str) -> RunPackage:
+        """Load and validate a complete run package by unique run ID.
+
+        Args:
+            run_id: Run identifier matching RUN_ID_PATTERN.
+
+        Returns:
+            Fully validated RunPackage.
+
+        Raises:
+            RunNotFoundError: If run_id is invalid or directory absent (TT-145).
+            RunPackageCorruptError: If manifest or parts are corrupt/missing (TT-144).
+            SequenceVersionError: If package schema version is unsupported (TT-140).
+        """
+        return self._catalog.load(run_id)
+
+
 @dataclass(frozen=True)
 class TticListenerHandle:
     """Immutable handle to a running TTIC loopback listener (ADR-610)."""
@@ -1234,6 +1276,7 @@ class TakeTurn:
         self._observe = ObserveFacade(self)
         self._instrument = InstrumentFacade(self)
         self._sessions_facade = SessionsFacade(self)
+        self._runs_facade = RunsFacade(self)
         self._capture_guard = CaptureGuard()
         self._sequence_executor = SequenceExecutor(
             sessions=self._sessions,
@@ -1306,6 +1349,15 @@ class TakeTurn:
             The SessionsFacade delegating 1:1 to the SessionRegistry.
         """
         return self._sessions_facade
+
+    @property
+    def runs(self) -> RunsFacade:
+        """Return the run package inspection namespace for this facade.
+
+        Returns:
+            The RunsFacade delegating 1:1 to the instance-scoped RunCatalog.
+        """
+        return self._runs_facade
 
     def interact(
         self,
@@ -1513,6 +1565,9 @@ __all__: list[str] = [
     "ObserveFacade",
     "OperationTiming",
     "ResourceKind",
+    "RunPackage",
+    "RunSummary",
+    "RunsFacade",
     "RuntimeConfig",
     "SchemaVersionError",
     "SecretToken",

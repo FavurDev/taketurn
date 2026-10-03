@@ -64,7 +64,6 @@ def test_facade_absent_namespaces_raise_attribute_error(tmp_path: Path) -> None:
     # Phase 6 Sprint 1 Task 3: 'sessions' is now a real namespace (SessionsFacade,
     # ADR-610), so it is excluded from the absent list (additive only).
     absent_namespaces = [
-        "runs",
         "regression",
     ]
     # Act & Assert
@@ -74,6 +73,9 @@ def test_facade_absent_namespaces_raise_attribute_error(tmp_path: Path) -> None:
     from taketurn.capabilities import CapabilityGate
 
     assert isinstance(getattr(facade, "capabilities"), CapabilityGate) is True
+    from taketurn import RunsFacade  # noqa: E402
+
+    assert isinstance(facade.runs, RunsFacade) is True
 
 
 def test_facade_all_export_consistency() -> None:
@@ -116,6 +118,9 @@ def test_facade_all_export_consistency() -> None:
         "ConnectionRegistry",
         "ConnectionNotFoundError",
         "ConnectionExistsError",
+        "RunsFacade",
+        "RunSummary",
+        "RunPackage",
     }
     # Act
     actual_exports = set(taketurn.__all__)
@@ -661,3 +666,39 @@ def test_window_click_invalid_target_type(tmp_path) -> None:
     # Act & Assert
     with pytest.raises(ValueError, match="Unsupported click target"):
         client.window.click(session_id, at=123)
+
+
+# --- Phase 7 Sprint 2 Task 6 red-phase runs tests (append-only, TEST 7..8) ---
+
+
+def test_runs_facade_list_delegates_to_catalog(tmp_path) -> None:
+    # Arrange
+    from unittest import mock
+
+    from taketurn import TakeTurn
+
+    facade = TakeTurn(storage_root=tmp_path)
+    sentinel = (mock.sentinel.summary_a, mock.sentinel.summary_b)
+    # Act
+    with mock.patch.object(facade._runs_facade._catalog, "list", return_value=sentinel) as spy:
+        result = facade.runs.list()
+    # Assert
+    assert spy.call_count == 1
+    assert result is sentinel
+
+
+def test_runs_facade_load_delegates_to_catalog(tmp_path) -> None:
+    # Arrange
+    from unittest import mock
+
+    from taketurn import TakeTurn
+
+    facade = TakeTurn(storage_root=tmp_path)
+    sentinel = mock.sentinel.package
+    # Act
+    with mock.patch.object(facade._runs_facade._catalog, "load", return_value=sentinel) as spy:
+        result = facade.runs.load("run_test_01")
+    # Assert
+    assert spy.call_count == 1
+    assert spy.call_args[0] == ("run_test_01",)
+    assert result is sentinel
