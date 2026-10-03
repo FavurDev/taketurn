@@ -32,6 +32,7 @@ _UUID_PATTERN = re.compile(
 )
 _OBS_ID_PATTERN = re.compile(r"^obs_[0-9a-fA-F]{32}$")
 _HEX_HANDLE_PATTERN = re.compile(r"^0x[0-9a-fA-F]+$")
+_FINGERPRINT_PATTERN = re.compile(r"sha256:[0-9a-f]{64}")
 
 _DEFAULT_FORMAT = (
     "<green>{time:YYYY-MM-DD HH:mm:ss.SSS}</green> | "
@@ -73,10 +74,36 @@ def _redact_string(text: str) -> str:
     """
     if not text or not isinstance(text, str):
         return text
-    redacted = _TOKEN_PATTERN.sub(REDACTION_MASK, text)
+    # IMPLEMENTATION DECISION: shield sha256 content fingerprints before
+    # redaction. Rationale: RunPackageWriter persists binding fingerprints
+    # (sha256:<64hex> integrity hashes, not secrets) through this redactor,
+    # and the replay preflight compares them verbatim — masking the digest
+    # makes every bound package unreplayable (TT-142 on all subjects).
+    # Alternatives: exempt in _high_entropy_replacer (rejected — the replacer
+    # sees only the bare digest without the sha256: prefix, so it cannot
+    # distinguish a fingerprint from a genuine secret).
+    shields: list[str] = []
+    shielded = _FINGERPRINT_PATTERN.sub(lambda m: _shield_fingerprint(m, shields), text)
+    redacted = _TOKEN_PATTERN.sub(REDACTION_MASK, shielded)
     redacted = _BEARER_PATTERN.sub(REDACTION_MASK, redacted)
     redacted = _HIGH_ENTROPY_PATTERN.sub(_high_entropy_replacer, redacted)
+    for index, digest in enumerate(shields):
+        redacted = redacted.replace("\x00" + str(index) + "\x00", digest)
     return redacted
+
+
+def _shield_fingerprint(match: re.Match[str], shields: list[str]) -> str:
+    """Park a sha256 fingerprint behind a control-character placeholder.
+
+    Args:
+        match: Regex match whose group 0 is the full fingerprint token.
+        shields: Collector receiving parked tokens in encounter order.
+
+    Returns:
+        Placeholder restored verbatim after redaction completes.
+    """
+    shields.append(match.group(0))
+    return "\x00" + str(len(shields) - 1) + "\x00"
 
 
 def _redact_value(val: Any) -> Any:
