@@ -119,8 +119,10 @@ demo-hang directive, OUT of Task 8 scope, not fixed here. OVERALL: gate FAIL
 | TD-SP7S2-003 | src/taketurn/__init__.py RunsFacade (ex-T6 LOW-001) | Constructor param shadows RunCatalog type name. Optional rename, no behavior change; take on next facade touch. | low | Phase 7 Sprint 2 Task 6 review | DEFERRED (next facade touch) |
 | TD-SP7S2-004 | tests/helpers/list_load_run.py:62 (ex-T7 LOW-001) | typing.Dict alias. Optional polish; modernize alias on next helper touch. | low | Phase 7 Sprint 2 Task 7 review | DEFERRED (next helper touch) |
 
-New gate findings for Sprint 3 (this Task 8 run, neither laundered): (a) codec
-scope test vs RunCatalog imports (test_run_package_codec.py allowlist vs package.py
-_logging/StorageManager) — Sprint 3 develop scope decision required (widen allowlist
-or split catalog module); (b) ruff format drift in test_run_catalog_cross_process.py
-— fix with the formatter on next touch.
+Gate finding (a) RESOLVED by Task 9 remediation (TD-SP7S2-001 module split):
+RunSummary + RunCatalog moved verbatim from src/taketurn/sequence/package.py
+into src/taketurn/sequence/catalog.py; package.py imports only
+{taketurn.errors, taketurn.sequence.model, taketurn.sequence.results,
+taketurn.artifacts}; one-way dependency catalog.py -> package.py.
+test_run_package_codec.py assertions unchanged. Gate finding (b) resolved via
+ruff format on the drifted files in the same remediation.

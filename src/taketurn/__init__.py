@@ -51,6 +51,7 @@ from taketurn.models import (
     OperationTiming,
     ResourceKind,
     SecretToken,
+    SessionAction,
     SessionId,
     SessionRecord,
     SessionStatus,
@@ -66,7 +67,8 @@ from taketurn.sequence.model import (
     RecordingPolicy,
     SequenceLimits,
 )
-from taketurn.sequence.package import RunCatalog, RunPackage, RunSummary
+from taketurn.sequence.catalog import RunCatalog, RunSummary
+from taketurn.sequence.package import RunPackage
 from taketurn.sequence.results import SequenceResult
 from taketurn.session import SessionRegistry, SessionTarget
 from taketurn.timing import Clock, SystemClock
@@ -1206,6 +1208,44 @@ class SessionHandle:
         """
         return self._tt.execute(interaction)
 
+    def dispatch(self, action: SessionAction) -> Mapping[str, object]:
+        """Dispatch a typed action through the bound session.
+
+        Args:
+            action: Typed action with verb, payload, and optional timing.
+
+        Returns:
+            Result mapping from the target.
+        """
+        return self._tt._sessions.dispatch(self._session_id, action)
+
+    def get_record(self) -> SessionRecord:
+        """Return the full stored record for the bound session.
+
+        Returns:
+            The stored SessionRecord.
+        """
+        return self._tt._sessions.get(self._session_id)
+
+    def get_summary(self) -> SessionSummary:
+        """Return a summary projection for the bound session.
+
+        Returns:
+            SessionSummary projection; never carries the token.
+        """
+        return self._tt._sessions.get_summary(self._session_id)
+
+    def record_instrumentation(
+        self, metadata: Mapping[str, object] | str, value: object = None
+    ) -> None:
+        """Merge instrumentation metadata into the bound session record.
+
+        Args:
+            metadata: Mapping of keys to merge, or a single key string.
+            value: Value for the single-key form.
+        """
+        self._tt._sessions.record_instrumentation(self._session_id, metadata, value)
+
     def close(self) -> CloseReport:
         """Close the bound session idempotently without touching the process.
 
@@ -1571,6 +1611,8 @@ __all__: list[str] = [
     "RuntimeConfig",
     "SchemaVersionError",
     "SecretToken",
+    "SessionAction",
+    "SessionHandle",
     "SessionId",
     "SessionRecord",
     "SessionStatus",

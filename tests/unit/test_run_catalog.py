@@ -23,7 +23,8 @@ from taketurn.sequence.model import (
     RecordingPolicy,
     SequenceLimits,
 )
-from taketurn.sequence.package import PackageBuilder, RunCatalog, RunPackage, RunSummary
+from taketurn.sequence.catalog import RunCatalog, RunSummary
+from taketurn.sequence.package import PackageBuilder, RunPackage
 from taketurn.sequence.results import SequenceResult, StepResult, VideoOutcome
 
 _INTERACTION_ID = "int_abcdef123456"

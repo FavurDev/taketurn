@@ -39,7 +39,8 @@ from taketurn.sequence.builder import InteractionBuilder
 from taketurn.sequence.evidence import RunPackageWriter
 from taketurn.sequence.executor import SequenceExecutor
 from taketurn.sequence.model import EvidencePolicy, SequenceLimits
-from taketurn.sequence.package import RunCatalog, RunPackage
+from taketurn.sequence.catalog import RunCatalog
+from taketurn.sequence.package import RunPackage
 from taketurn.sequence.results import SequenceResult
 from taketurn.session import SessionRegistry
 from taketurn.timing import SystemClock

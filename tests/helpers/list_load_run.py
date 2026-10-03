@@ -15,7 +15,8 @@ from typing import Any
 
 from taketurn import TakeTurn
 from taketurn.errors import TakeTurnError
-from taketurn.sequence.package import RunPackage, RunSummary
+from taketurn.sequence.catalog import RunSummary
+from taketurn.sequence.package import RunPackage
 
 
 def project_run(pkg: RunPackage, summaries: Sequence[RunSummary]) -> dict[str, Any]:
