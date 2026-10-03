@@ -241,4 +241,4 @@ def test_arena_entrypoint_ast_block():
     # Assert
     found = any(isinstance(n, ast.If) for n in ast.walk(tree))
     assert found
-    assert '__name__' in src and '__main__' in src
+    assert "__name__" in src and "__main__" in src

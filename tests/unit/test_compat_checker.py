@@ -44,7 +44,11 @@ def _pkg_base(**overrides: Any) -> Any:
         run_id="run_0123456789ab",
         session_id=SessionId("ses_test123"),
         status="completed",
-        steps=(StepResult(operation_id="op_0001", index=0, family="instrument", verb="call", status="ok"),),
+        steps=(
+            StepResult(
+                operation_id="op_0001", index=0, family="instrument", verb="call", status="ok"
+            ),
+        ),
         video=VideoOutcome(status="not_requested"),
     )
     binding = BindingSnapshot(
@@ -54,7 +58,9 @@ def _pkg_base(**overrides: Any) -> Any:
         tools=(SubjectFingerprint(kind="tool", name="calc", fingerprint="sha256:aaaa"),),
         resources=(),
     )
-    pkg = PackageBuilder.build(interaction, result, "2026-10-03T12:00:00+00:00", bindings=(binding,))
+    pkg = PackageBuilder.build(
+        interaction, result, "2026-10-03T12:00:00+00:00", bindings=(binding,)
+    )
     if overrides:
         pkg = dataclasses.replace(pkg, **overrides)
     return pkg
@@ -71,7 +77,9 @@ def _live(**overrides: Any) -> LiveSessionView:
         tools=(SubjectFingerprint(kind="tool", name="calc", fingerprint="sha256:aaaa"),),
         resources=(),
     )
-    base = LiveSessionView(session_id="ses_test", state="active", window_target=None, bindings=(binding,))
+    base = LiveSessionView(
+        session_id="ses_test", state="active", window_target=None, bindings=(binding,)
+    )
     if overrides:
         base = dataclasses.replace(base, **overrides)
     return base
@@ -126,7 +134,9 @@ class TestCheckOrder:
         from taketurn.errors import ReplayBindingError
 
         pkg = _pkg_base()
-        pkg = _dc.replace(pkg, replay_config=_dc.replace(pkg.replay_config, requires_window_target=True))
+        pkg = _dc.replace(
+            pkg, replay_config=_dc.replace(pkg.replay_config, requires_window_target=True)
+        )
         live = _live(window_target=None)
         # Act / Assert
         with pytest.raises(ReplayBindingError) as ei:
@@ -195,7 +205,9 @@ class TestCheckOrder:
         from taketurn.sequence.package import BindingSnapshot
 
         pkg = _pkg_base()
-        live = _live(bindings=(BindingSnapshot(label="mcp:fs", provider_type="mcp", provider_name="fs"),))
+        live = _live(
+            bindings=(BindingSnapshot(label="mcp:fs", provider_type="mcp", provider_name="fs"),)
+        )
         # Act / Assert
         with pytest.raises(InstrumentationSchemaDriftError) as ei:
             CompatibilityChecker.check(pkg, live)
@@ -208,7 +220,9 @@ class TestCheckOrder:
         from taketurn.errors import ReplayBindingError, SequenceVersionError
 
         pkg = _pkg_base(package_schema_version=99)
-        pkg = _dc.replace(pkg, replay_config=_dc.replace(pkg.replay_config, requires_window_target=True))
+        pkg = _dc.replace(
+            pkg, replay_config=_dc.replace(pkg.replay_config, requires_window_target=True)
+        )
         live = _live(bindings=())
         # Act / Assert: stage 1 wins
         with pytest.raises(SequenceVersionError):
@@ -244,7 +258,9 @@ class TestDiscoveryPurity:
         pkg = _pkg_base(operations=(), bindings=())
         pkg = _dc.replace(
             pkg,
-            replay_config=_dc.replace(pkg.replay_config, required_bindings=(), requires_window_target=True),
+            replay_config=_dc.replace(
+                pkg.replay_config, required_bindings=(), requires_window_target=True
+            ),
         )
         live = _live(
             bindings=(),

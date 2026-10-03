@@ -100,7 +100,9 @@ class SpyInstrumentationProvider:
         descriptors: list[ToolDescriptor] = []
         for name in sorted(self.tool_schemas):
             schema = self.tool_schemas[name]
-            provisional = ToolDescriptor(name=name, input_schema=dict(schema), fingerprint="sha256:pending")
+            provisional = ToolDescriptor(
+                name=name, input_schema=dict(schema), fingerprint="sha256:pending"
+            )
             digest = fingerprint(provisional)
             descriptors.append(
                 ToolDescriptor(name=name, input_schema=dict(schema), fingerprint=digest)

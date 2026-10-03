@@ -24,7 +24,9 @@ PHASE7_SPRINT3_FIXTURES: tuple[str, ...] = ()
 
 def check_phase7_sprint3_modules_present(root: str = ".") -> list[str]:
     base = Path(root)
-    all_modules = PHASE7_SPRINT3_SOURCE_MODULES + PHASE7_SPRINT3_TEST_MODULES + PHASE7_SPRINT3_FIXTURES
+    all_modules = (
+        PHASE7_SPRINT3_SOURCE_MODULES + PHASE7_SPRINT3_TEST_MODULES + PHASE7_SPRINT3_FIXTURES
+    )
     return [m for m in all_modules if not (base / m).is_file()]
 
 

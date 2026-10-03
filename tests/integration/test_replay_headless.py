@@ -12,7 +12,13 @@ from pathlib import Path
 from taketurn import TakeTurn
 from taketurn.artifacts import StorageManager
 from taketurn.sequence.evidence import RunPackageWriter
-from taketurn.sequence.model import EvidencePolicy, Interaction, Operation, RecordingPolicy, SequenceLimits
+from taketurn.sequence.model import (
+    EvidencePolicy,
+    Interaction,
+    Operation,
+    RecordingPolicy,
+    SequenceLimits,
+)
 from taketurn.sequence.package import PackageBuilder, WindowTargetSnapshot
 from taketurn.sequence.results import SequenceResult, StepResult
 from tests.fixtures.fake_target import FakeTarget

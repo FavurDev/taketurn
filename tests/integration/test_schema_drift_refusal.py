@@ -20,7 +20,13 @@ from taketurn.errors import (
     SequenceVersionError,
 )
 from taketurn.sequence.evidence import RunPackageWriter
-from taketurn.sequence.model import EvidencePolicy, Interaction, Operation, RecordingPolicy, SequenceLimits
+from taketurn.sequence.model import (
+    EvidencePolicy,
+    Interaction,
+    Operation,
+    RecordingPolicy,
+    SequenceLimits,
+)
 from taketurn.sequence.package import PackageBuilder, WindowTargetSnapshot
 from taketurn.sequence.results import SequenceResult, StepResult
 from tests.fixtures.fake_target import FakeTarget
