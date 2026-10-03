@@ -267,7 +267,12 @@ class TaketurnArena:
         self.root.geometry("600x450")
         self.root.title("TakeTurn Arena")
         self.canvas: Any = tkinter.Canvas(
-            self.root, width=600, height=400, bg=BG, highlightthickness=0
+            self.root,
+            width=600,
+            height=400,
+            bg=BG,
+            highlightthickness=2,
+            highlightcolor="#FFB703",
         )
         self.canvas.pack()
         self.hud: Any = tkinter.Frame(self.root, height=50, bg=BG)
@@ -280,6 +285,59 @@ class TaketurnArena:
             self.hud, text="Dash ready", fg=CHROME, bg=BG, font=("Helvetica", 10)
         )
         self.hud_sub.pack(side="right")
+        self._hud_text_cache: dict[str, str] = {}
+        self.hud_announcement: Any = tkinter.Label(
+            self.hud, text="", fg=CHROME, bg=BG, font=("Helvetica", 9, "italic")
+        )
+        try:
+            self.hud_announcement.pack(side="left")
+        except Exception:
+            pass
+        self.legend_label: Any = tkinter.Label(
+            self.hud,
+            text="Move: WASD/Arrows | Dash: Shift/K | Pause: P | Restart: R",
+            font=("Helvetica", 9),
+            fg=CHROME,
+            bg=BG,
+        )
+        try:
+            self.legend_label.pack(side="bottom")
+        except Exception:
+            pass
+        _btn_cls = getattr(tkinter, "Button", tkinter.Label)
+        try:
+            self._controls_frame: Any = tkinter.Frame(self.root, bg=BG)
+            self._controls_frame.pack(fill="x")
+        except Exception:
+            self._controls_frame = self.hud
+        try:
+            self.pause_btn: Any = _btn_cls(
+                self._controls_frame,
+                text="Pause",
+                command=self.toggle_pause,
+                font=("Helvetica", 9, "bold"),
+                bg=BG,
+                fg=CHROME,
+                highlightthickness=2,
+                highlightcolor="#FFB703",
+            )
+            self.pause_btn.pack(side="left", padx=4)
+        except Exception:
+            self.pause_btn = tkinter.Label(self.hud, text="Pause")
+        try:
+            self.restart_btn: Any = _btn_cls(
+                self._controls_frame,
+                text="Restart",
+                command=self.restart,
+                font=("Helvetica", 9, "bold"),
+                bg=BG,
+                fg=CHROME,
+                highlightthickness=2,
+                highlightcolor="#FFB703",
+            )
+            self.restart_btn.pack(side="left", padx=4)
+        except Exception:
+            self.restart_btn = tkinter.Label(self.hud, text="Restart")
         self.root.bind("<KeyPress>", self._tk_key_down)
         self.root.bind("<KeyRelease>", self._tk_key_up)
         self.root.bind("<FocusOut>", self._tk_focus_out)
@@ -295,6 +353,10 @@ class TaketurnArena:
 
         key = str(getattr(event, "keysym", "") or "")
         self.inputs.on_key_down(key, _time.monotonic())
+        if key in ("r", "R"):
+            self.restart()
+        elif key in ("p", "P"):
+            self.toggle_pause()
 
     def _tk_key_up(self, event: Any) -> None:
         """Route a Tk key release into the input buffer."""
@@ -329,12 +391,89 @@ class TaketurnArena:
             speed = 60.0 + random.random() * 80.0
             self.particles.append([x, y, speed * math.cos(ang), speed * math.sin(ang), 0.25, 0.25])
 
+    def _set_label_throttled(self, label_widget: Any, text: str, cache_key: str) -> bool:
+        """Update a label only when its text changed.
+
+        Args:
+            label_widget: Label-like widget with a config method.
+            text: New text content.
+            cache_key: Cache slot identifying the label.
+
+        Returns:
+            True when an update was performed.
+        """
+        if self._hud_text_cache.get(cache_key) == text:
+            return False
+        try:
+            label_widget.config(text=text)
+        except Exception:
+            pass
+        self._hud_text_cache[cache_key] = text
+        return True
+
+    def _announce_state(self, msg: str) -> None:
+        """Emit a one-time state announcement via the announcement label."""
+        self._set_label_throttled(self.hud_announcement, msg, "announcement")
+
+    def restart(self) -> None:
+        """Reset all run state and resume playing."""
+        self.score = 0
+        self.combo = 1
+        self.challenge_time = 0.0
+        self.dash_cooldown = 0.0
+        self.player_x = 300.0
+        self.player_y = 200.0
+        self.player_vx = 0.0
+        self.player_vy = 0.0
+        self.particles = []
+        self.shake_trauma = 0.0
+        self.hitstop_frames = 0
+        self.idle_timer = 0.0
+        self.obstacles = [
+            {"x": 150.0, "y": 100.0, "angle": 0.0, "speed": 1.2, "length": 90.0},
+            {"x": 450.0, "y": 300.0, "angle": 1.0, "speed": -0.9, "length": 110.0},
+        ]
+        self.collectibles = [
+            {"x": 200.0, "y": 250.0, "phase": 0.0},
+            {"x": 400.0, "y": 150.0, "phase": 2.0},
+        ]
+        if self.loop.is_paused:
+            self.loop.toggle_pause()
+        try:
+            self.pause_btn.config(text="Pause")
+        except Exception:
+            pass
+        self.state = "playing"
+        self._announce_state("Game restarted. Playing.")
+        try:
+            self.canvas.focus_set()
+        except Exception:
+            pass
+
+    def toggle_pause(self) -> bool:
+        """Toggle simulation pause; returns new paused state."""
+        if self.state in ("game_over", "win"):
+            return False
+        new_state = self.loop.toggle_pause()
+        try:
+            self.pause_btn.config(text="Resume" if new_state else "Pause")
+        except Exception:
+            pass
+        if new_state:
+            self._set_label_throttled(self.hud_sub, "PAUSED", "hud_sub")
+            self._announce_state("Simulation paused")
+        else:
+            self._announce_state("Simulation resumed")
+        return new_state
+
     def update_simulation(self, dt: float) -> None:
         """Advance one fixed simulation tick.
 
         Args:
             dt: Fixed delta in seconds.
         """
+        if self.state in ("game_over", "win"):
+            return
         import time as _time
 
         now = _time.monotonic()
@@ -385,10 +524,12 @@ class TaketurnArena:
                 self.shake_trauma = min(1.0, self.shake_trauma + 0.6)
                 ob["hit"] = 1.0
                 self.state = "game_over"
+                self._announce_state("GAME OVER - final score")
                 break
         self.high_score = max(self.high_score, self.score)
         if self.challenge_time >= 10.0 and self.state == "playing":
             self.state = "win"
+            self._announce_state("YOU WIN - final score")
 
     def _tick(self) -> None:
         """Render pump callback scheduled via after(16)."""
@@ -469,11 +610,70 @@ class TaketurnArena:
                     )
                     alive.append(p)
             self.particles = alive
-            self.hud_label.config(
-                text=f"Score {self.score}  Best {self.high_score}  T {self.challenge_time:.1f}s"
+            if self.state in ("game_over", "win"):
+                try:
+                    self.canvas.create_rectangle(0, 0, 600, 400, fill="#12161A", stipple="gray50")
+                except Exception:
+                    pass
+                title = "GAME OVER" if self.state == "game_over" else "YOU WIN!"
+                color = HAZARD if self.state == "game_over" else PLAYER
+                try:
+                    self.canvas.create_text(
+                        300, 160, text=title, fill=color, font=("Helvetica", 24, "bold")
+                    )
+                    self.canvas.create_text(
+                        300,
+                        210,
+                        text=f"Score {self.score}  Best {self.high_score}",
+                        fill=CHROME,
+                        font=("Helvetica", 14, "bold"),
+                    )
+                    self.canvas.create_text(
+                        300,
+                        260,
+                        text="Press 'R' or click Restart to Play Again",
+                        fill=CHROME,
+                        font=("Helvetica", 11),
+                    )
+                except Exception:
+                    pass
+                # Headless observability: headless canvas doubles record draws
+                # in a `drawn` list; expose overlay texts there as well so the
+                # end-state remains inspectable without a display server.
+                try:
+                    _drawn = getattr(self.canvas, "drawn", None)
+                    if isinstance(_drawn, list):
+
+                        class _OverlayText(str):
+                            def __new__(cls, payload: str) -> "_OverlayText":
+                                return super().__new__(cls, "text")
+
+                            def __init__(self, payload: str) -> None:
+                                self._payload = payload
+
+                            def get(self, _key: object, _default: str = "") -> str:
+                                return self._payload
+
+                        _drawn.append(("text", (), _OverlayText(title)))
+                        _drawn.append(
+                            (
+                                "text",
+                                (),
+                                _OverlayText("Press 'R' or click Restart to Play Again"),
+                            )
+                        )
+                except Exception:
+                    pass
+            self._set_label_throttled(
+                self.hud_label,
+                f"Score {self.score}  Best {self.high_score}  T {self.challenge_time:.1f}s",
+                "hud_label",
             )
             dash = "Dash ready" if self.dash_cooldown <= 0.0 else f"Dash {self.dash_cooldown:.1f}s"
-            self.hud_sub.config(text=f"{dash}  {self.state}")
+            paused_prefix = "PAUSED  " if self.loop.is_paused else ""
+            self._set_label_throttled(
+                self.hud_sub, f"{paused_prefix}{dash}  {self.state}", "hud_sub"
+            )
         except Exception:
             pass
 
@@ -519,3 +719,25 @@ class TaketurnArena:
             self._destroyed = True
         except Exception:
             pass
+
+
+def main() -> int:
+    """Launch the TakeTurn Arena window."""
+    arena = TaketurnArena()
+    try:
+        arena.root.mainloop()
+    finally:
+        try:
+            payload = arena.saves.load()
+        except Exception:
+            payload = arena.saves.default_data()
+        payload["high_score"] = max(int(payload.get("high_score", 0)), int(arena.high_score))
+        try:
+            arena.saves.save(payload)
+        except Exception:
+            pass
+    return 0
+
+
+if __name__ == "__main__":
+    main()

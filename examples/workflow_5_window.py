@@ -72,6 +72,20 @@ def pump_events(root: Any, duration_sec: float = 0.05, step_ms: int = 10) -> Non
         time.sleep(step_ms / 1000.0)
 
 
+def validate_target_input(raw_text: str) -> tuple[bool, str]:
+    """Validate target input text.
+
+    Args:
+        raw_text: Raw entry text.
+
+    Returns:
+        Tuple of (is_valid, error_message).
+    """
+    if raw_text.strip() == "":
+        return (False, "Input cannot be empty")
+    return (True, "")
+
+
 def _build_demo_ui(root: Any) -> tuple[Any, Any, Any]:
     """Build the interactive demo widgets on root.
 
@@ -95,15 +109,24 @@ def _build_demo_ui(root: Any) -> tuple[Any, Any, Any]:
         fg="#111111",
     )
     title_lbl.pack(anchor="w")
-    input_box = tkinter.Frame(root, bg="#f5f5f5")
-    input_box.pack(fill="x", padx=16, pady=4)
-    entry_lbl = tkinter.Label(
-        input_box, text="Target Input:", font=("Segoe UI", 9), bg="#f5f5f5", fg="#222222"
+    input_box = tkinter.LabelFrame(
+        root,
+        text="Target Input",
+        font=("Segoe UI", 9, "bold"),
+        bg="#f5f5f5",
+        fg="#222222",
+        padx=8,
+        pady=6,
     )
-    entry_lbl.pack(side="left")
-    entry_widget = tkinter.Entry(input_box, width=30, font=("Segoe UI", 9))
-    entry_widget.pack(side="left", padx=(8, 0))
-    entry_widget.focus_set()
+    input_box.pack(fill="x", padx=16, pady=4)
+    entry_widget = tkinter.Entry(input_box, width=28, font=("Segoe UI", 9))
+    entry_widget.pack(side="left")
+    error_lbl = tkinter.Label(input_box, text="", font=("Segoe UI", 8), bg="#f5f5f5", fg="#B00020")
+    error_lbl.pack(side="left", padx=8)
+    try:
+        entry_widget.focus_set()
+    except Exception:
+        pass
     btn_frame = tkinter.Frame(root, bg="#f5f5f5")
     btn_frame.pack(fill="x", padx=16, pady=8)
     action_btn = tkinter.Button(
@@ -132,8 +155,21 @@ def _build_demo_ui(root: Any) -> tuple[Any, Any, Any]:
     status_lbl.pack(anchor="w", padx=8, pady=6)
 
     def _on_click() -> None:
-        status_lbl.config(text="Status: Primary Button Clicked")
-        pump_events(root, duration_sec=0.01)
+        entry_text = entry_widget.get()
+        is_valid, err_msg = validate_target_input(entry_text)
+        if not is_valid:
+            error_lbl.config(text=err_msg)
+            status_lbl.config(text="Status: Validation Error - " + err_msg)
+            pump_events(root, duration_sec=0.01)
+            return
+        error_lbl.config(text="")
+        action_btn.config(state="disabled")
+        try:
+            status_lbl.config(text="Status: Primary Button Clicked")
+            pump_events(root, duration_sec=0.01)
+        finally:
+            action_btn.config(state="normal")
+            pump_events(root, duration_sec=0.01)
 
     action_btn.configure(command=_on_click)
     return (entry_widget, action_btn, status_lbl)
