@@ -980,9 +980,15 @@ class RunsFacade:
             original run via source_run_id.
 
         Raises:
+            TypeError: If run_id is neither a string nor a RunPackage instance.
             RunNotFoundError: If run_id is invalid or directory absent (TT-145).
             RunPackageCorruptError: If manifest or parts are corrupt/missing (TT-144).
             SessionNotFoundError: If the session id is unknown (TT-080).
+            SessionClosedError: If the target session is closed or cancelling (TT-081).
+            SequenceVersionError: If package schema is unsupported (TT-140).
+            InstrumentationSchemaDriftError: If provider schemas drifted (TT-142).
+            ReplayBindingError: If the target session lacks required bindings (TT-143).
+            SequenceStepError: If replay execution fails during a step (TT-125).
         """
         if not isinstance(run_id, (str, RunPackage)):
             raise TypeError("run_id must be a string or RunPackage instance")
@@ -1014,6 +1020,14 @@ class RunsFacade:
 
         Returns:
             ReplayComparison describing equivalence and divergences.
+
+        Raises:
+            TypeError: If an argument is neither a string, RunPackage,
+                nor (for replay_id) a SequenceResult instance.
+            RunNotFoundError: If a string run ID is not found (TT-145).
+            RunPackageCorruptError: If a package is corrupt at load (TT-144).
+            ValueError: If the replay run does not link to the original
+                run via source_run_id.
         """
         if not isinstance(original_id, (str, RunPackage)):
             raise TypeError("original_id must be a string or RunPackage instance")
