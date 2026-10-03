@@ -182,7 +182,7 @@ class TestIdAllocator:
     def test_run_id_format(self) -> None:
         allocator = IdAllocator()
         run_id = allocator.new_run_id()
-        assert re.fullmatch(r"run_\d{8}T\d{6}Z_[0-9a-f]{6}", run_id) is not None
+        assert re.fullmatch(r"run_[0-9a-f]{12,32}", run_id) is not None
 
     def test_independent_allocators_restart_positions(self) -> None:
         a = IdAllocator()

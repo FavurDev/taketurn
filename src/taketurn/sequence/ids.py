@@ -7,11 +7,13 @@ Leaf module: stdlib imports only.
 # - Phase 6 Sprint 1 Task 5: Created IdAllocator producing int_<12 hex>
 #   interaction ids, op_<NNNN> 1-based operation ids, and
 #   run_<UTC ts>_<6 hex> run ids.
+# - Phase 7 Sprint 2 Task 4: new_run_id now emits run_<16 hex>
+#   (secrets.token_hex(8)) conforming to frozen v1 RUN_ID_PATTERN
+#   ^run_[0-9a-f]{12,32}$ (ADR-701).
 
 from __future__ import annotations
 
 import secrets
-from datetime import datetime, timezone
 
 
 class IdAllocator:
@@ -36,6 +38,5 @@ class IdAllocator:
         return f"op_{position:04d}", position
 
     def new_run_id(self) -> str:
-        """Return a fresh run id of the form run_<UTC yyyymmddTHHMMSSZ>_<6 hex>."""
-        stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-        return f"run_{stamp}_{secrets.token_hex(3)}"
+        """Return a fresh run id of the form run_<16 hex>."""
+        return f"run_{secrets.token_hex(8)}"
