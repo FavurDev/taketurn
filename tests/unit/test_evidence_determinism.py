@@ -124,6 +124,95 @@ def test_run_package_writer_consecutive_persists_byte_identical(
         _json.loads(bytes_a.decode("utf-8"))
 
 
+def test_run_package_timestamp_determinism_under_seam(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    # Arrange
+    import json as _json
+
+    from taketurn.artifacts import StorageManager
+    from taketurn.sequence.evidence import RunPackageWriter
+    from taketurn.sequence.model import EvidencePolicy
+
+    monkeypatch.setenv("TAKETURN_EVIDENCE_TIMESTAMP", FIXED_TS)
+    from taketurn.models import SessionId
+    from taketurn.sequence.model import (
+        EvidencePolicy as _EP,
+        Interaction as _IN,
+        Operation as _OP,
+        RecordingPolicy as _RP,
+        SequenceLimits as _SL,
+    )
+    from taketurn.sequence.package import (
+        BindingSnapshot as _BS,
+        PackageBuilder as _PB,
+        SubjectFingerprint as _SF,
+    )
+    from taketurn.sequence.results import (
+        SequenceResult as _SR,
+        StepResult as _STR,
+        VideoOutcome as _VO,
+    )
+    from taketurn.timing import OperationTiming as _OT
+
+    storage_a = StorageManager(tmp_path / "storage_a")
+    storage_b = StorageManager(tmp_path / "storage_b")
+    writer_a = RunPackageWriter(storage_a)
+    writer_b = RunPackageWriter(storage_b)
+    _op = _OP(
+        operation_id="op_0001",
+        position=1,
+        family="instrument",
+        verb="call",
+        args={"provider": "mcp:fs", "tool": "calc"},
+        timing=_OT(),
+    )
+    _interaction = _IN(
+        interaction_id="int_0123456789ab",
+        session_id=SessionId("ses_test123"),
+        operations=(_op,),
+        limits=_SL(),
+        evidence=_EP(retention="always"),
+        recording=_RP(),
+    )
+    _result = _SR(
+        interaction_id="int_0123456789ab",
+        run_id="run_0123456789ab",
+        session_id=SessionId("ses_test123"),
+        status="completed",
+        steps=(
+            _STR(operation_id="op_0001", index=0, family="instrument", verb="call", status="ok"),
+        ),
+        video=_VO(status="not_requested"),
+    )
+    _binding = _BS(
+        label="mcp:fs",
+        provider_type="mcp",
+        provider_name="fs",
+        tools=(_SF(kind="tool", name="calc", fingerprint="sha256:aaaa"),),
+        resources=(),
+    )
+    pkg = _PB.build(_interaction, _result, FIXED_TS, ended_utc=FIXED_TS, bindings=(_binding,))
+    policy = EvidencePolicy(retention="always")
+    # Act
+    rel_a = writer_a.write(pkg, policy)
+    rel_b = writer_b.write(pkg, policy)
+    # Assert
+    assert rel_a is not None and rel_b is not None
+    manifest_a = _json.loads((tmp_path / "storage_a" / str(rel_a) / "manifest.json").read_text())
+    manifest_b = _json.loads((tmp_path / "storage_b" / str(rel_b) / "manifest.json").read_text())
+    assert manifest_a["started_utc"] == FIXED_TS
+    assert manifest_b["started_utc"] == FIXED_TS
+    assert manifest_a["ended_utc"] == FIXED_TS
+    assert manifest_b["ended_utc"] == FIXED_TS
+    assert manifest_a["started_utc"] == manifest_b["started_utc"]
+    assert manifest_a["ended_utc"] == manifest_b["ended_utc"]
+    for part_file in _PART_FILES:
+        bytes_a = (tmp_path / "storage_a" / str(rel_a) / part_file).read_bytes()
+        bytes_b = (tmp_path / "storage_b" / str(rel_b) / part_file).read_bytes()
+        assert bytes_a == bytes_b, f"{part_file} must be byte-identical across persists"
+
+
 def test_live_clock_timestamp_seam_format_invariance(monkeypatch: pytest.MonkeyPatch) -> None:
     # Arrange
     import datetime as _datetime

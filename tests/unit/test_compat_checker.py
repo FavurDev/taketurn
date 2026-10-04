@@ -324,6 +324,107 @@ class TestCheckOrder:
         assert ei.value.kind == "window_target"
 
 
+class TestMultiPositionDriftRefusals:
+    """TD-GP7-3 AC-3/AC-4/AC-5: drift refusal at first, middle, and last binding positions."""
+
+    def _three_binding_pkg(self) -> Any:
+        import dataclasses as _dc
+
+        from taketurn.sequence.package import BindingSnapshot, SubjectFingerprint
+
+        def _binding(label: str, tool: str, fingerprint: str) -> BindingSnapshot:
+            return BindingSnapshot(
+                label=label,
+                provider_type="mcp",
+                provider_name=label.split(":")[1],
+                tools=(SubjectFingerprint(kind="tool", name=tool, fingerprint=fingerprint),),
+                resources=(),
+            )
+
+        b1 = _binding("mcp:auth", "login", "sha256:1111")
+        b2 = _binding("mcp:db", "query", "sha256:2222")
+        b3 = _binding("mcp:storage", "save", "sha256:3333")
+        pkg = _pkg_base(bindings=(b1, b2, b3))
+        pkg = _dc.replace(
+            pkg,
+            replay_config=_dc.replace(
+                pkg.replay_config, required_bindings=("mcp:auth", "mcp:db", "mcp:storage")
+            ),
+        )
+        return pkg
+
+    def _binding(self, label: str, tool: str, fingerprint: str) -> Any:
+        from taketurn.sequence.package import BindingSnapshot, SubjectFingerprint
+
+        return BindingSnapshot(
+            label=label,
+            provider_type="mcp",
+            provider_name=label.split(":")[1],
+            tools=(SubjectFingerprint(kind="tool", name=tool, fingerprint=fingerprint),),
+            resources=(),
+        )
+
+    def test_check_stage4_schema_drift_first_binding_position(self) -> None:
+        # Arrange
+        from taketurn.errors import InstrumentationSchemaDriftError
+
+        pkg = self._three_binding_pkg()
+        b2 = self._binding("mcp:db", "query", "sha256:2222")
+        b3 = self._binding("mcp:storage", "save", "sha256:3333")
+        live = _live(bindings=(self._binding("mcp:auth", "login", "sha256:drift1"), b2, b3))
+        # Act / Assert
+        with pytest.raises(InstrumentationSchemaDriftError) as ei:
+            CompatibilityChecker.check(pkg, live)
+        assert len(ei.value.drift_items) == 1
+        assert ei.value.drift_items[0].provider_type == "mcp"
+        assert ei.value.drift_items[0].subject_name == "login"
+        assert ei.value.drift_items[0].expected == "sha256:1111"
+        assert ei.value.drift_items[0].actual == "sha256:drift1"
+        assert "mcp tool 'login' expected sha256:1111 actual sha256:drift1" in render_drift(
+            ei.value.drift_items
+        )
+
+    def test_check_stage4_schema_drift_middle_binding_position(self) -> None:
+        # Arrange
+        from taketurn.errors import InstrumentationSchemaDriftError
+
+        pkg = self._three_binding_pkg()
+        b1 = self._binding("mcp:auth", "login", "sha256:1111")
+        b3 = self._binding("mcp:storage", "save", "sha256:3333")
+        live = _live(bindings=(b1, self._binding("mcp:db", "query", "sha256:drift2"), b3))
+        # Act / Assert
+        with pytest.raises(InstrumentationSchemaDriftError) as ei:
+            CompatibilityChecker.check(pkg, live)
+        assert len(ei.value.drift_items) == 1
+        assert ei.value.drift_items[0].provider_type == "mcp"
+        assert ei.value.drift_items[0].subject_name == "query"
+        assert ei.value.drift_items[0].expected == "sha256:2222"
+        assert ei.value.drift_items[0].actual == "sha256:drift2"
+        assert "mcp tool 'query' expected sha256:2222 actual sha256:drift2" in render_drift(
+            ei.value.drift_items
+        )
+
+    def test_check_stage4_schema_drift_last_binding_position(self) -> None:
+        # Arrange
+        from taketurn.errors import InstrumentationSchemaDriftError
+
+        pkg = self._three_binding_pkg()
+        b1 = self._binding("mcp:auth", "login", "sha256:1111")
+        b2 = self._binding("mcp:db", "query", "sha256:2222")
+        live = _live(bindings=(b1, b2, self._binding("mcp:storage", "save", "sha256:drift3")))
+        # Act / Assert
+        with pytest.raises(InstrumentationSchemaDriftError) as ei:
+            CompatibilityChecker.check(pkg, live)
+        assert len(ei.value.drift_items) == 1
+        assert ei.value.drift_items[0].provider_type == "mcp"
+        assert ei.value.drift_items[0].subject_name == "save"
+        assert ei.value.drift_items[0].expected == "sha256:3333"
+        assert ei.value.drift_items[0].actual == "sha256:drift3"
+        assert "mcp tool 'save' expected sha256:3333 actual sha256:drift3" in render_drift(
+            ei.value.drift_items
+        )
+
+
 class TestDiscoveryPurity:
     @pytest.mark.asyncio
     async def test_live_session_view_discovery_purity(self) -> None:
