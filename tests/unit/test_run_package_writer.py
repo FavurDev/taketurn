@@ -5,6 +5,7 @@ from __future__ import annotations
 import ast
 from collections.abc import Mapping
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -37,7 +38,7 @@ _ENDED = "2026-10-02T12:00:05+00:00"
 
 
 def _ops(secret: bool = False) -> tuple[Operation, ...]:
-    args0: dict[str, object] = {"x": 10, "y": 20}
+    args0: dict[str, Any] = {"x": 10, "y": 20}
     if secret:
         args0 = {
             "token": "secret_token_12345",
@@ -332,7 +333,7 @@ def test_ut_7_2_7_interrupted_write_no_manifest_tt144(tmp_path: Path) -> None:
     }
     docs["timeline"] = {"items": []}
     with pytest.raises(RunPackageCorruptError) as corrupt_info:
-        from_documents(pkg.run_id, docs)  # type: ignore[arg-type]
+        from_documents(pkg.run_id, docs)
     assert corrupt_info.value.part == "manifest"
     assert corrupt_info.value.code == "TT-144"
 
@@ -424,3 +425,57 @@ def test_timeline_event_and_package_helpers_used() -> None:
     )
     # Assert
     assert pkg.timeline[0].event == "start"
+
+
+def test_record_persist_replay_identity_without_package_mutation(tmp_path: Path) -> None:
+    # Arrange
+    import dataclasses as _dc
+    import hashlib as _hashlib
+
+    from taketurn.sequence.catalog import RunCatalog
+    from taketurn.sequence.model import EvidencePolicy
+    from taketurn.sequence.replay import compare_runs
+
+    storage = _storage(tmp_path)
+    writer = RunPackageWriter(storage)
+    pkg = _package()
+    run_dir = writer.write(pkg, EvidencePolicy(retention="always"))
+    assert run_dir == "runs/" + pkg.run_id
+    resolved = tmp_path / "runs" / pkg.run_id
+    part_names = (
+        "manifest.json",
+        "operations.json",
+        "steps.json",
+        "timeline.json",
+        "instrumentation.json",
+        "diagnostics.json",
+    )
+    pre_hashes = {
+        name: _hashlib.sha256((resolved / name).read_bytes()).hexdigest() for name in part_names
+    }
+    # Act
+    catalog = RunCatalog(storage)
+    loaded_pkg = catalog.load(pkg.run_id)
+    replay_result = _dc.replace(_result(), source_run_id=pkg.run_id)
+    comparison = compare_runs(loaded_pkg, replay_result)
+    post_hashes = {
+        name: _hashlib.sha256((resolved / name).read_bytes()).hexdigest() for name in part_names
+    }
+    # Assert
+    assert comparison.equivalent is True
+    assert comparison.differences == ()
+    assert post_hashes == pre_hashes
+
+
+def test_failed_writer_write_leaves_no_manifest(tmp_path: Path) -> None:
+    # Arrange
+    from taketurn.sequence.model import EvidencePolicy
+
+    storage = FaultStorageManager(tmp_path)
+    writer = RunPackageWriter(storage)
+    pkg = _package()
+    # Act / Assert
+    with pytest.raises(EvidenceWriteError) as exc_info:
+        writer.write(pkg, EvidencePolicy(retention="always"))
+    assert exc_info.value.code == "TT-126"
+    assert not (tmp_path / "runs" / pkg.run_id / "manifest.json").exists()

@@ -5,11 +5,16 @@ from __future__ import annotations
 import ast
 import copy
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import pytest
 
 from taketurn.errors import RunPackageCorruptError, SequenceVersionError
+
+if TYPE_CHECKING:
+    from taketurn.artifacts import StorageManager
+    from taketurn.sequence.catalog import RunCatalog
+    from taketurn.sequence.package import RunPackage
 
 RUN_ID = "run_0123456789ab"
 PARTS = ("manifest", "operations", "steps", "timeline", "instrumentation", "diagnostics")
@@ -284,6 +289,66 @@ class TestMalformedParts:
         with pytest.raises(RunPackageCorruptError) as ei3:
             from_documents(RUN_ID, docs3)
         assert ei3.value.part == "steps"
+
+
+class TestMalformedPackageDiskRefusals:
+    def _write_valid_package(self, tmp_path: Path) -> tuple[StorageManager, RunCatalog, RunPackage]:
+        # Arrange helper: persist a valid package, return (storage, catalog, pkg).
+        from typing import cast
+
+        from taketurn.artifacts import StorageManager
+        from taketurn.sequence.catalog import RunCatalog
+        from taketurn.sequence.evidence import RunPackageWriter
+        from taketurn.sequence.model import EvidencePolicy
+
+        storage = StorageManager(tmp_path)
+        writer = RunPackageWriter(storage)
+        pkg = cast("RunPackage", _sample_pkg())
+        writer.write(pkg, EvidencePolicy(retention="always"))
+        return (storage, RunCatalog(storage), pkg)
+
+    def test_malformed_package_refusals_leave_no_partial_package_truncated(
+        self, tmp_path: Path
+    ) -> None:
+        # Arrange
+        _, catalog, pkg = self._write_valid_package(tmp_path)
+        run_id: str = pkg.run_id
+        manifest_path = tmp_path / "runs" / run_id / "manifest.json"
+        manifest_path.write_text('{ "format": ', encoding="utf-8")
+        # Act / Assert
+        with pytest.raises(RunPackageCorruptError) as ei:
+            catalog.load(run_id)
+        assert ei.value.code == "TT-144"
+
+    def test_malformed_package_refusals_leave_no_partial_package_extra_member(
+        self, tmp_path: Path
+    ) -> None:
+        # Arrange
+        import json as _json
+
+        _, catalog, pkg = self._write_valid_package(tmp_path)
+        run_id: str = pkg.run_id
+        manifest_path = tmp_path / "runs" / run_id / "manifest.json"
+        doc = _json.loads(manifest_path.read_text(encoding="utf-8"))
+        doc["format"] = "foreign.package.v9"
+        manifest_path.write_text(_json.dumps(doc), encoding="utf-8")
+        # Act / Assert
+        with pytest.raises(RunPackageCorruptError) as ei:
+            catalog.load(run_id)
+        assert ei.value.code == "TT-144"
+
+    def test_malformed_package_refusals_leave_no_partial_package_invalid_utf8(
+        self, tmp_path: Path
+    ) -> None:
+        # Arrange
+        _, catalog, pkg = self._write_valid_package(tmp_path)
+        run_id: str = pkg.run_id
+        ops_path = tmp_path / "runs" / run_id / "operations.json"
+        ops_path.write_bytes(b"\xff\xfe\x00\x00")
+        # Act / Assert
+        with pytest.raises(RunPackageCorruptError) as ei:
+            catalog.load(run_id)
+        assert ei.value.code == "TT-144"
 
 
 class TestVersionValidation:

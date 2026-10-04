@@ -10,7 +10,7 @@ from typing import Any
 
 import pytest
 
-from taketurn.sequence.compat import (  # type: ignore[import-not-found]
+from taketurn.sequence.compat import (
     CompatibilityChecker,
     LiveSessionView,
     build_live_session_view,
@@ -126,6 +126,93 @@ class TestCheckOrder:
         assert ei.value.found == 2
         assert ei.value.supported == (1,)
         assert "unsupported run package version 2; supported: 1" in str(ei.value)
+
+    def test_check_stage1_version_n_minus_1_refusal(self) -> None:
+        # Arrange
+        from taketurn.errors import SequenceVersionError
+
+        pkg = _pkg_base(package_schema_version=0)
+        live = _live()
+        # Act / Assert
+        with pytest.raises(SequenceVersionError) as ei:
+            CompatibilityChecker.check(pkg, live)
+        assert ei.value.found == 0
+        assert ei.value.supported == (1,)
+        assert "unsupported run package version 0; supported: 1" in str(ei.value)
+
+    def test_check_empty_operations_package_refusal_when_binding_missing(self) -> None:
+        # Arrange
+        import dataclasses as _dc
+
+        from taketurn.errors import ReplayBindingError
+
+        pkg = _pkg_base(operations=(), bindings=())
+        pkg = _dc.replace(
+            pkg, replay_config=_dc.replace(pkg.replay_config, required_bindings=("mcp:fs",))
+        )
+        live = _live(bindings=())
+        # Act / Assert
+        with pytest.raises(ReplayBindingError) as ei:
+            CompatibilityChecker.check(pkg, live)
+        assert ei.value.kind == "instrument_binding"
+        assert ei.value.name == "mcp:fs"
+
+    def test_check_stage4_schema_drift_multi_position_bindings(self) -> None:
+        # Arrange
+        from taketurn.errors import InstrumentationSchemaDriftError
+        from taketurn.sequence.package import BindingSnapshot, SubjectFingerprint
+
+        def _binding(label: str, tool: str, fingerprint: str) -> BindingSnapshot:
+            return BindingSnapshot(
+                label=label,
+                provider_type="mcp",
+                provider_name=label.split(":")[1],
+                tools=(SubjectFingerprint(kind="tool", name=tool, fingerprint=fingerprint),),
+                resources=(),
+            )
+
+        b1 = _binding("mcp:auth", "login", "sha256:1111")
+        b2 = _binding("mcp:db", "query", "sha256:2222")
+        b3 = _binding("mcp:storage", "save", "sha256:3333")
+        pkg = _pkg_base(bindings=(b1, b2, b3))
+        import dataclasses as _dc
+
+        pkg = _dc.replace(
+            pkg,
+            replay_config=_dc.replace(
+                pkg.replay_config, required_bindings=("mcp:auth", "mcp:db", "mcp:storage")
+            ),
+        )
+        # Act / Assert: drift at first position
+        live_first = _live(bindings=(_binding("mcp:auth", "login", "sha256:drift1"), b2, b3))
+        with pytest.raises(InstrumentationSchemaDriftError) as e1:
+            CompatibilityChecker.check(pkg, live_first)
+        assert len(e1.value.drift_items) == 1
+        assert e1.value.drift_items[0].subject_name == "login"
+        assert e1.value.drift_items[0].actual == "sha256:drift1"
+        assert "mcp tool 'login' expected sha256:1111 actual sha256:drift1" in render_drift(
+            e1.value.drift_items
+        )
+        # Act / Assert: drift at middle position
+        live_middle = _live(bindings=(b1, _binding("mcp:db", "query", "sha256:drift2"), b3))
+        with pytest.raises(InstrumentationSchemaDriftError) as e2:
+            CompatibilityChecker.check(pkg, live_middle)
+        assert len(e2.value.drift_items) == 1
+        assert e2.value.drift_items[0].subject_name == "query"
+        assert e2.value.drift_items[0].actual == "sha256:drift2"
+        assert "mcp tool 'query' expected sha256:2222 actual sha256:drift2" in render_drift(
+            e2.value.drift_items
+        )
+        # Act / Assert: drift at last position
+        live_last = _live(bindings=(b1, b2, _binding("mcp:storage", "save", "sha256:drift3")))
+        with pytest.raises(InstrumentationSchemaDriftError) as e3:
+            CompatibilityChecker.check(pkg, live_last)
+        assert len(e3.value.drift_items) == 1
+        assert e3.value.drift_items[0].subject_name == "save"
+        assert e3.value.drift_items[0].actual == "sha256:drift3"
+        assert "mcp tool 'save' expected sha256:3333 actual sha256:drift3" in render_drift(
+            e3.value.drift_items
+        )
 
     def test_check_stage2_missing_window_target_refusal(self) -> None:
         # Arrange

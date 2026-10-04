@@ -13,17 +13,132 @@ import asyncio
 import json
 import re
 from pathlib import Path
+from typing import TYPE_CHECKING, Any, cast
 
 import pytest
+
+if TYPE_CHECKING:
+    from taketurn.sequence.package import RunPackage
 
 from probes.spikes._contract import (
     HostConfiguration,
     SpikeVerdict,
     VerdictLabel,
     _utc_now_iso,
+    get_evidence_timestamp,
 )
 
 FIXED_TS = "2026-01-01T00:00:00+00:00"
+_PART_FILES = (
+    "manifest.json",
+    "operations.json",
+    "steps.json",
+    "timeline.json",
+    "instrumentation.json",
+    "diagnostics.json",
+)
+_LIVE_TS_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|\+00:00)$")
+
+
+def _deterministic_package() -> RunPackage:
+    # Arrange helper: deterministic RunPackage with ops, steps, bindings.
+    from taketurn.models import SessionId
+    from taketurn.sequence.model import (
+        EvidencePolicy,
+        Interaction,
+        Operation,
+        RecordingPolicy,
+        SequenceLimits,
+    )
+    from taketurn.sequence.package import BindingSnapshot, PackageBuilder, SubjectFingerprint
+    from taketurn.sequence.results import SequenceResult, StepResult, VideoOutcome
+    from taketurn.timing import OperationTiming
+
+    op = Operation(
+        operation_id="op_0001",
+        position=1,
+        family="instrument",
+        verb="call",
+        args={"provider": "mcp:fs", "tool": "calc"},
+        timing=OperationTiming(),
+    )
+    interaction = Interaction(
+        interaction_id="int_0123456789ab",
+        session_id=SessionId("ses_test123"),
+        operations=(op,),
+        limits=SequenceLimits(),
+        evidence=EvidencePolicy(retention="always"),
+        recording=RecordingPolicy(),
+    )
+    result = SequenceResult(
+        interaction_id="int_0123456789ab",
+        run_id="run_0123456789ab",
+        session_id=SessionId("ses_test123"),
+        status="completed",
+        steps=(
+            StepResult(
+                operation_id="op_0001", index=0, family="instrument", verb="call", status="ok"
+            ),
+        ),
+        video=VideoOutcome(status="not_requested"),
+    )
+    binding = BindingSnapshot(
+        label="mcp:fs",
+        provider_type="mcp",
+        provider_name="fs",
+        tools=(SubjectFingerprint(kind="tool", name="calc", fingerprint="sha256:aaaa"),),
+        resources=(),
+    )
+    return PackageBuilder.build(
+        interaction, result, FIXED_TS, ended_utc="2026-01-01T00:00:05+00:00", bindings=(binding,)
+    )
+
+
+def test_run_package_writer_consecutive_persists_byte_identical(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    # Arrange
+    import json as _json
+
+    from taketurn.artifacts import StorageManager
+    from taketurn.sequence.evidence import RunPackageWriter
+    from taketurn.sequence.model import EvidencePolicy
+
+    monkeypatch.setenv("TAKETURN_EVIDENCE_TIMESTAMP", FIXED_TS)
+    storage_a = StorageManager(tmp_path / "storage_a")
+    storage_b = StorageManager(tmp_path / "storage_b")
+    writer_a = RunPackageWriter(storage_a)
+    writer_b = RunPackageWriter(storage_b)
+    pkg = _deterministic_package()
+    policy = EvidencePolicy(retention="always")
+    # Act
+    rel_a = writer_a.write(pkg, policy)
+    rel_b = writer_b.write(pkg, policy)
+    assert rel_a is not None and rel_b is not None
+    # Assert
+    for part_file in _PART_FILES:
+        bytes_a = (tmp_path / "storage_a" / str(rel_a) / part_file).read_bytes()
+        bytes_b = (tmp_path / "storage_b" / str(rel_b) / part_file).read_bytes()
+        assert bytes_a == bytes_b, f"{part_file} must be byte-identical across persists"
+        assert len(bytes_a) > 0
+        _json.loads(bytes_a.decode("utf-8"))
+
+
+def test_live_clock_timestamp_seam_format_invariance(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Arrange
+    import datetime as _datetime
+
+    monkeypatch.delenv("TAKETURN_EVIDENCE_TIMESTAMP", raising=False)
+    # Act
+    ts1 = get_evidence_timestamp()
+    ts2 = _utc_now_iso()
+    # Assert
+    assert _LIVE_TS_RE.match(ts1) is not None, f"Not UTC ISO: {ts1}"
+    assert _LIVE_TS_RE.match(ts2) is not None, f"Not UTC ISO: {ts2}"
+    parsed1 = _datetime.datetime.fromisoformat(ts1.replace("Z", "+00:00"))
+    parsed2 = _datetime.datetime.fromisoformat(ts2.replace("Z", "+00:00"))
+    assert parsed1.tzinfo is not None
+    assert parsed2.tzinfo is not None
 
 
 def test_contract_utc_now_iso_respects_env_seam(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -238,21 +353,25 @@ def test_committed_evidence_tree_byte_identical_across_churn_paths(
         "findings": ["finding"],
         "teardown": {"held_input_count": 0, "ledger_count": 0, "target_liveness": True},
     }
+    intervals = cast("list[dict[str, Any]]", spike_inputs["intervals"])
+    queue_wait_ms = cast("float", spike_inputs["queue_wait_ms"])
+    findings = cast("list[str]", spike_inputs["findings"])
+    teardown = cast("dict[str, Any]", spike_inputs["teardown"])
     spike_d_concurrency._write_evidence(
         str(tmp_path),
-        list(spike_inputs["intervals"]),  # type: ignore[arg-type]
-        float(spike_inputs["queue_wait_ms"]),
-        list(spike_inputs["findings"]),  # type: ignore[arg-type]
-        dict(spike_inputs["teardown"]),  # type: ignore[arg-type]
+        list(intervals),
+        float(queue_wait_ms),
+        list(findings),
+        dict(teardown),
         False,
         evidence_base=str(out_a),
     )
     spike_d_concurrency._write_evidence(
         str(tmp_path),
-        list(spike_inputs["intervals"]),  # type: ignore[arg-type]
-        float(spike_inputs["queue_wait_ms"]),
-        list(spike_inputs["findings"]),  # type: ignore[arg-type]
-        dict(spike_inputs["teardown"]),  # type: ignore[arg-type]
+        list(intervals),
+        float(queue_wait_ms),
+        list(findings),
+        dict(teardown),
         False,
         evidence_base=str(out_b),
     )
