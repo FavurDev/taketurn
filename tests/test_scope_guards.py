@@ -239,6 +239,9 @@ def test_examples_no_later_phase_namespace() -> None:
         # recorder namespaces through the public facade (VC-1.1..VC-1.7).
         if ex_file.name == "workflow_6_sequence.py":
             continue
+        # Phase 7 Sprint 4 Task 4: workflow_7_replay.py is the sanctioned facade replay example driving tt.runs/tt.window through the public facade
+        if ex_file.name == "workflow_7_replay.py":
+            continue
         content = ex_file.read_text(encoding="utf-8")
         tree = ast.parse(content, filename=str(ex_file))
         for node in ast.walk(tree):
