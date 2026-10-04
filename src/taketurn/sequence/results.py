@@ -7,6 +7,8 @@ No load/from_dict path; persistence belongs to Phase 7 (C-9).
 # CHANGELOG:
 # - Phase 6 Sprint 1 Task 6: Created frozen result records for executor runs
 #   (StepResult, SequenceResult with result_for, CleanupIssue, RunRecord).
+# - Phase 7 Sprint 3: Added source_run_id field to SequenceResult for replay
+#   linkage (commit 6311696).
 
 from __future__ import annotations
 

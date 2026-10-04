@@ -4,6 +4,10 @@ The facade does not exist yet (src/taketurn/__init__.py is empty), so all
 tests are expected to FAIL until the facade is implemented.
 """
 
+# CHANGELOG:
+# - Phase 7 Sprint 3: Synced export-consistency expectation to include
+#   ReplayComparison and StepDifference (commit 990612d).
+
 from __future__ import annotations
 
 import dataclasses
