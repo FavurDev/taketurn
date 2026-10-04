@@ -189,6 +189,7 @@ class SequenceResult:
     failing_index: int | None = None
     cleanup_issues: tuple[CleanupIssue, ...] = ()
     evidence_dir: str | None = None
+    source_run_id: str | None = None
     video: VideoOutcome = field(
         default_factory=lambda: VideoOutcome(
             status="not_requested", backend=None, reason="", path=None
@@ -204,6 +205,8 @@ class SequenceResult:
             raise ValueError("frames_captured must be a non-negative integer")
         if self.frames_captured < 0:
             raise ValueError("frames_captured must be a non-negative integer")
+        if self.source_run_id is not None and not isinstance(self.source_run_id, str):
+            raise ValueError("source_run_id must be a string or None")
 
     def result_for(self, operation_id: str) -> StepResult:
         """Return the StepResult for an operation id.
