@@ -88,6 +88,7 @@ def test_facade_all_export_consistency() -> None:
     # to the facade __all__ (ADR-610, additive only).
     # Phase 7 Sprint 1 Task 1: 'ShutdownReport' added (ADR-707, additive only).
     # Gauntlet 76a9ac9f: 'SessionAction' and 'SessionHandle' added (additive only).
+    # Phase 7 Sprint 3 Task 3: 'ReplayComparison' and 'StepDifference' added to facade __all__
     expected_exports = {
         "SessionAction",
         "SessionHandle",
@@ -124,6 +125,8 @@ def test_facade_all_export_consistency() -> None:
         "RunsFacade",
         "RunSummary",
         "RunPackage",
+        "ReplayComparison",
+        "StepDifference",
     }
     # Act
     actual_exports = set(taketurn.__all__)
