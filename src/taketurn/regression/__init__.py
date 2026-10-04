@@ -1,5 +1,8 @@
 """Regression package marker (Phase 8 Sprint 1)."""
 
+# CHANGELOG:
+# - Phase 8 Sprint 1 Task 2: Created regression package marker re-exporting emitter, expectations, and generator.
+
 from taketurn.regression.emitter import FactoryTarget, InstrumentTarget, TargetSpec, WindowTarget
 from taketurn.regression.expectations import (
     Expectation,

@@ -22,6 +22,7 @@ cleanup via HoldCompensator. Never calls SessionTarget.release() (C-11).
 # - Phase 7 Sprint 2 Task 3: shielded every-exit-path RunPackage persist
 #   (ADR-710) with TT-126 non-masking cleanup issue and TT-121 zero-write
 #   pre-flight.
+# - Phase 8 Sprint 1 Task 7: Added source_run_id linkage through run_async and persisted packages.
 
 from __future__ import annotations
 

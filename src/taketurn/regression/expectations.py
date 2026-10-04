@@ -1,5 +1,8 @@
 """Frozen regression expectation models and RFC 6901 pointer resolution."""
 
+# CHANGELOG:
+# - Phase 8 Sprint 1 Task 2: Created frozen ExpectationSet with validate() raising TT-151/TT-152.
+
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence

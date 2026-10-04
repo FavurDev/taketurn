@@ -13,6 +13,7 @@ namespaces, including run replay (RunsFacade.replay) and run comparison
 #   (single adapter construction, loud TT-090 default-path refusal).
 # - Phase 7 Sprint 1 (T1, 03cb10c, 2026-10-02): TakeTurn.shutdown ordering rework + ShutdownReport.
 # - Phase 7 Sprint 2 Task 6: tt.runs list/load facade namespace (instance-scoped RunCatalog queries).
+# - Phase 8 Sprint 1 Task 7: Extended RunsFacade.compare typing to accept SequenceResult replay refs.
 
 from __future__ import annotations
 

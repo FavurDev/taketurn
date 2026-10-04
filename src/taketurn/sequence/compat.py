@@ -1,5 +1,8 @@
 """LiveSessionView builder and CompatibilityChecker (Phase 7 Sprint 3 Task 1)."""
 
+# CHANGELOG:
+# - Phase 8 Sprint 1 Task 1: Added TT-142 hint remediation line to render_drift output.
+
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence

@@ -8,6 +8,7 @@ dispatches through SequenceExecutor.run_async with source_run_id linkage.
 # CHANGELOG:
 # - Phase 7 Sprint 3 Task 2: Created replay module with StepDifference,
 #   ReplayComparison, compare_runs, and ReplayOrchestrator.
+# - Phase 8 Sprint 1 Task 7: Removed preflight patch seam; replay preflight is now a fixed internal check.
 
 from __future__ import annotations
 
