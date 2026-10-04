@@ -1,5 +1,8 @@
 """Scope-guard source-scan and import-surface tests (Phase 2 Sprint 4 Task 5, UT-18)."""
 
+# CHANGELOG:
+# - Phase 7 Sprint 4: added sanctioned-example allowlist entry for examples/workflow_7_replay.py (commit c790302).
+
 from __future__ import annotations
 
 import ast
