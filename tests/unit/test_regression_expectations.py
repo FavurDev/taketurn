@@ -19,7 +19,13 @@ from taketurn.regression import (
     StructuredFieldExpectation,
     resolve_pointer,
 )
-from taketurn.sequence.model import EvidencePolicy, Interaction, Operation, RecordingPolicy, SequenceLimits
+from taketurn.sequence.model import (
+    EvidencePolicy,
+    Interaction,
+    Operation,
+    RecordingPolicy,
+    SequenceLimits,
+)
 from taketurn.sequence.package import PackageBuilder, RunPackage
 from taketurn.sequence.results import SequenceResult, StepResult
 
@@ -73,7 +79,12 @@ def _three_step_package() -> RunPackage:
     return _build_package(
         [
             {"family": "window", "verb": "click", "status": "ok"},
-            {"family": "instrument", "verb": "call", "status": "ok", "value": {"count": 5, "items": ["a", "b"]}},
+            {
+                "family": "instrument",
+                "verb": "call",
+                "status": "ok",
+                "value": {"count": 5, "items": ["a", "b"]},
+            },
             {"family": "observe", "verb": "screenshot", "status": "ok"},
         ]
     )
@@ -172,7 +183,9 @@ def test_all_three_expectation_kinds_supported() -> None:
     assert isinstance(kind3, ObservationExpectation)
     item: Expectation
     for item in expectation_set.items:
-        assert isinstance(item, (StepStatusExpectation, StructuredFieldExpectation, ObservationExpectation))
+        assert isinstance(
+            item, (StepStatusExpectation, StructuredFieldExpectation, ObservationExpectation)
+        )
 
 
 def test_structured_field_expectation_mutually_exclusive_args() -> None:
@@ -198,8 +211,12 @@ def test_validate_structured_field_failures_raise_tt152() -> None:
             {"family": "instrument", "verb": "call", "value": {"status": "ok"}},
         ]
     )
-    case_a = ExpectationSet(items=(StructuredFieldExpectation(step=1, pointer="/status", equals="ok"),))
-    case_b = ExpectationSet(items=(StructuredFieldExpectation(step=2, pointer="/missing_field", equals="ok"),))
+    case_a = ExpectationSet(
+        items=(StructuredFieldExpectation(step=1, pointer="/status", equals="ok"),)
+    )
+    case_b = ExpectationSet(
+        items=(StructuredFieldExpectation(step=2, pointer="/missing_field", equals="ok"),)
+    )
     # Act + Assert case A: non-instrument step
     with pytest.raises(ExpectationStepMissingError) as exc_a:
         case_a.validate(pkg)
@@ -275,6 +292,7 @@ def test_resolve_pointer_rfc6901_conformance() -> None:
 def test_regression_module_exports_and_isolation() -> None:
     # Arrange
     import taketurn.regression as regression_pkg
+
     # Act
     exported_names = dir(regression_pkg)
     # Assert
@@ -284,6 +302,10 @@ def test_regression_module_exports_and_isolation() -> None:
     assert "StructuredFieldExpectation" in exported_names
     assert "ObservationExpectation" in exported_names
     assert "resolve_pointer" in exported_names
-    assert "WindowTarget" not in exported_names
-    assert "InstrumentTarget" not in exported_names
-    assert "GenerationResult" not in exported_names
+    assert "WindowTarget" in exported_names
+    assert "InstrumentTarget" in exported_names
+    assert "FactoryTarget" in exported_names
+    assert "TargetSpec" in exported_names
+    assert "GenerationResult" in exported_names
+    assert "RegressionGenerator" in exported_names
+    assert "FailureEvidenceRecorder" not in exported_names

@@ -1,5 +1,6 @@
 """Regression package marker (Phase 8 Sprint 1)."""
 
+from taketurn.regression.emitter import FactoryTarget, InstrumentTarget, TargetSpec, WindowTarget
 from taketurn.regression.expectations import (
     Expectation,
     ExpectationSet,
@@ -8,12 +9,19 @@ from taketurn.regression.expectations import (
     StructuredFieldExpectation,
     resolve_pointer,
 )
+from taketurn.regression.generator import GenerationResult, RegressionGenerator
 
 __all__ = [
     "Expectation",
     "ExpectationSet",
+    "FactoryTarget",
+    "GenerationResult",
+    "InstrumentTarget",
     "ObservationExpectation",
+    "RegressionGenerator",
     "StepStatusExpectation",
     "StructuredFieldExpectation",
+    "TargetSpec",
+    "WindowTarget",
     "resolve_pointer",
 ]
