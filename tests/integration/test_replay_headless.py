@@ -10,94 +10,12 @@ from __future__ import annotations
 from pathlib import Path
 
 from taketurn import TakeTurn
-from taketurn.artifacts import StorageManager
-from taketurn.sequence.evidence import RunPackageWriter
-from taketurn.sequence.model import (
-    EvidencePolicy,
-    Interaction,
-    Operation,
-    RecordingPolicy,
-    SequenceLimits,
-)
-from taketurn.sequence.package import PackageBuilder, WindowTargetSnapshot
-from taketurn.sequence.results import SequenceResult, StepResult
 from tests.fixtures.fake_target import FakeTarget
+from tests.fixtures.run_seed import seed_replay_package
 from tests.fixtures.spy_replay_doubles import (
     SpyConcurrencyCoordinator,
     SpyInstrumentationProvider,
 )
-
-
-def _seed_mixed_package(
-    tmp_path: Path,
-    run_id: str,
-    spy: SpyInstrumentationProvider,
-    target_key: str,
-) -> StorageManager:
-    """Seed a window-click package carrying the spy's binding fingerprints.
-
-    Args:
-        tmp_path: Pytest temporary directory hosting the store.
-        run_id: Run identifier for the seeded package.
-        spy: Provider spy supplying binding fingerprints.
-        target_key: Window target key recorded in the snapshot.
-
-    Returns:
-        StorageManager rooted at the seeded store.
-    """
-    # Arrange: mirror the green runs-facade seed, plus binding + window target.
-    interaction = Interaction(
-        interaction_id="int_5eed000100aa",
-        session_id="ses_seed_0001",  # type: ignore[arg-type]
-        operations=(
-            Operation(
-                operation_id="op_0001",
-                position=1,
-                family="window",
-                verb="click",
-                args={"x": 10, "y": 20},
-            ),
-        ),
-        limits=SequenceLimits(),
-        evidence=EvidencePolicy(retention="always"),
-        recording=RecordingPolicy(),
-    )
-    result = SequenceResult(
-        interaction_id="int_5eed000100aa",
-        run_id=run_id,
-        session_id="ses_seed_0001",  # type: ignore[arg-type]
-        status="completed",
-        steps=(
-            StepResult(
-                operation_id="op_0001",
-                index=0,
-                family="window",
-                verb="click",
-                status="ok",
-                started_ms=10,
-                ended_ms=40,
-            ),
-        ),
-        failing_operation_id=None,
-        failing_index=None,
-    )
-    window_target = WindowTargetSnapshot(
-        target_key=target_key,
-        title="Seed Window",
-        client_width=800,
-        client_height=600,
-    )
-    package = PackageBuilder.build(
-        interaction,
-        result,
-        "2026-10-03T12:00:00+00:00",
-        bindings=(spy.snapshot_binding(),),
-        window_target=window_target,
-        ended_utc="2026-10-03T12:00:05+00:00",
-    )
-    store = StorageManager(tmp_path / "store")
-    RunPackageWriter(store).write(package, EvidencePolicy(retention="always"))
-    return store
 
 
 def test_replay_mixed_window_and_mcp_equivalence(tmp_path: Path) -> None:
@@ -105,7 +23,7 @@ def test_replay_mixed_window_and_mcp_equivalence(tmp_path: Path) -> None:
     # Arrange: seed with one spy instance, replay with a fresh identical one.
     run_id = "run_aaaaaaaa7001"
     seed_spy = SpyInstrumentationProvider("mcp", "fixture")
-    _seed_mixed_package(tmp_path, run_id, seed_spy, "target_mixed_731")
+    seed_replay_package(tmp_path, run_id, seed_spy, "target_mixed_731")
     coordinator = SpyConcurrencyCoordinator()
     tt = TakeTurn(storage_root=tmp_path / "store", coordinator=coordinator)
     try:
@@ -138,7 +56,7 @@ def test_replay_ttic_attached_session_equivalence(tmp_path: Path) -> None:
 
     run_id = "run_aaaaaaaa7003"
     seed_spy = SpyInstrumentationProvider("ttic", "ttic-fixture")
-    _seed_mixed_package(tmp_path, run_id, seed_spy, "target_ttic_733")
+    seed_replay_package(tmp_path, run_id, seed_spy, "target_ttic_733")
     coordinator = SpyConcurrencyCoordinator()
     tt = TakeTurn(storage_root=tmp_path / "store", coordinator=coordinator)
     try:

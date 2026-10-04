@@ -19,93 +19,12 @@ from taketurn.errors import (
     ReplayError,
     SequenceVersionError,
 )
-from taketurn.sequence.evidence import RunPackageWriter
-from taketurn.sequence.model import (
-    EvidencePolicy,
-    Interaction,
-    Operation,
-    RecordingPolicy,
-    SequenceLimits,
-)
-from taketurn.sequence.package import PackageBuilder, WindowTargetSnapshot
-from taketurn.sequence.results import SequenceResult, StepResult
 from tests.fixtures.fake_target import FakeTarget
+from tests.fixtures.run_seed import seed_replay_package
 from tests.fixtures.spy_replay_doubles import (
     SpyConcurrencyCoordinator,
     SpyInstrumentationProvider,
 )
-
-
-def _seed_window_package(
-    tmp_path: Path,
-    run_id: str,
-    spy: SpyInstrumentationProvider,
-    target_key: str,
-) -> StorageManager:
-    """Seed a window-click package carrying the spy's binding fingerprints.
-
-    Args:
-        tmp_path: Pytest temporary directory hosting the store.
-        run_id: Run identifier for the seeded package.
-        spy: Provider spy supplying binding fingerprints.
-        target_key: Window target key recorded in the snapshot.
-
-    Returns:
-        StorageManager rooted at the seeded store.
-    """
-    # Arrange: mirror the green runs-facade seed, plus binding + window target.
-    interaction = Interaction(
-        interaction_id="int_5eed000100aa",
-        session_id="ses_seed_0001",  # type: ignore[arg-type]
-        operations=(
-            Operation(
-                operation_id="op_0001",
-                position=1,
-                family="window",
-                verb="click",
-                args={"x": 10, "y": 20},
-            ),
-        ),
-        limits=SequenceLimits(),
-        evidence=EvidencePolicy(retention="always"),
-        recording=RecordingPolicy(),
-    )
-    result = SequenceResult(
-        interaction_id="int_5eed000100aa",
-        run_id=run_id,
-        session_id="ses_seed_0001",  # type: ignore[arg-type]
-        status="completed",
-        steps=(
-            StepResult(
-                operation_id="op_0001",
-                index=0,
-                family="window",
-                verb="click",
-                status="ok",
-                started_ms=10,
-                ended_ms=40,
-            ),
-        ),
-        failing_operation_id=None,
-        failing_index=None,
-    )
-    window_target = WindowTargetSnapshot(
-        target_key=target_key,
-        title="Seed Window",
-        client_width=800,
-        client_height=600,
-    )
-    package = PackageBuilder.build(
-        interaction,
-        result,
-        "2026-10-03T12:00:00+00:00",
-        bindings=(spy.snapshot_binding(),),
-        window_target=window_target,
-        ended_utc="2026-10-03T12:00:05+00:00",
-    )
-    store = StorageManager(tmp_path / "store")
-    RunPackageWriter(store).write(package, EvidencePolicy(retention="always"))
-    return store
 
 
 def _run_dirs(store: StorageManager) -> set[str]:
@@ -149,7 +68,7 @@ def test_replay_schema_drift_refusal_zero_tool_calls(tmp_path: Path) -> None:
     # Arrange: seed with the spy's fingerprints, attach a fresh spy, then drift it.
     run_id = "run_bbbbbbbb7002"
     seed_spy = SpyInstrumentationProvider("mcp", "fixture")
-    _seed_window_package(tmp_path, run_id, seed_spy, "target_drift_732")
+    seed_replay_package(tmp_path, run_id, seed_spy, "target_drift_732")
     coordinator = SpyConcurrencyCoordinator()
     store = StorageManager(tmp_path / "store")
     tt = TakeTurn(storage_root=tmp_path / "store", coordinator=coordinator)
@@ -196,7 +115,7 @@ def test_replay_refusal_zero_side_effects(tmp_path: Path, refusal_mode: str) -> 
     run_id = mode_ids[refusal_mode]
     seed_spy = SpyInstrumentationProvider("mcp", "fixture")
     target_key = "target_refuse_" + refusal_mode
-    _seed_window_package(tmp_path, run_id, seed_spy, target_key)
+    seed_replay_package(tmp_path, run_id, seed_spy, target_key)
     coordinator = SpyConcurrencyCoordinator()
     store = StorageManager(tmp_path / "store")
     tt = TakeTurn(storage_root=tmp_path / "store", coordinator=coordinator)
