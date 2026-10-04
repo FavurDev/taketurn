@@ -217,6 +217,7 @@ class SequenceExecutor:
                     status="failed",
                     steps=partial_steps,
                     cleanup_issues=(),
+                    source_run_id=source_run_id,
                 )
                 raise QueueWaitTimeoutError(
                     waited_ms=waited_ms,
@@ -226,7 +227,12 @@ class SequenceExecutor:
                 ) from None
             try:
                 final_result = await self._execute_locked(
-                    interaction, compensator, run_id, start_ms, deadline
+                    interaction,
+                    compensator,
+                    run_id,
+                    start_ms,
+                    deadline,
+                    source_run_id=source_run_id,
                 )
                 return final_result
             finally:
@@ -389,6 +395,8 @@ class SequenceExecutor:
         run_id: str,
         start_ms: int,
         deadline: int,
+        *,
+        source_run_id: str | None = None,
     ) -> SequenceResult:
         """Ordered loop with deadline boundary checks, budget refusal, and cleanup."""
         executed: list[StepResult] = []
@@ -440,7 +448,7 @@ class SequenceExecutor:
                 now = self._clock.monotonic_ms()
                 if now >= deadline:
                     partial = self._build_partial_result(
-                        interaction, run_id, executed, op.operation_id, index
+                        interaction, run_id, executed, op.operation_id, index, source_run_id
                     )
                     raise RuntimeLimitExceededError(
                         operation_id=op.operation_id,
@@ -454,7 +462,7 @@ class SequenceExecutor:
                     duration_ms = raw_duration if isinstance(raw_duration, int) else 0
                     if (now + duration_ms) > deadline:
                         partial = self._build_partial_result(
-                            interaction, run_id, executed, op.operation_id, index
+                            interaction, run_id, executed, op.operation_id, index, source_run_id
                         )
                         raise RuntimeLimitExceededError(
                             operation_id=op.operation_id,
@@ -559,10 +567,13 @@ class SequenceExecutor:
                 cleanup_issues=cleanup_issues,
                 video=video_outcome,
                 frames_captured=len(frame_recorder.recorded_frames),
+                source_run_id=source_run_id,
             )
         if isinstance(primary, RuntimeLimitExceededError):
             carried = primary.result
             if isinstance(carried, SequenceResult):
+                if carried.source_run_id is None and source_run_id is not None:
+                    carried = replace(carried, source_run_id=source_run_id)
                 primary.result = replace(carried, cleanup_issues=cleanup_issues)
             raise primary
         result = SequenceResult(
@@ -576,6 +587,7 @@ class SequenceExecutor:
             failing_operation_id=failing_op,
             failing_index=failing_index,
             cleanup_issues=cleanup_issues,
+            source_run_id=source_run_id,
         )
         cause_code = getattr(primary, "code", None)
         raise SequenceStepError(
@@ -594,6 +606,7 @@ class SequenceExecutor:
         executed: list[StepResult],
         failing_op_id: str,
         failing_idx: int,
+        source_run_id: str | None = None,
     ) -> SequenceResult:
         """Build the TT-123 partial: executed ok, failing and later not_executed."""
         by_id = {s.operation_id: s for s in executed}
@@ -621,6 +634,7 @@ class SequenceExecutor:
             failing_operation_id=failing_op_id,
             failing_index=failing_idx,
             cleanup_issues=(),
+            source_run_id=source_run_id,
         )
 
     def _project_steps(

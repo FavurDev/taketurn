@@ -198,12 +198,14 @@ class SpyExecutor:
             )
             for i, op in enumerate(interaction.operations)
         )
+        source_run_id = kwargs.get("source_run_id")
         return SequenceResult(
             interaction_id=interaction.interaction_id,
             run_id="run_aaaaaaaaaaaaaaaa",
             session_id=interaction.session_id,
             status="completed",
             steps=steps,
+            source_run_id=source_run_id if isinstance(source_run_id, str) else None,
         )
 
 

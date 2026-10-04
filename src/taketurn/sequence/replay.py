@@ -147,10 +147,10 @@ class ReplayOrchestrator:
             source_run_id=pkg.run_id,
             preflight=perform_preflight,
         )
-        existing = getattr(execution_result, "source_run_id", None)
-        if existing is None:
-            try:
-                object.__setattr__(execution_result, "source_run_id", pkg.run_id)
-            except AttributeError:
-                pass
+        if execution_result.source_run_id is None or execution_result.source_run_id != pkg.run_id:
+            raise RuntimeError(
+                f"Replay execution returned invalid source_run_id {execution_result.source_run_id!r} "
+                f"(expected {pkg.run_id!r}); remediation hint: executor must return "
+                "SequenceResult with source_run_id matching replayed package run_id"
+            )
         return execution_result

@@ -1009,7 +1009,7 @@ class RunsFacade:
 
     def compare(
         self,
-        original_id: str | RunPackage | SequenceResult,
+        original_id: str | RunPackage,
         replay_id: str | RunPackage | SequenceResult,
     ) -> ReplayComparison:
         """Compare an original run with a replay run for equivalence.
@@ -1033,9 +1033,15 @@ class RunsFacade:
             raise TypeError("original_id must be a string or RunPackage instance")
         if not isinstance(replay_id, (str, RunPackage, SequenceResult)):
             raise TypeError("replay_id must be a string, RunPackage, or SequenceResult instance")
-        original = self._resolve_package(original_id)
-        replay_pkg = self._resolve_package(replay_id)
-        return compare_runs(original, replay_pkg)
+        if isinstance(original_id, RunPackage):
+            original = original_id
+        else:
+            original = self._catalog.load(original_id)
+        if isinstance(replay_id, (RunPackage, SequenceResult)):
+            replay_target = replay_id
+        else:
+            replay_target = self._catalog.load(replay_id)
+        return compare_runs(original, replay_target)
 
 
 @dataclass(frozen=True)
