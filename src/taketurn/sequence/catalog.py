@@ -1,8 +1,9 @@
 """Run catalog inspection over persisted run packages (Phase 7 Sprint 2 Task 9).
 
-Read-only queries over stored run packages beneath ``runs/`` using an
-injected :class:`StorageManager`. Split out of ``sequence.package`` per
-TD-SP7S2-001 so the in-memory codec stays pure (no logger/storage imports).
+Read-only queries over stored RunPackage v1 run packages beneath ``runs/``
+using an injected :class:`StorageManager`. This module never mutates stored
+packages. Split out of ``sequence.package`` per TD-SP7S2-001 so the in-memory
+codec stays pure (no logger/storage imports).
 
 # CHANGELOG:
 # - Phase 7 Sprint 2 (T9, remediation): RunSummary + RunCatalog moved verbatim from sequence.package.
