@@ -1,4 +1,4 @@
-"""TakeTurn typed exception taxonomy (TT-001, TT-010..TT-014, TT-070..TT-073, TT-080..TT-083, TT-090, TT-100..TT-101, TT-110..TT-111, TT-120..TT-127, TT-130..TT-139, TT-140..TT-146).
+"""TakeTurn typed exception taxonomy (TT-001, TT-010..TT-014, TT-070..TT-073, TT-080..TT-083, TT-090, TT-100..TT-101, TT-110..TT-111, TT-120..TT-127, TT-130..TT-139, TT-140..TT-146, TT-150..TT-154).
 
 Leaf module: imports standard library only; nothing from taketurn.
 """
@@ -33,6 +33,10 @@ Leaf module: imports standard library only; nothing from taketurn.
 #   SequenceVersionError TT-140, InstrumentationSchemaDriftError TT-142,
 #   ReplayBindingError TT-143, RunPackageCorruptError TT-144, RunNotFoundError TT-145;
 #   TT-128..TT-129 remain reserved).
+# - Phase 8 Sprint 1 Task 1: Added regression generation band (RegressionGenerationError
+#   TT-150, RunNotEligibleError TT-151, ExpectationStepMissingError TT-152,
+#   UnsupportedOperationError TT-153, OutputPathRefusedError TT-154) and ADR-810
+#   remediation hint lines on TT-140, TT-142, TT-143.
 
 from __future__ import annotations
 
@@ -985,7 +989,9 @@ class SequenceVersionError(ReplayError):
             supported_str = ", ".join(str(v) for v in sorted_tuple)
         else:
             supported_str = "none"
-        super().__init__(f"unsupported run package version {found}; supported: {supported_str}")
+        base = f"unsupported run package version {found}; supported: {supported_str}"
+        hint = "re-record the run with the current TakeTurn version or load it with the matching package schema"
+        super().__init__(f"{base}\nhint: {hint}")
 
 
 class InstrumentationSchemaDriftError(ReplayError):
@@ -1014,6 +1020,10 @@ class InstrumentationSchemaDriftError(ReplayError):
                 f"  {item.provider_type} {item.subject_kind} '{item.subject_name}'"
                 f" expected {item.expected} actual {item.actual}"
             )
+        lines.append(
+            "hint: the bound instrument's tool/resource schema changed since recording"
+            " \u2014 re-bind the expected provider version or re-record the run"
+        )
         super().__init__("\n".join(lines))
 
 
@@ -1023,27 +1033,40 @@ class ReplayBindingError(ReplayError):
     code: ClassVar[str] = "TT-143"
 
     def __init__(
-        self, kind: Literal["instrument_binding", "window_target"], name: str = ""
+        self,
+        kind: Literal["instrument_binding", "window_target"],
+        name: str = "",
+        client_size: tuple[int, int] | None = None,
     ) -> None:
         """Initialise with binding kind and name.
 
         Args:
             kind: Missing resource category.
             name: Name or label of the missing binding.
+            client_size: Recorded window client dimensions for the hint line.
         """
         self.kind: Literal["instrument_binding", "window_target"] = kind
         if kind == "window_target" and not name:
             self.name: str = "window_target"
         else:
             self.name = name
+        self.client_size: tuple[int, int] | None = client_size
         if kind == "window_target":
             if name and name != "window_target":
                 msg = f"Replay requires window target '{self.name}'"
             else:
                 msg = "Replay requires window target"
+            if client_size is not None:
+                hint = (
+                    "resize the target window to the recorded client size "
+                    f"{client_size[0]}x{client_size[1]} or re-record at the current size"
+                )
+            else:
+                hint = "resize the target window to the recorded client size or re-record at the current size"
         else:
             msg = f"Replay requires instrument binding '{self.name}'"
-        super().__init__(msg)
+            hint = "re-bind the expected provider version or re-record the run"
+        super().__init__(f"{msg}\nhint: {hint}")
 
 
 class RunPackageCorruptError(SequenceError):
@@ -1092,3 +1115,182 @@ class SecretTokenEmptyError(TakeTurnError, ValueError):
             message: Human-readable explanation.
         """
         super().__init__(message)
+
+
+class RegressionGenerationError(TakeTurnError):
+    """Base class for regression generation refusals (TT-150)."""
+
+    code: ClassVar[str] = "TT-150"
+
+    def __init__(self, message: str = "", reason: str = "", hint: str = "") -> None:
+        """Initialise with message, reason, and hint.
+
+        Args:
+            message: Human-readable explanation.
+            reason: Machine-readable failure reason.
+            hint: Remediation hint; defaults when empty.
+        """
+        self.reason: str = reason
+        effective_hint = (
+            hint
+            if hint
+            else "check generator eligibility, syntax validity, and output path permissions"
+        )
+        if message:
+            base_message = message
+        elif reason:
+            base_message = f"Regression generation failed: {reason}"
+        else:
+            base_message = "Regression generation failed"
+        super().__init__(f"{base_message}\nhint: {effective_hint}")
+
+
+class RunNotEligibleError(RegressionGenerationError):
+    """Raised when a run package cannot be used for regression generation (TT-151)."""
+
+    code: ClassVar[str] = "TT-151"
+
+    def __init__(self, reason: str, run_id: str = "", hint: str = "") -> None:
+        """Initialise with eligibility diagnostics.
+
+        Args:
+            reason: Reason the run is ineligible.
+            run_id: Run identifier when known.
+            hint: Remediation hint; selected from reason when empty.
+        """
+        self.reason: str = reason
+        self.run_id: str = run_id
+        if hint:
+            effective_hint = hint
+        elif reason == "not_found":
+            effective_hint = "verify the run exists in the catalog or record a new run"
+        elif reason == "unloadable":
+            effective_hint = "verify the run package schema version and manifest integrity"
+        elif reason == "status":
+            effective_hint = "only completed runs can be used for regression generation"
+        elif reason == "no_steps":
+            effective_hint = "the run contains zero operations; record a run with operations"
+        elif reason == "empty_selection":
+            effective_hint = "specify at least one expectation in the ExpectationSet"
+        else:
+            effective_hint = (
+                "ensure the run is completed and has at least one valid step and expectation"
+            )
+        if run_id:
+            base_message = f"Run '{run_id}' is not eligible for regression generation: {reason}"
+        else:
+            base_message = f"Run is not eligible for regression generation: {reason}"
+        super().__init__(base_message, reason=reason, hint=effective_hint)
+
+
+class ExpectationStepMissingError(RegressionGenerationError):
+    """Raised when an expectation or binding does not resolve (TT-152)."""
+
+    code: ClassVar[str] = "TT-152"
+
+    def __init__(
+        self,
+        reason: str,
+        step: int | None = None,
+        pointer: str | None = None,
+        binding_ref: str | None = None,
+        hint: str = "",
+    ) -> None:
+        """Initialise with missing-step diagnostics.
+
+        Args:
+            reason: Reason describing the missing step or binding.
+            step: Step index when known.
+            pointer: Structured-field pointer when known.
+            binding_ref: Required binding reference when known.
+            hint: Remediation hint; defaults when empty.
+        """
+        self.reason: str = reason
+        self.step: int | None = step
+        self.pointer: str | None = pointer
+        self.binding_ref: str | None = binding_ref
+        effective_hint = (
+            hint
+            if hint
+            else "verify expectation step index, pointer path, or target binding matches recorded run package"
+        )
+        base_message = f"Expectation step or binding missing: {reason}"
+        if step is not None:
+            base_message += f" at step {step}"
+        if pointer is not None:
+            base_message += f" pointer '{pointer}'"
+        if binding_ref is not None:
+            base_message += f" binding '{binding_ref}'"
+        super().__init__(base_message, reason=reason, hint=effective_hint)
+
+
+class UnsupportedOperationError(RegressionGenerationError):
+    """Raised when an operation verb or literal cannot be emitted (TT-153)."""
+
+    code: ClassVar[str] = "TT-153"
+
+    def __init__(
+        self,
+        reason: str,
+        position: int | None = None,
+        verb: str | None = None,
+        hint: str = "",
+    ) -> None:
+        """Initialise with unsupported-operation diagnostics.
+
+        Args:
+            reason: Reason naming the unsupported family/verb or literal.
+            position: Operation position when known.
+            verb: Operation verb when known.
+            hint: Remediation hint; defaults when empty.
+        """
+        self.reason: str = reason
+        self.position: int | None = position
+        self.verb: str | None = verb
+        effective_hint = (
+            hint
+            if hint
+            else "only window, observe, instrument, and wait operations with JSON-serializable arguments can be emitted"
+        )
+        base_message = f"Unsupported operation for regression emission: {reason}"
+        if position is not None:
+            base_message += f" at position {position}"
+        if verb is not None:
+            base_message += f" verb '{verb}'"
+        super().__init__(base_message, reason=reason, hint=effective_hint)
+
+
+class OutputPathRefusedError(RegressionGenerationError):
+    """Raised when the output path for generated tests is disallowed (TT-154)."""
+
+    code: ClassVar[str] = "TT-154"
+
+    def __init__(self, reason: str, path: Path | str | None = None, hint: str = "") -> None:
+        """Initialise with output-path diagnostics.
+
+        Args:
+            reason: Reason the output path was rejected.
+            path: Proposed destination path when known.
+            hint: Remediation hint; selected from reason when empty.
+        """
+        self.reason: str = reason
+        self.path: Path | str | None = path
+        if hint:
+            effective_hint = hint
+        elif (
+            "storage_root/runs" in reason
+            or "inside_runs_root" in reason
+            or "runs directory" in reason
+        ):
+            effective_hint = "choose an output path outside the TakeTurn run storage directory"
+        elif "parent" in reason:
+            effective_hint = "create the destination parent directory before generating tests"
+        elif "suffix" in reason or ".py" in reason:
+            effective_hint = "specify a target file path ending with the .py extension"
+        else:
+            effective_hint = "ensure output path has an existing parent directory, ends with .py, and is outside runs storage"
+        if path is not None:
+            base_message = f"Output path '{path}' refused: {reason}"
+        else:
+            base_message = f"Output path refused: {reason}"
+        super().__init__(base_message, reason=reason, hint=effective_hint)

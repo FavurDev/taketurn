@@ -66,6 +66,7 @@ def render_drift(items: Sequence[DriftItemProtocol]) -> str:
     Returns:
         Formatted deterministic drift report string with lines:
         "TT-142 instrumentation schema drift: <provider_type> <subject_kind> '<subject_name>' expected <expected> actual <actual>"
+        followed by a trailing "hint: ..." remediation line.
     """
     if len(items) == 0:
         return ""
@@ -86,6 +87,10 @@ def render_drift(items: Sequence[DriftItemProtocol]) -> str:
             + " actual "
             + item.actual
         )
+    lines.append(
+        "hint: the bound instrument's tool/resource schema changed since recording"
+        " \u2014 re-bind the expected provider version or re-record the run"
+    )
     return "\n".join(lines)
 
 

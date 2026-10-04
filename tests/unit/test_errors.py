@@ -175,6 +175,11 @@ def test_m1_error_reachability_exhaustiveness() -> None:
         "RunPackageCorruptError",
         "RunNotFoundError",
         "SecretTokenEmptyError",
+        "RegressionGenerationError",
+        "RunNotEligibleError",
+        "ExpectationStepMissingError",
+        "UnsupportedOperationError",
+        "OutputPathRefusedError",
     }
     for unreachable in ("TakeTurnTimeoutError",):
         assert unreachable not in names
@@ -940,3 +945,174 @@ def test_secret_token_empty_error_envelope() -> None:
     assert isinstance(err, TakeTurnError) is True
     assert isinstance(err, ValueError) is True
     assert "[TT-146]" in str(err)
+
+
+def test_tt151_run_not_eligible_not_found_hint() -> None:
+    # Arrange
+    cls: type = getattr(errors_module, "RunNotEligibleError")
+    base: type = getattr(errors_module, "RegressionGenerationError")
+    reason = "not_found"
+    run_id = "run_0123456789ab"
+    # Act
+    err = cls(reason=reason, run_id=run_id)  # type: ignore[call-arg]
+    # Assert
+    assert err.code == "TT-151"
+    assert err.reason == "not_found"
+    assert err.run_id == "run_0123456789ab"
+    assert isinstance(err, base) is True
+    assert isinstance(err, TakeTurnError) is True
+    assert str(err).startswith("[TT-151]") is True
+    assert "not_found" in str(err)
+    lines = str(err).splitlines()
+    assert lines[-1].startswith("hint: ") is True
+    assert lines[-1] == "hint: verify the run exists in the catalog or record a new run"
+
+
+def test_tt150_band_hierarchy_and_codes() -> None:
+    # Arrange
+    base: type = getattr(errors_module, "RegressionGenerationError")
+    cases: list[tuple[str, str, dict[str, object]]] = [
+        ("RegressionGenerationError", "TT-150", {"reason": "compile_error"}),
+        ("RunNotEligibleError", "TT-151", {"reason": "status"}),
+        ("ExpectationStepMissingError", "TT-152", {"reason": "step_out_of_range", "step": 5}),
+        (
+            "UnsupportedOperationError",
+            "TT-153",
+            {"reason": "unknown_verb", "position": 1, "verb": "reboot"},
+        ),
+        (
+            "OutputPathRefusedError",
+            "TT-154",
+            {"reason": "inside_runs_root", "path": Path("/storage/runs/test.py")},
+        ),
+    ]
+    # Act + Assert
+    for cls_name, expected_code, kwargs in cases:
+        cls: type = getattr(errors_module, cls_name)
+        err = cls(**kwargs)  # type: ignore[call-arg]
+        assert err.code == expected_code
+        assert issubclass(cls, base) is True
+        assert issubclass(cls, TakeTurnError) is True
+        assert hasattr(err, "reason") is True
+        assert err.reason == kwargs["reason"]
+        assert str(err).splitlines()[-1].startswith("hint: ") is True
+
+
+def test_tt150_band_catchability() -> None:
+    # Arrange
+    base: type = getattr(errors_module, "RegressionGenerationError")
+    names = (
+        "RunNotEligibleError",
+        "ExpectationStepMissingError",
+        "UnsupportedOperationError",
+        "OutputPathRefusedError",
+    )
+    kwargs_map: dict[str, dict[str, object]] = {
+        "RunNotEligibleError": {"reason": "status"},
+        "ExpectationStepMissingError": {"reason": "step_out_of_range", "step": 1},
+        "UnsupportedOperationError": {"reason": "unknown_verb", "verb": "reboot"},
+        "OutputPathRefusedError": {"reason": "missing_parent"},
+    }
+    # Act + Assert
+    for cls_name in names:
+        cls: type = getattr(errors_module, cls_name)
+        err = cls(**kwargs_map[cls_name])  # type: ignore[call-arg]
+        try:
+            raise err
+        except base:
+            pass
+        else:
+            raise AssertionError("Failed to catch as RegressionGenerationError")
+        try:
+            raise err
+        except TakeTurnError:
+            pass
+        else:
+            raise AssertionError("Failed to catch as TakeTurnError")
+
+
+def test_tt140_sequence_version_hint() -> None:
+    # Arrange
+    cls: type = getattr(errors_module, "SequenceVersionError")
+    # Act
+    err = cls(found=2, supported=(1,))  # type: ignore[call-arg]
+    # Assert
+    assert err.code == "TT-140"
+    assert err.found == 2
+    assert err.supported == (1,)
+    assert "[TT-140]" in str(err)
+    assert "unsupported run package version 2; supported: 1" in str(err)
+    lines = str(err).splitlines()
+    assert (
+        lines[-1]
+        == "hint: re-record the run with the current TakeTurn version or load it with the matching package schema"
+    )
+
+
+def test_tt142_schema_drift_hint() -> None:
+    # Arrange
+    from taketurn.sequence.compat import DriftItem
+
+    cls: type = getattr(errors_module, "InstrumentationSchemaDriftError")
+    item = DriftItem(
+        provider_type="mcp",
+        subject_kind="tool",
+        subject_name="echo",
+        expected="sha256:1",
+        actual="sha256:2",
+    )
+    # Act
+    err = cls(drift_items=[item])  # type: ignore[call-arg]
+    # Assert
+    assert err.code == "TT-142"
+    assert "[TT-142]" in str(err)
+    assert "instrumentation schema drift:" in str(err)
+    lines = str(err).splitlines()
+    assert (
+        lines[-1]
+        == "hint: the bound instrument's tool/resource schema changed since recording \u2014 re-bind the expected provider version or re-record the run"
+    )
+
+
+def test_tt143_replay_binding_hint() -> None:
+    # Arrange
+    cls: type = getattr(errors_module, "ReplayBindingError")
+    # Act
+    err_a = cls(kind="window_target", name="calc_window", client_size=(1024, 768))  # type: ignore[call-arg]
+    err_b = cls(kind="window_target")  # type: ignore[call-arg]
+    err_c = cls(kind="instrument_binding", name="mcp:calc")  # type: ignore[call-arg]
+    # Assert
+    assert err_a.code == "TT-143"
+    assert "[TT-143]" in str(err_a)
+    assert "Replay requires window target 'calc_window'" in str(err_a)
+    assert (
+        str(err_a).splitlines()[-1]
+        == "hint: resize the target window to the recorded client size 1024x768 or re-record at the current size"
+    )
+    assert (
+        str(err_b).splitlines()[-1]
+        == "hint: resize the target window to the recorded client size or re-record at the current size"
+    )
+    assert str(err_c).splitlines()[-1].startswith("hint: ") is True
+
+
+def test_render_drift_hint_line() -> None:
+    # Arrange
+    from taketurn.sequence.compat import DriftItem, render_drift
+
+    item = DriftItem(
+        provider_type="mcp",
+        subject_kind="tool",
+        subject_name="echo",
+        expected="sha256:1",
+        actual="sha256:2",
+    )
+    # Act
+    report = render_drift([item])
+    # Assert
+    assert report.startswith("TT-142 instrumentation schema drift:") is True
+    lines = report.splitlines()
+    assert (
+        lines[-1]
+        == "hint: the bound instrument's tool/resource schema changed since recording \u2014 re-bind the expected provider version or re-record the run"
+    )

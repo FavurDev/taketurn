@@ -283,7 +283,9 @@ class TestCheckOrder:
         assert item.actual == "sha256:bbbb"
         text = render_drift(ei.value.drift_items)
         assert text == (
-            "TT-142 instrumentation schema drift: mcp tool 'calc' expected sha256:aaaa actual sha256:bbbb"
+            "TT-142 instrumentation schema drift: mcp tool 'calc' expected sha256:aaaa actual sha256:bbbb\n"
+            "hint: the bound instrument's tool/resource schema changed since recording"
+            " \u2014 re-bind the expected provider version or re-record the run"
         )
 
     def test_check_stage4_absent_tool_schema_drift(self) -> None:
