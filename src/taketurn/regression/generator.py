@@ -15,9 +15,11 @@ from __future__ import annotations
 
 import os
 import re
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal
+from typing import BinaryIO, Literal
 
 from taketurn.artifacts import StorageManager
 from taketurn.errors import (
@@ -309,29 +311,39 @@ class RegressionGenerator:
             pass
         return path
 
-    def _write_atomic(self, path: Path, source: str) -> None:
-        """Write source atomically via temp file plus os.replace.
+    @contextmanager
+    def _atomic_write(self, path: Path) -> Iterator[BinaryIO]:
+        """Yield a binary handle to a pid-tagged temp file, committing atomically.
 
         Args:
             path: Resolved destination path.
-            source: LF-only module source text.
+
+        Yields:
+            Binary handle to the temp file for the caller to write.
 
         Raises:
-            RegressionGenerationError: If writing or replacing fails (TT-150).
+            RegressionGenerationError: If opening, syncing, or replacing fails (TT-150).
         """
-        encoded_bytes = source.encode("utf-8")
-        pid = os.getpid()
-        temp_path = path.parent / (path.name + ".tmp-" + str(pid))
+        temp_path = path.parent / (path.name + ".tmp-" + str(os.getpid()))
+        handle: BinaryIO | None = None
         try:
-            with open(temp_path, "wb") as handle:
-                handle.write(encoded_bytes)
-                handle.flush()
-                try:
-                    os.fsync(handle.fileno())
-                except OSError:  # noqa: S110  # fsync best-effort on all platforms
-                    pass
+            handle = open(temp_path, "wb")
+            yield handle
+            handle.flush()
+            try:
+                os.fsync(handle.fileno())
+            except OSError:
+                pass
+            handle.close()
+            handle = None
             os.replace(temp_path, path)
         except OSError as exc:
+            if handle is not None:
+                try:
+                    handle.close()
+                except OSError:
+                    pass
+                handle = None
             if temp_path.exists():
                 try:
                     temp_path.unlink()
@@ -343,11 +355,29 @@ class RegressionGenerator:
                 hint="check output path write permissions and filesystem availability",
             ) from exc
         finally:
+            if handle is not None:
+                try:
+                    handle.close()
+                except OSError:
+                    pass
             if temp_path.exists():
                 try:
                     temp_path.unlink()
                 except Exception:
                     pass
+
+    def _write_atomic(self, path: Path, source: str) -> None:
+        """Write source atomically via temp file plus os.replace.
+
+        Args:
+            path: Resolved destination path.
+            source: LF-only module source text.
+
+        Raises:
+            RegressionGenerationError: If writing or replacing fails (TT-150).
+        """
+        with self._atomic_write(path) as binary_handle:
+            binary_handle.write(source.encode("utf-8"))
 
     def generate(
         self,
