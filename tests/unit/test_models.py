@@ -367,7 +367,10 @@ def test_models_import_surface_is_leaf() -> None:
         ):
             assert node.module == "taketurn.errors", f"models.py imports from {node.module}"
             names = [a.name for a in node.names]
-            assert names == ["SchemaVersionError"], f"unexpected names {names}"
+            assert names == [
+                "SchemaVersionError",
+                "SecretTokenEmptyError",
+            ], f"unexpected names {names}"
         if isinstance(node, ast.Import):
             for alias in node.names:
                 assert not alias.name.startswith("taketurn"), f"models.py imports {alias.name}"
@@ -433,3 +436,47 @@ def test_session_record_round_trip_with_cleanup_warning_non_connection() -> None
     assert report.warnings[0].kind is ResourceKind.FILE_HANDLE
     assert report.warnings[1].kind is ResourceKind.TASK
     assert serialized == payload
+
+
+def test_secret_token_empty_raises_typed_error() -> None:
+    # Arrange
+    import taketurn.errors as errors_module
+
+    from taketurn.models import SecretToken
+
+    SecretTokenEmptyError = getattr(errors_module, "SecretTokenEmptyError")
+    # Act & Assert
+    with pytest.raises(SecretTokenEmptyError) as exc_info:
+        SecretToken("")
+    exc = exc_info.value
+    assert isinstance(exc, ValueError) is True
+    assert isinstance(exc, errors_module.TakeTurnError) is True
+    assert exc.code == "TT-146"
+    assert exc.envelope() == {"code": "TT-146", "message": "value must be a non-empty string"}
+
+
+def test_secret_token_rejects_non_string_types_with_typed_error() -> None:
+    # Arrange
+    import taketurn.errors as errors_module
+
+    from taketurn.models import SecretToken
+
+    SecretTokenEmptyError = getattr(errors_module, "SecretTokenEmptyError")
+    # Act & Assert
+    for bad in (None, 123, []):
+        with pytest.raises(SecretTokenEmptyError) as exc_info:
+            SecretToken(bad)  # type: ignore[arg-type]
+        assert exc_info.value.code == "TT-146"
+
+
+def test_secret_token_accepts_valid_value_and_redacts() -> None:
+    # Arrange
+    from taketurn.models import SecretToken
+
+    token_val = "secret_api_key_xyz_789"
+    # Act
+    tok = SecretToken(token_val)
+    # Assert
+    assert tok.unwrap() == token_val
+    assert str(tok) == "<SecretToken: [REDACTED]>"
+    assert repr(tok) == "<SecretToken: [REDACTED]>"

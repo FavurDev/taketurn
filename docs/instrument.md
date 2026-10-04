@@ -4,8 +4,28 @@ Attach MCP or TTIC providers to a session, then list tools, call them,
 and read resources through one normalized surface.
 
 ```python
+from collections.abc import Mapping
+
 from taketurn import TakeTurn
 
+
+class DocTarget:
+    """Minimal in-snippet SessionTarget double."""
+
+    def target_key(self) -> str:
+        return "doc_target"
+
+    def required_capabilities(self) -> frozenset[str]:
+        return frozenset()
+
+    async def execute(self, op: str, payload: Mapping[str, object]) -> Mapping[str, object]:
+        return {"status": "ok", "op": op}
+
+    async def release(self) -> None:
+        return None
+
+
+target = DocTarget()
 tt = TakeTurn(storage_root="./storage")
 try:
     session_id = tt.sessions.create(target)
@@ -22,4 +42,4 @@ finally:
 For the TTIC loopback flow (`start_ttic_listener`, `ttic_endpoint`,
 `await_ttic`) and the full error code table, see the
 [instrumentation guide](instrumentation.md). Install the optional
-transport with `poetry install --extras ttic`.
+transport with `pip install taketurn[ttic]`.

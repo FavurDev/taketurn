@@ -20,7 +20,7 @@ from datetime import datetime
 from enum import Enum
 from typing import Any, ClassVar, Literal, NewType
 
-from taketurn.errors import SchemaVersionError
+from taketurn.errors import SchemaVersionError, SecretTokenEmptyError
 
 SessionId = NewType("SessionId", str)
 ConnectionId = NewType("ConnectionId", str)
@@ -36,10 +36,10 @@ class SecretToken:
             value: Sensitive credential string. Must be a non-empty string.
 
         Raises:
-            ValueError: If value is not a non-empty string.
+            SecretTokenEmptyError: If value is not a non-empty string.
         """
         if not isinstance(value, str) or not value:
-            raise ValueError("value must be a non-empty string")
+            raise SecretTokenEmptyError()
         self._value: str = value
 
     def __repr__(self) -> str:

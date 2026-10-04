@@ -8,8 +8,28 @@ read them, and detach — all through the public `client.instrument` facade.
 Register a connection once, then attach it to a session by name:
 
 ```python
+from collections.abc import Mapping
+
 from taketurn import TakeTurn
 
+
+class DocTarget:
+    """Minimal in-snippet SessionTarget double."""
+
+    def target_key(self) -> str:
+        return "doc_target"
+
+    def required_capabilities(self) -> frozenset[str]:
+        return frozenset()
+
+    async def execute(self, op: str, payload: Mapping[str, object]) -> Mapping[str, object]:
+        return {"status": "ok", "op": op}
+
+    async def release(self) -> None:
+        return None
+
+
+target = DocTarget()
 tt = TakeTurn(storage_root="./storage")
 try:
     session_id = tt.sessions.create(target)
@@ -47,8 +67,7 @@ tt.instrument.detach(session_id)
 TTIC (TakeTurn Instrumentation Contract) is a lightweight JSON-RPC 2.0
 WebSocket protocol for test targets. The typical loopback flow:
 
-1. Start the loopback listener from `client.instrument` (see
-   `examples/workflow_3_ttic.py` for the exact starter call).
+1. Start the loopback listener from `client.instrument`.
 2. Issue a per-session endpoint with `ttic_endpoint(session_id)` — it
    returns connection info with a `url` and a bearer token.
 3. Launch the target app pointed at that URL; the app registers itself.
@@ -59,12 +78,18 @@ WebSocket protocol for test targets. The typical loopback flow:
    then `tt.shutdown()`.
 
 ```python
-# With the loopback listener running (see examples/workflow_3_ttic.py),
-# issue the endpoint and wait for the target to register:
-endpoint = tt.instrument.ttic_endpoint(session_id)
-print(endpoint.url)
-handshake = tt.instrument.await_ttic(session_id, timeout_ms=10000)
-print(handshake.provider_kind)
+listener = tt.instrument.start_ttic_listener(host="127.0.0.1", port=0)
+print(listener.port)
+print(listener.url)
+try:
+    endpoint = tt.instrument.ttic_endpoint(session_id)
+    print(endpoint.url)
+    handshake = tt.instrument.await_ttic(session_id, timeout_ms=10000)
+    print(handshake.provider_kind)
+    tt.instrument.detach(session_id)
+finally:
+    listener.stop()
+    tt.shutdown()
 ```
 
 The endpoint token is masked in `repr`; reveal it only when configuring the

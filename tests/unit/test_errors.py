@@ -128,6 +128,7 @@ def test_m1_error_reachability_exhaustiveness() -> None:
     }
     # Assert
     # Phase 5 Sprint 1 Task 4 additive band extension: TT-130..TT-139 classes added to expected set.
+    # Gauntlet cdf49e37: SecretTokenEmptyError TT-146 added to the taxonomy.
     assert names == {
         "StorageRootError",
         "StorageContainmentError",
@@ -173,6 +174,7 @@ def test_m1_error_reachability_exhaustiveness() -> None:
         "ReplayBindingError",
         "RunPackageCorruptError",
         "RunNotFoundError",
+        "SecretTokenEmptyError",
     }
     for unreachable in ("TakeTurnTimeoutError",):
         assert unreachable not in names
@@ -923,3 +925,18 @@ def test_tt144_tt145_normative_docstrings() -> None:
     assert "manifest_missing" in corrupt_doc
     assert "directory 'runs/<run_id>/' does not exist" in not_found_doc
     assert "regex pattern" in not_found_doc
+
+
+def test_secret_token_empty_error_envelope() -> None:
+    # Arrange
+    cls: type = getattr(errors_module, "SecretTokenEmptyError")
+    # Act
+    err = cls()  # type: ignore[call-arg]
+    # Assert
+    assert issubclass(cls, TakeTurnError) is True
+    assert issubclass(cls, ValueError) is True
+    assert err.code == "TT-146"
+    assert err.envelope() == {"code": "TT-146", "message": "value must be a non-empty string"}
+    assert isinstance(err, TakeTurnError) is True
+    assert isinstance(err, ValueError) is True
+    assert "[TT-146]" in str(err)

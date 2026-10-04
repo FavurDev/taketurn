@@ -1,4 +1,4 @@
-"""TakeTurn typed exception taxonomy (TT-001, TT-010..TT-014, TT-070..TT-073, TT-080..TT-083, TT-090, TT-100..TT-101, TT-110..TT-111, TT-120..TT-127, TT-130..TT-139, TT-140..TT-145).
+"""TakeTurn typed exception taxonomy (TT-001, TT-010..TT-014, TT-070..TT-073, TT-080..TT-083, TT-090, TT-100..TT-101, TT-110..TT-111, TT-120..TT-127, TT-130..TT-139, TT-140..TT-146).
 
 Leaf module: imports standard library only; nothing from taketurn.
 """
@@ -1078,3 +1078,17 @@ class RunNotFoundError(SequenceError):
         """
         self.run_id: str = run_id
         super().__init__(f"Run package '{run_id}' not found")
+
+
+class SecretTokenEmptyError(TakeTurnError, ValueError):
+    """Raised when a SecretToken is created with an empty or non-string value (TT-146)."""
+
+    code: ClassVar[str] = "TT-146"
+
+    def __init__(self, message: str = "value must be a non-empty string") -> None:
+        """Initialise with the validation message.
+
+        Args:
+            message: Human-readable explanation.
+        """
+        super().__init__(message)
