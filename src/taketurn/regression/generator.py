@@ -174,8 +174,17 @@ class RegressionGenerator:
             targets: Caller-supplied target specifications.
 
         Raises:
-            ExpectationStepMissingError: If any binding is unmapped (TT-152).
+            ExpectationStepMissingError: If any binding is unmapped or duplicated (TT-152).
         """
+        seen_refs: set[str] = set()
+        for target in targets:
+            if target.binding_ref in seen_refs:
+                raise ExpectationStepMissingError(
+                    reason="duplicate binding target",
+                    binding_ref=target.binding_ref,
+                    hint="caller must supply each binding reference at most once",
+                )
+            seen_refs.add(target.binding_ref)
         targets_by_ref = {target.binding_ref for target in targets}
         for binding in pkg.bindings:
             if binding.label not in targets_by_ref:
