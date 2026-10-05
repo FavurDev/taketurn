@@ -414,13 +414,15 @@ int run() {
                 if (!extract_str(frame, "text", t)) t = "";
                 ws.send_text(std::string("{\"jsonrpc\":\"2.0\",\"id\":") + rid + ",\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"" + json_escape(t) + "\"}],\"isError\":false}}");
             } else if (name == "add") {
-                double a = 0, b = 0, av = 0, bv = 0;
+                double av = 0, bv = 0;
                 // arguments object is nested; scan whole frame for last a/b occurrences after "arguments"
                 size_t ap = frame.find("\"arguments\"");
                 std::string scope = (ap == std::string::npos) ? frame : frame.substr(ap);
-                if (extract_num(scope, "a", av)) a = av;
-                if (extract_num(scope, "b", bv)) b = bv;
-                double total = a + b;
+                if (!extract_num(scope, "a", av) || !extract_num(scope, "b", bv)) {
+                    ws.send_text(std::string("{\"jsonrpc\":\"2.0\",\"id\":") + rid + ",\"error\":{\"code\":-32602,\"message\":\"Invalid params: add requires numeric a and b\"}}");
+                    continue;
+                }
+                double total = av + bv;
                 std::string ts = numstr(total);
                 ws.send_text(std::string("{\"jsonrpc\":\"2.0\",\"id\":") + rid + ",\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"" + ts + "\"}],\"structuredContent\":{\"sum\":" + ts + "},\"isError\":false}}");
             } else {

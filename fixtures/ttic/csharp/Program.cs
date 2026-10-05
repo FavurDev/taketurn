@@ -129,7 +129,18 @@ try
             }
             else if (toolName == "add")
             {
-                JsonNode sumNode = SumNodes(argsObj["a"], argsObj["b"], out string sumText);
+                if (!TryGetFinite(argsObj["a"], out double da) || !TryGetFinite(argsObj["b"], out double db))
+                {
+                    var errResp = new JsonObject
+                    {
+                        ["jsonrpc"] = "2.0",
+                        ["error"] = new JsonObject { ["code"] = -32602, ["message"] = "Invalid params: add requires numeric a and b" },
+                    };
+                    if (idNode is not null) errResp["id"] = JsonNode.Parse(idNode.ToJsonString());
+                    await SendNode(ws, errResp, cts.Token);
+                    continue;
+                }
+                JsonNode sumNode = SumNodes(JsonValue.Create(da), JsonValue.Create(db), out string sumText);
                 var resp = new JsonObject
                 {
                     ["jsonrpc"] = "2.0",
@@ -203,6 +214,18 @@ static bool TryGetLong(JsonNode? n, out long v)
     {
         if (jv.TryGetValue<long>(out var l)) { v = l; return true; }
         if (jv.TryGetValue<int>(out var i)) { v = i; return true; }
+    }
+    return false;
+}
+
+static bool TryGetFinite(JsonNode? n, out double v)
+{
+    v = 0;
+    if (n is JsonValue jv)
+    {
+        if (jv.TryGetValue<long>(out var l)) { v = l; return true; }
+        if (jv.TryGetValue<double>(out var d)
+            && !double.IsNaN(d) && !double.IsInfinity(d)) { v = d; return true; }
     }
     return false;
 }

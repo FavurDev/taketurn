@@ -1,1 +1,1 @@
-{"build": null, "language": "typescript", "run": ["node", "app.mjs"]}
+{"build": null, "language": "typescript", "run": ["node", "app.js"]}

@@ -1,1 +1,1 @@
-{"language": "java", "build": ["javac", "App.java"], "run": ["java", "App"]}
+{"language": "java", "build": ["python", "fixtures/ttic/java/package_jar.py"], "run": ["java", "-jar", "app.jar"]}

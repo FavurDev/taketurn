@@ -473,8 +473,19 @@ public class App {
                     resp.put("result", result);
                     ws.sendText(Json.stringify(resp), true);
                 } else if (toolName.equals("add")) {
-                    Object aObj = toolArgs.getOrDefault("a", 0L);
-                    Object bObj = toolArgs.getOrDefault("b", 0L);
+                    Object aObj = toolArgs.get("a");
+                    Object bObj = toolArgs.get("b");
+                    if (!isValidNumber(aObj) || !isValidNumber(bObj)) {
+                        Map<String, Object> err = new LinkedHashMap<>();
+                        err.put("code", -32602L);
+                        err.put("message", "Invalid params: add requires numeric a and b");
+                        Map<String, Object> resp = new LinkedHashMap<>();
+                        resp.put("jsonrpc", "2.0");
+                        resp.put("id", reqId);
+                        resp.put("error", err);
+                        ws.sendText(Json.stringify(resp), true);
+                        return;
+                    }
                     double sum = toDouble(aObj) + toDouble(bObj);
                     long sumLong = (long) sum;
                     String sumStr = String.valueOf(sumLong);
@@ -505,6 +516,14 @@ public class App {
                     ws.sendText(Json.stringify(resp), true);
                 }
             }
+        }
+
+        private static boolean isValidNumber(Object o) {
+            if (!(o instanceof Number)) {
+                return false;
+            }
+            double d = ((Number) o).doubleValue();
+            return !Double.isNaN(d) && !Double.isInfinite(d);
         }
 
         private static double toDouble(Object o) {

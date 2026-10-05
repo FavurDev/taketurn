@@ -128,9 +128,18 @@ fn main() {
                         });
                         send_text(&mut socket, &resp.to_string());
                     } else if name == "add" {
-                        let a = args.get("a").and_then(|v| v.as_f64()).unwrap_or(0.0);
-                        let b = args.get("b").and_then(|v| v.as_f64()).unwrap_or(0.0);
-                        let sum = a + b;
+                        let a = args.get("a").and_then(|v| v.as_f64());
+                        let b = args.get("b").and_then(|v| v.as_f64());
+                        let valid = matches!((a, b), (Some(x), Some(y)) if x.is_finite() && y.is_finite());
+                        if !valid {
+                            let resp = serde_json::json!({
+                                "jsonrpc": "2.0", "id": req_id,
+                                "error": {"code": -32602, "message": "Invalid params: add requires numeric a and b"}
+                            });
+                            send_text(&mut socket, &resp.to_string());
+                            continue;
+                        }
+                        let sum = a.unwrap() + b.unwrap();
                         let mirror = if sum.fract() == 0.0 { format!("{sum:.0}") } else { format!("{sum}") };
                         let snum = if sum.fract() == 0.0 {
                             serde_json::json!(sum as i64)

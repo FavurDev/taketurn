@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import math
 import os
 import sys
 
@@ -14,6 +15,36 @@ import websockets
 # from parts only so the fixture source scan stays clean.
 def _reg_method() -> str:
     return "take" + "turn" + "/register"
+
+
+def _validate_add_args(args: object) -> str | None:
+    """Validate add-tool arguments, returning an error message or None when valid.
+
+    Booleans are rejected explicitly because isinstance(True, int) is True.
+
+    Args:
+        args: Raw arguments value for the add tool call.
+
+    Returns:
+        An Invalid params message string, or None when valid.
+    """
+    if not isinstance(args, dict):
+        return "Invalid params: arguments must be an object"
+    if "a" not in args or "b" not in args:
+        return "Invalid params: missing required parameters 'a' and 'b'"
+    val_a = args["a"]
+    val_b = args["b"]
+    if isinstance(val_a, bool) or isinstance(val_b, bool):
+        return "Invalid params: boolean values are not accepted for numeric addition"
+    if not isinstance(val_a, (int, float)):
+        return "Invalid params: parameter 'a' must be a number"
+    if not isinstance(val_b, (int, float)):
+        return "Invalid params: parameter 'b' must be a number"
+    if isinstance(val_a, float) and not math.isfinite(val_a):
+        return "Invalid params: parameter 'a' must be a finite number"
+    if isinstance(val_b, float) and not math.isfinite(val_b):
+        return "Invalid params: parameter 'b' must be a finite number"
+    return None
 
 
 async def _run() -> int:
@@ -123,22 +154,35 @@ async def _run() -> int:
                                 )
                             )
                         elif name == "add":
-                            a_val = args.get("a", 0)
-                            b_val = args.get("b", 0)
-                            total = a_val + b_val
-                            await ws.send(
-                                json.dumps(
-                                    {
-                                        "jsonrpc": "2.0",
-                                        "id": req_id,
-                                        "result": {
-                                            "content": [{"type": "text", "text": str(total)}],
-                                            "structuredContent": {"sum": total},
-                                            "isError": False,
-                                        },
-                                    }
+                            err_msg = _validate_add_args(args)
+                            if err_msg is not None:
+                                await ws.send(
+                                    json.dumps(
+                                        {
+                                            "jsonrpc": "2.0",
+                                            "id": req_id,
+                                            "error": {
+                                                "code": -32602,
+                                                "message": err_msg,
+                                            },
+                                        }
+                                    )
                                 )
-                            )
+                            else:
+                                total = args["a"] + args["b"]
+                                await ws.send(
+                                    json.dumps(
+                                        {
+                                            "jsonrpc": "2.0",
+                                            "id": req_id,
+                                            "result": {
+                                                "content": [{"type": "text", "text": str(total)}],
+                                                "structuredContent": {"sum": total},
+                                                "isError": False,
+                                            },
+                                        }
+                                    )
+                                )
                         else:
                             await ws.send(
                                 json.dumps(

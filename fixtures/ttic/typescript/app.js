@@ -12,6 +12,24 @@ function regMethod() {
   return "take" + "turn" + "/register";
 }
 
+function validateAddArgs(args) {
+  if (typeof args !== "object" || args === null) {
+    return "Invalid params: arguments must be an object";
+  }
+  if (!("a" in args) || !("b" in args)) {
+    return "Invalid params: missing parameters 'a' and 'b'";
+  }
+  const aVal = args.a;
+  const bVal = args.b;
+  if (typeof aVal !== "number" || Number.isNaN(aVal) || !Number.isFinite(aVal)) {
+    return "Invalid params: 'a' must be a valid finite number";
+  }
+  if (typeof bVal !== "number" || Number.isNaN(bVal) || !Number.isFinite(bVal)) {
+    return "Invalid params: 'b' must be a valid finite number";
+  }
+  return null;
+}
+
 const payload = {
   jsonrpc: "2.0",
   id: 1,
@@ -104,20 +122,29 @@ ws.addEventListener("message", (event) => {
         }),
       );
     } else if (name === "add") {
-      const aVal = args.a !== undefined ? args.a : 0;
-      const bVal = args.b !== undefined ? args.b : 0;
-      const sum = Number(aVal) + Number(bVal);
-      ws.send(
-        JSON.stringify({
-          jsonrpc: "2.0",
-          id: reqId,
-          result: {
-            content: [{ type: "text", text: String(sum) }],
-            structuredContent: { sum: sum },
-            isError: false,
-          },
-        }),
-      );
+      const errMsg = validateAddArgs(args);
+      if (errMsg !== null) {
+        ws.send(
+          JSON.stringify({
+            jsonrpc: "2.0",
+            id: reqId,
+            error: { code: -32602, message: errMsg },
+          }),
+        );
+      } else {
+        const sum = args.a + args.b;
+        ws.send(
+          JSON.stringify({
+            jsonrpc: "2.0",
+            id: reqId,
+            result: {
+              content: [{ type: "text", text: String(sum) }],
+              structuredContent: { sum: sum },
+              isError: false,
+            },
+          }),
+        );
+      }
     } else {
       ws.send(
         JSON.stringify({

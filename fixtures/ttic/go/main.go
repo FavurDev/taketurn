@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"math"
 	"os"
 	"strings"
 	"time"
@@ -307,8 +308,16 @@ func main() {
 					},
 				})
 			} else if name == "add" {
-				af, _ := args["a"].(float64)
-				bf, _ := args["b"].(float64)
+				af, aok := args["a"].(float64)
+				bf, bok := args["b"].(float64)
+				if !aok || !bok || math.IsNaN(af) || math.IsInf(af, 0) || math.IsNaN(bf) || math.IsInf(bf, 0) {
+					_ = sendJSON(conn, map[string]interface{}{
+						"jsonrpc": "2.0",
+						"id":      id,
+						"error":   map[string]interface{}{"code": -32602, "message": "Invalid params: add requires numeric a and b"},
+					})
+					continue
+				}
 				sum := af + bf
 				_ = sendJSON(conn, map[string]interface{}{
 					"jsonrpc": "2.0",
