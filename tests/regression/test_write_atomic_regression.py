@@ -22,7 +22,9 @@ from tests.fixtures.spy_replay_doubles import SpyInstrumentationProvider
 def _make_generator(tmp_path: Path) -> RegressionGenerator:
     """Build a RegressionGenerator bound to a seeded catalog."""
     spy = SpyInstrumentationProvider()
-    storage = seed_replay_package(tmp_path=tmp_path, run_id="run_atomic000001", spy=spy, target_key="win_main")
+    storage = seed_replay_package(
+        tmp_path=tmp_path, run_id="run_atomic000001", spy=spy, target_key="win_main"
+    )
     catalog = RunCatalog(storage)
     return RegressionGenerator(catalog=catalog)
 
@@ -46,7 +48,9 @@ def test_atomic_write_normal_destination_bytes_and_temp_cleaned(tmp_path: Path) 
     assert _temp_debris(tmp_path) == []
 
 
-def test_atomic_write_interrupted_leaves_destination_unchanged_and_no_debris(tmp_path: Path) -> None:
+def test_atomic_write_interrupted_leaves_destination_unchanged_and_no_debris(
+    tmp_path: Path,
+) -> None:
     # Arrange
     generator = _make_generator(tmp_path / "storage")
     dest_path = tmp_path / "original.py"
@@ -61,7 +65,9 @@ def test_atomic_write_interrupted_leaves_destination_unchanged_and_no_debris(tmp
     assert _temp_debris(tmp_path) == []
 
 
-def test_atomic_write_os_error_raises_tt150(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_atomic_write_os_error_raises_tt150(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     # Arrange
     generator = _make_generator(tmp_path / "storage")
     dest_path = tmp_path / "failing.py"
