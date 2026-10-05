@@ -2,9 +2,11 @@
 
 Green suite covering model invariants, serializer round-trips, and engine
 verdict semantics (PASS, ENVIRONMENT_LIMITED, FAIL paths) with headless
-injected fakes (FakeLauncher, FakeClient, ManualClock); no real subprocesses.
+ injected fakes (FakeLauncher, FakeClient, ManualClock); no real subprocesses.
 """
 
+# CHANGELOG:
+# - Phase 9 Sprint 1 Task 2: Created lifecycle engine unit suite.
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping

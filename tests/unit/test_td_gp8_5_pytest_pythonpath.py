@@ -1,5 +1,7 @@
 """TD-GP8-5 regression: pytest pythonpath configuration (red phase)."""
 
+# CHANGELOG:
+# - Phase 9 Sprint 1 Task 5: Created TD-GP8-5 pythonpath regression tests.
 from __future__ import annotations
 
 import ast

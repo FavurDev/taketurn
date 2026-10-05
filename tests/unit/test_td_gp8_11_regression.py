@@ -1,8 +1,10 @@
 """TD-GP8-11 regression suite (Phase 9 Sprint 1 Task 6, TDD red phase).
 
-TEST 1..7 per pseudocode TDD Test Structure. Headless, stdlib-only.
+ TEST 1..7 per pseudocode TDD Test Structure. Headless, stdlib-only.
 """
 
+# CHANGELOG:
+# - Phase 9 Sprint 1 Task 6: Created TD-GP8-11 regression suite.
 from __future__ import annotations
 
 import ast

@@ -1,5 +1,7 @@
 """Unit tests for lifecycle_spec constants (UT-9.1.x)."""
 
+# CHANGELOG:
+# - Phase 9 Sprint 1 Task 1: Created lifecycle spec unit tests.
 import ast
 import os
 from pathlib import Path

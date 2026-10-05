@@ -2,9 +2,11 @@
 
 Drives the LIVE fixtures through the real TTIC listener + InstrumentService
 and asserts invalid add args yield normalized JSON-RPC -32602 with the
-binding staying alive. Currently RED: fixtures crash/misbehave on invalid args.
+ binding staying alive. Currently RED: fixtures crash/misbehave on invalid args.
 """
 
+# CHANGELOG:
+# - Phase 9 Sprint 1 Task 3: Created fixture error-alignment red tests.
 from __future__ import annotations
 
 import asyncio

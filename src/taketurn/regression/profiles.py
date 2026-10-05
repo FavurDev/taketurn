@@ -1,5 +1,7 @@
 """Fixture profile environment switch (Phase 9 Sprint 1 Task 8, ADR-904)."""
 
+# CHANGELOG:
+# - Phase 9 Sprint 1 Task 8: Created fixture profile environment switch.
 from __future__ import annotations
 
 import os

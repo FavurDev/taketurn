@@ -1,7 +1,10 @@
 """Red-phase TDD suite for isolation scan (Phase 9 Sprint 1 Task 4).
 
-Tests ONLY — production module taketurn.regression.isolation does not exist yet.
+ Tests ONLY — production module taketurn.regression.isolation does not exist yet.
 """
+
+# CHANGELOG:
+# - Phase 9 Sprint 1 Task 4: Created isolation scan red-phase suite.
 from __future__ import annotations
 
 import os

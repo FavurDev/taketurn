@@ -3,9 +3,11 @@
 Drives the frozen Task 2 run_lifecycle engine over the Task 1 LIFECYCLE_ROWS
 spec via the planned tests/contract/lifecycle_harness.py adapter surface.
 lifecycle_harness.py does NOT exist yet, so this module fails on import
-(import-red) until Step 3 creates it.
+ (import-red) until Step 3 creates it.
 """
 
+# CHANGELOG:
+# - Phase 9 Sprint 1 Task 3: Created 7-row lifecycle contract matrix suite.
 from __future__ import annotations
 
 import asyncio

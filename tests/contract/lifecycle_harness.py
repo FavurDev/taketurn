@@ -8,6 +8,8 @@ Public surface (shared with Task 4 — keep stable and documented):
     HarnessFixtureSession, run_row.
 """
 
+# CHANGELOG:
+# - Phase 9 Sprint 1 Task 3: Created sync/async lifecycle matrix harness.
 from __future__ import annotations
 
 import asyncio

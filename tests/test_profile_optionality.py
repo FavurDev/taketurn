@@ -1,5 +1,7 @@
 """Profile optionality red-phase tests (Phase 9 Sprint 1 Task 8)."""
 
+# CHANGELOG:
+# - Phase 9 Sprint 1 Task 8: Created profile optionality tests.
 from __future__ import annotations
 
 import os

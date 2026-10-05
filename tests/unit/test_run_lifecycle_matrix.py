@@ -2,9 +2,11 @@
 
 Green-phase suite covering stdout shape, verdict vocabulary, and exit-code
 semantics with an injected fake matrix.
-Headless, deterministic, no fixtures, no subprocesses, no nested pytest.
+ Headless, deterministic, no fixtures, no subprocesses, no nested pytest.
 """
 
+# CHANGELOG:
+# - Phase 9 Sprint 1 Task 10: Created lifecycle-matrix runner regression tests.
 from __future__ import annotations
 
 import io

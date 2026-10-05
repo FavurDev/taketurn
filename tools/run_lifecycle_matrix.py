@@ -1,8 +1,10 @@
 """Headless lifecycle-matrix stdout runner (Phase 9 Sprint 1 Task 10).
 
-Runs the 7-row TTIC lifecycle matrix and prints one summary line per row.
+ Runs the 7-row TTIC lifecycle matrix and prints one summary line per row.
 """
 
+# CHANGELOG:
+# - Phase 9 Sprint 1 Task 10: Created headless lifecycle-matrix stdout runner.
 from __future__ import annotations
 
 import argparse

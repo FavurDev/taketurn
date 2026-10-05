@@ -1,5 +1,7 @@
 """LifecycleRow table spec — Phase 9 Sprint 1 Task 1 (ADR-901/902/904)."""
 
+# CHANGELOG:
+# - Phase 9 Sprint 1 Task 1: Created 7-row LIFECYCLE_ROWS table spec.
 from __future__ import annotations
 
 from collections.abc import Mapping

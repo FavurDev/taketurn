@@ -1,5 +1,7 @@
 """TD-GP8-6 regression: listener warning logging on error paths (red phase)."""
 
+# CHANGELOG:
+# - Phase 9 Sprint 1 Task 5: Created TD-GP8-6 listener logging regression tests.
 from __future__ import annotations
 
 import asyncio

@@ -1,5 +1,7 @@
 """Standalone reference TTIC client fixture (stdlib + websockets only)."""
 
+# CHANGELOG:
+# - Phase 9 Sprint 1 Task 3: Fixed fixture invalid-args handling to return -32602.
 from __future__ import annotations
 
 import asyncio
