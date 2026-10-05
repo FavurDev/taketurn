@@ -1,0 +1,22 @@
+"""LifecycleRow table spec — Phase 9 Sprint 1 Task 1 (ADR-901/902/904)."""
+
+EXPECTED_ERROR_CODE_INVALID_PARAMS: int = -32602
+EXPECTED_ERROR_CODE_UNKNOWN_TOOL: int = -32601
+ERROR_CODE_OVERRIDES: dict[str, int] = {}
+LANGUAGES: tuple[str, ...] = ("csharp", "cpp", "python", "typescript", "java", "go", "rust")
+TAKETURN_FIXTURE_PROFILE: str = "TAKETURN_FIXTURE_PROFILE"
+PROFILE_BASELINE: str = "baseline"
+PROFILE_NONE: str = "none"
+DEFAULT_PROFILE: str = "baseline"
+START_TIMEOUT_S: float = 15.0
+READY_TIMEOUT_S: float = 10.0
+CALL_TIMEOUT_S: float = 10.0
+LIFECYCLE_ROWS: tuple[dict[str, object], ...] = (
+    {"language": "csharp", "fixture_dir": "fixtures/ttic/csharp", "launch": ("dotnet", "run", "--project", "fixtures/ttic/csharp"), "toolchain": "dotnet", "valid_tool": "add", "valid_args": {"a": 2, "b": 3}, "invalid_tool": "add", "invalid_args": {"a": "x"}, "expected_error_code": -32602},
+    {"language": "cpp", "fixture_dir": "fixtures/ttic/cpp", "launch": ("python", "fixtures/ttic/cpp/run.py"), "toolchain": "cmake", "valid_tool": "add", "valid_args": {"a": 2, "b": 3}, "invalid_tool": "add", "invalid_args": {"a": "x"}, "expected_error_code": -32602},
+    {"language": "python", "fixture_dir": "fixtures/ttic/python", "launch": ("python", "fixtures/ttic/python/app.py"), "toolchain": "python", "valid_tool": "add", "valid_args": {"a": 2, "b": 3}, "invalid_tool": "add", "invalid_args": {"a": "x"}, "expected_error_code": -32602},
+    {"language": "typescript", "fixture_dir": "fixtures/ttic/typescript", "launch": ("node", "fixtures/ttic/typescript/app.js"), "toolchain": "node", "valid_tool": "add", "valid_args": {"a": 2, "b": 3}, "invalid_tool": "add", "invalid_args": {"a": "x"}, "expected_error_code": -32602},
+    {"language": "java", "fixture_dir": "fixtures/ttic/java", "launch": ("java", "-jar", "fixtures/ttic/java/app.jar"), "toolchain": "javac", "valid_tool": "add", "valid_args": {"a": 2, "b": 3}, "invalid_tool": "add", "invalid_args": {"a": "x"}, "expected_error_code": -32602},
+    {"language": "go", "fixture_dir": "fixtures/ttic/go", "launch": ("go", "run", "./fixtures/ttic/go"), "toolchain": "go", "valid_tool": "add", "valid_args": {"a": 2, "b": 3}, "invalid_tool": "add", "invalid_args": {"a": "x"}, "expected_error_code": -32602},
+    {"language": "rust", "fixture_dir": "fixtures/ttic/rust", "launch": ("cargo", "run", "--manifest-path", "fixtures/ttic/rust/Cargo.toml"), "toolchain": "cargo", "valid_tool": "add", "valid_args": {"a": 2, "b": 3}, "invalid_tool": "add", "invalid_args": {"a": "x"}, "expected_error_code": -32602},
+)
