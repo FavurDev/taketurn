@@ -225,3 +225,5 @@ reports/qa-critic-probe.xml
 
 # CMake-generated C++ fixture build output (HIGH-001: never commit build trees)
 fixtures/ttic/cpp/build/
+# Stray failure-evidence JSON emitted at repo root by regression tests
+failure_evidence_*.json

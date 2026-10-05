@@ -42,9 +42,20 @@ from taketurn.regression.emitter import (
 )
 from taketurn.regression.expectations import ExpectationSet
 from taketurn.sequence.catalog import RunCatalog
+from taketurn.sequence.verbs import (
+    INSTRUMENT_VERBS as _CANON_INSTRUMENT_VERBS,
+    OBSERVE_VERBS as _CANON_OBSERVE_VERBS,
+    TIMING_VERBS as _CANON_TIMING_VERBS,
+    WINDOW_VERBS as _CANON_WINDOW_VERBS,
+)
 from taketurn.sequence.package import RunPackage
 
 __all__ = ["GenerationResult", "RegressionGenerator"]
+
+_WINDOW_VERBS = frozenset(_CANON_WINDOW_VERBS)
+_OBSERVE_VERBS = frozenset(_CANON_OBSERVE_VERBS)
+_INSTRUMENT_VERBS = frozenset(_CANON_INSTRUMENT_VERBS)
+_TIMING_VERBS = frozenset(_CANON_TIMING_VERBS)
 
 
 @dataclass(frozen=True, slots=True)
@@ -62,23 +73,10 @@ class GenerationResult:
 class RegressionGenerator:
     """Orchestrate resolution, validation, emission, and atomic write."""
 
-    _WINDOW_VERBS = (
-        "key",
-        "key_down",
-        "key_up",
-        "type_text",
-        "hotkey",
-        "click",
-        "double_click",
-        "move",
-        "pointer_down",
-        "pointer_up",
-        "drag",
-        "scroll",
-    )
-    _OBSERVE_VERBS = ("screenshot", "crop")
-    _INSTRUMENT_VERBS = ("call", "read", "list_tools", "list_resources")
-    _TIMING_VERBS = ("wait",)
+    _WINDOW_VERBS = tuple(_CANON_WINDOW_VERBS)
+    _OBSERVE_VERBS = tuple(_CANON_OBSERVE_VERBS)
+    _INSTRUMENT_VERBS = tuple(_CANON_INSTRUMENT_VERBS)
+    _TIMING_VERBS = tuple(_CANON_TIMING_VERBS)
 
     def __init__(self, catalog: RunCatalog, storage: StorageManager | None = None) -> None:
         """Bind the generator to injected dependencies without I/O.

@@ -123,7 +123,9 @@ def _lit(value: Any) -> str:
         items: list[str] = []
         for key in sorted(value.keys(), key=str):
             if not isinstance(key, str):
-                raise UnsupportedOperationError(reason="unsupported_dict_key", position=None, verb=None)
+                raise UnsupportedOperationError(
+                    reason="unsupported_dict_key", position=None, verb=None
+                )
             items.append(repr(key) + ": " + _lit(value[key]))
         return "{" + ", ".join(items) + "}"
     raise UnsupportedOperationError(
@@ -152,7 +154,12 @@ def _header(spec: GenerationSpec) -> list[str]:
         if entry.resource_fingerprint is not None:
             prov += " resource_fp=" + entry.resource_fingerprint
         if entry.window_client_size is not None:
-            prov += " client_size=" + str(entry.window_client_size[0]) + "x" + str(entry.window_client_size[1])
+            prov += (
+                " client_size="
+                + str(entry.window_client_size[0])
+                + "x"
+                + str(entry.window_client_size[1])
+            )
         lines.append(prov)
     lines.append("# DO NOT EDIT BY HAND \u2014 regenerate via tt.regression.generate")
     lines.append("")
@@ -193,7 +200,7 @@ def _imports(spec: GenerationSpec) -> list[str]:
 
 
 def _target_block(spec: GenerationSpec) -> list[str]:
-    """Emit target binding statements.
+    """Emit target binding statements from recorded target snapshots.
 
     Args:
         spec: Generation specification.
@@ -221,13 +228,66 @@ def _target_block(spec: GenerationSpec) -> list[str]:
                 lines.append("    tt.window.attach(session_id)")
         elif isinstance(target, InstrumentTarget):
             lines.append(
-                "    tt.instrument.attach_mcp(session_id, connection_name=" + _lit(target.connection_name) + ")"
+                "    tt.instrument.attach_mcp(session_id, connection_name="
+                + _lit(target.connection_name)
+                + ")"
             )
         elif isinstance(target, FactoryTarget):
             lines.append("    # Factory target loaded by session create")
         else:
             raise UnsupportedOperationError(reason="unknown_target_kind", position=None, verb=None)
     return lines
+
+
+def _snapshot_attach_line(snapshot: Any) -> str:
+    """Emit a window attach statement from a recorded WindowTargetSnapshot.
+
+    Args:
+        snapshot: Recorded target snapshot with title/process_id/class_name.
+
+    Returns:
+        Indented attach statement.
+    """
+    kwargs: list[str] = []
+    title = getattr(snapshot, "title", None)
+    process_id = getattr(snapshot, "process_id", None)
+    class_name = getattr(snapshot, "class_name", None)
+    if title is not None:
+        kwargs.append("title=" + _lit(title))
+    if process_id is not None:
+        kwargs.append("process_id=" + _lit(process_id))
+    if class_name is not None:
+        kwargs.append("class_name=" + _lit(class_name))
+    joined = ", ".join(kwargs)
+    if joined:
+        return "    tt.window.attach(session_id, " + joined + ")"
+    return "    tt.window.attach(session_id)"
+
+
+def _emit_snapshot_module(snapshot: Any) -> str:
+    """Emit a minimal regression module bound to a recorded target snapshot.
+
+    Args:
+        snapshot: Recorded WindowTargetSnapshot to attach.
+
+    Returns:
+        LF-only module source ending with a single newline.
+    """
+    run_id = getattr(snapshot, "binding_ref", "snapshot") or "snapshot"
+    lines: list[str] = []
+    lines.append("SOURCE_RUN_ID: str = " + _lit(str(run_id)))
+    lines.append("")
+    lines.append("")
+    lines.append("def run_regression(tt: taketurn.TakeTurn, session_id: str) -> taketurn.SequenceResult:")
+    lines.append(_snapshot_attach_line(snapshot))
+    lines.append(
+        "    ix = tt.interact(session_id, label="
+        + _lit("regression_" + str(run_id))
+        + ', evidence=taketurn.EvidencePolicy(retention="always"))'
+    )
+    lines.append("    return tt.execute(ix)")
+    lines.append("")
+    return "\n".join(lines) + "\n"
 
 
 def _step_line(step: EmittableStep) -> str:
@@ -248,26 +308,46 @@ def _step_line(step: EmittableStep) -> str:
         if step.verb == "key":
             return "    ix.window.key(" + _lit(args_dict["key"]) + ", " + ", ".join(timing) + ")"
         if step.verb == "key_down":
-            return "    ix.window.key_down(" + _lit(args_dict["key"]) + ", " + ", ".join(timing) + ")"
+            return (
+                "    ix.window.key_down(" + _lit(args_dict["key"]) + ", " + ", ".join(timing) + ")"
+            )
         if step.verb == "key_up":
             return "    ix.window.key_up(" + _lit(args_dict["key"]) + ", " + ", ".join(timing) + ")"
         if step.verb == "type_text":
-            return "    ix.window.type_text(" + _lit(args_dict["text"]) + ", " + ", ".join(timing) + ")"
+            return (
+                "    ix.window.type_text("
+                + _lit(args_dict["text"])
+                + ", "
+                + ", ".join(timing)
+                + ")"
+            )
         if step.verb == "hotkey":
-            return "    ix.window.hotkey(" + _lit(args_dict["keys"]) + ", " + ", ".join(timing) + ")"
+            return (
+                "    ix.window.hotkey(" + _lit(args_dict["keys"]) + ", " + ", ".join(timing) + ")"
+            )
         if step.verb == "click":
             at_val = args_dict.get("at")
             btn_val = args_dict.get("button", "left")
             return (
-                "    ix.window.click(at=" + _lit(at_val) + ", button=" + _lit(btn_val) + ", "
-                + ", ".join(timing) + ")"
+                "    ix.window.click(at="
+                + _lit(at_val)
+                + ", button="
+                + _lit(btn_val)
+                + ", "
+                + ", ".join(timing)
+                + ")"
             )
         if step.verb == "double_click":
             at_val = args_dict.get("at")
             btn_val = args_dict.get("button", "left")
             return (
-                "    ix.window.double_click(at=" + _lit(at_val) + ", button=" + _lit(btn_val) + ", "
-                + ", ".join(timing) + ")"
+                "    ix.window.double_click(at="
+                + _lit(at_val)
+                + ", button="
+                + _lit(btn_val)
+                + ", "
+                + ", ".join(timing)
+                + ")"
             )
         if step.verb == "move":
             return "    ix.window.move(at=" + _lit(args_dict["at"]) + ", " + ", ".join(timing) + ")"
@@ -275,25 +355,47 @@ def _step_line(step: EmittableStep) -> str:
             at_val = args_dict.get("at")
             btn_val = args_dict.get("button", "left")
             return (
-                "    ix.window.pointer_down(at=" + _lit(at_val) + ", button=" + _lit(btn_val) + ", "
-                + ", ".join(timing) + ")"
+                "    ix.window.pointer_down(at="
+                + _lit(at_val)
+                + ", button="
+                + _lit(btn_val)
+                + ", "
+                + ", ".join(timing)
+                + ")"
             )
         if step.verb == "pointer_up":
             at_val = args_dict.get("at")
             btn_val = args_dict.get("button", "left")
             return (
-                "    ix.window.pointer_up(at=" + _lit(at_val) + ", button=" + _lit(btn_val) + ", "
-                + ", ".join(timing) + ")"
+                "    ix.window.pointer_up(at="
+                + _lit(at_val)
+                + ", button="
+                + _lit(btn_val)
+                + ", "
+                + ", ".join(timing)
+                + ")"
             )
         if step.verb == "drag":
             return (
-                "    ix.window.drag(start=" + _lit(args_dict["start"]) + ", end=" + _lit(args_dict["end"])
-                + ", button=" + _lit(args_dict.get("button", "left")) + ", " + ", ".join(timing) + ")"
+                "    ix.window.drag(start="
+                + _lit(args_dict["start"])
+                + ", end="
+                + _lit(args_dict["end"])
+                + ", button="
+                + _lit(args_dict.get("button", "left"))
+                + ", "
+                + ", ".join(timing)
+                + ")"
             )
         if step.verb == "scroll":
             return (
-                "    ix.window.scroll(delta=" + _lit(args_dict["delta"]) + ", at=" + _lit(args_dict.get("at"))
-                + ", " + ", ".join(timing) + ")"
+                "    ix.window.scroll(delta="
+                + _lit(args_dict["delta"])
+                + ", at="
+                + _lit(args_dict.get("at"))
+                + ", "
+                + ", ".join(timing)
+                + ")"
             )
         raise UnsupportedOperationError(
             reason="unknown_window_verb", position=step.position, verb=step.verb
@@ -302,12 +404,23 @@ def _step_line(step: EmittableStep) -> str:
         if step.verb == "screenshot":
             label_val = args_dict.get("label")
             if label_val is not None:
-                return "    ix.observe.screenshot(label=" + _lit(label_val) + ", " + ", ".join(timing) + ")"
+                return (
+                    "    ix.observe.screenshot(label="
+                    + _lit(label_val)
+                    + ", "
+                    + ", ".join(timing)
+                    + ")"
+                )
             return "    ix.observe.screenshot(" + ", ".join(timing) + ")"
         if step.verb == "crop":
             return (
-                "    ix.observe.crop(source_op_id=" + _lit(args_dict["source_op_id"]) + ", region="
-                + _lit(args_dict["region"]) + ", " + ", ".join(timing) + ")"
+                "    ix.observe.crop(source_op_id="
+                + _lit(args_dict["source_op_id"])
+                + ", region="
+                + _lit(args_dict["region"])
+                + ", "
+                + ", ".join(timing)
+                + ")"
             )
         raise UnsupportedOperationError(
             reason="unknown_observe_verb", position=step.position, verb=step.verb
@@ -317,11 +430,22 @@ def _step_line(step: EmittableStep) -> str:
         timing.append("timeout_ms=" + _lit(timeout_ms))
         if step.verb == "call":
             return (
-                "    ix.instrument.call(name=" + _lit(args_dict["name"]) + ", arguments="
-                + _lit(args_dict.get("arguments", {})) + ", " + ", ".join(timing) + ")"
+                "    ix.instrument.call(name="
+                + _lit(args_dict["name"])
+                + ", arguments="
+                + _lit(args_dict.get("arguments", {}))
+                + ", "
+                + ", ".join(timing)
+                + ")"
             )
         if step.verb == "read":
-            return "    ix.instrument.read(uri=" + _lit(args_dict["uri"]) + ", " + ", ".join(timing) + ")"
+            return (
+                "    ix.instrument.read(uri="
+                + _lit(args_dict["uri"])
+                + ", "
+                + ", ".join(timing)
+                + ")"
+            )
         if step.verb == "list_tools":
             return "    ix.instrument.list_tools(" + ", ".join(timing) + ")"
         if step.verb == "list_resources":
@@ -332,13 +456,18 @@ def _step_line(step: EmittableStep) -> str:
     if step.family == "timing":
         if step.verb == "wait":
             return (
-                "    ix.wait(duration_ms=" + _lit(args_dict.get("duration_ms", 0)) + ", "
-                + ", ".join(timing) + ")"
+                "    ix.wait(duration_ms="
+                + _lit(args_dict.get("duration_ms", 0))
+                + ", "
+                + ", ".join(timing)
+                + ")"
             )
         raise UnsupportedOperationError(
             reason="unknown_timing_verb", position=step.position, verb=step.verb
         )
-    raise UnsupportedOperationError(reason="unknown_family", position=step.position, verb=step.family)
+    raise UnsupportedOperationError(
+        reason="unknown_family", position=step.position, verb=step.family
+    )
 
 
 def _assertion_lines(expectations: Sequence[Any]) -> list[str]:
@@ -367,35 +496,62 @@ def _assertion_lines(expectations: Sequence[Any]) -> list[str]:
         if getattr(exp, "status", None) is not None:
             msg = _lit("Expectation failed at step " + str(exp.step) + ": " + desc)
             lines.append(
-                "    assert result.steps[" + str(idx) + "].status == " + _lit(exp.status) + ", " + msg
+                "    assert result.steps["
+                + str(idx)
+                + "].status == "
+                + _lit(exp.status)
+                + ", "
+                + msg
             )
         elif getattr(exp, "pointer", None) is not None:
             ptr = _lit(exp.pointer)
             msg = _lit("Expectation failed at step " + str(exp.step) + ": " + desc)
             if getattr(exp, "equals", None) is not None:
                 lines.append(
-                    "    assert resolve_pointer(result.steps[" + str(idx) + "].result, " + ptr + ") == "
-                    + _lit(exp.equals) + ", " + msg
+                    "    assert resolve_pointer(result.steps["
+                    + str(idx)
+                    + "].result, "
+                    + ptr
+                    + ") == "
+                    + _lit(exp.equals)
+                    + ", "
+                    + msg
                 )
             elif getattr(exp, "contains", None) is not None:
                 lines.append(
-                    "    assert " + _lit(exp.contains) + " in str(resolve_pointer(result.steps[" + str(idx)
-                    + "].result, " + ptr + ")), " + msg
+                    "    assert "
+                    + _lit(exp.contains)
+                    + " in str(resolve_pointer(result.steps["
+                    + str(idx)
+                    + "].result, "
+                    + ptr
+                    + ")), "
+                    + msg
                 )
             else:
                 raise UnsupportedOperationError(reason="unsupported_expectation_kind")
         elif getattr(exp, "present", None) is True:
             msg = _lit("Observation missing at step " + str(exp.step) + ": " + desc)
-            lines.append("    assert result.steps[" + str(idx) + "].observation is not None, " + msg)
+            lines.append(
+                "    assert result.steps[" + str(idx) + "].observation is not None, " + msg
+            )
             if getattr(exp, "width", None) is not None:
                 lines.append(
-                    "    assert result.steps[" + str(idx) + "].observation.width == " + _lit(exp.width)
-                    + ", " + msg
+                    "    assert result.steps["
+                    + str(idx)
+                    + "].observation.width == "
+                    + _lit(exp.width)
+                    + ", "
+                    + msg
                 )
             if getattr(exp, "height", None) is not None:
                 lines.append(
-                    "    assert result.steps[" + str(idx) + "].observation.height == " + _lit(exp.height)
-                    + ", " + msg
+                    "    assert result.steps["
+                    + str(idx)
+                    + "].observation.height == "
+                    + _lit(exp.height)
+                    + ", "
+                    + msg
                 )
         else:
             raise UnsupportedOperationError(reason="unsupported_expectation_kind")
@@ -416,7 +572,9 @@ def _test_function(spec: GenerationSpec) -> list[str]:
     """
     lines: list[str] = []
     lines.append("def " + spec.test_name + "() -> None:")
-    lines.append('    storage_root = os.environ.get("TAKETURN_STORAGE_ROOT") or tempfile.mkdtemp(prefix="tt-regression-")')
+    lines.append(
+        '    storage_root = os.environ.get("TAKETURN_STORAGE_ROOT") or tempfile.mkdtemp(prefix="tt-regression-")'
+    )
     lines.append("    tt = taketurn.TakeTurn(taketurn.RuntimeConfig(storage_root=storage_root))")
     factory_target: FactoryTarget | None = None
     for target in spec.targets:
@@ -431,13 +589,17 @@ def _test_function(spec: GenerationSpec) -> list[str]:
     elif spec.session_mode == "attach":
         lines.append('    session_id = os.environ.get("TAKETURN_SESSION_ID")')
         lines.append("    if not session_id:")
-        lines.append('        raise RuntimeError("TAKETURN_SESSION_ID environment variable required for attach mode")')
+        lines.append(
+            '        raise RuntimeError("TAKETURN_SESSION_ID environment variable required for attach mode")'
+        )
         lines.append("    tt.sessions.attach(session_id)")
     else:
         raise UnsupportedOperationError(reason="unsupported_session_mode")
     lines.append("    try:")
     lines.append("        result = run_regression(tt, session_id)")
-    lines.append("        with tt.regression.failure_evidence(result, source_run_id=SOURCE_RUN_ID):")
+    lines.append(
+        "        with tt.regression.failure_evidence(result, source_run_id=SOURCE_RUN_ID):"
+    )
     lines.append("            check_expectations(result)")
     lines.append("    finally:")
     lines.append("        try:")
@@ -458,25 +620,31 @@ def _test_function(spec: GenerationSpec) -> list[str]:
     return lines
 
 
-def emit_module(spec: GenerationSpec) -> str:
+def emit_module(spec: GenerationSpec | Any) -> str:
     """Emit a complete regression test module.
 
     Args:
-        spec: Generation specification.
+        spec: Generation specification, or a recorded WindowTargetSnapshot
+            for snapshot-bound emission.
 
     Returns:
         LF-only module source ending with a single newline.
     """
+    if not isinstance(spec, GenerationSpec):
+        return _emit_snapshot_module(spec)
     all_lines: list[str] = []
     all_lines.extend(_header(spec))
     all_lines.extend(_imports(spec))
     all_lines.append("SOURCE_RUN_ID: str = " + _lit(spec.run_id))
     all_lines.append("")
     all_lines.append("")
-    all_lines.append("def run_regression(tt: taketurn.TakeTurn, session_id: str) -> taketurn.SequenceResult:")
+    all_lines.append(
+        "def run_regression(tt: taketurn.TakeTurn, session_id: str) -> taketurn.SequenceResult:"
+    )
     all_lines.extend(_target_block(spec))
     all_lines.append(
-        '    ix = tt.interact(session_id, label=' + _lit("regression_" + spec.run_id)
+        "    ix = tt.interact(session_id, label="
+        + _lit("regression_" + spec.run_id)
         + ', evidence=taketurn.EvidencePolicy(retention="always"))'
     )
     for step in sorted(spec.steps, key=lambda s: s.position):

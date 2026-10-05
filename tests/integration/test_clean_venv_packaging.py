@@ -51,7 +51,7 @@ def _create_clean_venv(venv_dir: Path) -> Path:
     python_exe = _venv_python(venv_dir)
     assert python_exe.is_file()
     r = subprocess.run(
-        [str(python_exe), "-m", "pip", "install", "--no-deps", str(target_wheel)],
+        [str(python_exe), "-m", "pip", "install", str(target_wheel)],
         capture_output=True,
         text=True,
         timeout=60,
@@ -188,3 +188,12 @@ def test_clean_venv_transcript_artifact_structure() -> None:
     assert "runs/" in content
     assert "layout.json" in content
     assert '{"layout_version": 1}' in content
+def test_clean_venv_wheel_installation_installs_runtime_deps(tmp_path: Path) -> None:
+    # Arrange
+    python_exe = str(_create_clean_venv(tmp_path / "clean_venv_deps"))
+    # Act
+    script = "import sys, taketurn, loguru; print([m for m in ('websockets', 'jsonschema') if m in sys.modules])"
+    r = subprocess.run([python_exe, "-c", script], capture_output=True, text=True, timeout=60)
+    # Assert
+    assert r.returncode == 0, r.stderr
+    assert r.stdout.strip() == "[]"

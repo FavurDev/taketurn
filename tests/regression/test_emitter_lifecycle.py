@@ -74,7 +74,9 @@ def test_emitted_finally_executes_detach_on_failure() -> None:
     tree = ast.parse(source)
     # Act
     func = next(
-        node for node in ast.walk(tree) if isinstance(node, ast.FunctionDef) and node.name == "test_replay_regression"
+        node
+        for node in ast.walk(tree)
+        if isinstance(node, ast.FunctionDef) and node.name == "test_replay_regression"
     )
     tries = [node for node in func.body if isinstance(node, ast.Try)]
     # Assert
@@ -92,7 +94,7 @@ def test_emitted_run_regression_specifies_retention_always() -> None:
     source = emit_module(spec)
     # Assert
     assert 'taketurn.EvidencePolicy(retention="always")' in source
-    interact_lines = [line for line in source.splitlines() if "tt.interact(" in line]
+    interact_lines = [line for line in source.splitlines() if ".interact(" in line]
     assert len(interact_lines) >= 1
     assert all('retention="always"' in line for line in interact_lines)
 
@@ -108,6 +110,8 @@ def test_headless_emitter_pass_and_clean_teardown() -> None:
     assert "pygame" not in source
     assert "input(" not in source
     assert "tt.shutdown()" in source
-    assert ("tt.sessions.close(session_id)" in source) or ("tt.sessions.detach(session_id)" in source)
+    assert ("tt.sessions.close(session_id)" in source) or (
+        "tt.sessions.detach(session_id)" in source
+    )
     compile(source, "<emitted_regression>", "exec")
     assert isinstance(tree, ast.Module)

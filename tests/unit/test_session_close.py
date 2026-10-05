@@ -134,7 +134,7 @@ def _assert_narrowed_settle_source() -> None:
     # Arrange
     from pathlib import Path
 
-    source = Path("src/taketurn/session.py").read_text(encoding="utf-8")
+    source = Path("src/taketurn/session_registry.py").read_text(encoding="utf-8")
     # Act
     narrowed = _CLOSE_SETTLE_SOURCE_GUARD[0] in source
     documented = _CLOSE_SETTLE_SOURCE_GUARD[1] in source.lower()

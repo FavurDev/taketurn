@@ -67,9 +67,9 @@ def test_facade_absent_namespaces_raise_attribute_error(tmp_path: Path) -> None:
     # (InstrumentFacade), so it is excluded from the absent list (additive only).
     # Phase 6 Sprint 1 Task 3: 'sessions' is now a real namespace (SessionsFacade,
     # ADR-610), so it is excluded from the absent list (additive only).
-    absent_namespaces = [
-        "regression",
-    ]
+    # Gauntlet 2431d1eb R7: 'regression' is now a real namespace
+    # (RegressionFacade), so it is excluded from the absent list (additive only).
+    absent_namespaces: list[str] = []
     # Act & Assert
     for attr_name in absent_namespaces:
         with pytest.raises(AttributeError):
@@ -93,6 +93,8 @@ def test_facade_all_export_consistency() -> None:
     # Phase 7 Sprint 1 Task 1: 'ShutdownReport' added (ADR-707, additive only).
     # Gauntlet 76a9ac9f: 'SessionAction' and 'SessionHandle' added (additive only).
     # Phase 7 Sprint 3 Task 3: 'ReplayComparison' and 'StepDifference' added to facade __all__
+    # Gauntlet 2431d1eb R7: 'RunsFacade' and 'RegressionFacade' added to facade __all__
+    # (additive only — all pre-existing expected names retained).
     expected_exports = {
         "SessionAction",
         "SessionHandle",
@@ -102,6 +104,8 @@ def test_facade_all_export_consistency() -> None:
         "ObserveFacade",
         "InstrumentFacade",
         "SessionsFacade",
+        "RunsFacade",
+        "RegressionFacade",
         "TticListenerHandle",
         "__version__",
         "RuntimeConfig",
@@ -179,7 +183,7 @@ def test_facade_version_exposed() -> None:
         import importlib
 
         importlib.reload(taketurn)
-        assert taketurn.__version__ == "0.1.0"
+        assert taketurn.__version__ == "0.0.1"
 
 
 def test_facade_explicit_config_injection(tmp_path: Path) -> None:

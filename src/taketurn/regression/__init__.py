@@ -13,7 +13,6 @@ public expectation/target types and resolve_pointer under a minimal
 from __future__ import annotations
 
 import importlib.util
-import logging
 import re
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -21,7 +20,7 @@ from pathlib import Path
 from types import ModuleType
 from typing import TYPE_CHECKING, Any, Literal, cast
 
-from taketurn._logging import REDACTION_MASK
+from taketurn._logging import REDACTION_MASK, get_logger
 from taketurn.artifacts import StorageManager
 from taketurn.regression.emitter import FactoryTarget, InstrumentTarget, TargetSpec, WindowTarget
 from taketurn.regression.expectations import (
@@ -32,7 +31,6 @@ from taketurn.regression.expectations import (
     StructuredFieldExpectation,
     resolve_pointer,
 )
-from taketurn.regression.failures import FailureEvidenceRecorder, FailureSummary
 from taketurn.regression.generator import GenerationResult, RegressionGenerator
 from taketurn.sequence.catalog import RunCatalog
 from taketurn.sequence.package import RunPackage
@@ -40,8 +38,7 @@ from taketurn.sequence.results import SequenceResult
 
 if TYPE_CHECKING:
     from taketurn import TakeTurn
-
-_logger = logging.getLogger(__name__)
+    from taketurn.regression.failures import FailureEvidenceRecorder, FailureSummary
 
 # General secret shape the shared redactor does not cover: a credential
 # value following the word "password" in free text (e.g. exception messages).
@@ -79,6 +76,8 @@ def failure_evidence(
         ValueError: If session_id is empty or whitespace.
         BaseException: Re-raises the original with-body exception unmodified.
     """
+    from taketurn.regression.failures import FailureEvidenceRecorder, FailureSummary
+
     recorder = FailureEvidenceRecorder(storage)
     recorder.attach(session_id=session_id, source_run_id=source_run_id, run_id=run_id)
     try:
@@ -108,7 +107,7 @@ def failure_evidence(
         try:
             recorder.write_evidence(resolved_dest, failure_summary)
         except Exception as write_err:  # noqa: BLE001 - write failure must never mask the original
-            _logger.warning("writing failure evidence failed: %s", write_err)
+            get_logger().warning("writing failure evidence failed: %s", write_err)
         raise
     finally:
         recorder.detach()

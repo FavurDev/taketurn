@@ -8,6 +8,18 @@ version = "0.0.1"
 description = "Programmatic interaction, observation, and instrumentation for running applications."
 readme = "README.md"
 license = "MIT"
+license-files = ["LICENSE"]
+authors = [{name = "TakeTurn Contributors", email = "dev@taketurn.io"}]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: Microsoft :: Windows",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Software Development :: Testing",
+    "Typing :: Typed",
+]
 requires-python = ">=3.13"
 
 dependencies = [
@@ -28,6 +40,7 @@ ttic = [
 
 [tool.poetry]
 packages = [{include = "taketurn", from = "src"}]
+include = ["LICENSE"]
 
 [tool.poetry.dependencies]
 python = "^3.13"

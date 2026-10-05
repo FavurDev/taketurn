@@ -23,6 +23,7 @@ from typing import TYPE_CHECKING, Any
 
 from taketurn.errors import InvalidOperationError
 from taketurn.sequence.model import JsonValue, Operation
+from taketurn.sequence.verbs import WINDOW_VERB_SCHEMAS as _WINDOW_VERB_SCHEMAS
 
 if TYPE_CHECKING:
     from taketurn.instrument.service import InstrumentService
@@ -40,23 +41,6 @@ _DEFAULT_INSTRUMENT_TIMEOUT_MS = 5000
 # validating in the model (insufficient — raw Operations can bypass
 # __post_init__) or in the executor (too late — wrong layer).
 # Each entry maps verb -> (required args, optional args) with expected types.
-_WINDOW_VERB_SCHEMAS: dict[str, tuple[dict[str, type], dict[str, type]]] = {
-    "key": ({"key": str}, {}),
-    "key_down": ({"key": str}, {}),
-    "key_up": ({"key": str}, {}),
-    "type_text": ({"text": str}, {}),
-    "hotkey": ({"keys": list}, {}),
-    "click": ({}, {"x": int, "y": int, "button": str}),
-    "double_click": ({}, {"x": int, "y": int, "button": str}),
-    "move": ({"x": int, "y": int}, {}),
-    "pointer_down": ({}, {"x": int, "y": int, "button": str}),
-    "pointer_up": ({}, {"x": int, "y": int, "button": str}),
-    "drag": (
-        {"start_x": int, "start_y": int, "end_x": int, "end_y": int},
-        {"button": str},
-    ),
-    "scroll": ({"delta": int}, {"x": int, "y": int}),
-}
 
 
 def _window_arg_matches(value: Any, expected: type) -> bool:

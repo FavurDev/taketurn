@@ -19,6 +19,7 @@ from types import MappingProxyType
 from typing import Any, Literal
 
 from taketurn.models import SessionId
+from taketurn.sequence.verbs import INSTRUMENT_VERBS, OBSERVE_VERBS, TIMING_VERBS, WINDOW_VERBS
 from taketurn.timing import OperationTiming
 
 JsonValue = None | bool | int | float | str | list["JsonValue"] | dict[str, "JsonValue"]
@@ -42,24 +43,6 @@ InstrumentVerb = Literal["call", "list_tools", "list_resources", "read"]
 OperationFamily = Literal["window", "observe", "instrument", "timing"]
 OperationOrigin = Literal["direct", "hold"]
 
-WINDOW_VERBS: frozenset[str] = frozenset(
-    {
-        "key",
-        "key_down",
-        "key_up",
-        "type_text",
-        "hotkey",
-        "click",
-        "double_click",
-        "move",
-        "pointer_down",
-        "pointer_up",
-        "drag",
-        "scroll",
-    }
-)
-OBSERVE_VERBS: frozenset[str] = frozenset({"screenshot", "crop"})
-INSTRUMENT_VERBS: frozenset[str] = frozenset({"call", "list_tools", "list_resources", "read"})
 OPERATION_FAMILIES: frozenset[str] = frozenset({"window", "observe", "instrument", "timing"})
 OPERATION_ORIGINS: frozenset[str] = frozenset({"direct", "hold"})
 

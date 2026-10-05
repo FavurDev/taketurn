@@ -29,7 +29,17 @@ TakeTurn is a standalone Python 3.13 library that interacts with, observes, inst
 
 Requires Python >= 3.13 (see `pyproject.toml`). Use Poetry (or standard pip in a venv).
 
+Current version: 0.0.1. See [CHANGELOG.md](CHANGELOG.md) for release notes.
+
+TakeTurn adheres to Semantic Versioning 2.0.0 (SemVer). Breaking changes before
+1.0.0 increment the MINOR version; patch releases increment PATCH with zero
+breaking changes.
+
 Base library (core window control, observation, sequences, MCP client):
+
+```bash
+pip install taketurn==0.0.1
+```
 
 ```bash
 poetry install

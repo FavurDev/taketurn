@@ -21,7 +21,19 @@ _FROZEN_INT_CONSTANTS = frozenset({"fingerprint_version"})
 # Frozen allowlist (gauntlet c5e7448 reconciliation, Sprint 2 Task 1): UPPER_CASE
 # module constants that are never mutated at runtime (verified by grep: no
 # assignment/index-store to these names outside their defining line). Additive only.
-_FROZEN_ALLOWLIST = frozenset({"_WINDOW_VERB_SCHEMAS"})
+_FROZEN_ALLOWLIST = frozenset(
+    {
+        "_WINDOW_VERB_SCHEMAS",
+        # Gauntlet 2431d1eb R6: canonical verb schema tables in
+        # taketurn/sequence/verbs.py. Verified read-only by grep (no
+        # assignment or index-store to these names outside their defining
+        # lines); consumed by identity via sequence/model.py,
+        # sequence/dispatch.py, and regression/generator.py.
+        "WINDOW_VERB_SCHEMAS",
+        "OBSERVE_VERB_SCHEMAS",
+        "INSTRUMENT_VERB_SCHEMAS",
+    }
+)
 
 
 def _func_name(value: ast.AST) -> str | None:
