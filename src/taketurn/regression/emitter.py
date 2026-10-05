@@ -228,7 +228,7 @@ def _target_block(spec: GenerationSpec) -> list[str]:
                 lines.append("    tt.window.attach(session_id)")
         elif isinstance(target, InstrumentTarget):
             lines.append(
-                "    tt.instrument.attach_mcp(session_id, connection_name="
+                "    tt.instrument.attach_mcp(session_id, connection="
                 + _lit(target.connection_name)
                 + ")"
             )
@@ -278,7 +278,9 @@ def _emit_snapshot_module(snapshot: Any) -> str:
     lines.append("SOURCE_RUN_ID: str = " + _lit(str(run_id)))
     lines.append("")
     lines.append("")
-    lines.append("def run_regression(tt: taketurn.TakeTurn, session_id: str) -> taketurn.SequenceResult:")
+    lines.append(
+        "def run_regression(tt: taketurn.TakeTurn, session_id: str) -> taketurn.SequenceResult:"
+    )
     lines.append(_snapshot_attach_line(snapshot))
     lines.append(
         "    ix = tt.interact(session_id, label="

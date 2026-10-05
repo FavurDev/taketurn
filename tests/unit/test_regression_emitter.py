@@ -402,3 +402,23 @@ def test_structural_assertion_lines() -> None:
     assert "assert result.steps[2].observation.width == 1920" in source
     assert "assert result.steps[2].observation.height == 1080" in source
     _ = FactoryTarget
+
+
+def test_emitter_emits_attach_mcp_with_connection_kwarg() -> None:
+    """TEST 1 (AC-1/AC-3): emitter renders attach_mcp with connection= kwarg."""
+    # Arrange
+    spec = sample_spec(session_mode="create")
+    # Act
+    source = emit_module(spec)
+    # Assert
+    assert "tt.instrument.attach_mcp(session_id, connection='loopback')" in source
+
+
+def test_emitter_rejects_connection_name_in_emitted_source() -> None:
+    """TEST 2 (AC-3): emitted source contains no connection_name= kwarg."""
+    # Arrange
+    spec = sample_spec(session_mode="create")
+    # Act
+    source = emit_module(spec)
+    # Assert
+    assert "connection_name=" not in source
