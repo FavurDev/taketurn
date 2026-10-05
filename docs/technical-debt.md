@@ -33,7 +33,7 @@ Project-wide technical debt ledger for TakeTurn. Each entry carries an ID, sever
 | TD-516 | probes/spikes/reports/ | Suite churn of timestamped evidence artifacts. PAID by Phase 5 Sprint 3 Task 8 (commit a83b5e7): TAKETURN_EVIDENCE_TIMESTAMP seam plus semantic-compare skip-write guards; 9-test suite tests/unit/test_evidence_determinism.py. | low | 2026-09-23 (Phase 5 Sprint 2 review) | CLOSED (2026-09-24, Phase 5 Sprint 3 Task 8) |
 | TD-517 | tests/test_full_suite_gate.py | Dynamic import of pytest. PAID by Phase 5 Sprint 3 Task 7 (commit f6f427d): replaced with top-level import; regression test test_no_dynamic_pytest_import_in_gate. | low | 2026-09-23 (Phase 5 Sprint 2 review) | CLOSED (2026-09-23, Phase 5 Sprint 3 Task 7) |
 | TD-518 | probes/spikes/_contract.py, probes/mcp/sdk_gate.py, probes/spikes/spike_c_mcp.py, probes/mcp/capture_mcp_provider_evidence.py | TAKETURN_EVIDENCE_TIMESTAMP seam helper duplicated across 4 evidence writers. PAID by Phase 6 Sprint 2 Task 10 (commit 44c013b): helper defined exactly once in probes/spikes/_contract.py and imported by the other three writers; regression tests tests/unit/test_td518_519_regression.py. | medium | 2026-09-24 (Phase 5 Sprint 3 Task 8 review) | CLOSED (2026-09-25, Phase 6 Sprint 2 Task 10) |
-| TD-519 | probes/mcp/capture_mcp_provider_evidence.py | Capture writer performed unconditional live writes without semantic-skip guard (lines 308-318). PAID by Phase 6 Sprint 2 Task 10 (commit 44c013b): _write_if_changed semantic skip-guard added to the write path matching the other three writers; regression tests tests/unit/test_td518_519_regression.py. | medium | 2026-09-24 (Phase 5 Sprint 3 Task 8 review) | CLOSED (2026-09-25, Phase 6 Sprint 2 Task 10) |
+| TD-519 | probes/mcp/capture_mcp_provider_evidence.py | Capture writer performed unconditional live writes without semantic-skip guard (lines 308-318). PAID by Phase 5 Sprint 3 Task 8 (commit a83b5e7): _write_if_changed semantic skip-guard added to the write path matching the other three writers; regression tests tests/unit/test_td518_519_regression.py. | medium | 2026-09-24 (Phase 5 Sprint 3 Task 8 review) | CLOSED (2026-09-25, Phase 6 Sprint 2 Task 10) |
 | TD-520 | tests/unit/test_evidence_determinism.py | TEST 9 relies on seam-set plus tmp-redirect. PAID (commit a83b5e7): committed-tree byte-identity assertion test_committed_evidence_tree_byte_identical_across_churn_paths in tests/unit/test_evidence_determinism.py strengthens the churn guarantee. | medium | 2026-09-24 (Phase 5 Sprint 3 Task 8 review) | CLOSED (2026-09-24, Phase 5 Sprint 3) |
 | TD-521 | probes/spikes/spike_d_concurrency.py | Semantic-skip guard retains stale extra findings when the new run has fewer findings (lines 154-214). Non-blocking. | medium | 2026-09-24 (Phase 5 Sprint 3 Task 8 review) | OPEN (next-touch) |
 | TD-522 | probes/spikes/spike_c_mcp.py | revision_mismatch.md and revision_mismatch.json can drift (lines 348-386). Non-blocking. | medium | 2026-09-24 (Phase 5 Sprint 3 Task 8 review) | OPEN (next-touch) |
@@ -126,3 +126,11 @@ into src/taketurn/sequence/catalog.py; package.py imports only
 taketurn.artifacts}; one-way dependency catalog.py -> package.py.
 test_run_package_codec.py assertions unchanged. Gate finding (b) resolved via
 ruff format on the drifted files in the same remediation.
+
+## Phase 9 Sprint 1 Task 7 verify-close — TD-GP8-9/-10/-12/-13/-14 vs d2c7a7f (2026-10-05)
+
+- TD-GP8-9 Status: CLOSED (Phase 9 Sprint 1 Task 7, verify-close vs d2c7a7f).
+- TD-GP8-10 Status: CLOSED (Phase 9 Sprint 1 Task 7, verify-close vs d2c7a7f).
+- TD-GP8-12 Status: CLOSED (Phase 9 Sprint 1 Task 7, verify-close vs d2c7a7f).
+- TD-GP8-13 Status: CLOSED (Phase 9 Sprint 1 Task 7, verify-close vs d2c7a7f).
+- TD-GP8-14 Status: CLOSED (Phase 9 Sprint 1 Task 7, verify-close vs d2c7a7f).
