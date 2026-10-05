@@ -32,6 +32,13 @@ _FROZEN_ALLOWLIST = frozenset(
         "WINDOW_VERB_SCHEMAS",
         "OBSERVE_VERB_SCHEMAS",
         "INSTRUMENT_VERB_SCHEMAS",
+        # Phase 9 Sprint 1 Task 2: LifecycleRow table spec in
+        # taketurn/regression/lifecycle_spec.py. Verified read-only (no
+        # assignment or index-store to these names outside their defining
+        # lines); consumed read-only via regression tests. Rows stay plain
+        # dicts because test_lifecycle_engine helpers assert isinstance(row, dict).
+        "ERROR_CODE_OVERRIDES",
+        "LIFECYCLE_ROWS",
     }
 )
 
