@@ -1,6 +1,6 @@
 # TakeTurn Baseline Profile — Phase 9 Sprint 1 Task 9 (M2 start)
 
-Status: DRAFT. Date: 2026-10-05. Host: Windows 11 build 22631, AMD64.
+Status: FINAL. Date: 2026-10-05. Host: Windows 11 build 22631, AMD64. Live re-probed this session: all 7 toolchains present, versions confirmed.
 Honesty rule: ADR-902 — an absent toolchain yields ENVIRONMENT_LIMITED with a reason, never an assumed pass. The Python row passes on this host.
 
 ## Probe evidence
@@ -52,7 +52,7 @@ When a toolchain is absent at matrix time, the entry verdict is ENVIRONMENT_LIMI
 
 ## Cross-check vs Task 3 matrix
 
-Status: PENDING Task 3 completion. No `tests/contract/test_ttic_lifecycle_matrix.py` exists at draft time. Follow-up: re-run the matrix output against this draft; record any mismatch (expected PASS vs actual LIMITED/FAIL) as a follow-up note.
+Task 3 matrix result (sprints/phase-9-sprint-1.md Files Modified, commit 49eb23c): ALL 7 ROWS LIVE PASS on this host (12 passed, 1 skipped). Live re-probing in this session agrees on all 7 rows. Mismatches: none. Follow-up: none required on this host; on any host where a toolchain is absent, record ENVIRONMENT_LIMITED with the missing-binary reason per ADR-902.
 
 ## Profile constants reference
 
