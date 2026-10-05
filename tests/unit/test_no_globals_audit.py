@@ -39,6 +39,9 @@ _FROZEN_ALLOWLIST = frozenset(
         # dicts because test_lifecycle_engine helpers assert isinstance(row, dict).
         "ERROR_CODE_OVERRIDES",
         "LIFECYCLE_ROWS",
+        # Phase 9 Sprint 1 Task 8: frozen profile table in
+        # taketurn/regression/profiles.py (Final + MappingProxyType, read-only).
+        "AVAILABLE_PROFILES",
     }
 )
 
