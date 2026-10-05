@@ -1,6 +1,9 @@
 """Headless lifecycle-matrix stdout runner (Phase 9 Sprint 1 Task 10).
 
  Runs the 7-row TTIC lifecycle matrix and prints one summary line per row.
+
+ Phase 9 Sprint 2 Task 8 extension: also prints guidance_docs= and
+ profile_optionality= verdict lines (9 lines total).
 """
 
 # CHANGELOG:
@@ -9,13 +12,15 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import re
 import shutil
 import sys
 import threading
 import types
 from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, TextIO
+from typing import Any, Literal, TextIO
 
 from taketurn.instrument.service import InstrumentService
 from taketurn.instrument.ttic.listener import TticListener
@@ -227,10 +232,250 @@ def run_lifecycle_matrix(
     return outcomes
 
 
+CheckStatus = Literal["PASS", "FAIL", "SKIP"]
+
+_CODE_RE = re.compile(r"\[(-?\d+)\]")
+
+
+@dataclass
+class CheckOutcome:
+    """Value model for supplementary (non-matrix) check results.
+
+    Args:
+        name: Check identifier (e.g. 'guidance_docs').
+        status: Final verdict status.
+        reason: Diagnostic explanation for FAIL/SKIP, else None.
+    """
+
+    name: str
+    status: CheckStatus
+    reason: str | None = None
+
+
+def format_check_summary(outcome: CheckOutcome) -> str:
+    """Format a check outcome into a single stdout line.
+
+    Args:
+        outcome: The CheckOutcome to format.
+
+    Returns:
+        '<name>=<status>' for clean PASS, else '<name>=<status> - <reason>'.
+    """
+    check_name = outcome.name
+    check_status = outcome.status
+    check_reason = outcome.reason
+    if check_status == "PASS":
+        if check_reason is not None and check_reason != "":
+            return f"{check_name}={check_status} - {check_reason}"
+        return f"{check_name}={check_status}"
+    if check_status in ("SKIP", "FAIL"):
+        if check_reason is not None and check_reason != "":
+            return f"{check_name}={check_status} - {check_reason}"
+        return f"{check_name}={check_status} - unknown reason"
+    return f"{check_name}={check_status}"
+
+
+def _extract_error_code(exc: BaseException) -> int | None:
+    """Extract a JSON-RPC error code from an exception.
+
+    Args:
+        exc: Exception raised by a tool call.
+
+    Returns:
+        Integer error code (e.g. -32601) or None when undeterminable.
+    """
+    code_attr = getattr(exc, "code", None)
+    if isinstance(code_attr, int):
+        return code_attr
+    text = str(exc) + " " + str(getattr(exc, "content", ""))
+    match = _CODE_RE.search(text)
+    if match is not None:
+        return int(match.group(1))
+    if "Tool not found" in text or "-32601" in text:
+        return -32601
+    return None
+
+
+def run_guidance_docs_check(workspace_root: Path | None = None) -> CheckOutcome:
+    """Verify TTIC guidance docs in-process via pure helpers.
+
+    Args:
+        workspace_root: Repository root; defaults to parents[1] of this module.
+
+    Returns:
+        CheckOutcome named 'guidance_docs' (PASS, or FAIL with reason).
+    """
+    from tests.unit.test_ttic_guidance_docs import (
+        check_authoring_guide_languages,
+        extract_fixture_advertised_tools,
+        has_recommended_non_mandatory_label,
+        verify_cited_paths,
+    )
+
+    if workspace_root is None:
+        workspace_root = Path(__file__).resolve().parents[1]
+    issues: list[str] = []
+    profile_path = workspace_root / "docs/ttic/baseline-profile.md"
+    guide_path = workspace_root / "docs/ttic/authoring-guide.md"
+    fixture_py_path = workspace_root / "fixtures/ttic/python/app.py"
+    if not profile_path.exists():
+        issues.append("baseline-profile.md missing")
+    if not guide_path.exists():
+        issues.append("authoring-guide.md missing")
+    if not fixture_py_path.exists():
+        issues.append("fixtures/ttic/python/app.py missing")
+    if issues:
+        return CheckOutcome(name="guidance_docs", status="FAIL", reason="; ".join(issues))
+    profile_text = profile_path.read_text(encoding="utf-8")
+    guide_text = guide_path.read_text(encoding="utf-8")
+    profile_unresolved = verify_cited_paths(profile_text, repo_root=workspace_root)
+    if profile_unresolved:
+        issues.append(f"unresolved citations in baseline-profile.md: {profile_unresolved}")
+    guide_unresolved = verify_cited_paths(guide_text, repo_root=workspace_root)
+    if guide_unresolved:
+        issues.append(f"unresolved citations in authoring-guide.md: {guide_unresolved}")
+    missing_languages = check_authoring_guide_languages(guide_text)
+    if missing_languages:
+        issues.append(f"missing language sections: {missing_languages}")
+    has_label = has_recommended_non_mandatory_label(profile_text)
+    if not has_label:
+        issues.append("missing RECOMMENDED / NON-MANDATORY status label in baseline-profile.md")
+    fixture_tools = extract_fixture_advertised_tools(fixture_py_path)
+    if "echo" not in fixture_tools or "add" not in fixture_tools:
+        issues.append("fixture missing required echo/add tools")
+    if "echo" not in profile_text or "add" not in profile_text:
+        issues.append("baseline profile does not document echo/add tools")
+    if issues:
+        return CheckOutcome(name="guidance_docs", status="FAIL", reason="; ".join(issues))
+    return CheckOutcome(name="guidance_docs", status="PASS", reason=None)
+
+
+def run_profile_optionality_check(
+    workspace_root: Path | None = None, timeout: float = 10.0
+) -> CheckOutcome:
+    """Verify the Python fixture in none-profile mode over loopback.
+
+    Args:
+        workspace_root: Repository root; defaults to parents[1] of this module.
+        timeout: Per-call wait budget in seconds.
+
+    Returns:
+        CheckOutcome named 'profile_optionality' (PASS, SKIP on -32601, else FAIL).
+    """
+    from tests.contract.launcher import FixtureLauncher
+
+    if workspace_root is None:
+        workspace_root = Path(__file__).resolve().parents[1]
+    session_id = "sess-runner-optionality-none"
+    fixture_dir = workspace_root / "fixtures/ttic/python"
+    if not (fixture_dir / "app.py").exists():
+        return CheckOutcome(
+            name="profile_optionality",
+            status="FAIL",
+            reason="fixtures/ttic/python/app.py missing",
+        )
+    skip_reason: str | None = None
+    fail_reason: str | None = None
+    with LiveTticEnvironment() as (service, _listener_url, loop):
+        endpoint = service.ttic_endpoint(session_id)
+        env_vars: dict[str, str] = {
+            "TAKETURN_TTIC_URL": endpoint.url,
+            "TAKETURN_TTIC_SESSION": session_id,
+            "TAKETURN_TTIC_TOKEN": endpoint.reveal_token(),
+            "TAKETURN_FIXTURE_PROFILE": "none",
+        }
+        launcher = FixtureLauncher(timeout_seconds=30.0)
+        launch_outcomes: list[Any] = []
+
+        def _launch_and_capture() -> None:
+            launch_outcomes.append(launcher.launch_and_reap(fixture_dir, env_vars))
+
+        bg_thread = threading.Thread(target=_launch_and_capture, daemon=True)
+        bg_thread.start()
+        try:
+            handshake = asyncio.run_coroutine_threadsafe(
+                service.await_ttic(session_id, timeout_ms=10000), loop
+            ).result(timeout=timeout)
+            if handshake.protocol_version != "ttic/1":
+                fail_reason = f"unexpected protocol version: {handshake.protocol_version}"
+            else:
+                tool_descriptors = asyncio.run_coroutine_threadsafe(
+                    service.list_tools(session_id), loop
+                ).result(timeout=timeout)
+                tool_names = {t.name for t in tool_descriptors}
+                if tool_names != {"echo", "add"}:
+                    fail_reason = f"unexpected tools in none mode: {tool_names}"
+                else:
+                    add_result = asyncio.run_coroutine_threadsafe(
+                        service.call(session_id, "add", {"a": 2, "b": 3}), loop
+                    ).result(timeout=timeout)
+                    if add_result.is_error:
+                        fail_reason = f"add(2,3) returned error: {add_result}"
+                    elif add_result.structured != {"sum": 5}:
+                        fail_reason = f"add(2,3) structured sum mismatch: {add_result.structured}"
+        # BLE001 justified: futures surface arbitrary fixture/transport errors as
+        # generic Exceptions; classification happens via _extract_error_code below.
+        except Exception as exc:  # noqa: BLE001
+            err_code = _extract_error_code(exc)
+            if err_code == -32601:
+                skip_reason = "Python fixture lacks requested capability (-32601 Tool not found)"
+            else:
+                fail_reason = f"Execution failure: {exc}"
+        finally:
+            # BLE001 justified: detach is best-effort cleanup; the error is
+            # recorded into fail_reason instead of being silently swallowed.
+            try:  # noqa: S110
+                asyncio.run_coroutine_threadsafe(service.detach(session_id), loop).result(
+                    timeout=timeout
+                )
+            except Exception as detach_exc:  # noqa: BLE001
+                if fail_reason is None and skip_reason is None:
+                    fail_reason = f"detach failed: {detach_exc}"
+            bg_thread.join(timeout=timeout)
+            if fail_reason is None and skip_reason is None:
+                for outcome in launch_outcomes:
+                    returncode = getattr(outcome, "returncode", 0)
+                    if returncode != 0:
+                        fail_reason = f"fixture exited with returncode {returncode}"
+                        break
+    if fail_reason is not None:
+        return CheckOutcome(name="profile_optionality", status="FAIL", reason=fail_reason)
+    if skip_reason is not None:
+        return CheckOutcome(name="profile_optionality", status="SKIP", reason=skip_reason)
+    return CheckOutcome(name="profile_optionality", status="PASS", reason=None)
+
+
+def evaluate_all_verdicts(
+    matrix_outcomes: Sequence[LifecycleOutcome], check_outcomes: Sequence[CheckOutcome]
+) -> tuple[int, list[str]]:
+    """Evaluate matrix rows plus supplementary checks into exit code.
+
+    Args:
+        matrix_outcomes: The 7-row lifecycle outcomes.
+        check_outcomes: Supplementary check outcomes.
+
+    Returns:
+        Tuple of exit code (1 iff any FAIL) and failure messages.
+    """
+    matrix_code, failure_messages = evaluate_matrix_verdicts(matrix_outcomes)
+    any_fail = matrix_code != EXIT_SUCCESS
+    for check in check_outcomes:
+        if check.status == "FAIL":
+            any_fail = True
+            reason_text = check.reason if check.reason is not None else "unknown error"
+            failure_messages.append(f"Check '{check.name}' failed: {reason_text}")
+    final_exit_code = EXIT_FAILURE if any_fail else EXIT_SUCCESS
+    return (final_exit_code, failure_messages)
+
+
 def main(
     argv: Sequence[str] | None = None,
     stdout: TextIO | None = None,
     stderr: TextIO | None = None,
+    *,
+    matrix_runner: Callable[..., Sequence[LifecycleOutcome]] | None = None,
+    guidance_checker: Callable[[Path], CheckOutcome] | None = None,
+    optionality_checker: Callable[[Path], CheckOutcome] | None = None,
 ) -> int:
     """CLI entry point for the lifecycle matrix runner.
 
@@ -238,6 +483,9 @@ def main(
         argv: Command-line args; defaults to sys.argv[1:].
         stdout: Stream for row summaries; defaults to sys.stdout.
         stderr: Stream for error diagnostics; defaults to sys.stderr.
+        matrix_runner: Injectable matrix callable; defaults to run_lifecycle_matrix.
+        guidance_checker: Injectable guidance check; defaults to run_guidance_docs_check.
+        optionality_checker: Injectable optionality check; defaults to run_profile_optionality_check.
 
     Returns:
         Exit code (0 success, 1 test failure, 2 runner error).
@@ -250,14 +498,26 @@ def main(
     parser.add_argument("--workspace-root", default=None)
     args = parser.parse_args(list(argv) if argv is not None else None)
     parsed_root = Path(args.workspace_root) if args.workspace_root else None
+    workspace_arg: Path = parsed_root if parsed_root is not None else Path(__file__).resolve().parents[1]
+    effective_matrix_runner = matrix_runner if matrix_runner is not None else run_lifecycle_matrix
+    effective_guidance_checker = guidance_checker if guidance_checker is not None else run_guidance_docs_check
+    effective_optionality_checker = (
+        optionality_checker if optionality_checker is not None else run_profile_optionality_check
+    )
     try:
-        outcomes = run_lifecycle_matrix(workspace_root=parsed_root)
-        for line in format_all_summaries(outcomes):
+        matrix_outcomes = list(effective_matrix_runner(workspace_root=parsed_root))
+        for line in format_all_summaries(matrix_outcomes):
             stdout.write(line + "\n")
+        docs_outcome = effective_guidance_checker(workspace_arg)
+        stdout.write(format_check_summary(docs_outcome) + "\n")
+        opt_outcome = effective_optionality_checker(workspace_arg)
+        stdout.write(format_check_summary(opt_outcome) + "\n")
         stdout.flush()
-        exit_code, failure_messages = evaluate_matrix_verdicts(outcomes)
+        exit_code, failure_messages = evaluate_all_verdicts(
+            matrix_outcomes, [docs_outcome, opt_outcome]
+        )
         if exit_code != EXIT_SUCCESS:
-            stderr.write("FAIL: Lifecycle matrix reported errors in one or more language rows:\n")
+            stderr.write("FAIL: Verification runner reported errors in one or more checks:\n")
             for msg in failure_messages:
                 stderr.write(f"  - {msg}\n")
             stderr.flush()
