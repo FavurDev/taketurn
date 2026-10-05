@@ -168,8 +168,8 @@ class TticListener:
         )
         try:
             setattr(self._service, "_ttic_listener", self)
-        except Exception:
-            pass
+        except Exception as exc:
+            get_logger().warning(f"TTIC listener failed to register handle on service: {exc}")
         get_logger().info(f"TTIC listener serving on {self._host}:{self.port}")
 
     async def stop(self) -> None:
@@ -181,8 +181,8 @@ class TticListener:
         try:
             server.close()
             await server.wait_closed()
-        except Exception:
-            pass
+        except Exception as exc:
+            get_logger().warning(f"TTIC listener server shutdown error: {exc}")
 
     async def _handle(self, websocket: Any, path: Any = None) -> None:
         """Serve one connection with full fault isolation.
@@ -198,8 +198,10 @@ class TticListener:
             get_logger().warning(f"TTIC connection handler fault isolated: {exc}")
             try:
                 await websocket.close(code=1011, reason="internal error")
-            except Exception:
-                pass
+            except Exception as close_exc:
+                get_logger().warning(
+                    f"TTIC listener failed to close fault-isolated websocket: {close_exc}"
+                )
 
     async def _register(self, websocket: Any) -> None:
         """Consume the first frame and register, then hold the socket open.
@@ -414,8 +416,8 @@ class TticListener:
         await websocket.send(wire.encode_response(resp_id, result))
         try:
             await websocket.wait_closed()
-        except Exception:
-            pass
+        except Exception as wait_exc:
+            get_logger().warning(f"TTIC websocket wait_closed failed: {wait_exc}")
         finally:
             await connection.close()
 

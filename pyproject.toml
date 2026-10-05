@@ -66,6 +66,7 @@ mypy = "^1.11"
 pre-commit = "^3.8"
 
 [tool.pytest.ini_options]
+pythonpath = ["src", "."]
 addopts = "--strict-markers"
 markers = [
     "linux: tests targeting Linux/X11 platform (deferred to Phase 10)",
