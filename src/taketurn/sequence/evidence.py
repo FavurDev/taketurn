@@ -435,16 +435,41 @@ class RunPackageWriter:
                 redacted[doc_name] = dict(sanitized)
             else:
                 redacted[doc_name] = {"value": sanitized}
+        written_paths: list[str] = []
         try:
             parts_order = ("operations", "steps", "timeline", "instrumentation", "diagnostics")
             for part_name in parts_order:
                 if part_name in redacted:
                     part_rel_path = run_rel_dir + "/" + part_name + ".json"
                     self._storage.write_json(part_rel_path, redacted[part_name])
+                    written_paths.append(part_rel_path)
             manifest_rel_path = run_rel_dir + "/manifest.json"
             self._storage.write_json(manifest_rel_path, redacted["manifest"])
+            written_paths.append(manifest_rel_path)
             return run_rel_dir
         except (OSError, StorageContainmentError) as storage_err:
+            for written_path in written_paths:
+                try:
+                    self._storage.delete(written_path)
+                except Exception as cleanup_err:
+                    get_logger().warning(
+                        "Failed to clean up partial package file "
+                        + written_path
+                        + ": "
+                        + str(cleanup_err)
+                    )
+            try:
+                resolved_dir = self._storage.resolve(run_rel_dir)
+                if (
+                    resolved_dir.exists()
+                    and resolved_dir.is_dir()
+                    and not any(resolved_dir.iterdir())
+                ):
+                    resolved_dir.rmdir()
+            except Exception as dir_err:
+                get_logger().warning(
+                    "Failed to remove empty run directory " + run_rel_dir + ": " + str(dir_err)
+                )
             raise EvidenceWriteError(
                 reason=str(storage_err), run_id=pkg.run_id, path=run_rel_dir
             ) from storage_err
