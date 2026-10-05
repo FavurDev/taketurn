@@ -95,7 +95,24 @@ def test_facade_all_export_consistency() -> None:
     # Phase 7 Sprint 3 Task 3: 'ReplayComparison' and 'StepDifference' added to facade __all__
     # Gauntlet 2431d1eb R7: 'RunsFacade' and 'RegressionFacade' added to facade __all__
     # (additive only — all pre-existing expected names retained).
+    # Phase 9 Sprint 1 Task 6 (TD-GP8-11): 15 public regression symbols re-exported
+    # at top level (additive only — all pre-existing expected names retained).
     expected_exports = {
+        "Expectation",
+        "ExpectationSet",
+        "FactoryTarget",
+        "GenerationResult",
+        "InstrumentTarget",
+        "ObservationExpectation",
+        "RegressionGenerator",
+        "StepStatusExpectation",
+        "StructuredFieldExpectation",
+        "TargetSpec",
+        "WindowTarget",
+        "failure_evidence",
+        "generate_regression",
+        "resolve_pointer",
+        "run_regression",
         "SessionAction",
         "SessionHandle",
         "ShutdownReport",

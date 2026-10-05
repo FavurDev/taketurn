@@ -12,7 +12,7 @@ from taketurn.models import SessionId
 from taketurn.sequence.builder import InteractionBuilder
 from taketurn.sequence.model import Operation
 from taketurn.timing import OperationTiming
-from taketurn.window.target._session import WindowSessionTarget
+from taketurn.window.target import WindowSessionTarget
 
 _WINDOW_CONTROL_VERBS = {
     "key",

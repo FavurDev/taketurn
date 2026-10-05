@@ -90,8 +90,26 @@ from taketurn.facades.regression_facade import RegressionFacade
 from taketurn.facades.runs_facade import RunsFacade
 from taketurn.facades.sessions_facade import SessionsFacade
 from taketurn.facades.window_facade import WindowFacade
+from taketurn.regression import (
+    Expectation,
+    ExpectationSet,
+    FactoryTarget,
+    GenerationResult,
+    InstrumentTarget,
+    ObservationExpectation,
+    StepStatusExpectation,
+    StructuredFieldExpectation,
+    TargetSpec,
+    WindowTarget,
+    failure_evidence,
+    generate_regression,
+    resolve_pointer,
+    run_regression,
+)
+from taketurn.regression.generator import RegressionGenerator
 from taketurn.session import SessionRegistry, SessionTarget
 from taketurn.timing import Clock, SystemClock
+
 
 def get_library_version() -> str:
     """Resolve the library version from installed metadata or pyproject.toml.
@@ -169,14 +187,6 @@ class ShutdownReport:
         }
 
 
-
-
-
-
-
-
-
-
 @dataclass(frozen=True)
 class TticListenerHandle:
     """Immutable handle to a running TTIC loopback listener (ADR-610)."""
@@ -188,8 +198,6 @@ class TticListenerHandle:
     def stop(self) -> None:
         """Stop the listener boundly and idempotently; never raises."""
         self._stop_fn()
-
-
 
 
 class SessionHandle:
@@ -660,6 +668,10 @@ class TakeTurn:
 __all__: list[str] = [
     "CleanupWarning",
     "CloseReport",
+    "Expectation",
+    "ExpectationSet",
+    "FactoryTarget",
+    "GenerationResult",
     "ShutdownReport",
     "ConnectionDefinition",
     "ConnectionExistsError",
@@ -667,8 +679,11 @@ __all__: list[str] = [
     "ConnectionNotFoundError",
     "ConnectionRegistry",
     "InstrumentFacade",
+    "InstrumentTarget",
+    "ObservationExpectation",
     "ObserveFacade",
     "OperationTiming",
+    "RegressionGenerator",
     "ResourceKind",
     "RegressionFacade",
     "ReplayComparison",
@@ -686,6 +701,8 @@ __all__: list[str] = [
     "SessionSummary",
     "SessionTarget",
     "StepDifference",
+    "StepStatusExpectation",
+    "StructuredFieldExpectation",
     "SessionsFacade",
     "StorageContainmentError",
     "StorageEntryNotFoundError",
@@ -693,7 +710,13 @@ __all__: list[str] = [
     "StorageRootError",
     "TakeTurn",
     "TakeTurnError",
+    "TargetSpec",
     "TticListenerHandle",
     "WindowFacade",
+    "WindowTarget",
+    "failure_evidence",
+    "generate_regression",
+    "resolve_pointer",
+    "run_regression",
     "__version__",
 ]
