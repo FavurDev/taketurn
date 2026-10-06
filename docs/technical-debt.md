@@ -138,3 +138,22 @@ ruff format on the drifted files in the same remediation.
 - TD-GP8-12 Status: CLOSED (Phase 9 Sprint 1 Task 7, verify-close vs d2c7a7f).
 - TD-GP8-13 Status: CLOSED (Phase 9 Sprint 1 Task 7, verify-close vs d2c7a7f).
 - TD-GP8-14 Status: CLOSED (Phase 9 Sprint 1 Task 7, verify-close vs d2c7a7f).
+
+## Phase 9 Sprint 4 Task 2 TD-GP8 Phase 10 deferrals (2026-10-06)
+
+Per ADR-907, the following TD-GP8 items are DEFERRED to Phase 10 (frozen substrate: executor, instrument service, errors taxonomy; NFR-902):
+
+- TD-GP8-1 Status: DEFERRED to Phase 10. Rationale: executor coupling refactor touches frozen executor.py; no Phase 9 deliverable blocked. Source: ADR-907.
+- TD-GP8-2 Status: DEFERRED to Phase 10. Rationale: 1792-line composition-root split exceeds the sprint ceiling; no Phase 9 deliverable blocked. Source: ADR-907.
+- TD-GP8-3 Status: DEFERRED to Phase 10. Rationale: service DIP-leak fix touches frozen instrument service.py; no Phase 9 deliverable blocked. Source: ADR-907.
+- TD-GP8-4 Status: DEFERRED to Phase 10. Rationale: error-test structure rewrite is test-only and blocks nothing in Phase 9. Source: ADR-907.
+- TD-GP8-7 Status: DEFERRED to Phase 10. Rationale: errors.py god-module split touches frozen errors taxonomy (divergent LEAVE call); not urgent. Source: ADR-907.
+- TD-GP8-8 Status: DEFERRED to Phase 10. Rationale: POLISH advisory bundle absorbed opportunistically in future sprints. Source: ADR-907.
+- TD-GP8-15 Status: DEFERRED to Phase 10. Rationale: CI pin alignment plus release job are CI/packaging changes outside Phase 9 non-goals. Source: ADR-907.
+
+## Phase 9 Sprint 4 Task 2 TD-GP9-n PENDING-GAUNTLET placeholders (2026-10-06)
+
+Step-19 software_architect plus release_engineer gauntlet not yet dispatched; slots staged per sprint contingency plan. No findings fabricated.
+
+- TD-GP9-ARCH Status: PENDING-GAUNTLET. Software-architect finding slot; to be filled when gauntlet findings arrive. Content: pending, not fabricated.
+- TD-GP9-REL Status: PENDING-GAUNTLET. Release-engineer finding slot; to be filled when gauntlet findings arrive. Content: pending, not fabricated.
