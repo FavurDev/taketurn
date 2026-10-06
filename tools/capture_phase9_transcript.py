@@ -1,6 +1,6 @@
 """Phase 9 lifecycle transcript tool (Sprint 4 Task 1).
 
-Headless, stdlib-only driver that executes the seven TTIC lifecycle rows
+Headless driver that executes the seven TTIC lifecycle rows
 plus the workflow_9 reference integration and writes
 ``visual-proof/phase-9/lifecycle-transcript.json`` atomically. Never imports
 or spawns pytest.
@@ -137,11 +137,25 @@ def _adapt_spec_row(raw: Mapping[str, Any]) -> LifecycleRow:
 
 
 def _default_runner() -> list[LifecycleOutcome]:
-    """Run all LIFECYCLE_ROWS through run_lifecycle."""
-    from taketurn.regression.lifecycle_engine import run_lifecycle
-    from taketurn.regression.lifecycle_spec import LIFECYCLE_ROWS
+    """Run all LIFECYCLE_ROWS through the real lifecycle matrix harness."""
+    from pathlib import Path as _Path
 
-    return [run_lifecycle(_adapt_spec_row(raw)) for raw in LIFECYCLE_ROWS]
+    from taketurn.regression.lifecycle_spec import LIFECYCLE_ROWS
+    from tests.contract.lifecycle_harness import LifecycleHarnessLauncher, adapt_spec_row, run_row
+    from tools.run_lifecycle_matrix import LiveTticEnvironment, probe_toolchain
+
+    workspace_root = _Path(__file__).resolve().parents[1]
+    outcomes: list[LifecycleOutcome] = []
+    with LiveTticEnvironment() as (service, listener_url, loop):
+        launcher = LifecycleHarnessLauncher(
+            service=service,
+            listener_url=listener_url,
+            loop=loop,
+            workspace_root=workspace_root,
+        )
+        for raw_row in LIFECYCLE_ROWS:
+            outcomes.append(run_row(adapt_spec_row(raw_row), launcher, probe_toolchain))
+    return outcomes
 
 
 def _default_workflow_runner() -> tuple[int, str | None]:
@@ -196,7 +210,7 @@ def main(
     Args:
         argv: CLI args (supports --output override).
         runner: Injectable lifecycle row runner; defaults to all
-            LIFECYCLE_ROWS through run_lifecycle.
+            LIFECYCLE_ROWS through the real lifecycle matrix harness.
         workflow_runner: Injectable workflow_9 runner; defaults to the
             real workflow_9 reference main.
         known_tokens: Extra token strings to redact from the transcript.
@@ -249,7 +263,7 @@ def main(
     for row in rows:
         reason = str(row.get("reason", "")).strip() or "ok"
         print(f"{row.get('language')}: {row.get('status')} - {reason}")
-    print(f"workflow_9: exit_code={wf_exit_code}, run_id={wf_run_id}")
+    print(f"workflow_9: exit_code={wf_exit_code}, run_id={transcript['workflow_9']['run_id']}")
 
     if any(row.get("status") == STATUS_FAIL for row in rows) or wf_exit_code != 0:
         return 1

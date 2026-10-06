@@ -1,0 +1,353 @@
+{
+  "schema": "taketurn.phase9.transcript/1",
+  "generated_by": "tools/capture_phase9_transcript.py",
+  "rows": [
+    {
+      "language": "csharp",
+      "status": "PASS",
+      "steps": [
+        {
+          "name": "connect",
+          "ok": true,
+          "detail": "connected and registered",
+          "elapsed_s": 2.110711000394076
+        },
+        {
+          "name": "auth_reject",
+          "ok": true,
+          "detail": "rejected and terminated cleanly",
+          "elapsed_s": 1.9854168999008834
+        },
+        {
+          "name": "list",
+          "ok": true,
+          "detail": "expected tools advertised",
+          "elapsed_s": 0.0024651996791362762
+        },
+        {
+          "name": "call_ok",
+          "ok": true,
+          "detail": "tool returned expected output",
+          "elapsed_s": 0.0018880004063248634
+        },
+        {
+          "name": "call_error",
+          "ok": true,
+          "detail": "received expected error code",
+          "elapsed_s": 0.0007207002490758896
+        },
+        {
+          "name": "disconnect",
+          "ok": true,
+          "detail": "disconnected cleanly",
+          "elapsed_s": 0.0013299002312123775
+        },
+        {
+          "name": "reap",
+          "ok": true,
+          "detail": "process reaped successfully",
+          "elapsed_s": 0.04018389992415905
+        }
+      ],
+      "reason": "all 7 steps passed"
+    },
+    {
+      "language": "cpp",
+      "status": "PASS",
+      "steps": [
+        {
+          "name": "connect",
+          "ok": true,
+          "detail": "connected and registered",
+          "elapsed_s": 0.05514420010149479
+        },
+        {
+          "name": "auth_reject",
+          "ok": true,
+          "detail": "rejected and terminated cleanly",
+          "elapsed_s": 0.051790500059723854
+        },
+        {
+          "name": "list",
+          "ok": true,
+          "detail": "expected tools advertised",
+          "elapsed_s": 0.0005661002360284328
+        },
+        {
+          "name": "call_ok",
+          "ok": true,
+          "detail": "tool returned expected output",
+          "elapsed_s": 0.0002123001031577587
+        },
+        {
+          "name": "call_error",
+          "ok": true,
+          "detail": "received expected error code",
+          "elapsed_s": 0.0002310001291334629
+        },
+        {
+          "name": "disconnect",
+          "ok": true,
+          "detail": "disconnected cleanly",
+          "elapsed_s": 0.00026300037279725075
+        },
+        {
+          "name": "reap",
+          "ok": true,
+          "detail": "process reaped successfully",
+          "elapsed_s": 0.0015662000514566898
+        }
+      ],
+      "reason": "all 7 steps passed"
+    },
+    {
+      "language": "python",
+      "status": "PASS",
+      "steps": [
+        {
+          "name": "connect",
+          "ok": true,
+          "detail": "connected and registered",
+          "elapsed_s": 0.14350369991734624
+        },
+        {
+          "name": "auth_reject",
+          "ok": true,
+          "detail": "rejected and terminated cleanly",
+          "elapsed_s": 0.15068930014967918
+        },
+        {
+          "name": "list",
+          "ok": true,
+          "detail": "expected tools advertised",
+          "elapsed_s": 0.0009182002395391464
+        },
+        {
+          "name": "call_ok",
+          "ok": true,
+          "detail": "tool returned expected output",
+          "elapsed_s": 0.0004775002598762512
+        },
+        {
+          "name": "call_error",
+          "ok": true,
+          "detail": "received expected error code",
+          "elapsed_s": 0.00043080002069473267
+        },
+        {
+          "name": "disconnect",
+          "ok": true,
+          "detail": "disconnected cleanly",
+          "elapsed_s": 0.00038850028067827225
+        },
+        {
+          "name": "reap",
+          "ok": true,
+          "detail": "process reaped successfully",
+          "elapsed_s": 0.0034000002779066563
+        }
+      ],
+      "reason": "all 7 steps passed"
+    },
+    {
+      "language": "typescript",
+      "status": "PASS",
+      "steps": [
+        {
+          "name": "connect",
+          "ok": true,
+          "detail": "connected and registered",
+          "elapsed_s": 0.06439770013093948
+        },
+        {
+          "name": "auth_reject",
+          "ok": true,
+          "detail": "rejected and terminated cleanly",
+          "elapsed_s": 0.06580909993499517
+        },
+        {
+          "name": "list",
+          "ok": true,
+          "detail": "expected tools advertised",
+          "elapsed_s": 0.0012233001179993153
+        },
+        {
+          "name": "call_ok",
+          "ok": true,
+          "detail": "tool returned expected output",
+          "elapsed_s": 0.000717600341886282
+        },
+        {
+          "name": "call_error",
+          "ok": true,
+          "detail": "received expected error code",
+          "elapsed_s": 0.0006325002759695053
+        },
+        {
+          "name": "disconnect",
+          "ok": true,
+          "detail": "disconnected cleanly",
+          "elapsed_s": 0.0009292000904679298
+        },
+        {
+          "name": "reap",
+          "ok": true,
+          "detail": "process reaped successfully",
+          "elapsed_s": 0.005336500238627195
+        }
+      ],
+      "reason": "all 7 steps passed"
+    },
+    {
+      "language": "java",
+      "status": "PASS",
+      "steps": [
+        {
+          "name": "connect",
+          "ok": true,
+          "detail": "connected and registered",
+          "elapsed_s": 0.2753347000107169
+        },
+        {
+          "name": "auth_reject",
+          "ok": true,
+          "detail": "rejected and terminated cleanly",
+          "elapsed_s": 0.8834560001268983
+        },
+        {
+          "name": "list",
+          "ok": true,
+          "detail": "expected tools advertised",
+          "elapsed_s": 0.0012085000053048134
+        },
+        {
+          "name": "call_ok",
+          "ok": true,
+          "detail": "tool returned expected output",
+          "elapsed_s": 0.0007718000560998917
+        },
+        {
+          "name": "call_error",
+          "ok": true,
+          "detail": "received expected error code",
+          "elapsed_s": 0.0005772998556494713
+        },
+        {
+          "name": "disconnect",
+          "ok": true,
+          "detail": "disconnected cleanly",
+          "elapsed_s": 0.49585280008614063
+        },
+        {
+          "name": "reap",
+          "ok": true,
+          "detail": "process reaped successfully",
+          "elapsed_s": 2.5799963623285294e-05
+        }
+      ],
+      "reason": "all 7 steps passed"
+    },
+    {
+      "language": "go",
+      "status": "PASS",
+      "steps": [
+        {
+          "name": "connect",
+          "ok": true,
+          "detail": "connected and registered",
+          "elapsed_s": 0.14776659989729524
+        },
+        {
+          "name": "auth_reject",
+          "ok": true,
+          "detail": "rejected and terminated cleanly",
+          "elapsed_s": 0.1396289998665452
+        },
+        {
+          "name": "list",
+          "ok": true,
+          "detail": "expected tools advertised",
+          "elapsed_s": 0.00046769995242357254
+        },
+        {
+          "name": "call_ok",
+          "ok": true,
+          "detail": "tool returned expected output",
+          "elapsed_s": 0.00024739978834986687
+        },
+        {
+          "name": "call_error",
+          "ok": true,
+          "detail": "received expected error code",
+          "elapsed_s": 0.0002246997319161892
+        },
+        {
+          "name": "disconnect",
+          "ok": true,
+          "detail": "disconnected cleanly",
+          "elapsed_s": 0.0003021000884473324
+        },
+        {
+          "name": "reap",
+          "ok": true,
+          "detail": "process reaped successfully",
+          "elapsed_s": 0.003816199954599142
+        }
+      ],
+      "reason": "all 7 steps passed"
+    },
+    {
+      "language": "rust",
+      "status": "PASS",
+      "steps": [
+        {
+          "name": "connect",
+          "ok": true,
+          "detail": "connected and registered",
+          "elapsed_s": 0.0873223003000021
+        },
+        {
+          "name": "auth_reject",
+          "ok": true,
+          "detail": "rejected and terminated cleanly",
+          "elapsed_s": 0.07986050006002188
+        },
+        {
+          "name": "list",
+          "ok": true,
+          "detail": "expected tools advertised",
+          "elapsed_s": 0.000513200182467699
+        },
+        {
+          "name": "call_ok",
+          "ok": true,
+          "detail": "tool returned expected output",
+          "elapsed_s": 0.0002687000669538975
+        },
+        {
+          "name": "call_error",
+          "ok": true,
+          "detail": "received expected error code",
+          "elapsed_s": 0.0002612997777760029
+        },
+        {
+          "name": "disconnect",
+          "ok": true,
+          "detail": "disconnected cleanly",
+          "elapsed_s": 0.0007047001272439957
+        },
+        {
+          "name": "reap",
+          "ok": true,
+          "detail": "process reaped successfully",
+          "elapsed_s": 0.0019148997962474823
+        }
+      ],
+      "reason": "all 7 steps passed"
+    }
+  ],
+  "workflow_9": {
+    "exit_code": 0,
+    "run_id": "run_ef577e5f830a56ac"
+  }
+}

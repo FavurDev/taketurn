@@ -233,6 +233,71 @@ def test_ut_946_limited_rows_carry_non_empty_reason(tmp_path: Path) -> None:
         assert len(str(row.get("reason", "")).strip()) > 0
 
 
+def test_m001_stdout_workflow_run_id_redacted(tmp_path: Path, capsys: Any) -> None:
+    # Arrange
+    tool = _load_tool()
+    target = tmp_path / "lifecycle-transcript.json"
+    secret_token = "secret_token_workflow_run_id_9999"
+    raw_run_id = "run-" + secret_token
+
+    def fake_runner() -> list[Any]:
+        return [_pass_outcome(lang) for lang in _seven_ok_languages()]
+
+    def fake_workflow() -> tuple[int, str | None]:
+        return (0, raw_run_id)
+
+    # Act
+    exit_code = tool.main(
+        ["--output", str(target)],
+        runner=fake_runner,
+        workflow_runner=fake_workflow,
+        known_tokens=[secret_token],
+    )
+    # Assert
+    assert exit_code == 0
+    stdout_text = capsys.readouterr().out
+    assert secret_token not in stdout_text
+    assert "[REDACTED_TOKEN]" in stdout_text
+    assert "workflow_9: exit_code=0, run_id=run-[REDACTED_TOKEN]" in stdout_text
+    file_content = target.read_text(encoding="utf-8")
+    assert secret_token not in file_content
+    assert "[REDACTED_TOKEN]" in file_content
+
+
+def test_m002_atomic_write_unlinks_temp_on_os_replace_failure(
+    tmp_path: Path, monkeypatch: Any
+) -> None:
+    # Arrange
+    tool = _load_tool()
+    target = tmp_path / "lifecycle-transcript.json"
+    prior = b'{"untouched": true}'
+    target.write_bytes(prior)
+
+    def fault_injection_replace(source_path: Any, target_path: Any) -> None:
+        assert Path(str(source_path)).exists()
+        raise OSError("Simulated atomic replace failure on disk")
+
+    monkeypatch.setattr(tool.os, "replace", fault_injection_replace)
+
+    def fake_runner() -> list[Any]:
+        return [_pass_outcome(lang) for lang in _seven_ok_languages()]
+
+    def fake_workflow() -> tuple[int, str | None]:
+        return (0, "run-safe")
+
+    # Act
+    error_raised = False
+    try:
+        tool.main(["--output", str(target)], runner=fake_runner, workflow_runner=fake_workflow)
+    except OSError:
+        error_raised = True
+    # Assert
+    assert error_raised is True
+    assert target.read_bytes() == prior
+    leftover_temps = [p for p in tmp_path.iterdir() if ".tmp." in p.name]
+    assert leftover_temps == []
+
+
 def test_no_pytest_invocation_in_tool_source() -> None:
     # Arrange
     path = Path(__file__).resolve().parent.parent.parent / "tools" / "capture_phase9_transcript.py"
@@ -245,11 +310,11 @@ def test_no_pytest_invocation_in_tool_source() -> None:
             for alias in node.names:
                 if alias.name == "pytest" or alias.name.startswith("pytest."):
                     violations.append(f"pytest import at line {node.lineno}")
-        if isinstance(node, ast.ImportFrom):
-            if node.module == "pytest" or (
-                node.module is not None and node.module.startswith("pytest.")
-            ):
-                violations.append(f"pytest from-import at line {node.lineno}")
+        if isinstance(node, ast.ImportFrom) and (
+            node.module == "pytest"
+            or (node.module is not None and node.module.startswith("pytest."))
+        ):
+            violations.append(f"pytest from-import at line {node.lineno}")
         if isinstance(node, ast.Call):
             func = node.func
             name = ""
