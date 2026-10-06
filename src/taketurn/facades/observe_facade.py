@@ -2,15 +2,14 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
-from dataclasses import replace
-from taketurn.models import OperationTiming, SessionId
-from typing import Any
 from taketurn.facades.bounds import bounds_to_dict, parse_bounds
+from taketurn.models import OperationTiming, SessionId
 
 if TYPE_CHECKING:
-    from taketurn import TakeTurn
+    pass
 
 
 class ObserveFacade:
@@ -69,7 +68,7 @@ class ObserveFacade:
             Cropped Observation preserving the source observation id.
         """
         from taketurn.window.models import Observation
-        
+
         obs_payload: object = (
             observation.to_dict() if hasattr(observation, "client_bounds") else observation
         )
@@ -101,7 +100,7 @@ class ObserveFacade:
         Returns:
             Bounds for the requested cell.
         """
-        
+
         grid_payload: object = (
             {"columns": grid.columns, "rows": grid.rows} if hasattr(grid, "columns") else grid
         )
