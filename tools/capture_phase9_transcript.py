@@ -6,6 +6,8 @@ plus the workflow_9 reference integration and writes
 or spawns pytest.
 """
 
+# CHANGELOG: Phase 9 Sprint 4 - Phase 9 lifecycle transcript capture tool (commits 52b5662/0fabad6).
+
 from __future__ import annotations
 
 import argparse

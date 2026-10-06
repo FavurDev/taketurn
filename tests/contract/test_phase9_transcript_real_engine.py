@@ -5,6 +5,8 @@ real runners (real lifecycle engine over LIFECYCLE_ROWS plus the real
 workflow_9 reference integration). Never spawns pytest as a subprocess.
 """
 
+# CHANGELOG: Phase 9 Sprint 4 - FT-9.4.1 real-engine functional test for the transcript tool (commits 52b5662/0fabad6).
+
 from __future__ import annotations
 
 import importlib

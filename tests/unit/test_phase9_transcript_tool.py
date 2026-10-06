@@ -5,6 +5,8 @@ redaction, atomic-write failure safety, LIMITED-row reasons, and the
 no-pytest AST source scan against tools/capture_phase9_transcript.py.
 """
 
+# CHANGELOG: Phase 9 Sprint 4 - UT-9.4.1-9.4.6 unit suite for the transcript tool (commits 52b5662/0fabad6).
+
 from __future__ import annotations
 
 import ast
