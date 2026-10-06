@@ -110,7 +110,8 @@ def extract_fixture_advertised_tools(fixture_path: Path) -> set[str]:
             if (
                 isinstance(node, ast.Constant)
                 and isinstance(node.value, str)
-                and node.value in {"echo", "add"}
+                and node.value
+                in {"echo", "add", "taketurn.readiness", "taketurn.state", "taketurn.reset"}
             ):
                 names.add(node.value)
     if not names:
@@ -178,10 +179,11 @@ def test_ut_9_2_5_baseline_profile_tools_match_fixture() -> None:
     advertised = extract_fixture_advertised_tools(fixture_path)
     profile_text = profile_path.read_text(encoding="utf-8")
     # Assert
-    assert {"echo", "add"} <= advertised
-    assert "echo" in profile_text and "add" in profile_text
+    expected_tools = {"echo", "add", "taketurn.readiness", "taketurn.state", "taketurn.reset"}
+    assert expected_tools <= advertised
     for tool in ("taketurn.readiness", "taketurn.state", "taketurn.reset"):
-        assert tool not in advertised, f"profile tool {tool} must not be required of fixture"
+        assert tool in profile_text
+        assert tool in advertised
 
 
 def test_ut_9_2_6_real_docs_citations_resolve() -> None:

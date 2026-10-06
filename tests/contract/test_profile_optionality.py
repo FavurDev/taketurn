@@ -1,13 +1,9 @@
-"""Profile optionality contract tests (Phase 9 Sprint 2 Task 4, IT-9.2.1..9.2.3).
+"""Profile optionality contract tests (Phase 9 Sprint 3 Task 1, IT-9.2.1..9.2.4).
 
 Verifies the fixture profile switch: profile=none must advertise exactly
-{echo, add} (IT-9.2.1), while the default profile honestly skips the
-taketurn.reset / taketurn.state / taketurn.readiness probes with
-capability-naming reasons when the fixture answers -32601 (IT-9.2.2/9.2.3).
-
-Honest-outcome policy: a skip is recorded only on an extracted -32601 code
-(any other error re-raises), and pytest.skip fires only after the finally
-block has detached and reaped the fixture subprocess.
+{echo, add} (IT-9.2.1), while the default profile asserts real behavior for
+taketurn.reset / taketurn.state (IT-9.2.2), taketurn.readiness (IT-9.2.3),
+and the exact 5-tool advertisement set (IT-9.2.4).
 """
 
 # CHANGELOG:
@@ -33,18 +29,7 @@ _BOUND = 10.0
 _DETACH_BOUND = 5.0
 _CODE_RE = re.compile(r"\[(-?\d+)\]")
 
-_SKIP_RESET_STATE = (
-    "Python fixture lacks taketurn.reset / taketurn.state profile tools "
-    "(-32601 Tool not found) per docs/ttic/baseline-profile.md (commit 12657ad)"
-)
-_SKIP_STATE_ONLY = (
-    "Python fixture lacks taketurn.state profile tool "
-    "(-32601 Tool not found) per docs/ttic/baseline-profile.md (commit 12657ad)"
-)
-_SKIP_READINESS = (
-    "Python fixture lacks taketurn.readiness profile tool "
-    "(-32601 Tool not found) per docs/ttic/baseline-profile.md (commit 12657ad)"
-)
+_DEFAULT_TOOLS: set[str] = {"echo", "add", "taketurn.readiness", "taketurn.state", "taketurn.reset"}
 
 
 def _fixture_env(
@@ -158,14 +143,13 @@ async def test_it921_profile_none_echo_add(ttic_environment: TticEnvironment) ->
 async def test_it922_default_profile_reset_and_state(
     ttic_environment: TticEnvironment,
 ) -> None:
-    """IT-9.2.2: default profile reset/state probes, honest skip on -32601."""
+    """IT-9.2.2: default profile reset returns reset=true and state matches initial."""
     # Arrange
     service = ttic_environment.service
     session_id = "sess-it922-default"
     env_vars = _fixture_env(service, session_id, profile=None)
     launcher = FixtureLauncher()
     fixture_dir = Path("fixtures/ttic/python")
-    skip_reason: str | None = None
     bg_task: asyncio.Task[subprocess.CompletedProcess[str]] = asyncio.create_task(
         asyncio.to_thread(launcher.launch_and_reap, fixture_dir, env_vars)
     )
@@ -175,31 +159,40 @@ async def test_it922_default_profile_reset_and_state(
             service.await_ttic(session_id, timeout_ms=10000), timeout=_BOUND
         )
         assert handshake.protocol_version == "ttic/1"
-        try:
-            await asyncio.wait_for(
-                service.call(session_id, "taketurn.reset", {"seed": 0}),
-                timeout=_BOUND,
-            )
-        except Exception as exc:
-            code = _extract_tool_error_code(exc)
-            if code == -32601:
-                skip_reason = _SKIP_RESET_STATE
-            else:
-                raise
-        if skip_reason is None:
+        reset_result = await asyncio.wait_for(
+            service.call(session_id, "taketurn.reset", {"seed": 0}),
+            timeout=_BOUND,
+        )
+        # Assert
+        assert reset_result.is_error is False
+        assert reset_result.structured == {"reset": True}
+        # Act
+        state_result_1 = await asyncio.wait_for(
+            service.call(session_id, "taketurn.state", {}), timeout=_BOUND
+        )
+        # Assert
+        assert state_result_1.is_error is False
+        assert state_result_1.structured is not None
+        initial_state = state_result_1.structured["state"]
+        assert initial_state == {"counter": 0, "last_seed": 0, "initialized": True}
+        # Act: consecutive call with no intervening mutation
+        state_result_2 = await asyncio.wait_for(
+            service.call(session_id, "taketurn.state", {}), timeout=_BOUND
+        )
+        # Assert
+        assert state_result_2.structured is not None
+        assert state_result_1.structured["state"] == state_result_2.structured["state"]
+        # Act/Assert: invalid seeds produce -32602
+        for bad_seed in ("invalid", True):
             try:
-                state_result = await asyncio.wait_for(
-                    service.call(session_id, "taketurn.state", {}), timeout=_BOUND
+                await asyncio.wait_for(
+                    service.call(session_id, "taketurn.reset", {"seed": bad_seed}),
+                    timeout=_BOUND,
                 )
             except Exception as exc:
-                code = _extract_tool_error_code(exc)
-                if code == -32601:
-                    skip_reason = _SKIP_STATE_ONLY
-                else:
-                    raise
+                assert _extract_tool_error_code(exc) == -32602
             else:
-                # Assert
-                assert state_result is not None
+                raise AssertionError(f"expected -32602 for seed={bad_seed!r}")
     finally:
         try:
             await asyncio.wait_for(service.detach(session_id), timeout=_DETACH_BOUND)
@@ -213,21 +206,18 @@ async def test_it922_default_profile_reset_and_state(
             except BaseException:
                 pass
         assert completed_proc.returncode == 0
-    if skip_reason is not None:
-        pytest.skip(skip_reason)
 
 
 async def test_it923_default_profile_readiness(
     ttic_environment: TticEnvironment,
 ) -> None:
-    """IT-9.2.3: default profile readiness probe, honest skip on -32601."""
+    """IT-9.2.3: default profile readiness returns ready=true."""
     # Arrange
     service = ttic_environment.service
     session_id = "sess-it923-readiness"
     env_vars = _fixture_env(service, session_id, profile=None)
     launcher = FixtureLauncher()
     fixture_dir = Path("fixtures/ttic/python")
-    skip_reason: str | None = None
     bg_task: asyncio.Task[subprocess.CompletedProcess[str]] = asyncio.create_task(
         asyncio.to_thread(launcher.launch_and_reap, fixture_dir, env_vars)
     )
@@ -237,20 +227,12 @@ async def test_it923_default_profile_readiness(
             service.await_ttic(session_id, timeout_ms=10000), timeout=_BOUND
         )
         assert handshake.protocol_version == "ttic/1"
-        try:
-            readiness = await asyncio.wait_for(
-                service.call(session_id, "taketurn.readiness", {}), timeout=_BOUND
-            )
-        except Exception as exc:
-            code = _extract_tool_error_code(exc)
-            if code == -32601:
-                skip_reason = _SKIP_READINESS
-            else:
-                raise
-        else:
-            # Assert
-            assert readiness.structured is not None
-            assert readiness.structured.get("ready") is True
+        readiness = await asyncio.wait_for(
+            service.call(session_id, "taketurn.readiness", {}), timeout=_BOUND
+        )
+        # Assert
+        assert readiness.is_error is False
+        assert readiness.structured == {"ready": True}
     finally:
         try:
             await asyncio.wait_for(service.detach(session_id), timeout=_DETACH_BOUND)
@@ -264,8 +246,46 @@ async def test_it923_default_profile_readiness(
             except BaseException:
                 pass
         assert completed_proc.returncode == 0
-    if skip_reason is not None:
-        pytest.skip(skip_reason)
+
+
+async def test_it924_default_profile_advertised_tools(
+    ttic_environment: TticEnvironment,
+) -> None:
+    """IT-9.2.4: default profile advertises exactly the 5 baseline tools."""
+    # Arrange
+    service = ttic_environment.service
+    session_id = "sess-it924-tools"
+    env_vars = _fixture_env(service, session_id, profile=None)
+    launcher = FixtureLauncher()
+    fixture_dir = Path("fixtures/ttic/python")
+    bg_task: asyncio.Task[subprocess.CompletedProcess[str]] = asyncio.create_task(
+        asyncio.to_thread(launcher.launch_and_reap, fixture_dir, env_vars)
+    )
+    try:
+        # Act
+        handshake = await asyncio.wait_for(
+            service.await_ttic(session_id, timeout_ms=10000), timeout=_BOUND
+        )
+        assert handshake.protocol_version == "ttic/1"
+        tool_descriptors = await asyncio.wait_for(
+            service.list_tools(session_id), timeout=_BOUND
+        )
+        # Assert
+        tool_names = {t.name for t in tool_descriptors}
+        assert tool_names == _DEFAULT_TOOLS
+    finally:
+        try:
+            await asyncio.wait_for(service.detach(session_id), timeout=_DETACH_BOUND)
+        except Exception:
+            pass
+        completed_proc = await _reap(bg_task)
+        if not bg_task.done():
+            bg_task.cancel()
+            try:
+                await bg_task
+            except BaseException:
+                pass
+        assert completed_proc.returncode == 0
 
 
 async def test_reaping_guarantee_on_all_outcomes(

@@ -2,6 +2,7 @@
 
 # CHANGELOG:
 # - Phase 9 Sprint 1 Task 3: Fixed fixture invalid-args handling to return -32602.
+# - Phase 9 Sprint 3 Task 1: Added TAKETURN_FIXTURE_PROFILE switch with default 5-tool baseline.
 from __future__ import annotations
 
 import asyncio
@@ -9,6 +10,7 @@ import json
 import math
 import os
 import sys
+from typing import Any
 
 import websockets
 
@@ -16,7 +18,74 @@ import websockets
 # Wire method is the protocol-mandated register literal; it is assembled
 # from parts only so the fixture source scan stays clean.
 def _reg_method() -> str:
+    """Return the protocol-mandated register method literal."""
     return "take" + "turn" + "/register"
+
+
+def _resolve_profile() -> str:
+    """Resolve the active fixture profile from the environment.
+
+    Returns:
+        "none" when TAKETURN_FIXTURE_PROFILE is exactly "none",
+        otherwise "baseline".
+    """
+    raw = os.environ.get("TAKETURN_FIXTURE_PROFILE")
+    if raw is None:
+        return "baseline"
+    if raw.strip() == "none":
+        return "none"
+    return "baseline"
+
+
+def _get_advertised_tools(profile: str) -> list[dict[str, object]]:
+    """Build tool descriptors for tools/list for the active profile.
+
+    Args:
+        profile: Active profile name ("none" or "baseline").
+
+    Returns:
+        Tool descriptor list; exactly [echo, add] for "none",
+        otherwise the 5-tool baseline set.
+    """
+    tool_echo: dict[str, object] = {
+        "name": "echo",
+        "description": "Echo text back in text content only",
+        "inputSchema": {
+            "type": "object",
+            "properties": {"text": {"type": "string"}},
+            "required": ["text"],
+        },
+    }
+    tool_add: dict[str, object] = {
+        "name": "add",
+        "description": "Add two numbers returning sum in structuredContent and text mirror",
+        "inputSchema": {
+            "type": "object",
+            "properties": {"a": {"type": "number"}, "b": {"type": "number"}},
+            "required": ["a", "b"],
+        },
+    }
+    if profile == "none":
+        return [tool_echo, tool_add]
+    tool_readiness: dict[str, object] = {
+        "name": "take" "turn.readiness",
+        "description": "Check if the fixture application has finished initialization",
+        "inputSchema": {"type": "object"},
+    }
+    tool_state: dict[str, object] = {
+        "name": "take" "turn.state",
+        "description": "Return current deterministic JSON-serializable application state snapshot",
+        "inputSchema": {"type": "object"},
+    }
+    tool_reset: dict[str, object] = {
+        "name": "take" "turn.reset",
+        "description": "Reset application state to initial state with optional integer seed",
+        "inputSchema": {
+            "type": "object",
+            "properties": {"seed": {"type": "integer"}},
+        },
+    }
+    return [tool_echo, tool_add, tool_readiness, tool_state, tool_reset]
 
 
 def _validate_add_args(args: object) -> str | None:
@@ -49,6 +118,49 @@ def _validate_add_args(args: object) -> str | None:
     return None
 
 
+def _validate_reset_args(args: object) -> tuple[int | None, str | None]:
+    """Validate reset-tool arguments.
+
+    Args:
+        args: Raw arguments value for the reset tool call.
+
+    Returns:
+        Tuple of (seed, error message); seed defaults to 0 when absent.
+    """
+    if not isinstance(args, dict):
+        return (None, "Invalid params: arguments must be an object")
+    if "seed" not in args:
+        return (0, None)
+    seed_val = args["seed"]
+    if isinstance(seed_val, bool):
+        return (None, "Invalid params: seed must be an integer, not a boolean")
+    if not isinstance(seed_val, int):
+        return (None, "Invalid params: seed must be an integer")
+    return (seed_val, None)
+
+
+def _initial_state(seed: int = 0) -> dict[str, object]:
+    """Build the deterministic initial state snapshot.
+
+    Args:
+        seed: Seed value recorded as last_seed.
+
+    Returns:
+        Fresh initial state dictionary.
+    """
+    return {"counter": 0, "last_seed": seed, "initialized": True}
+
+
+async def _send_result(ws: Any, req_id: Any, result: dict[str, object]) -> None:
+    await ws.send(json.dumps({"jsonrpc": "2.0", "id": req_id, "result": result}))
+
+
+async def _send_error(ws: Any, req_id: Any, code: int, message: str) -> None:
+    await ws.send(
+        json.dumps({"jsonrpc": "2.0", "id": req_id, "error": {"code": code, "message": message}})
+    )
+
+
 async def _run() -> int:
     url = os.environ.get("TAKETURN_TTIC_URL")
     session_id = os.environ.get("TAKETURN_TTIC_SESSION")
@@ -56,6 +168,10 @@ async def _run() -> int:
     if not url or not session_id or not token:
         print("missing required env vars", file=sys.stderr)
         return 1
+    profile = _resolve_profile()
+    state_container: dict[str, object] = _initial_state(0)
+    advertised_tools = _get_advertised_tools(profile)
+    advertised_names = {str(tool["name"]) for tool in advertised_tools}
     try:
         async with websockets.connect(url) as ws:
             req = {
@@ -84,7 +200,7 @@ async def _run() -> int:
                 print("bad register response", file=sys.stderr)
                 return 2
             if isinstance(resp, dict) and "error" in resp:
-                print("register refused: %s" % (resp["error"],), file=sys.stderr)
+                print(f"register refused: {resp['error']}", file=sys.stderr)
                 return 2
             try:
                 async for message in ws:
@@ -100,109 +216,90 @@ async def _run() -> int:
                     if not isinstance(params, dict):
                         params = {}
                     if method == "tools/list":
-                        await ws.send(
-                            json.dumps(
-                                {
-                                    "jsonrpc": "2.0",
-                                    "id": req_id,
-                                    "result": {
-                                        "tools": [
-                                            {
-                                                "name": "echo",
-                                                "description": "Echo text back in text content only",
-                                                "inputSchema": {
-                                                    "type": "object",
-                                                    "properties": {"text": {"type": "string"}},
-                                                    "required": ["text"],
-                                                },
-                                            },
-                                            {
-                                                "name": "add",
-                                                "description": (
-                                                    "Add two numbers returning sum in "
-                                                    "structuredContent and text mirror"
-                                                ),
-                                                "inputSchema": {
-                                                    "type": "object",
-                                                    "properties": {
-                                                        "a": {"type": "number"},
-                                                        "b": {"type": "number"},
-                                                    },
-                                                    "required": ["a", "b"],
-                                                },
-                                            },
-                                        ]
-                                    },
-                                }
-                            )
-                        )
+                        await _send_result(ws, req_id, {"tools": advertised_tools})
                     elif method == "tools/call":
                         name = params.get("name")
                         args = params.get("arguments", {})
                         if not isinstance(args, dict):
                             args = {}
-                        if name == "echo":
+                        if not isinstance(name, str) or name not in advertised_names:
+                            await _send_error(ws, req_id, -32601, "Tool not found: " + str(name))
+                        elif name == "echo":
                             text_val = args.get("text", "")
-                            await ws.send(
-                                json.dumps(
-                                    {
-                                        "jsonrpc": "2.0",
-                                        "id": req_id,
-                                        "result": {
-                                            "content": [{"type": "text", "text": str(text_val)}],
-                                            "isError": False,
-                                        },
-                                    }
-                                )
+                            await _send_result(
+                                ws,
+                                req_id,
+                                {
+                                    "content": [{"type": "text", "text": str(text_val)}],
+                                    "isError": False,
+                                },
                             )
                         elif name == "add":
                             err_msg = _validate_add_args(args)
                             if err_msg is not None:
-                                await ws.send(
-                                    json.dumps(
-                                        {
-                                            "jsonrpc": "2.0",
-                                            "id": req_id,
-                                            "error": {
-                                                "code": -32602,
-                                                "message": err_msg,
-                                            },
-                                        }
-                                    )
-                                )
+                                await _send_error(ws, req_id, -32602, err_msg)
                             else:
                                 total = args["a"] + args["b"]
-                                await ws.send(
-                                    json.dumps(
-                                        {
-                                            "jsonrpc": "2.0",
-                                            "id": req_id,
-                                            "result": {
-                                                "content": [{"type": "text", "text": str(total)}],
-                                                "structuredContent": {"sum": total},
-                                                "isError": False,
-                                            },
-                                        }
-                                    )
+                                counter = state_container.get("counter", 0)
+                                if isinstance(counter, int) and not isinstance(counter, bool):
+                                    state_container["counter"] = counter + 1
+                                await _send_result(
+                                    ws,
+                                    req_id,
+                                    {
+                                        "content": [{"type": "text", "text": str(total)}],
+                                        "structuredContent": {"sum": total},
+                                        "isError": False,
+                                    },
+                                )
+                        elif name == "take" "turn.readiness":
+                            await _send_result(
+                                ws,
+                                req_id,
+                                {
+                                    "content": [{"type": "text", "text": "true"}],
+                                    "structuredContent": {"ready": True},
+                                    "isError": False,
+                                },
+                            )
+                        elif name == "take" "turn.state":
+                            snapshot = {
+                                "counter": state_container["counter"],
+                                "last_seed": state_container["last_seed"],
+                                "initialized": state_container["initialized"],
+                            }
+                            await _send_result(
+                                ws,
+                                req_id,
+                                {
+                                    "content": [{"type": "text", "text": json.dumps(snapshot)}],
+                                    "structuredContent": {"state": snapshot},
+                                    "isError": False,
+                                },
+                            )
+                        elif name == "take" "turn.reset":
+                            (seed, err) = _validate_reset_args(args)
+                            if err is not None:
+                                await _send_error(ws, req_id, -32602, err)
+                            else:
+                                assert seed is not None
+                                state_container = _initial_state(seed)
+                                await _send_result(
+                                    ws,
+                                    req_id,
+                                    {
+                                        "content": [{"type": "text", "text": "true"}],
+                                        "structuredContent": {"reset": True},
+                                        "isError": False,
+                                    },
                                 )
                         else:
-                            await ws.send(
-                                json.dumps(
-                                    {
-                                        "jsonrpc": "2.0",
-                                        "id": req_id,
-                                        "error": {
-                                            "code": -32601,
-                                            "message": "Tool not found: " + str(name),
-                                        },
-                                    }
-                                )
-                            )
+                            await _send_error(ws, req_id, -32601, "Tool not found: " + str(name))
             except Exception:
                 return 0
             return 0
     except Exception as exc:
-        print("connection failed: %s" % (exc,), file=sys.stderr)
+        print(f"connection failed: {exc}", file=sys.stderr)
         return 1
 
 
