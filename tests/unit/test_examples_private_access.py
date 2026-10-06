@@ -9,6 +9,8 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parent.parent.parent
 EXAMPLES_DIR = ROOT / "examples"
 
@@ -41,3 +43,15 @@ def test_examples_have_no_private_attribute_access() -> None:
         violations.extend(_collect_violations(path))
     # Assert
     assert violations == [], "Private attribute access in examples:\n" + "\n".join(violations)
+
+
+def test_workflow_9_private_access_explicit() -> None:
+    """Workflow_9 complies when present; skips cleanly when absent (Wave 2)."""
+    # Arrange
+    target = EXAMPLES_DIR / "workflow_9_ttic_reference.py"
+    # Act
+    if not target.exists():
+        pytest.skip("workflow_9_ttic_reference.py does not exist yet (Wave 2 deliverable)")
+    violations = _collect_violations(target)
+    # Assert
+    assert violations == [], "Private attribute access in workflow_9:\n" + "\n".join(violations)
