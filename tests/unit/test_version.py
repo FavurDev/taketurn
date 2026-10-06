@@ -1,9 +1,11 @@
-"""Gauntlet 2431d1eb R1: version consistency tests (red phase)."""
+"""Gauntlet 8c1aaf8e: version single-source-of-truth tests (TDD red phase)."""
 
 from __future__ import annotations
 
 import importlib.metadata
 import pathlib
+
+import pytest
 
 try:
     import tomllib
@@ -21,23 +23,50 @@ def test_version_matches_pyproject() -> None:
         data = tomllib.load(fh)
     expected = data["project"]["version"]
     # Act
-    actual = taketurn.__version__
+    actual_attr = taketurn.__version__
+    actual_fn = taketurn.get_library_version()
     # Assert
-    assert actual == expected == "0.0.1", f"expected 0.0.1, got {actual!r}"
-    assert actual != "0.1.0"
+    assert actual_attr == expected == "0.0.1", f"expected 0.0.1, got {actual_attr!r}"
+    assert actual_fn == expected
 
 
-def test_version_fallback_to_pyproject(monkeypatch) -> None:
+def test_version_fallback_to_pyproject(monkeypatch: pytest.MonkeyPatch) -> None:
     # Arrange
     def _raise(name: str) -> str:
         raise importlib.metadata.PackageNotFoundError(name)
 
     monkeypatch.setattr(importlib.metadata, "version", _raise)
     # Act
-    import taketurn as tt_mod
+    actual = taketurn.get_library_version()
+    # Assert
+    assert actual == "0.0.1"
 
-    src = pathlib.Path(tt_mod.__file__).resolve().parent / "__init__.py"
+
+def test_version_both_missing_raises(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Arrange
+    def _raise(name: str) -> str:
+        raise importlib.metadata.PackageNotFoundError(name)
+
+    monkeypatch.setattr(importlib.metadata, "version", _raise)
+    orig_is_file = pathlib.Path.is_file
+
+    def _fake_is_file(self: pathlib.Path) -> bool:
+        if self.name == "pyproject.toml":
+            return False
+        return orig_is_file(self)
+
+    monkeypatch.setattr(pathlib.Path, "is_file", _fake_is_file)
+    # Act / Assert
+    with pytest.raises(RuntimeError, match="Unable to determine taketurn version"):
+        taketurn.get_library_version()
+
+
+def test_version_source_has_no_fallback_string() -> None:
+    # Arrange
+    src = pathlib.Path(taketurn.__file__).resolve().parent / "__init__.py"
+    # Act
     text = src.read_text(encoding="utf-8")
-    # Assert: fallback constant must be 0.0.1, never 0.1.0
-    assert '"0.1.0"' not in text, "fallback 0.1.0 still present"
-    assert "0.0.1" in text
+    # Assert
+    assert 'return "0.0.1"' not in text
+    assert "return '0.0.1'" not in text
+    assert "__version__ = get_library_version()" in text

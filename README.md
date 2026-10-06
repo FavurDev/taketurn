@@ -31,6 +31,9 @@ Requires Python >= 3.13 (see `pyproject.toml`). Use Poetry (or standard pip in a
 
 Current version: 0.0.1. See [CHANGELOG.md](CHANGELOG.md) for release notes.
 
+TakeTurn is currently in pre-release development and is not yet published to the public PyPI
+registry. Install from local source or from locally built wheel artifacts.
+
 TakeTurn adheres to Semantic Versioning 2.0.0 (SemVer). Breaking changes before
 1.0.0 increment the MINOR version; patch releases increment PATCH with zero
 breaking changes.
@@ -38,11 +41,15 @@ breaking changes.
 Base library (core window control, observation, sequences, MCP client):
 
 ```bash
-pip install taketurn==0.0.1
+git clone https://github.com/FavurDev/taketurn.git
+cd taketurn
+poetry install
 ```
 
+Editable pip install inside a virtual environment:
+
 ```bash
-poetry install
+pip install -e .
 ```
 
 With optional TTIC WebSocket and schema validation dependencies:
@@ -50,6 +57,23 @@ With optional TTIC WebSocket and schema validation dependencies:
 ```bash
 poetry install --extras ttic
 ```
+
+### Rollout, Rollback & Yank Recovery
+
+Pre-release distributions are published to TestPyPI before any general release.
+If a published release has critical flaws, maintainers yank the release on the
+package index per PEP 592. Package managers (pip, Poetry) will not select yanked
+versions unless specifically pinned.
+
+Rollback runbook: if an installed version is yanked or defective, pin to the
+previous known-good release:
+
+```bash
+pip install taketurn==<prior_version>
+```
+
+Or revert the version constraint in `pyproject.toml` and re-lock dependencies
+(`poetry lock` followed by `poetry install`).
 
 Declared dependencies (from `pyproject.toml`):
 
@@ -74,8 +98,8 @@ try:
     if not windows:
         print("No matching window found; please open a target application.")
     else:
-        # 3. Attach a safe session to the discovered window
-        session_id = tt.window.attach_window(title_contains="Calculator")
+        # 3. Attach a safe session to the discovered window (short path also works)
+        session_id = tt.window.attach(title_contains="Calculator")
         print(f"Attached session: {session_id}")
 
         # 4. Bring window to foreground and dispatch physical inputs
@@ -113,6 +137,10 @@ Runnable workflow scripts in `examples/`:
 | `examples/workflow_4_regression.py` | Regression replay session | Sequence replay and outcome comparison | `poetry run python examples/workflow_4_regression.py` |
 | `examples/workflow_5_window.py` | Facade-only window control | Window observation, clicks, and coordinate service | `poetry run python examples/workflow_5_window.py` |
 | `examples/workflow_6_sequence.py` | Interaction sequence & evidence | Sequence builder, execution, frame capture, evidence | `poetry run python examples/workflow_6_sequence.py` |
+| `examples/workflow_7_replay.py` | Replay recorded runs | Replay recorded runs and compare outcomes | `poetry run python examples/workflow_7_replay.py` |
+| `examples/workflow_9_arena.py` | TakeTurn arena demo (`demos/taketurn_arena.py`) | Record inputs, capture frames, instrument loop, replay run | `poetry run python demos/taketurn_arena.py` |
+
+By intent: record and capture new runs (workflows 1, 5, 6, 9/arena), instrument live targets (workflows 2, 3), replay and compare runs (workflows 4, 7).
 
 Environment notes:
 

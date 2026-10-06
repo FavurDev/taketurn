@@ -1,4 +1,4 @@
-"""Gauntlet 2431d1eb R5: CI workflow schema test."""
+"""Gauntlet 8c1aaf8e: CI workflow schema tests."""
 
 from __future__ import annotations
 
@@ -20,3 +20,22 @@ def test_ci_workflow_poetry_pin_and_release_job() -> None:
     assert "poetry build" in content
     assert "sha256" in content.lower()
     assert "upload-artifact" in content
+
+
+def test_ci_workflow_hardened_release_job() -> None:
+    # Arrange
+    path = _REPO_ROOT / ".github" / "workflows" / "ci.yml"
+    # Act
+    content = path.read_text(encoding="utf-8")
+    # Assert
+    assert "environment: pypi" in content
+    assert "contents: write" in content
+    assert "id-token: write" in content
+    assert "attestations: write" in content
+    assert "pipx run twine check --strict dist/*" in content
+    assert "pipx run check-wheel-contents dist/*.whl" in content
+    assert "gh release create" in content
+    assert "SHA256SUMS" in content
+    assert "actions/attest-build-provenance" in content
+    assert "pypa/gh-action-pypi-publish" in content
+    assert "repository-url: https://test.pypi.org/legacy/" in content

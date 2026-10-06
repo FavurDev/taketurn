@@ -1,4 +1,4 @@
-"""Gauntlet 2431d1eb R3: LICENSE and packaging metadata tests."""
+"""Gauntlet 8c1aaf8e: LICENSE and packaging metadata tests."""
 
 from __future__ import annotations
 
@@ -42,3 +42,15 @@ def test_wheel_contains_license() -> None:
     assert any(
         n.endswith(".dist-info/LICENSE") or n.endswith("/LICENSE") or n == "LICENSE" for n in namelist
     ), f"LICENSE missing in wheel namelist: {namelist[:10]}"
+
+
+def test_project_urls_has_changelog() -> None:
+    # Arrange
+    path = _REPO_ROOT / "pyproject.toml"
+    # Act
+    with path.open("rb") as fh:
+        data = tomllib.load(fh)
+    urls = data["project"]["urls"]
+    # Assert
+    assert "Changelog" in urls
+    assert urls["Changelog"] == "https://github.com/FavurDev/taketurn/blob/main/CHANGELOG.md"

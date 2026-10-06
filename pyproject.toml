@@ -31,6 +31,7 @@ dependencies = [
 Homepage = "https://github.com/FavurDev/taketurn"
 Repository = "https://github.com/FavurDev/taketurn"
 Documentation = "https://github.com/FavurDev/taketurn/blob/main/docs/index.md"
+Changelog = "https://github.com/FavurDev/taketurn/blob/main/CHANGELOG.md"
 
 [project.optional-dependencies]
 ttic = [
