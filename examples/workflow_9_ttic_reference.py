@@ -96,6 +96,7 @@ def reap_process(proc: subprocess.Popen[str] | None, timeout_seconds: float = 2.
             except Exception:  # noqa: BLE001, S110 - best-effort final wait
                 pass
 
+
 def main(argv: list[str] | None = None) -> int:
     """Run the workflow 9 TTIC reference integration end to end.
 
@@ -120,7 +121,9 @@ def main(argv: list[str] | None = None) -> int:
     timeout: float = float(args.timeout)
     timeout_ms: int = max(1, int(timeout * 1000))
 
-    fixture: Path = Path(__file__).resolve().parent.parent / "fixtures" / "ttic" / "python" / "app.py"
+    fixture: Path = (
+        Path(__file__).resolve().parent.parent / "fixtures" / "ttic" / "python" / "app.py"
+    )
     if not fixture.exists() or not fixture.is_file():
         print(f"error: TTIC fixture not found at {fixture}")
         return 1

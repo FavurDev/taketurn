@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 from taketurn.models import CloseReport, OperationTiming, SessionId, SessionRecord, SessionSummary
 from taketurn.session import SessionTarget
 
 if TYPE_CHECKING:
-    from taketurn import TakeTurn
+    pass
 
 
 class SessionsFacade:
@@ -33,8 +33,8 @@ class SessionsFacade:
             The new opaque SessionId.
         """
         if timing is None:
-            return self._tt._sessions.create(target)
-        return self._tt._sessions.create(target, timing)
+            return cast(SessionId, self._tt._sessions.create(target))
+        return cast(SessionId, self._tt._sessions.create(target, timing))
 
     def attach(self, target: SessionTarget, timing: OperationTiming | None = None) -> SessionId:
         """Attach a session against the target.
@@ -47,8 +47,8 @@ class SessionsFacade:
             The new opaque SessionId.
         """
         if timing is None:
-            return self._tt._sessions.attach(target)
-        return self._tt._sessions.attach(target, timing)
+            return cast(SessionId, self._tt._sessions.attach(target))
+        return cast(SessionId, self._tt._sessions.attach(target, timing))
 
     def list(self) -> list[SessionSummary]:
         """List active session summaries.
@@ -56,7 +56,7 @@ class SessionsFacade:
         Returns:
             List of SessionSummary for all active sessions.
         """
-        return self._tt._sessions.list_active()
+        return cast(list[SessionSummary], self._tt._sessions.list_active())
 
     def get(self, session_id: SessionId) -> SessionRecord:
         """Get a session record by id.
@@ -67,7 +67,7 @@ class SessionsFacade:
         Returns:
             The SessionRecord for the id.
         """
-        return self._tt._sessions.get(session_id)
+        return cast(SessionRecord, self._tt._sessions.get(session_id))
 
     def close(self, session_id: SessionId) -> CloseReport:
         """Close the session idempotently without touching the process.
@@ -78,4 +78,4 @@ class SessionsFacade:
         Returns:
             CloseReport for the teardown.
         """
-        return self._tt._sessions.close(session_id)
+        return cast(CloseReport, self._tt._sessions.close(session_id))

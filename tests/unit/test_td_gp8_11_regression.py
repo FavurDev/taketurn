@@ -1,6 +1,6 @@
 """TD-GP8-11 regression suite (Phase 9 Sprint 1 Task 6, TDD red phase).
 
- TEST 1..7 per pseudocode TDD Test Structure. Headless, stdlib-only.
+TEST 1..7 per pseudocode TDD Test Structure. Headless, stdlib-only.
 """
 
 # CHANGELOG:
@@ -72,7 +72,9 @@ def _collect_import_violations(source: str, label: str) -> list[str]:
         if isinstance(node, ast.ImportFrom):
             module = node.module or ""
             is_relative_target = node.level > 0 and "window.target" in module
-            is_absolute_target = module == "taketurn.window.target" or module.startswith("taketurn.window.target.")
+            is_absolute_target = module == "taketurn.window.target" or module.startswith(
+                "taketurn.window.target."
+            )
             if not (is_relative_target or is_absolute_target):
                 continue
             if "._" in module:
@@ -238,8 +240,12 @@ def test_8_window_public_helpers_identity_and_exports() -> None:
         assert hasattr(window_pkg, symbol) is True
         assert not symbol.startswith("_")
     assert getattr(window_pkg, "WindowSessionTarget") is getattr(target_pkg, "WindowSessionTarget")
-    assert getattr(window_pkg, "format_window_target_key") is getattr(target_pkg, "format_window_target_key")
-    assert getattr(window_pkg, "parse_window_target_key") is getattr(target_pkg, "parse_window_target_key")
+    assert getattr(window_pkg, "format_window_target_key") is getattr(
+        target_pkg, "format_window_target_key"
+    )
+    assert getattr(window_pkg, "parse_window_target_key") is getattr(
+        target_pkg, "parse_window_target_key"
+    )
     assert getattr(window_pkg, "OpDescriptor") is getattr(window_pkg, "_OpDescriptor")
     assert getattr(window_pkg, "OpDescriptor") is getattr(target_pkg, "_OpDescriptor")
     assert getattr(window_pkg, "dict_to_observation") is getattr(window_pkg, "_dict_to_observation")

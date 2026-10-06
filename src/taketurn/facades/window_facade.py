@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 from collections.abc import Mapping
 import os
@@ -16,6 +16,7 @@ def _as_int(value: object, field: str) -> int:
     if isinstance(value, bool) or not isinstance(value, int):
         raise ValueError(field + " must be an integer")
     return value
+
 
 if TYPE_CHECKING:
     pass
@@ -108,7 +109,7 @@ class WindowFacade:
         target._session_id = session_id
         registry.bind(session_id, WindowSelector(handle=handle))
         self._attached_handles[session_id] = handle
-        return session_id
+        return cast(SessionId, session_id)
 
     def _resolve_adapter(self, adapter: Any, operation: str) -> Any:
         """Resolve or construct the platform adapter, enforcing loud refusal on default paths.
@@ -347,7 +348,7 @@ class WindowFacade:
         Returns:
             Client Bounds for the bound window.
         """
-        
+
         result = self._tt._sessions.execute(session_id, "get_bounds", {}, timing)
         return parse_bounds(result["client"])
 
@@ -383,7 +384,9 @@ class WindowFacade:
             Result mapping from the target.
         """
         op = {"press": "key_press", "down": "key_down", "up": "key_up"}[action]
-        return self._tt._sessions.execute(session_id, op, {"key": key}, timing)
+        return cast(
+            Mapping[str, object], self._tt._sessions.execute(session_id, op, {"key": key}, timing)
+        )
 
     def type(
         self,
@@ -411,7 +414,10 @@ class WindowFacade:
         if not self.focus(session_id, timing):
             handle = self._attached_handles.get(session_id)
             raise WindowFocusError(attempts=1, interval_ms=0, handle=handle)
-        return self._tt._sessions.execute(session_id, "type_text", {"text": text}, timing)
+        return cast(
+            Mapping[str, object],
+            self._tt._sessions.execute(session_id, "type_text", {"text": text}, timing),
+        )
 
     def hotkey(
         self,
@@ -429,7 +435,10 @@ class WindowFacade:
         Returns:
             Result mapping from the target.
         """
-        return self._tt._sessions.execute(session_id, "hotkey", {"keys": list(keys)}, timing)
+        return cast(
+            Mapping[str, object],
+            self._tt._sessions.execute(session_id, "hotkey", {"keys": list(keys)}, timing),
+        )
 
     def _resolve_click_point(self, session_id: SessionId, at: Any) -> dict[str, object]:
         """Resolve a click target to an {x, y} point mapping.
@@ -489,15 +498,18 @@ class WindowFacade:
             Result mapping from the target.
         """
         point = self._resolve_click_point(session_id, at)
-        return self._tt._sessions.execute(
-            session_id,
-            "click",
-            {
-                "x": _as_int(point.get("x", 0), "x"),
-                "y": _as_int(point.get("y", 0), "y"),
-                "button": button,
-            },
-            timing,
+        return cast(
+            Mapping[str, object],
+            self._tt._sessions.execute(
+                session_id,
+                "click",
+                {
+                    "x": _as_int(point.get("x", 0), "x"),
+                    "y": _as_int(point.get("y", 0), "y"),
+                    "button": button,
+                },
+                timing,
+            ),
         )
 
     def drag(
@@ -520,17 +532,20 @@ class WindowFacade:
         Returns:
             Result mapping from the target.
         """
-        return self._tt._sessions.execute(
-            session_id,
-            "drag",
-            {
-                "start_x": _as_int(start.get("x", 0), "start.x"),
-                "start_y": _as_int(start.get("y", 0), "start.y"),
-                "end_x": _as_int(end.get("x", 0), "end.x"),
-                "end_y": _as_int(end.get("y", 0), "end.y"),
-                "button": button,
-            },
-            timing,
+        return cast(
+            Mapping[str, object],
+            self._tt._sessions.execute(
+                session_id,
+                "drag",
+                {
+                    "start_x": _as_int(start.get("x", 0), "start.x"),
+                    "start_y": _as_int(start.get("y", 0), "start.y"),
+                    "end_x": _as_int(end.get("x", 0), "end.x"),
+                    "end_y": _as_int(end.get("y", 0), "end.y"),
+                    "button": button,
+                },
+                timing,
+            ),
         )
 
     def scroll(
@@ -552,15 +567,18 @@ class WindowFacade:
             Result mapping from the target.
         """
         point = dict(at) if at is not None else {}
-        return self._tt._sessions.execute(
-            session_id,
-            "scroll",
-            {
-                "x": _as_int(point.get("x", 0), "x"),
-                "y": _as_int(point.get("y", 0), "y"),
-                "delta": delta,
-            },
-            timing,
+        return cast(
+            Mapping[str, object],
+            self._tt._sessions.execute(
+                session_id,
+                "scroll",
+                {
+                    "x": _as_int(point.get("x", 0), "x"),
+                    "y": _as_int(point.get("y", 0), "y"),
+                    "delta": delta,
+                },
+                timing,
+            ),
         )
 
     def close(self, session_id: SessionId) -> CloseReport:
@@ -572,4 +590,4 @@ class WindowFacade:
         Returns:
             CloseReport for the teardown.
         """
-        return self._tt._sessions.close(session_id)
+        return cast(CloseReport, self._tt._sessions.close(session_id))
