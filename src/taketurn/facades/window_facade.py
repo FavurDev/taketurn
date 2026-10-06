@@ -18,7 +18,7 @@ def _as_int(value: object, field: str) -> int:
     return value
 
 if TYPE_CHECKING:
-    from taketurn import TakeTurn
+    pass
 
 
 class WindowFacade:
@@ -59,7 +59,7 @@ class WindowFacade:
         from taketurn.errors import CapabilityUnavailableError
         from taketurn.window.models import WindowSelector
         from taketurn.window.registry import WindowRegistry
-        from taketurn.window.target import WindowSessionTarget
+        from taketurn.window import WindowSessionTarget
 
         if required_caps:
             profile = adapter.capability_profile()

@@ -52,6 +52,10 @@ def _is_dunder(name: str) -> bool:
 def _collect_import_violations(source: str, label: str) -> list[str]:
     """Collect private window.target import violations from source text.
 
+    Flags absolute (``taketurn.window.target``) and relative
+    (``..window.target``) private imports, including private submodules
+    (``._``) and private imported symbols.
+
     Args:
         source: Python source text to scan.
         label: Label identifying the source in violation messages.
@@ -67,17 +71,20 @@ def _collect_import_violations(source: str, label: str) -> list[str]:
     for node in ast.walk(tree):
         if isinstance(node, ast.ImportFrom):
             module = node.module or ""
-            if node.level and not module:
+            is_relative_target = node.level > 0 and "window.target" in module
+            is_absolute_target = module == "taketurn.window.target" or module.startswith("taketurn.window.target.")
+            if not (is_relative_target or is_absolute_target):
                 continue
-            if "taketurn.window.target._" in module:
+            if "._" in module:
                 violations.append(f"{label}:{node.lineno}: private module {module}")
-            elif module == "taketurn.window.target":
+                continue
+            if module.endswith("window.target"):
                 for alias in node.names:
                     if alias.name.startswith("_") and not _is_dunder(alias.name):
                         violations.append(f"{label}:{node.lineno}: private symbol {alias.name}")
         elif isinstance(node, ast.Import):
             for alias in node.names:
-                if "taketurn.window.target._" in alias.name:
+                if "taketurn.window.target._" in alias.name or "window.target._" in alias.name:
                     violations.append(f"{label}:{node.lineno}: private module {alias.name}")
     return violations
 
@@ -200,3 +207,67 @@ def test_7_no_private_imports_in_init_and_facades() -> None:
         violations.extend(_violations_for_path(path))
     # Assert
     assert violations == [], "Private window.target imports:\n" + "\n".join(violations)
+
+
+def test_8_window_public_helpers_identity_and_exports() -> None:
+    # Arrange
+    import taketurn.window as window_pkg
+    import taketurn.window.target as target_pkg
+
+    expected_all = [
+        "OpDescriptor",
+        "WindowSessionTarget",
+        "dict_to_observation",
+        "format_window_target_key",
+        "parse_bounds_value",
+        "parse_window_target_key",
+    ]
+    # Act
+    actual_all: list[str] = list(window_pkg.__all__)
+    # Assert
+    assert actual_all == expected_all
+    assert set(actual_all) == {
+        "OpDescriptor",
+        "WindowSessionTarget",
+        "dict_to_observation",
+        "format_window_target_key",
+        "parse_bounds_value",
+        "parse_window_target_key",
+    }
+    for symbol in actual_all:
+        assert hasattr(window_pkg, symbol) is True
+        assert not symbol.startswith("_")
+    assert getattr(window_pkg, "WindowSessionTarget") is getattr(target_pkg, "WindowSessionTarget")
+    assert getattr(window_pkg, "format_window_target_key") is getattr(target_pkg, "format_window_target_key")
+    assert getattr(window_pkg, "parse_window_target_key") is getattr(target_pkg, "parse_window_target_key")
+    assert getattr(window_pkg, "OpDescriptor") is getattr(window_pkg, "_OpDescriptor")
+    assert getattr(window_pkg, "OpDescriptor") is getattr(target_pkg, "_OpDescriptor")
+    assert getattr(window_pkg, "dict_to_observation") is getattr(window_pkg, "_dict_to_observation")
+    assert getattr(window_pkg, "dict_to_observation") is getattr(target_pkg, "_dict_to_observation")
+    assert getattr(window_pkg, "parse_bounds_value") is getattr(window_pkg, "_parse_bounds_value")
+    assert getattr(window_pkg, "parse_bounds_value") is getattr(target_pkg, "_parse_bounds_value")
+    assert getattr(window_pkg, "_OP_DESCRIPTORS") is getattr(target_pkg, "_OP_DESCRIPTORS")
+    assert "_OpDescriptor" not in window_pkg.__all__
+    assert "_dict_to_observation" not in window_pkg.__all__
+    assert "_parse_bounds_value" not in window_pkg.__all__
+
+
+def test_9_facades_scope_guard_detects_relative_and_absolute_private_imports() -> None:
+    # Arrange
+    snippet_1 = "from ..window.target import _dict_to_observation\n"
+    snippet_2 = "from ..window.target._ops import _OpDescriptor\n"
+    snippet_3 = "from taketurn.window.target._observation import _parse_bounds_value\n"
+    snippet_4 = "from taketurn.window import WindowSessionTarget, OpDescriptor\n"
+    # Act
+    violations_1 = _collect_import_violations(snippet_1, "<synthetic_rel_sym>")
+    violations_2 = _collect_import_violations(snippet_2, "<synthetic_rel_mod>")
+    violations_3 = _collect_import_violations(snippet_3, "<synthetic_abs_mod>")
+    violations_4 = _collect_import_violations(snippet_4, "<synthetic_clean>")
+    # Assert
+    assert len(violations_1) == 1
+    assert "_dict_to_observation" in violations_1[0]
+    assert len(violations_2) == 1
+    assert "window.target._ops" in violations_2[0]
+    assert len(violations_3) == 1
+    assert "taketurn.window.target._observation" in violations_3[0]
+    assert len(violations_4) == 0

@@ -460,7 +460,17 @@ def test_window_package_marker_exports_nothing() -> None:
         import taketurn.window as window_pkg
     except ImportError as exc:
         pytest.skip(f"taketurn.window not importable (red phase): {exc}")
-    assert getattr(window_pkg, "__all__", []) == []
+    # Phase 9 Sprint 3 Task 3 (ADR-907 / TD-GP8-11): the window package is a
+    # public re-export hub for the window-target helpers; private aliases are
+    # retained for one phase. WindowInfo stays unexported here.
+    assert getattr(window_pkg, "__all__", []) == [
+        "OpDescriptor",
+        "WindowSessionTarget",
+        "dict_to_observation",
+        "format_window_target_key",
+        "parse_bounds_value",
+        "parse_window_target_key",
+    ]
     assert not hasattr(window_pkg, "WindowInfo")
 
 
