@@ -1,5 +1,9 @@
 """WindowFacade implementation (extracted from taketurn/__init__.py)."""
 
+# CHANGELOG:
+# - Phase 9 Sprint 3: added typing.cast annotations for mypy --strict
+#   no-any-return compliance (commit 29ec4bf, annotation-only, zero behavior change).
+
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any, cast

@@ -1,5 +1,9 @@
 """ObserveFacade implementation (extracted from taketurn/__init__.py)."""
 
+# CHANGELOG:
+# - Phase 9 Sprint 3: ruff format + I001 import sorting
+#   (commit 7b8d2b0, formatting-only, zero behavior change).
+
 from __future__ import annotations
 
 from dataclasses import replace
