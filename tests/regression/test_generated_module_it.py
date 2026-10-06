@@ -1,6 +1,8 @@
 """IT-8.1.1 integration test: generate -> importlib import -> direct run_regression call.
 
 Headless, deterministic, no nested pytest (ADR-711/805).
+
+Regression scope: TT-145.
 """
 
 from __future__ import annotations
@@ -26,6 +28,33 @@ from taketurn.sequence.catalog import RunCatalog
 from taketurn.sequence.results import SequenceResult
 from tests.fixtures.run_seed import seed_replay_package
 from tests.fixtures.spy_replay_doubles import SpyInstrumentationProvider
+
+
+@pytest.fixture(autouse=True)
+def _loopback_mcp_wiring(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Bind 'loopback' MCP attaches to an in-process spy (test-only wiring)."""
+    from taketurn.facades.instrument_facade import InstrumentFacade
+
+    original = InstrumentFacade.attach_mcp
+
+    def _patched(
+        self: Any,
+        session_id: Any,
+        endpoint: Any = None,
+        provider: Any = None,
+        timeout_ms: int = 5000,
+        *,
+        connection: str | None = None,
+    ) -> Any:
+        if connection == "loopback" and endpoint is None and provider is None:
+            provider = SpyInstrumentationProvider()
+            return original(self, session_id, endpoint=None, provider=provider, timeout_ms=timeout_ms)
+        return original(
+            self, session_id, endpoint=endpoint, provider=provider,
+            timeout_ms=timeout_ms, connection=connection,
+        )
+
+    monkeypatch.setattr(InstrumentFacade, "attach_mcp", _patched)
 
 
 def _seed_and_generate(

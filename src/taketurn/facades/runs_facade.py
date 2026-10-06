@@ -11,7 +11,6 @@ from taketurn.sequence.compat import build_live_session_view
 from taketurn.sequence.package import RunPackage, WindowTargetSnapshot
 from taketurn.sequence.replay import ReplayComparison, ReplayOrchestrator, compare_runs
 from taketurn.sequence.results import SequenceResult
-from typing import Any
 
 if TYPE_CHECKING:
     from taketurn import TakeTurn

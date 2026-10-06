@@ -19,7 +19,7 @@ from types import MappingProxyType
 from typing import Any, Literal
 
 from taketurn.models import SessionId
-from taketurn.sequence.verbs import INSTRUMENT_VERBS, OBSERVE_VERBS, TIMING_VERBS, WINDOW_VERBS
+from taketurn.sequence.verbs import INSTRUMENT_VERBS, OBSERVE_VERBS, WINDOW_VERBS
 from taketurn.timing import OperationTiming
 
 JsonValue = None | bool | int | float | str | list["JsonValue"] | dict[str, "JsonValue"]

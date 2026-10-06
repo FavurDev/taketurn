@@ -1,4 +1,7 @@
-"""UT-8.1.3 binding-order shuffle determinism suite (Phase 8 Sprint 2 Task 5)."""
+"""UT-8.1.3 binding-order shuffle determinism suite (Phase 8 Sprint 2 Task 5).
+
+Regression scope: TT-146.
+"""
 
 from __future__ import annotations
 

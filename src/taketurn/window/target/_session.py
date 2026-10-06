@@ -55,6 +55,39 @@ if TYPE_CHECKING:
     from taketurn.window.observer import WindowObserver
 
 
+# IMPLEMENTATION DECISION: Duck-typing fallback alongside the runtime Protocol
+# isinstance check. Rationale: On Python 3.12+, isinstance() against a
+# runtime-checkable Protocol uses static attribute lookup, which rejects
+# fully functional dynamic proxies (e.g. __getattr__-delegating adapters and
+# unittest.mock doubles used by the Gauntlet 9d99f518 facade attach tests)
+# even though every protocol method resolves at call time. Alternatives:
+# isinstance-only (rejects valid dynamic adapters on 3.12+), dropping
+# validation entirely (loses the loud-refusal contract for None/ints).
+# NOTE (Gauntlet 9d99f518 review): when the duck-typing path accepts an
+# adapter that isinstance rejects, callers should log the fallback with
+# missing-attribute names so non-conforming targets stay visible.
+_ADAPTER_PROTOCOL_METHODS: tuple[str, ...] = (
+    "capability_profile",
+    "enumerate_windows",
+    "get_bounds",
+    "is_alive",
+    "is_renderable",
+    "focus_once",
+    "send_key",
+    "send_pointer",
+    "capture_client_area",
+    "dpi_scale",
+    "monitor_of",
+    "desired_error_type",
+    "spawn_error_type",
+)
+
+
+def _is_duck_type_adapter(adapter: object) -> bool:
+    """Return True when the adapter exposes every WindowPlatformAdapter method."""
+    return all(callable(getattr(adapter, name, None)) for name in _ADAPTER_PROTOCOL_METHODS)
+
+
 class WindowSessionTarget:
     """SessionTarget implementation backed by WindowRegistry and WindowPlatformAdapter."""
 
@@ -134,7 +167,7 @@ class WindowSessionTarget:
         if not isinstance(registry, WindowRegistry):
             raise ValueError("registry must be a WindowRegistry")
 
-        if not isinstance(adapter, WindowPlatformAdapter):
+        if not isinstance(adapter, WindowPlatformAdapter) and not _is_duck_type_adapter(adapter):
             raise ValueError("adapter must conform to WindowPlatformAdapter")
 
         self._session_id: SessionId = session_id

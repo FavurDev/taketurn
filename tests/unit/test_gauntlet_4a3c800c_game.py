@@ -153,11 +153,14 @@ def test_save_manager_atomic_write_creates_valid_schema(tmp_path):
     # Arrange
     mgr = SaveManager(tmp_path / "save.json")
     # Act
-    assert mgr.save({"high_score": 4200, "stars": 3}) is True
+    assert mgr.save({"high_score": 4200, "stars": 3, "run_snapshot": None}) is True
     # Assert
     data = json.loads((tmp_path / "save.json").read_text(encoding="utf-8"))
-    assert data["schema_version"] == 1
+    assert data["schema_version"] == 2
     assert data["high_score"] == 4200
+    assert data["stars"] == 3
+    assert data["run_snapshot"] is None
+    assert mgr.load()["high_score"] == 4200
     assert not (tmp_path / "save.json.tmp").exists()
     assert not (tmp_path / "save.tmp").exists()
 
@@ -192,6 +195,7 @@ def test_arena_spawn_burst_creates_particles(monkeypatch):
 def test_arena_collect_spawns_burst_and_scores(monkeypatch):
     # Arrange
     arena = _make_arena(monkeypatch)
+    arena.obstacles = []
     node = arena.collectibles[0]
     arena.player_x = float(node["x"])
     arena.player_y = float(node["y"])
@@ -199,22 +203,39 @@ def test_arena_collect_spawns_burst_and_scores(monkeypatch):
     # Act
     arena.update_simulation(1.0 / 60.0)
     # Assert
-    assert len(arena.collectibles) == 1
-    assert len(arena.particles) == before + 15
     assert arena.score == 100
+    assert len(arena.particles) == before + 15
+    assert len(arena.collectibles) >= 3
 
 
 def test_arena_obstacle_collision_hitstop_and_shake(monkeypatch):
     # Arrange
     arena = _make_arena(monkeypatch)
+    for node in arena.collectibles:
+        node["x"] = -1000.0
+        node["y"] = -1000.0
     ob = arena.obstacles[0]
+    arena.player_x = float(ob["x"])
+    arena.player_y = float(ob["y"])
+    assert arena.health == 3
+    # Act
+    arena.update_simulation(1.0 / 60.0)
+    # Assert
+    assert arena.health == 2
+    assert arena.invulnerable_timer > 0.0
+    assert arena.hitstop_timer > 0.0
+    assert arena.hitstop_frames == 3
+    assert arena.shake_trauma == 0.6
+    assert arena.state == "playing"
+    # Arrange — a hit at 1 heart ends the run.
+    arena.health = 1
+    arena.invulnerable_timer = 0.0
+    arena.hitstop_timer = 0.0
     arena.player_x = float(ob["x"])
     arena.player_y = float(ob["y"])
     # Act
     arena.update_simulation(1.0 / 60.0)
     # Assert
-    assert arena.hitstop_frames == 3
-    assert arena.shake_trauma == 0.6
     assert arena.state == "game_over"
 
 

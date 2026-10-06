@@ -226,8 +226,12 @@ def run_lifecycle_matrix(
             loop=loop,
             workspace_root=workspace_root,
         )
-        for raw_row in rows:
+        row_list = list(rows)
+        total = len(row_list)
+        for i, raw_row in enumerate(row_list, start=1):
             typed_row = adapt_spec_row(raw_row)
+            sys.stderr.write(f"Running row {i}/{total}: {typed_row.name}...\n")
+            sys.stderr.flush()
             outcomes.append(run_row(typed_row, launcher, probe))
     return outcomes
 
@@ -495,7 +499,7 @@ def main(
     if stderr is None:
         stderr = sys.stderr
     parser = argparse.ArgumentParser(description="Run the TTIC lifecycle matrix.")
-    parser.add_argument("--workspace-root", default=None)
+    parser.add_argument("--workspace-root", default=None, help="Repository root anchoring fixtures and docs.")
     args = parser.parse_args(list(argv) if argv is not None else None)
     parsed_root = Path(args.workspace_root) if args.workspace_root else None
     workspace_arg: Path = parsed_root if parsed_root is not None else Path(__file__).resolve().parents[1]

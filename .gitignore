@@ -227,3 +227,9 @@ reports/qa-critic-probe.xml
 fixtures/ttic/cpp/build/
 # Stray failure-evidence JSON emitted at repo root by regression tests
 failure_evidence_*.json
+
+# Local demo save data (runtime output of demos/taketurn_arena.py)
+data/
+
+# Temporary probe/verification scripts (single-use, not project source)
+tmp/

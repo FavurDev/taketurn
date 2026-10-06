@@ -8,8 +8,7 @@ from __future__ import annotations
 import asyncio
 import secrets
 import uuid
-from collections.abc import Awaitable, Callable, Mapping
-from dataclasses import dataclass
+from collections.abc import Callable, Mapping
 from datetime import datetime, timezone
 from typing import ClassVar, Literal
 
@@ -631,6 +630,17 @@ class SessionRegistry:
             Result mapping from the target.
         """
         return await self.execute_async(session_id, action.verb, action.payload, action.timing)
+
+    def get_ledger(self, session_id: SessionId | str) -> ResourceLedger | None:
+        """Return the resource ledger for a session, or None when unknown.
+
+        Args:
+            session_id: Session identifier to look up.
+
+        Returns:
+            The session's ResourceLedger, or None if the session is unknown.
+        """
+        return self._ledgers.get(SessionId(str(session_id)))
 
     def get(self, session_id: SessionId) -> SessionRecord:
         """Retrieve the full record for a session ID.

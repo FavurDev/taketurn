@@ -4,6 +4,8 @@ Covers the failure path (artifact write plus original-exception re-raise),
 the pass path (no artifact, clean detach), explicit session_id attachment,
 failure-summary content, detach guarantees across exit paths, write-refusal
 semantics, and secret redaction in persisted artifacts.
+
+Regression scope: TT-143.
 """
 
 from __future__ import annotations

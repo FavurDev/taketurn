@@ -127,3 +127,23 @@ def test_window_ownership_and_target_contract_documented() -> None:
     assert "tt.open" in joined, "tt.open not documented in reachable docs"
     for method in PROTOCOL_METHODS:
         assert method in joined, f"SessionTarget method {method} not documented"
+
+
+def test_regression_module_docstrings_cite_tt_issue_ids() -> None:
+    # Arrange
+    import ast as _ast
+    import re as _re
+
+    reg_dir = REPO_ROOT / "tests" / "regression"
+    files = sorted(reg_dir.glob("test_*.py"))
+    pattern = _re.compile(r"TT-\d{3}")
+    # Act
+    missing = []
+    for path in files:
+        tree = _ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        doc = _ast.get_docstring(tree) or ""
+        if not pattern.search(doc):
+            missing.append(path.name)
+    # Assert
+    assert files, "expected regression test files to exist"
+    assert missing == [], f"regression modules missing TT-XXX citation: {missing}"

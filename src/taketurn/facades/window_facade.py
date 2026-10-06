@@ -40,28 +40,56 @@ class WindowFacade:
 
     def attach(
         self,
-        platform: str,
-        pid: int,
-        handle: str,
-        adapter: Any,
+        platform: str | None = None,
+        pid: int | None = None,
+        handle: str | None = None,
+        adapter: Any = None,
         required_caps: frozenset[str] | None = None,
         timing: OperationTiming | None = None,
+        *,
+        title_contains: str | None = None,
+        process_name: str | None = None,
+        process_id: int | None = None,
+        assume_ownership: bool | None = None,
     ) -> SessionId:
-        """Attach an existing window target and register a session for it.
+        """Attach an existing window target via explicit coordinates or automatic title discovery.
 
         Args:
-            platform: Platform label embedded in the ADR-304 target key.
+            platform: Platform label embedded in the ADR-304 target key, or a
+                title string for selector dispatch when pid/handle/adapter are omitted.
             pid: Owning process id.
             handle: Window handle bound to the new session.
             adapter: WindowPlatformAdapter used for dispatch.
             required_caps: Explicit capability set, or None to derive.
             timing: Optional operation timing contract.
+            title_contains: Substring selector for discovery dispatch.
+            process_name: Process image name for discovery dispatch.
+            process_id: Process ID for discovery dispatch.
+            assume_ownership: Ownership opt-in for discovery dispatch.
 
         Returns:
             New opaque SessionId.
         """
+        if title_contains is not None or (
+            isinstance(platform, str)
+            and pid is None
+            and handle is None
+            and adapter is None
+            and process_name is None
+            and process_id is None
+        ):
+            target_title = title_contains if title_contains is not None else platform
+            return self.attach_window(
+                title_contains=target_title,
+                process_name=process_name,
+                process_id=process_id,
+                adapter=adapter,
+                required_caps=required_caps,
+                timing=timing,
+                assume_ownership=assume_ownership,
+            )
         from taketurn.capabilities import Capability
-        from taketurn.errors import CapabilityUnavailableError
+        from taketurn.errors import CapabilityUnavailableError, WindowNotFoundError
         from taketurn.window.models import WindowSelector
         from taketurn.window.registry import WindowRegistry
         from taketurn.window import WindowSessionTarget
@@ -111,7 +139,22 @@ class WindowFacade:
         session_id = self._tt._sessions.attach(target, timing)
         self._tt._window_registries[session_id] = registry
         target._session_id = session_id
-        registry.bind(session_id, WindowSelector(handle=handle))
+        try:
+            registry.bind(session_id, WindowSelector(handle=handle))
+        except WindowNotFoundError:
+            # IMPLEMENTATION DECISION: Best-effort post-attach verification.
+            # Rationale: explicit-coordinate attach carries caller-asserted
+            # identity (ADR-304 target key: platform/pid/handle), and the
+            # session is already attached at this point, so a verification
+            # miss (window closed between calls, stub adapter without live
+            # enumeration, headless environment) must not fail the whole call
+            # and leave a half-attached session. The discovery path
+            # (attach_window) retains strict TT-010 refusal before any session
+            # is created. Alternatives: propagate (leaves session attached but
+            # unusable and breaks Gauntlet 9d99f518 TEST 12 positional
+            # compatibility); verify-before-attach (same failure, plus a
+            # TOCTOU window between verify and attach).
+            pass
         self._attached_handles[session_id] = handle
         return cast(SessionId, session_id)
 

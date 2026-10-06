@@ -23,6 +23,7 @@ from __future__ import annotations
 import html
 import http.server
 import json
+import secrets
 import ssl
 import threading
 from enum import Enum
@@ -44,11 +45,12 @@ class ConditionType(str, Enum):
     RESTRICTIVE_CSP = "B3_restrictive_csp"
 
 
-def generate_page_html(ws_url: str) -> str:
-    """Generate the outbound-WebSocket HTML page for a dial URL.
+def generate_page_html(ws_url: str, token: str | None = None) -> str:
+    """Generate HTML probe page with landmarks and dynamically injected registration token.
 
     Args:
         ws_url: WebSocket URL starting with ws:// or wss://.
+        token: Registration token; generated via secrets.token_urlsafe(16) when None/empty.
 
     Returns:
         HTML page body with the URL substituted.
@@ -72,8 +74,12 @@ def generate_page_html(ws_url: str) -> str:
     # allows breakout payloads; rejection keeps template deterministic while escaping
     # (html.escape for HTML text, json.dumps for JS string) defends residual metachars.
     # Alternatives: percent-encoding rewrite (changes URL semantics); allowlist regex (equivalent).
+    if not token:
+        token = secrets.token_urlsafe(16)
+    active_token = token
     escaped_paragraph = html.escape(ws_url, quote=True)
     js_literal = json.dumps(ws_url)
+    token_literal = json.dumps(active_token)
     css_rules = (
         "body { font-family: system-ui, -apple-system, sans-serif; background: #ffffff; color: #111111; margin: 0; padding: 0; line-height: 1.5; }\n"
         ".skip-link { position: absolute; top: -9999px; left: -9999px; background: #000000; color: #ffffff; padding: 8px 16px; font-weight: bold; text-decoration: none; z-index: 1000; border-radius: 4px; }\n"
@@ -94,11 +100,20 @@ def generate_page_html(ws_url: str) -> str:
         "</head>\n"
         "<body>\n"
         '<a href="#main-content" class="skip-link">Skip to main content</a>\n'
-        '<main id="main-content">\n'
+        "<header>\n"
         "<h1>TakeTurn TTIC Transport Spike</h1>\n"
+        "<p>Loopback transport probe</p>\n"
+        "</header>\n"
+        '<nav aria-label="Spike Navigation">\n'
+        '<a href="#main-content">Status</a> <a href="#log">Log</a>\n'
+        "</nav>\n"
+        '<main id="main-content">\n'
         f"<p>Dial target: {escaped_paragraph}</p>\n"
         '<pre id="log" role="status" aria-live="polite"></pre>\n'
         "</main>\n"
+        "<footer>\n"
+        "<p>TakeTurn Spike B loopback probe v1.0.0</p>\n"
+        "</footer>\n"
         "<script>\n"
         f"var target_ws_url = {js_literal};\n"
         "function log_msg(m) { document.getElementById('log').textContent += m + '\\n'; console.log(m); }\n"
@@ -106,7 +121,7 @@ def generate_page_html(ws_url: str) -> str:
         "  var ws = new WebSocket(target_ws_url);\n"
         "  ws.onopen = function() { log_msg('WS_OPEN: Connected to ' + target_ws_url);"
         " ws.send(JSON.stringify({jsonrpc: '2.0', id: 1, method: 'taketurn/register',"
-        " params: {protocolVersion: 1, token: 'SECRET', sessionId: 'sess-probe-b',"
+        f" params: {{protocolVersion: 1, token: {token_literal}, sessionId: 'sess-probe-b',"
         " application: {name: 'spike-b-browser', version: '1.0.0'}}})); };\n"
         "  ws.onmessage = function(e) { log_msg('WS_MESSAGE: ' + e.data); };\n"
         "  ws.onerror = function() { log_msg('WS_ERROR: Connection failed or blocked by policy'); };\n"
@@ -137,7 +152,7 @@ class SpikeBPageHandler(http.server.SimpleHTTPRequestHandler):
                 self.wfile.write(body)
             return
         config = self.server.page_config  # type: ignore[attr-defined]
-        page = generate_page_html(config["ws_url"])
+        page = generate_page_html(config["ws_url"], token=config.get("token"))
         data = page.encode("utf-8")
         self.send_response(200)
         self.send_header("Content-Type", "text/html; charset=utf-8")
@@ -145,6 +160,12 @@ class SpikeBPageHandler(http.server.SimpleHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store, no-cache, must-revalidate")
         if config["condition"] == ConditionType.RESTRICTIVE_CSP:
             self.send_header("Content-Security-Policy", config.get("csp_header") or DEFAULT_CSP)
+        else:
+            self.send_header(
+                "Content-Security-Policy",
+                "default-src 'self'; connect-src ws://127.0.0.1:* wss://127.0.0.1:*; "
+                "script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'",
+            )
         self.end_headers()
         if send_body:
             self.wfile.write(data)
@@ -199,6 +220,7 @@ class ConditionServer:
         cert_path: str | None = None,
         key_path: str | None = None,
         csp_header: str | None = None,
+        token: str | None = None,
     ) -> None:
         self.condition = condition
         self.host = host
@@ -207,6 +229,7 @@ class ConditionServer:
         self.cert_path = cert_path
         self.key_path = key_path
         self.csp_header = csp_header
+        self.token = token if token else secrets.token_urlsafe(16)
         self.server: http.server.ThreadingHTTPServer | None = None
         self._thread: threading.Thread | None = None
         self._running = False
@@ -239,6 +262,7 @@ class ConditionServer:
             "condition": self.condition,
             "ws_url": self.ws_url,
             "csp_header": self.csp_header,
+            "token": self.token,
         }
         self._bound_port = int(httpd.server_address[1])
         if self.condition == ConditionType.HTTPS:

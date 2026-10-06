@@ -46,7 +46,12 @@ from taketurn.errors import (
 )
 from taketurn.runtime import AsyncRuntime
 from taketurn.sequence.compensate import HoldCompensator
+from taketurn.sequence.compensation_coordinator import SequenceCompensationCoordinator
 from taketurn.sequence.dispatch import OperationDispatcher, RunContext
+from taketurn.sequence.lock_coordinator import SequenceLockCoordinator
+from taketurn.sequence.package_persister import SequencePackagePersister
+from taketurn.sequence.storage_resolver import SequenceStorageResolver
+from taketurn.sequence.video_recorder import SequenceVideoRecorder
 from taketurn.sequence.evidence import RunPackageWriter
 from taketurn.sequence.ids import IdAllocator
 from taketurn.sequence.model import EvidencePolicy, Interaction, JsonValue, Operation
@@ -82,6 +87,11 @@ class SequenceExecutor:
         video_backend: "VideoBackend | None" = None,
         tracker_for: Callable[[SessionId], HeldInputTracker] | None = None,
         package_writer: RunPackageWriter | None = None,
+        video_recorder: SequenceVideoRecorder | None = None,
+        persister: SequencePackagePersister | None = None,
+        compensator: SequenceCompensationCoordinator | None = None,
+        lock_coordinator: SequenceLockCoordinator | None = None,
+        storage_resolver: SequenceStorageResolver | None = None,
     ) -> None:
         """Store substrate handles and build the dispatcher.
 
@@ -119,7 +129,7 @@ class SequenceExecutor:
                 if cached is not None:
                     return cached
                 # ADR-706: resolve the session's existing ledger-bound tracker.
-                ledger = self._sessions._ledgers.get(session_id)
+                ledger = self._sessions.get_ledger(session_id)
                 if ledger is None:
                     ledger = ResourceLedger()
                 tracker = HeldInputTracker(ledger)
@@ -128,6 +138,11 @@ class SequenceExecutor:
 
             self._tracker_for = _default_tracker_for
         self._package_writer = package_writer
+        self._video_recorder = video_recorder
+        self._persister = persister
+        self._compensator = compensator
+        self._lock_coordinator = lock_coordinator
+        self._storage_resolver = storage_resolver
 
     def run(self, interaction: "Interaction") -> SequenceResult:
         """Execute the interaction synchronously on the shared runtime.

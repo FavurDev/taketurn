@@ -1,4 +1,7 @@
-"""Red-phase TDD suite for FailureSummary and FailureEvidenceRecorder (Phase 8 Sprint 2 Task 1, TEST 1..8)."""
+"""Red-phase TDD suite for FailureSummary and FailureEvidenceRecorder (Phase 8 Sprint 2 Task 1, TEST 1..8).
+
+Regression scope: TT-144.
+"""
 
 from __future__ import annotations
 

@@ -195,6 +195,7 @@ def test_examples_no_private_session_registry_access() -> None:
     assert violations == [], "Private session registry access found:\n" + "\n".join(violations)
 
 
+@pytest.mark.gui
 def test_workflow_5_window_execution() -> None:
     # Arrange
     _gate_desktop()
@@ -260,6 +261,7 @@ def test_workflow_5_no_direct_session_registry() -> None:
     assert violations == [], "Direct registry construction found:\n" + "\n".join(violations)
 
 
+@pytest.mark.gui
 def test_workflow_5_output_contract() -> None:
     # Arrange
     _gate_desktop()
@@ -298,6 +300,7 @@ def test_examples_bounded_teardown_regression() -> None:
         assert "Traceback" not in proc.stdout, f"{script} leaked traceback"
 
 
+@pytest.mark.gui
 def test_workflow_5_exit_code_zero_and_clean_stderr() -> None:
     # Arrange
     _gate_desktop()
@@ -309,6 +312,7 @@ def test_workflow_5_exit_code_zero_and_clean_stderr() -> None:
     assert proc.stderr == "", f"workflow_5 stderr not empty:\n{proc.stderr}"
 
 
+@pytest.mark.gui
 def test_workflow_5_bounded_window_lifecycle_regression() -> None:
     # Arrange
     _gate_desktop()

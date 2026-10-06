@@ -71,20 +71,24 @@ divergence_record: list[str] = []
 
 
 def make_listener_state(
-    token: str = "SECRET",
+    token: str | None = None,
     session_id: str = "sess-123",
     max_connections: int = 4,
 ) -> ListenerState:
-    """Create ListenerState instance configured for Spike B harness.
+    """Create ListenerState configured with a secure dynamic token when not specified.
 
     Args:
-        token: Expected registration token.
+        token: Expected registration token; generated when None or "GENERATE".
         session_id: Expected session identifier.
         max_connections: Maximum concurrent connections.
 
     Returns:
         Configured ListenerState from probes.ttic.listener_sketch.
     """
+    import secrets as _secrets
+
+    if token is None or token == "GENERATE":
+        token = _secrets.token_urlsafe(16)
     try:
         _ = (handle_frame, run_server)
         state = ListenerState(

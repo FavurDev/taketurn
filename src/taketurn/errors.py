@@ -49,22 +49,29 @@ class TakeTurnError(Exception):
 
     code: ClassVar[str] = "TT-001"
 
-    def __init__(self, message: str) -> None:
+    def __init__(self, message: str, recovery_hint: str = "") -> None:
         """Store message and initialise with formatted string.
 
         Args:
             message: Human-readable explanation.
+            recovery_hint: Actionable next step for the caller.
         """
         self.message: str = message
+        self.recovery_hint: str = recovery_hint or ""
         super().__init__(f"[{type(self).code}] {message}")
 
     def envelope(self) -> dict[str, str]:
-        """Return a machine-readable error envelope.
+        """Return standardized error payload dictionary with recovery hint.
 
         Returns:
-            Dictionary with code and message keys.
+            Dictionary with code and message keys, plus recovery_hint when a
+            non-empty hint is present (empty default preserves the legacy
+            two-key envelope shape).
         """
-        return {"code": self.code, "message": self.message}
+        payload: dict[str, str] = {"code": self.code, "message": self.message}
+        if self.recovery_hint:
+            payload["recovery_hint"] = self.recovery_hint
+        return payload
 
 
 class StorageRootError(TakeTurnError):
@@ -357,6 +364,9 @@ class WindowNotFoundError(TakeTurnError):
             diagnostic = f"{diagnostic} (last_known_title='{last_known_title}')"
         self.message: str = diagnostic
         super().__init__(diagnostic)
+        self.recovery_hint: str = (
+            "Broaden selector criteria or call find_windows() to inspect available windows."
+        )
 
 
 class WindowOwnershipError(TakeTurnError):

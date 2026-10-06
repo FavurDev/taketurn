@@ -1116,3 +1116,60 @@ def test_render_drift_hint_line() -> None:
         lines[-1]
         == "hint: the bound instrument's tool/resource schema changed since recording \u2014 re-bind the expected provider version or re-record the run"
     )
+
+
+def test_observation_error_via_public_capture_api() -> None:
+    # Arrange
+    import asyncio
+    from unittest.mock import AsyncMock, MagicMock
+
+    from taketurn.window.observer import WindowObserver
+
+    adapter = MagicMock()
+    adapter.capture_client_area.side_effect = RuntimeError("no such window: invalid_handle_000")
+    adapter.spawn_error_type.return_value = RuntimeError
+    management = MagicMock()
+    management.assert_renderable = AsyncMock(return_value=None)
+    observer = WindowObserver(
+        registry=MagicMock(), management=management, adapter=adapter, storage_manager=MagicMock()
+    )
+    observer._registry.resolve.return_value = MagicMock(handle="invalid_handle_000")
+    # Act + Assert
+    with __import__("pytest").raises(getattr(errors_module, "ObservationError")) as exc_info:
+        asyncio.run(observer.capture(session_id="ses_00000000000000000000000000000001"))
+    assert exc_info.value.code == "TT-014"
+    assert (
+        "invalid_handle_000" in str(exc_info.value)
+        or "no such window" in str(exc_info.value).lower()
+    )
+
+
+def test_run_catalog_load_corrupt_and_missing_raise_typed_errors(tmp_path) -> None:
+    # Arrange
+    from taketurn.artifacts import StorageManager
+    from taketurn.sequence.catalog import RunCatalog
+
+    storage = StorageManager(tmp_path)
+    catalog = RunCatalog(storage=storage)
+    run_dir = tmp_path / "runs" / "run_0123456789ab"
+    run_dir.mkdir(parents=True)
+    (run_dir / "manifest.json").write_text("{ invalid json", encoding="utf-8")
+    # Act + Assert
+    with __import__("pytest").raises(getattr(errors_module, "RunPackageCorruptError")) as exc_info:
+        catalog.load("run_0123456789ab")
+    assert exc_info.value.code == "TT-144"
+    with __import__("pytest").raises(getattr(errors_module, "RunNotFoundError")) as exc_info2:
+        catalog.load("run_fffffffffffe")
+    assert exc_info2.value.code == "TT-145"
+
+
+def test_secret_token_empty_and_whitespace_raise_tt146() -> None:
+    # Arrange
+    from taketurn.models import SecretToken
+
+    # Act + Assert
+    with __import__("pytest").raises(getattr(errors_module, "SecretTokenEmptyError")) as exc_info:
+        SecretToken("")
+    assert exc_info.value.code == "TT-146"
+    with __import__("pytest").raises(getattr(errors_module, "SecretTokenEmptyError")):
+        SecretToken("   ")

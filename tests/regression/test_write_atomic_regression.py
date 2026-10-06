@@ -3,6 +3,8 @@
 Covers the RegressionGenerator._atomic_write context manager plus the
 backward-compatible _write_atomic delegator: normal write, interrupted
 write, OSError mapping, and delegator compatibility.
+
+Regression scope: TT-126.
 """
 
 from __future__ import annotations

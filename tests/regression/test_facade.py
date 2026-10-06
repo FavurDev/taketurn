@@ -2,6 +2,8 @@
 
 Covers facade entry points, minimal __all__, generate with explicit
 session_id, session_id validation, and run_regression direct-call paths.
+
+Regression scope: TT-142.
 """
 
 from __future__ import annotations

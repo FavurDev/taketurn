@@ -3,6 +3,8 @@
 Verifies session-mode create/attach emission, finally-detach teardown,
 retention-always policy, and headless pass/teardown against the existing
 emitter surface in src/taketurn/regression/emitter.py.
+
+Regression scope: TT-140, TT-141.
 """
 
 from __future__ import annotations

@@ -38,7 +38,7 @@ class SecretToken:
         Raises:
             SecretTokenEmptyError: If value is not a non-empty string.
         """
-        if not isinstance(value, str) or not value:
+        if not isinstance(value, str) or not value.strip():
             raise SecretTokenEmptyError()
         self._value: str = value
 

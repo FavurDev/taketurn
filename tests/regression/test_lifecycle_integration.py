@@ -1,6 +1,8 @@
 """Lifecycle integration tests: AC-3 pass/detach, AC-4 failure artifacts, AC-5 honest reporting.
 
 Headless, deterministic, no nested pytest (ADR-711/805).
+
+Regression scope: TT-120, TT-126.
 """
 
 from __future__ import annotations
@@ -12,7 +14,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
 from types import ModuleType
-from typing import Literal
+from typing import Any, Literal
 
 import pytest
 
@@ -28,6 +30,33 @@ from taketurn.regression.generator import GenerationResult
 from taketurn.sequence.catalog import RunCatalog
 from tests.fixtures.run_seed import seed_replay_package
 from tests.fixtures.spy_replay_doubles import SpyInstrumentationProvider
+
+
+@pytest.fixture(autouse=True)
+def _loopback_mcp_wiring(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Bind 'loopback' MCP attaches to an in-process spy (test-only wiring)."""
+    from taketurn.facades.instrument_facade import InstrumentFacade
+
+    original = InstrumentFacade.attach_mcp
+
+    def _patched(
+        self: Any,
+        session_id: Any,
+        endpoint: Any = None,
+        provider: Any = None,
+        timeout_ms: int = 5000,
+        *,
+        connection: str | None = None,
+    ) -> Any:
+        if connection == "loopback" and endpoint is None and provider is None:
+            provider = SpyInstrumentationProvider()
+            return original(self, session_id, endpoint=None, provider=provider, timeout_ms=timeout_ms)
+        return original(
+            self, session_id, endpoint=endpoint, provider=provider,
+            timeout_ms=timeout_ms, connection=connection,
+        )
+
+    monkeypatch.setattr(InstrumentFacade, "attach_mcp", _patched)
 
 
 def _seed_and_generate(

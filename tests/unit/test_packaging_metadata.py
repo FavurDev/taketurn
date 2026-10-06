@@ -54,3 +54,26 @@ def test_project_urls_has_changelog() -> None:
     # Assert
     assert "Changelog" in urls
     assert urls["Changelog"] == "https://github.com/FavurDev/taketurn/blob/main/CHANGELOG.md"
+
+
+def test_pytest_testpaths_scoped_to_tests() -> None:
+    # Arrange
+    path = _REPO_ROOT / "pyproject.toml"
+    # Act
+    with path.open("rb") as fh:
+        data = tomllib.load(fh)
+    testpaths = data["tool"]["pytest"]["ini_options"]["testpaths"]
+    # Assert
+    assert testpaths == ["tests"], f"testpaths must equal ['tests'], got {testpaths!r}"
+
+
+def test_release_tag_aligned_with_project_version() -> None:
+    # Arrange
+    path = _REPO_ROOT / "pyproject.toml"
+    # Act
+    with path.open("rb") as fh:
+        data = tomllib.load(fh)
+    version = data["project"]["version"]
+    # Assert
+    assert version == "0.0.1", f"project version must be 0.0.1, got {version!r}"
+    assert isinstance(version, str) and len(version.split(".")) == 3

@@ -32,17 +32,31 @@ class StorageManager:
 
     LAYOUT_VERSION: ClassVar[int] = 1
 
-    def __init__(self, config: RuntimeConfig | Path | str) -> None:
+    def __init__(
+        self,
+        config: RuntimeConfig | Path | str | None = None,
+        *,
+        storage_root: Path | str | None = None,
+    ) -> None:
         """Initialize StorageManager, creating directory contract idempotently.
 
         Args:
             config: Validated RuntimeConfig, or a Path/str storage root used to
                 build one.
+            storage_root: Optional storage root keyword; mutually exclusive
+                with config.
 
         Raises:
             SchemaVersionError: If an existing layout.json carries a
                 non-integer or newer layout_version.
+            ValueError: If neither config nor storage_root is provided, or both are.
         """
+        if config is not None and storage_root is not None:
+            raise ValueError("Pass either config or storage_root, not both.")
+        if storage_root is not None:
+            config = Path(storage_root)
+        if config is None:
+            raise ValueError("StorageManager requires config or storage_root.")
         if isinstance(config, RuntimeConfig):
             self._config = config
         else:

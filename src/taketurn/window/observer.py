@@ -135,7 +135,16 @@ class WindowObserver:
             ValueError: If image_ref is None without inline_bytes=True.
         """
         binding = self._registry.resolve(session_id, handle)
-        await self._management.assert_renderable(session_id, binding.handle)
+        try:
+            await self._management.assert_renderable(session_id, binding.handle)
+        except ObservationError:
+            raise
+        except Exception as exc:
+            raise ObservationError(
+                backend="observer",
+                reason="Renderability check failed: " + str(exc),
+                handle=binding.handle,
+            ) from exc
         if region is not None:
             if region.space is not CoordinateSpace.CLIENT:
                 raise ObservationError(
@@ -168,9 +177,12 @@ class WindowObserver:
                 raise
             except Exception as exc:
                 wrapped = wrap_adapter_error(self._adapter, exc)
+                detail = str(wrapped)
+                if str(exc) and str(exc) not in detail:
+                    detail = detail + ": " + str(exc) if detail else str(exc)
                 raise ObservationError(
                     backend="adapter",
-                    reason=str(wrapped),
+                    reason=detail,
                     handle=binding.handle,
                 ) from exc
 
