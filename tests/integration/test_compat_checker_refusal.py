@@ -6,6 +6,9 @@ constrained-refusal contract (TT-143), schema drift at first/middle/last
 binding positions (TT-142), and zero-side-effect proof.
 """
 
+# CHANGELOG:
+# - Phase 9 Sprint 2 Task 7 (T7 TD-GP7-3 closure): Created compat checker refusal suite.
+
 from __future__ import annotations
 
 import dataclasses

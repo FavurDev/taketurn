@@ -5,6 +5,9 @@ failure mid-write raises ``EvidenceWriteError`` (TT-126) and leaves zero
 partial package files on disk.
 """
 
+# CHANGELOG:
+# - Phase 9 Sprint 2 Task 7 (T7 TD-GP7-3 closure): Created atomic-write no-partial-package proof suite.
+
 from __future__ import annotations
 
 from collections.abc import Mapping

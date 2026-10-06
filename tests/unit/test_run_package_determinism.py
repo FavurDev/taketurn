@@ -5,6 +5,9 @@ inputs under ``ManualClock``-derived timestamps produce identical persisted
 timestamps (manifest, steps, timeline) and byte-identical part files.
 """
 
+# CHANGELOG:
+# - Phase 9 Sprint 2 Task 7 (T7 TD-GP7-3 closure): Created run-package determinism suite.
+
 from __future__ import annotations
 
 from pathlib import Path

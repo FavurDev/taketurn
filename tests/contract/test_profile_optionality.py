@@ -10,6 +10,9 @@ Honest-outcome policy: a skip is recorded only on an extracted -32601 code
 block has detached and reaped the fixture subprocess.
 """
 
+# CHANGELOG:
+# - Phase 9 Sprint 2 Task 4 (T4 profile optionality): Created profile optionality contract tests.
+
 from __future__ import annotations
 
 import asyncio
