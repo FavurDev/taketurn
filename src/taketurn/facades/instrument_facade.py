@@ -1,16 +1,22 @@
-"""InstrumentFacade implementation (extracted from taketurn/__init__.py)."""
+"""Synchronous instrument namespace for MCP and TTIC providers.
+
+Extracted from taketurn.__init__.py. Exposes InstrumentFacade with the
+MCP verbs (attach_mcp, list_tools, call, list_resources, read, detach)
+and the TTIC verbs (ttic_endpoint, await_ttic, start_ttic_listener).
+"""
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 from collections.abc import Mapping
-from taketurn.errors import ConnectionNotFoundError, InstrumentUnavailableError
-from taketurn.models import ConnectionId, OperationTiming, SessionId
-from typing import Any
+from taketurn.errors import InstrumentUnavailableError
+from taketurn.models import OperationTiming, SessionId
 
 if TYPE_CHECKING:
-    from taketurn import TakeTurn
+    from taketurn import TticListenerHandle
+    from taketurn.instrument.models import ProviderHandshake
+    from taketurn.instrument.service import TticEndpointInfo
 
 
 class InstrumentFacade:
@@ -186,7 +192,7 @@ class InstrumentFacade:
             session_id: Session to detach from.
             instrument: Explicit kind, or None to detach all.
         """
-        return self._tt._runtime.run(self._service.detach(session_id, instrument=instrument))
+        self._tt._runtime.run(self._service.detach(session_id, instrument=instrument))
 
     def ttic_endpoint(self, session_id: SessionId | str) -> TticEndpointInfo:
         """Issue a loopback TTIC endpoint handle for a session.
@@ -209,7 +215,10 @@ class InstrumentFacade:
         Returns:
             ProviderHandshake with provider_kind 'ttic' and protocol 'ttic/1'.
         """
-        return self._tt._runtime.run(self._service.await_ttic(session_id, timeout_ms=timeout_ms))
+        return cast(
+            "ProviderHandshake",
+            self._tt._runtime.run(self._service.await_ttic(session_id, timeout_ms=timeout_ms)),
+        )
 
     def start_ttic_listener(self, *, host: str = "127.0.0.1", port: int = 0) -> TticListenerHandle:
         """Start (or return the already-running) TTIC loopback listener.
@@ -250,7 +259,9 @@ class InstrumentFacade:
             except Exception:
                 pass
 
-        handle = TticListenerHandle(
+        from taketurn import TticListenerHandle as _TticListenerHandle
+
+        handle = _TticListenerHandle(
             url=f"ws://{host}:{bound_port}/ttic/v1",
             port=bound_port,
             _stop_fn=_stop,
