@@ -243,8 +243,8 @@ class EvidenceWriter:
             try:
                 if tmp.exists():
                     tmp.unlink()
-            except OSError:
-                pass
+            except OSError as exc:
+                get_logger().warning(f"Temporary evidence file unlink failed: {exc}")
 
     def _build_manifest(self, record: RunRecord) -> dict[str, Any]:
         """Build the manifest payload for a run."""
@@ -392,8 +392,8 @@ class EvidenceWriter:
                             self._storage.delete(rel_path)
                         except Exception:
                             continue
-        except Exception:
-            pass
+        except Exception as exc:
+            get_logger().warning(f"Cleanup of observations failed for run {run_id}: {exc}")
 
 
 class RunPackageWriter:
@@ -493,7 +493,16 @@ class RunPackageWriter:
                             continue
                         try:
                             self._storage.delete(rel_path)
-                        except Exception:
-                            continue
-        except Exception:
-            pass
+                        except Exception as exc:
+                            # IMPLEMENTATION DECISION: log-and-continue per-file purge
+                            # failures. Rationale: ADR-003 never-silent cleanup requires
+                            # every cleanup failure to surface as a WARNING; skipping
+                            # silently would hide evidence-purge gaps. Alternatives:
+                            # fail-fast (rejected, cleanup must not raise).
+                            get_logger().warning(
+                                f"Cleanup of observations file failed for run {run_id}: {exc}"
+                            )
+        except Exception as exc:
+            get_logger().warning(
+                f"Cleanup of observations directory failed for run {run_id}: {exc}"
+            )

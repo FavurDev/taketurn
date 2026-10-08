@@ -31,7 +31,7 @@ from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 from taketurn._logging import get_logger
 from taketurn.artifacts import StorageManager
@@ -47,7 +47,7 @@ from taketurn.errors import (
 from taketurn.runtime import AsyncRuntime
 from taketurn.sequence.compensate import HoldCompensator
 from taketurn.sequence.compensation_coordinator import SequenceCompensationCoordinator
-from taketurn.sequence.dispatch import OperationDispatcher, RunContext
+from taketurn.sequence.dispatch import DispatchOutcome, OperationDispatcher, RunContext
 from taketurn.sequence.lock_coordinator import SequenceLockCoordinator
 from taketurn.sequence.package_persister import SequencePackagePersister
 from taketurn.sequence.storage_resolver import SequenceStorageResolver
@@ -449,7 +449,7 @@ class SequenceExecutor:
                         reason=probe_res.reason,
                         path=None,
                     )
-            except BaseException as exc:
+            except Exception as exc:
                 backend_name = getattr(self._video_backend, "name", "unknown")
                 reason = str(exc) if str(exc) else type(exc).__name__
                 video_outcome = VideoOutcome(
@@ -511,9 +511,13 @@ class SequenceExecutor:
                         await frame_recorder.maybe_capture_interval(
                             self._clock.monotonic_ms() - start_ms
                         )
+                dispatch_current = cast(
+                    "Callable[[], Awaitable[DispatchOutcome]]",
+                    lambda op=op: self._dispatcher.dispatch(op, ctx),
+                )
                 outcome = await apply(
                     op.timing,
-                    lambda: self._dispatcher.dispatch(op, ctx),
+                    dispatch_current,
                     self._clock,
                 )
                 executed.append(
@@ -539,7 +543,7 @@ class SequenceExecutor:
             failing_index = limit_exc.index
         except asyncio.CancelledError:
             raise
-        except BaseException as exc:
+        except Exception as exc:
             primary = exc
             failing_op = op.operation_id if op is not None else None
             failing_index = index if op is not None else None
@@ -550,8 +554,11 @@ class SequenceExecutor:
                 cleanup_issues = await asyncio.shield(
                     compensator.release_all(interaction.session_id, run_holds)
                 )
-            except BaseException:
-                cleanup_issues = ()
+            except Exception as exc:
+                get_logger(interaction.session_id).warning(f"Compensator release failed: {exc}")
+                cleanup_issues = (
+                    CleanupIssue(stage="release_hold", code="TT-CLEANUP-RELEASE", message=str(exc)),
+                )
             if interaction.recording.frames:
                 frame_recorder.finalize_index()
             if (
@@ -560,7 +567,8 @@ class SequenceExecutor:
             ):
                 try:
                     video_outcome = self._video_backend.stop()
-                except BaseException as exc:
+                except Exception as exc:
+                    get_logger(interaction.session_id).warning(f"Video stop failed: {exc}")
                     backend_name = getattr(self._video_backend, "name", "unknown")
                     reason = str(exc) if str(exc) else type(exc).__name__
                     video_outcome = VideoOutcome(

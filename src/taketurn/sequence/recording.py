@@ -15,6 +15,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol, runtime_checkable
 
+from taketurn._logging import get_logger
 from taketurn.sequence.dispatch import OperationDispatcher, RunContext
 from taketurn.sequence.model import JsonValue, Operation, RecordingPolicy
 from taketurn.sequence.results import StepResult, VideoOutcome
@@ -253,7 +254,8 @@ class FrameRecorder:
                 )
             )
             return resolved
-        except BaseException as exc:
+        except Exception as exc:
+            get_logger().warning(f"Frame capture skipped: {type(exc).__name__}: {exc}")
             error_reason = type(exc).__name__ + ": " + str(exc)
             skipped: dict[str, JsonValue] = {
                 "sequence": self._sequence,

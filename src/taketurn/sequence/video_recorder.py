@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from taketurn._logging import get_logger
 from taketurn.sequence.results import VideoOutcome
 
 
@@ -54,8 +55,8 @@ class SequenceVideoRecorder:
         if callable(start):
             try:
                 start("runs/" + interaction_id)
-            except Exception:
-                pass
+            except Exception as exc:
+                get_logger(session_id).warning(f"Video recording start failed: {exc}")
         return {"session_id": session_id, "interaction_id": interaction_id}
 
     def stop_recording(self, session: Any) -> VideoOutcome:
@@ -76,6 +77,6 @@ class SequenceVideoRecorder:
                 outcome = stop()
                 if isinstance(outcome, VideoOutcome):
                     return outcome
-            except Exception:
-                pass
+            except Exception as exc:
+                get_logger().warning(f"Video recording stop failed: {exc}")
         return _NullVideoOutcome()

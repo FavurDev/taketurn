@@ -4,6 +4,9 @@ from __future__ import annotations
 
 from typing import Any
 
+from taketurn._logging import get_logger
+from taketurn.sequence.results import CleanupIssue
+
 
 class SequenceCompensationCoordinator:
     """Coordinate held-input release compensation via public registry access."""
@@ -45,6 +48,11 @@ class SequenceCompensationCoordinator:
         if callable(clear):
             try:
                 clear()
-            except Exception:
-                pass
+            except Exception as exc:
+                get_logger(session_id).warning(
+                    f"Held input clear failed for session {session_id}: {exc}"
+                )
+                issues.append(
+                    CleanupIssue(stage="release_hold", code="TT-HELD-INPUT-CLEAR", message=str(exc))
+                )
         return issues
