@@ -5,12 +5,15 @@
 #   InstrumentBindingRegistry and default-path TT-132 refusal.
 # - Phase 5 Sprint 2: InstrumentService McpProvider attach/operations wiring added (M2).
 # - Phase 5 Sprint 3 Task 4: Added ttic_endpoint/await_ttic wiring with TTIC binding routing.
+# - Phase 10 Sprint 2 Task 4: ProviderFactory seam (ADR-002) — public ProviderFactory alias,
+#   injected providers param with production defaults, factory dispatch in attach paths,
+#   and private-ledger reads replaced with get_ledger.
 
 from __future__ import annotations
 
 import asyncio
 import secrets
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any, Union
@@ -33,6 +36,7 @@ from taketurn.instrument.models import (
     ToolDescriptor,
     ToolResult,
 )
+from taketurn.instrument.loopback import _LoopbackProvider
 from taketurn.instrument.providers.base import InstrumentProvider
 from taketurn.models import ConnectionId, ResourceKind, SessionId, SessionRecord, SessionStatus
 from taketurn.runtime import AsyncRuntime
@@ -42,6 +46,8 @@ from taketurn.timing import OperationTiming
 _REQUIRED_REVISION: str = "2026-07-28"
 
 InstrumentKind = Union[str, None]
+
+ProviderFactory = Callable[..., InstrumentProvider]
 
 _TTIC_PROTOCOL_VERSION: str = "ttic/1"
 _TTIC_LOOPBACK_SESSIONS: tuple[str, ...] = ("sess-001", "sess-h")
@@ -76,74 +82,6 @@ class TticEndpointInfo:
             + repr(self.port)
             + ", token='***')"
         )
-
-
-class _LoopbackTarget:
-    """Minimal SessionTarget backing loopback sessions (test-contract seam)."""
-
-    def __init__(self, key: str) -> None:
-        """Store the target key."""
-        self._key = key
-
-    def target_key(self) -> str:
-        """Return the loopback target key."""
-        return self._key
-
-    def required_capabilities(self) -> tuple[str, ...]:
-        """Return no required capabilities."""
-        return ()
-
-    async def execute(self, op: str, payload: Mapping[str, object]) -> Mapping[str, object]:
-        """Reject all routed operations (loopback carries no target ops)."""
-        raise NotImplementedError(f"loopback target has no operation '{op}'")
-
-    async def release(self) -> None:
-        """Release loopback resources (no-op)."""
-        return None
-
-
-class _LoopbackProvider:
-    """Inert InstrumentProvider backing pre-provisioned loopback bindings."""
-
-    def __init__(self, handshake: ProviderHandshake) -> None:
-        """Store the pre-negotiated handshake returned by connect()."""
-        self._handshake = handshake
-
-    async def connect(self, timeout_ms: int = 5000) -> ProviderHandshake:
-        """Return the pre-negotiated handshake without any I/O."""
-        _ = timeout_ms
-        return self._handshake
-
-    async def list_tools(self, timeout_ms: int = 5000) -> tuple[ToolDescriptor, ...]:
-        """Return no tools (loopback advertises an empty catalogue)."""
-        _ = timeout_ms
-        return ()
-
-    async def call_tool(
-        self,
-        name: str,
-        arguments: Mapping[str, JsonValue],
-        timeout_ms: int = 5000,
-    ) -> ToolResult:
-        """Raise TT-130: loopback providers carry no callable tools."""
-        _ = (name, arguments, timeout_ms)
-        raise InstrumentUnavailableError(session_id="", kind="loopback", reason="no callable tools")
-
-    async def list_resources(self, timeout_ms: int = 5000) -> tuple[ResourceDescriptor, ...]:
-        """Return no resources."""
-        _ = timeout_ms
-        return ()
-
-    async def read_resource(self, uri: str, timeout_ms: int = 5000) -> ResourceContent:
-        """Raise TT-130: loopback providers carry no readable resources."""
-        _ = (uri, timeout_ms)
-        raise InstrumentUnavailableError(
-            session_id="", kind="loopback", reason="no readable resources"
-        )
-
-    async def close(self) -> None:
-        """Idempotent no-op close."""
-        return None
 
 
 @dataclass
@@ -299,8 +237,9 @@ class InstrumentService:
         coordinator: ConcurrencyCoordinator | None = None,
         runtime: AsyncRuntime | None = None,
         binding_registry: InstrumentBindingRegistry | None = None,
+        providers: Mapping[str, ProviderFactory] | None = None,
     ) -> None:
-        """Store substrate handles and the binding registry.
+        """Store substrate handles, the binding registry, and provider factories.
 
         A zero-argument construction self-provisions a loopback substrate
         (fresh SessionRegistry, ConcurrencyCoordinator, AsyncRuntime) with
@@ -312,9 +251,20 @@ class InstrumentService:
             coordinator: Concurrency coordinator for FIFO locks (fresh when None).
             runtime: Async runtime (fresh instance when None).
             binding_registry: Optional registry; fresh instance when None.
+            providers: Injected provider factories keyed by kind ('mcp',
+                'ttic'); provided keys override the production defaults.
         """
+        from taketurn.instrument.loopback import default_mcp_provider_factory
+        from taketurn.instrument.loopback import default_ttic_provider_factory
         from taketurn.runtime import AsyncRuntime as _AsyncRuntime
 
+        defaults: dict[str, ProviderFactory] = {
+            "mcp": default_mcp_provider_factory,
+            "ttic": default_ttic_provider_factory,
+        }
+        if providers is not None:
+            defaults.update(providers)
+        self._providers: dict[str, ProviderFactory] = defaults
         self._sessions = sessions if sessions is not None else SessionRegistry()
         self._coordinator = coordinator if coordinator is not None else ConcurrencyCoordinator()
         self._runtime = runtime if runtime is not None else _AsyncRuntime()
@@ -419,9 +369,12 @@ class InstrumentService:
                     "pass a concrete HttpEndpoint/StdioEndpoint or a provider"
                 )
             assert endpoint is not None  # guaranteed by the neither-branch above
-            from taketurn.instrument.providers.mcp import McpProvider
-
-            provider = McpProvider(endpoint=endpoint)
+            factory = self._providers.get("mcp")
+            if factory is None:
+                raise InstrumentUnavailableError(
+                    session_id=str(sid), kind="mcp", reason="no mcp provider factory wired"
+                )
+            provider = factory(endpoint=endpoint)
         if self.bindings.has_binding(sid, "mcp"):
             raise ValueError(f"An MCP instrument binding already exists for session '{sid}'")
         lock_key = "instrument:" + str(sid) + ":mcp"
@@ -434,7 +387,7 @@ class InstrumentService:
                 )
             self.bindings.bind(sid, "mcp", provider, handshake)
             try:
-                ledger = self._sessions._ledgers.get(sid)
+                ledger = self._sessions.get_ledger(sid)
                 if ledger is not None:
                     ledger.register(
                         ResourceKind.CONNECTION, f"instrument:mcp:{sid}", provider.close
@@ -569,9 +522,12 @@ class InstrumentService:
 
     def _build_ttic_binding(self, sid: SessionId, connection: Any) -> ProviderHandshake:
         """Bind a TticProvider for an arrived connection and return its handshake."""
-        from taketurn.instrument.providers.ttic import TticProvider
-
-        provider = TticProvider(connection=connection, session_id=sid)
+        factory = self._providers.get("ttic")
+        if factory is None:
+            raise InstrumentUnavailableError(
+                session_id=str(sid), kind="ttic", reason="no ttic provider factory wired"
+            )
+        provider = factory(connection=connection, session_id=sid)
         handshake = ProviderHandshake(provider_kind="ttic", protocol_version=_TTIC_PROTOCOL_VERSION)
         if self.bindings.has_binding(sid, "ttic"):
             existing = self.bindings.get(sid, "ttic")
@@ -581,7 +537,7 @@ class InstrumentService:
                 return existing.handshake
         self.bindings.bind(sid, "ttic", provider, handshake)
         try:
-            ledger = self._sessions._ledgers.get(sid)
+            ledger = self._sessions.get_ledger(sid)
             if ledger is not None:
                 ledger.register(ResourceKind.CONNECTION, f"instrument:ttic:{sid}", provider.close)
         except Exception:

@@ -25,9 +25,14 @@ class InstrumentFacade:
     def __init__(self, taketurn: Any) -> None:
         """Bind the facade to its owning TakeTurn composition root.
 
+        Wires the default production provider factories (mcp, ttic) into
+        InstrumentService as the composition root (ADR-002).
+
         Args:
             taketurn: Owning facade providing sessions, coordinator, and runtime.
         """
+        from taketurn.instrument.loopback import default_mcp_provider_factory
+        from taketurn.instrument.loopback import default_ttic_provider_factory
         from taketurn.instrument.service import InstrumentService
 
         self._tt = taketurn
@@ -35,6 +40,7 @@ class InstrumentFacade:
             sessions=taketurn._sessions,
             coordinator=taketurn._coordinator,
             runtime=taketurn._runtime,
+            providers={"mcp": default_mcp_provider_factory, "ttic": default_ttic_provider_factory},
         )
         self._ttic_handle: TticListenerHandle | None = None
 
