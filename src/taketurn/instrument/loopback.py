@@ -6,7 +6,14 @@ from collections.abc import Mapping
 from typing import Any
 
 from taketurn.errors import InstrumentUnavailableError
-from taketurn.instrument.models import JsonValue, ProviderHandshake, ResourceContent, ResourceDescriptor, ToolDescriptor, ToolResult
+from taketurn.instrument.models import (
+    JsonValue,
+    ProviderHandshake,
+    ResourceContent,
+    ResourceDescriptor,
+    ToolDescriptor,
+    ToolResult,
+)
 
 
 class _LoopbackTarget:
@@ -93,7 +100,9 @@ def default_mcp_provider_factory(endpoint: Any = None, **kwargs: Any) -> Any:
     return McpProvider(endpoint=endpoint)
 
 
-def default_ttic_provider_factory(connection: Any = None, session_id: Any = None, **kwargs: Any) -> Any:
+def default_ttic_provider_factory(
+    connection: Any = None, session_id: Any = None, **kwargs: Any
+) -> Any:
     """Build a production TticProvider for the given connection (lazy import).
 
     Args:

@@ -55,7 +55,9 @@ def test_ut_10_2_9_build_ttic_binding_invokes_injected_ttic_factory(tmp_path: Pa
     calls: list[dict[str, Any]] = []
     fake_conn = object()
 
-    def spy_ttic_factory(connection: Any = None, session_id: Any = None, **kwargs: Any) -> LoopbackTticProvider:
+    def spy_ttic_factory(
+        connection: Any = None, session_id: Any = None, **kwargs: Any
+    ) -> LoopbackTticProvider:
         calls.append({"connection": connection, "session_id": session_id, "kwargs": kwargs})
         return mock_provider
 
