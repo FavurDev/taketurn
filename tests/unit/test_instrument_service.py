@@ -5,7 +5,6 @@ Headless, deterministic; FakeInstrumentProvider only — no network.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -19,58 +18,38 @@ from taketurn.errors import (
     SessionNotFoundError,
 )
 from taketurn.instrument.models import (
-    ContentBlock,
     ProviderHandshake,
     ResourceContent,
     ResourceDescriptor,
     ToolDescriptor,
-    ToolResult,
 )
 from tests.fixtures.fake_target import FakeTarget
+from tests.fixtures.loopback_provider import FakeInstrumentProvider, LoopbackMcpProvider
+
+assert FakeInstrumentProvider is LoopbackMcpProvider
 
 
-class FakeInstrumentProvider:
-    """Scriptable InstrumentProvider double with configurable protocol_version."""
+async def _legacy_test_tool_handler(args: object) -> object:
+    from taketurn.instrument.models import ContentBlock as _CB
+    from taketurn.instrument.models import ToolResult as _TR
 
-    def __init__(self, protocol_version: str = "2026-07-28") -> None:
-        self.protocol_version = protocol_version
-        self.connect_calls: list[int] = []
-        self.list_tools_calls = 0
-        self.call_tool_calls: list[tuple[str, dict[str, Any]]] = []
-        self.list_resources_calls = 0
-        self.read_resource_calls: list[str] = []
-        self.close_calls = 0
-        self.tools: tuple[ToolDescriptor, ...] = (
-            ToolDescriptor(name="test_tool", input_schema={}, fingerprint="fp-1"),
-        )
-        self.resources: tuple[ResourceDescriptor, ...] = (
+    _ = args
+    return _TR(content=(_CB(text="ok"),))
+
+
+def _legacy_fake(protocol_version: str = "2026-07-28") -> FakeInstrumentProvider:
+    """Build a FakeInstrumentProvider configured with legacy test_tool behavior."""
+    return FakeInstrumentProvider(
+        protocol_version=protocol_version,
+        initial_tools=[ToolDescriptor(name="test_tool", input_schema={}, fingerprint="fp-1")],
+        initial_resources=[
             ResourceDescriptor(uri="resource://test", name="test", fingerprint="fp-r"),
-        )
-
-    async def connect(self, timeout_ms: int) -> ProviderHandshake:
-        self.connect_calls.append(timeout_ms)
-        return ProviderHandshake(provider_kind="mcp", protocol_version=self.protocol_version)
-
-    async def list_tools(self, timeout_ms: int) -> tuple[ToolDescriptor, ...]:
-        self.list_tools_calls += 1
-        return self.tools
-
-    async def call_tool(
-        self, name: str, arguments: Mapping[str, Any], timeout_ms: int
-    ) -> ToolResult:
-        self.call_tool_calls.append((name, dict(arguments)))
-        return ToolResult(content=(ContentBlock(text="ok"),))
-
-    async def list_resources(self, timeout_ms: int) -> tuple[ResourceDescriptor, ...]:
-        self.list_resources_calls += 1
-        return self.resources
-
-    async def read_resource(self, uri: str, timeout_ms: int) -> ResourceContent:
-        self.read_resource_calls.append(uri)
-        return ResourceContent(uri=uri, text="body")
-
-    async def close(self) -> None:
-        self.close_calls += 1
+        ],
+        initial_contents={
+            "resource://test": ResourceContent(uri="resource://test", text="body"),
+        },
+        custom_handlers={"test_tool": _legacy_test_tool_handler},
+    )
 
 
 def _make_session_id(tt: Any) -> Any:
@@ -86,7 +65,7 @@ def test_attach_mcp_unsupported_revision_raises_tt132(tmp_path: Path) -> None:
     tt = TakeTurn(storage_root=tmp_path)
     sid = _make_session_id(tt)
     svc = InstrumentService(sessions=tt._sessions, coordinator=tt._coordinator, runtime=tt._runtime)
-    fake = FakeInstrumentProvider(protocol_version="2025-11-25")
+    fake = _legacy_fake(protocol_version="2025-11-25")
     # Act & Assert
     with pytest.raises(ProtocolVersionUnsupportedError) as exc_info:
         tt._runtime.run(svc.attach_mcp(sid, provider=fake))
@@ -107,7 +86,7 @@ def test_attach_mcp_refusal_leaves_no_binding_subsequent_tools_raises_tt130(
     tt = TakeTurn(storage_root=tmp_path)
     sid = _make_session_id(tt)
     svc = InstrumentService(sessions=tt._sessions, coordinator=tt._coordinator, runtime=tt._runtime)
-    fake = FakeInstrumentProvider(protocol_version="2025-11-25")
+    fake = _legacy_fake(protocol_version="2025-11-25")
     # Act
     with pytest.raises(ProtocolVersionUnsupportedError):
         tt._runtime.run(svc.attach_mcp(sid, provider=fake))
@@ -141,7 +120,7 @@ def test_attach_mcp_unknown_session_propagates_tt080(tmp_path: Path) -> None:
 
     tt = TakeTurn(storage_root=tmp_path)
     svc = InstrumentService(sessions=tt._sessions, coordinator=tt._coordinator, runtime=tt._runtime)
-    fake = FakeInstrumentProvider()
+    fake = _legacy_fake()
     # Act & Assert
     with pytest.raises(SessionNotFoundError) as exc_info:
         tt._runtime.run(svc.attach_mcp("ses_nonexistent_12345", provider=fake))
@@ -157,7 +136,7 @@ def test_attach_mcp_closed_session_propagates_tt081(tmp_path: Path) -> None:
     sid = _make_session_id(tt)
     tt._sessions.close(sid)
     svc = InstrumentService(sessions=tt._sessions, coordinator=tt._coordinator, runtime=tt._runtime)
-    fake = FakeInstrumentProvider()
+    fake = _legacy_fake()
     # Act & Assert
     with pytest.raises(SessionClosedError) as exc_info:
         tt._runtime.run(svc.attach_mcp(sid, provider=fake))
@@ -205,7 +184,7 @@ def test_instrument_service_routing_and_detach_idempotence(tmp_path: Path) -> No
     tt = TakeTurn(storage_root=tmp_path)
     sid = _make_session_id(tt)
     svc = InstrumentService(sessions=tt._sessions, coordinator=tt._coordinator, runtime=tt._runtime)
-    fake = FakeInstrumentProvider()
+    fake = _legacy_fake()
     # Act
     tt._runtime.run(svc.attach_mcp(sid, provider=fake))
     tools = tt._runtime.run(svc.list_tools(sid))
@@ -234,12 +213,12 @@ def test_instrument_service_duplicate_mcp_attach_raises_value_error(
     tt = TakeTurn(storage_root=tmp_path)
     sid = _make_session_id(tt)
     svc = InstrumentService(sessions=tt._sessions, coordinator=tt._coordinator, runtime=tt._runtime)
-    fake = FakeInstrumentProvider()
+    fake = _legacy_fake()
     # Act
     tt._runtime.run(svc.attach_mcp(sid, provider=fake))
     # Assert
     with pytest.raises(ValueError, match="already exists"):
-        tt._runtime.run(svc.attach_mcp(sid, provider=FakeInstrumentProvider()))
+        tt._runtime.run(svc.attach_mcp(sid, provider=_legacy_fake()))
 
 
 def test_binding_registry_bind_get_remove() -> None:
@@ -247,7 +226,7 @@ def test_binding_registry_bind_get_remove() -> None:
     from taketurn.instrument.service import InstrumentBindingRegistry
 
     reg = InstrumentBindingRegistry()
-    fake: Any = FakeInstrumentProvider()
+    fake: Any = _legacy_fake()
     hs = ProviderHandshake(provider_kind="mcp", protocol_version="2026-07-28")
     # Act
     binding = reg.bind("ses_00000000000000000000000000000001", "mcp", fake, hs)  # type: ignore[arg-type]
@@ -270,7 +249,7 @@ def test_attach_mcp_registers_resource_kind_connection(tmp_path: Path) -> None:
     tt = TakeTurn(storage_root=tmp_path)
     sid = _make_session_id(tt)
     svc = InstrumentService(sessions=tt._sessions, coordinator=tt._coordinator, runtime=tt._runtime)
-    fake = FakeInstrumentProvider()
+    fake = _legacy_fake()
     # Act
     tt._runtime.run(svc.attach_mcp(sid, provider=fake))
     ledger = tt._sessions._ledgers[sid]
@@ -291,7 +270,7 @@ def test_session_close_releases_connection_and_reaps_provider(tmp_path: Path) ->
     tt = TakeTurn(storage_root=tmp_path)
     sid = _make_session_id(tt)
     svc = InstrumentService(sessions=tt._sessions, coordinator=tt._coordinator, runtime=tt._runtime)
-    fake = FakeInstrumentProvider()
+    fake = _legacy_fake()
     tt._runtime.run(svc.attach_mcp(sid, provider=fake))
     ledger = tt._sessions._ledgers[sid]
     assert ledger._entries[-1].kind == ResourceKind.CONNECTION
@@ -311,7 +290,7 @@ def test_session_close_idempotent_no_duplicate_reap(tmp_path: Path) -> None:
     tt = TakeTurn(storage_root=tmp_path)
     sid = _make_session_id(tt)
     svc = InstrumentService(sessions=tt._sessions, coordinator=tt._coordinator, runtime=tt._runtime)
-    fake = FakeInstrumentProvider()
+    fake = _legacy_fake()
     tt._runtime.run(svc.attach_mcp(sid, provider=fake))
     tt._sessions.close(sid)
     assert fake.close_calls == 1
@@ -330,7 +309,7 @@ def test_detach_then_session_close_idempotent(tmp_path: Path) -> None:
     tt = TakeTurn(storage_root=tmp_path)
     sid = _make_session_id(tt)
     svc = InstrumentService(sessions=tt._sessions, coordinator=tt._coordinator, runtime=tt._runtime)
-    fake = FakeInstrumentProvider()
+    fake = _legacy_fake()
     tt._runtime.run(svc.attach_mcp(sid, provider=fake))
     # Act
     tt._runtime.run(svc.detach(sid))
