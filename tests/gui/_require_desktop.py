@@ -12,26 +12,23 @@ def _require_windows_interactive_desktop() -> None:
     """Skip unless on an interactive Windows desktop (WinSta0)."""
     if sys.platform != "win32":
         pytest.skip(
-            "ENVIRONMENT_LIMITED: non-Windows host; interactive WinSta0 desktop unavailable "
-            f"(sys.platform={sys.platform!r})"
+            "ENVIRONMENT_LIMITED:platform - Windows platform required for interactive desktop tests"
         )
     try:
         import ctypes
 
         user32 = ctypes.windll.user32
         hwnd = user32.GetDesktopWindow()
-    except Exception as exc:
-        pytest.skip(f"ENVIRONMENT_LIMITED: WinSta0 desktop probe failed: {exc}")
+    except Exception:
+        pytest.skip("ENVIRONMENT_LIMITED:display - interactive desktop session required")
         return
     if not hwnd:
-        pytest.skip(
-            "ENVIRONMENT_LIMITED: no WinSta0 interactive desktop (GetDesktopWindow returned 0)"
-        )
+        pytest.skip("ENVIRONMENT_LIMITED:display - interactive desktop session required")
     try:
         tkinter = importlib.import_module("tkinter")
         root = tkinter.Tk()
         root.withdraw()
         root.update()
         root.destroy()
-    except Exception as exc:
-        pytest.skip(f"ENVIRONMENT_LIMITED: tkinter init probe failed on WinSta0 desktop: {exc}")
+    except Exception:
+        pytest.skip("ENVIRONMENT_LIMITED:display - interactive desktop session required")

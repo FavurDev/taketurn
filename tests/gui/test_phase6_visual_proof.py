@@ -73,8 +73,7 @@ def _capture_with_desktop_recheck(target: Path, runs_count: int = 3) -> dict[str
         desktop_healthy = _cap._desktop_available()
         if is_env_limited or not desktop_healthy:
             pytest.skip(
-                "ENVIRONMENT_LIMITED: WinSta0 interactive desktop access "
-                f"lost or unavailable mid-run: {exc}"
+                "ENVIRONMENT_LIMITED:display - live visible-window capture required for visual proof generation"
             )
         raise
 
@@ -185,7 +184,7 @@ def test_capture_recheck_skips_on_environment_limited(monkeypatch, tmp_path) -> 
     # Act + Assert
     with pytest.raises(
         pytest.skip.Exception,
-        match="ENVIRONMENT_LIMITED: WinSta0 interactive desktop access lost or unavailable mid-run",
+        match="ENVIRONMENT_LIMITED:display - live visible-window capture required for visual proof generation",
     ):
         _mod._capture_with_desktop_recheck(tmp_path / "test_out", runs_count=1)
 
@@ -204,7 +203,7 @@ def test_capture_recheck_skips_on_focus_never_settled(monkeypatch, tmp_path) -> 
     # Act + Assert
     with pytest.raises(
         pytest.skip.Exception,
-        match="ENVIRONMENT_LIMITED: WinSta0 interactive desktop access lost or unavailable mid-run",
+        match="ENVIRONMENT_LIMITED:display - live visible-window capture required for visual proof generation",
     ):
         _mod._capture_with_desktop_recheck(tmp_path / "test_out", runs_count=1)
 

@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import ast
+import sys
 import threading
 import time
 from pathlib import Path
+
+import pytest
 
 from tests.gui._require_desktop import _require_windows_interactive_desktop
 
@@ -113,8 +116,13 @@ def test_direct3d_fixture_bounded_stop_timeout() -> None:
     assert elapsed < 3.0
 
 
+@pytest.mark.gui
 def test_workflow_5_builds_interactive_widgets() -> None:
     # Arrange
+    if sys.platform != "win32":
+        pytest.skip(
+            "ENVIRONMENT_LIMITED:display - interactive desktop session required for live tkinter widget interaction"
+        )
     _require_windows_interactive_desktop()
     import tkinter
 
