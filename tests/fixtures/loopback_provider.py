@@ -64,6 +64,17 @@ class LoopbackMcpProvider:
         server_version: str = "1.0.0",
         protocol_version: str = "2024-11-05",
     ) -> None:
+        """Create an MCP-flavored loopback provider double.
+
+        Args:
+            initial_tools: Tool descriptors to seed; defaults to echo/add tools.
+            initial_resources: Resource descriptors to seed; defaults to empty.
+            initial_contents: Resource bodies keyed by URI; defaults to empty.
+            custom_handlers: Tool-name to handler overrides; defaults to empty.
+            server_name: Server name reported by connect; defaults to loopback-mcp.
+            server_version: Server version reported by connect; defaults to 1.0.0.
+            protocol_version: Protocol version reported by connect.
+        """
         self.server_name = server_name
         self.server_version = server_version
         self.protocol_version = protocol_version
@@ -239,6 +250,18 @@ class LoopbackTticProvider:
         session_id: str = "loopback-ttic-session-001",
         protocol_version: str = "v1",
     ) -> None:
+        """Create a TTIC-flavored loopback provider double.
+
+        Args:
+            initial_tools: Tool descriptors to seed; defaults to ttic_ping tool.
+            initial_resources: Resource descriptors to seed; defaults to empty.
+            initial_contents: Resource bodies keyed by URI; defaults to empty.
+            custom_handlers: Tool-name to handler overrides; defaults to empty.
+            server_name: Server name reported by connect; defaults to loopback-ttic.
+            server_version: Server version reported by connect; defaults to 1.0.0.
+            session_id: Session id reported by connect.
+            protocol_version: Protocol version reported by connect; defaults to v1.
+        """
         self.server_name = server_name
         self.server_version = server_version
         self.session_id = session_id
