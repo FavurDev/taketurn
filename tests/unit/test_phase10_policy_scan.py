@@ -67,10 +67,15 @@ def check_baseexception_no_reraise(
     """
     # Arrange inside: traverse Try/TryStar handlers
     violations: list[PolicyViolation] = []
+    try_star_type: Any = getattr(ast, "TryStar", None)
     for node in ast.walk(tree):
-        if not isinstance(node, (ast.Try, getattr(ast, "TryStar", ast.Try))):
+        if isinstance(node, ast.Try):
+            handlers: list[ast.ExceptHandler] = node.handlers
+        elif try_star_type is not None and isinstance(node, try_star_type):
+            handlers = node.handlers
+        else:
             continue
-        for handler in node.handlers:
+        for handler in handlers:
             broad = False
             if handler.type is None:
                 broad = True
