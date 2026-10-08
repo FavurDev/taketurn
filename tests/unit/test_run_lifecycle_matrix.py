@@ -35,6 +35,8 @@ from tools.run_lifecycle_matrix import (
 
 assert run_lifecycle_matrix is not None
 
+RUNNER_GATE_FILES = ("tools/run_lifecycle_matrix.py", "tests/contract/lifecycle_harness.py")
+
 LANGS = ["csharp", "cpp", "python", "typescript", "java", "go", "rust"]
 
 
@@ -419,19 +421,42 @@ def test_main_cli_injected_fail_names_check_on_stderr() -> None:
     assert "guidance_docs" in stderr_capture.getvalue()
 
 
+def test_td_608_gate_scope_includes_harness(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Arrange
+    captured_commands: list[list[str]] = []
+
+    def _fake_run(cmd: object, **kwargs: object) -> subprocess.CompletedProcess[str]:
+        assert isinstance(cmd, list)
+        captured_commands.append(list(cmd))
+        _ = kwargs
+        return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+
+    monkeypatch.setattr(subprocess, "run", _fake_run)
+    # Act
+    test_runner_lint_and_typing_cleanliness()
+    # Assert
+    assert len(captured_commands) == 2
+    mypy_cmd = next(c for c in captured_commands if "mypy" in c)
+    ruff_cmd = next(c for c in captured_commands if "ruff" in c)
+    assert "tools/run_lifecycle_matrix.py" in mypy_cmd
+    assert "tests/contract/lifecycle_harness.py" in mypy_cmd
+    assert "tools/run_lifecycle_matrix.py" in ruff_cmd
+    assert "tests/contract/lifecycle_harness.py" in ruff_cmd
+
+
 def test_runner_lint_and_typing_cleanliness() -> None:
     # Arrange
     repo_root = Path(__file__).resolve().parents[2]
     # Act
     mypy = subprocess.run(
-        [sys.executable, "-m", "mypy", "--strict", "tools/run_lifecycle_matrix.py"],
+        [sys.executable, "-m", "mypy", "--strict", *RUNNER_GATE_FILES],
         capture_output=True,
         text=True,
         cwd=str(repo_root),
         check=False,
     )
     ruff = subprocess.run(
-        [sys.executable, "-m", "ruff", "check", "tools/run_lifecycle_matrix.py"],
+        [sys.executable, "-m", "ruff", "check", *RUNNER_GATE_FILES],
         capture_output=True,
         text=True,
         cwd=str(repo_root),

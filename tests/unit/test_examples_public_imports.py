@@ -26,6 +26,7 @@ class ImportRecord:
     line: int
     module: str
     symbol: str | None
+    level: int = 0
 
 
 class PublicImportVisitor(ast.NodeVisitor):
@@ -36,13 +37,14 @@ class PublicImportVisitor(ast.NodeVisitor):
 
     def visit_Import(self, node: ast.Import) -> None:
         for alias in node.names:
-            self.imports.append(ImportRecord(line=node.lineno, module=alias.name, symbol=None))
+            self.imports.append(ImportRecord(line=node.lineno, module=alias.name, symbol=None, level=0))
         self.generic_visit(node)
 
     def visit_ImportFrom(self, node: ast.ImportFrom) -> None:
         base = node.module or ""
+        level = node.level or 0
         for alias in node.names:
-            self.imports.append(ImportRecord(line=node.lineno, module=base, symbol=alias.name))
+            self.imports.append(ImportRecord(line=node.lineno, module=base, symbol=alias.name, level=level))
         self.generic_visit(node)
 
 
@@ -67,7 +69,11 @@ class PublicSurface:
 
     root_symbols: frozenset[str] = field(default_factory=frozenset)
 
-    def is_import_allowed(self, module_name: str, symbol_name: str | None) -> tuple[bool, str]:
+    def is_import_allowed(
+        self, module_name: str, symbol_name: str | None, level: int = 0
+    ) -> tuple[bool, str]:
+        if level > 0:
+            return (False, f"Relative imports are not allowed in examples (level={level})")
         if not module_name:
             return (False, "Relative imports without module base are not allowed in examples")
         segments = module_name.split(".")
@@ -91,8 +97,8 @@ class PublicSurface:
                     return (False, f"Import of private symbol '{symbol_name}' from {module_name}")
                 try:
                     mod = importlib.import_module(module_name)
-                except ImportError:
-                    return (True, "")
+                except ImportError as err:
+                    return (False, f"Cannot import taketurn submodule '{module_name}': {err}")
                 all_attr = getattr(mod, "__all__", None)
                 if isinstance(all_attr, (list, tuple)):
                     if symbol_name not in all_attr:
@@ -138,7 +144,7 @@ def check_example_imports(source_text: str, filename: str = "<synthetic>") -> li
     surface = derive_public_surface()
     violations: list[str] = []
     for record in records:
-        allowed, reason = surface.is_import_allowed(record.module, record.symbol)
+        allowed, reason = surface.is_import_allowed(record.module, record.symbol, level=record.level)
         if not allowed:
             violations.append(f"{filename}:{record.line}: {reason}")
     return violations
@@ -214,6 +220,31 @@ def test_mixed_aliases_flag_only_private() -> None:
     assert len(violations) == 1
     assert "_unexported_symbol" in violations[0]
     assert not any("TakeTurn" in m for m in violations)
+
+
+def test_td_609_fail_closed_on_unimportable_submodule() -> None:
+    # Arrange
+    source = "from taketurn.window.targt import helper\n"
+    # Act
+    violations = check_example_imports(source, "synthetic_typo_submodule.py")
+    # Assert
+    assert len(violations) == 1
+    assert "synthetic_typo_submodule.py:1" in violations[0]
+    assert "taketurn.window.targt" in violations[0]
+    assert "Cannot import taketurn submodule" in violations[0]
+
+
+def test_td_610_relative_import_level_flagged() -> None:
+    # Arrange
+    source = "from . import sibling\nfrom .mod import thing\n"
+    # Act
+    violations = check_example_imports(source, "synthetic_relative_imports.py")
+    # Assert
+    assert len(violations) == 2
+    assert "synthetic_relative_imports.py:1" in violations[0]
+    assert "Relative imports are not allowed in examples" in violations[0]
+    assert "synthetic_relative_imports.py:2" in violations[1]
+    assert "Relative imports are not allowed in examples" in violations[1]
 
 
 def test_st_9_3_4_real_examples_clean() -> None:
