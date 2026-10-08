@@ -58,7 +58,7 @@ async def test_ttic_lifecycle_matrix(row_dict: dict[str, Any], ttic_environment:
     )
     # Assert
     if outcome.status == STATUS_ENVIRONMENT_LIMITED:
-        pytest.skip("ENVIRONMENT_LIMITED: " + outcome.reason)
+        pytest.skip(f"ENVIRONMENT_LIMITED:toolchain - {row_dict['toolchain']} not found on this host")
     if outcome.status != STATUS_PASS:
         failed = [(s.name, s.ok, s.detail) for s in outcome.steps if not s.ok]
         pytest.fail("Lifecycle matrix row failed: " + str(failed))
@@ -89,7 +89,7 @@ async def test_ttic_lifecycle_matrix_absent_toolchain_skips(ttic_environment: An
     )
     # Assert
     assert outcome.status == STATUS_ENVIRONMENT_LIMITED
-    pytest.skip("ENVIRONMENT_LIMITED: " + outcome.reason)
+    pytest.skip(f"ENVIRONMENT_LIMITED:toolchain - {row_dict['toolchain']} not found on this host")
 
 
 def test_adapt_spec_row_invariants() -> None:

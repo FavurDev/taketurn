@@ -30,17 +30,18 @@ def test_gate_desktop_skips_on_import_error() -> None:
     # Arrange
     import tests.test_examples as te
 
-    with mock.patch(
-        "importlib.import_module",
-        side_effect=ImportError("No module named 'tests.gui._require_desktop'"),
+    with (
+        mock.patch(
+            "importlib.import_module",
+            side_effect=ImportError("No module named 'tests.gui._require_desktop'"),
+        ),
+        pytest.raises(Skipped) as exc_info,
     ):
         # Act / Assert
-        with pytest.raises(Skipped) as exc_info:
-            te._gate_desktop()
-    # Assert
-    assert "ENVIRONMENT_LIMITED" in str(exc_info.value)
-    assert "shared desktop-gate helper tests.gui._require_desktop unavailable" in str(
-        exc_info.value
+        te._gate_desktop()
+    # Assert: enumerated T4 display reason from the shared desktop gate.
+    assert str(exc_info.value) == (
+        "ENVIRONMENT_LIMITED:display - interactive desktop event loop required for demo window lifecycle"
     )
 
 
@@ -95,14 +96,19 @@ def test_workflow_5_execution_skips_headless() -> None:
     # Arrange
     import tests.test_examples as te
 
-    with mock.patch.object(
-        te,
-        "_gate_desktop",
-        side_effect=lambda: pytest.skip("ENVIRONMENT_LIMITED: no WinSta0 interactive desktop"),
+    with (
+        mock.patch.object(
+            te,
+            "_gate_desktop",
+            side_effect=lambda: pytest.skip(
+                "ENVIRONMENT_LIMITED:display"
+                " - interactive desktop event loop required for demo window lifecycle"
+            ),
+        ),
+        mock.patch("subprocess.run") as run_mock,
+        pytest.raises(Skipped),
     ):
-        with mock.patch("subprocess.run") as run_mock:
-            # Act
-            with pytest.raises(Skipped):
-                te.test_workflow_5_window_execution()
+        # Act
+        te.test_workflow_5_window_execution()
     # Assert
     run_mock.assert_not_called()

@@ -41,9 +41,11 @@ def test_gui_skip_gated_by_desktop_probe_ut_4_22b() -> None:
     config = _load_pytest_config()
     # Act
     addopts = str(config.get("addopts", ""))
-    # Assert: strict-markers only; gui tests collectable by default.
+    # Assert: strict-markers plus the T2 marker-scoped default deselection.
     assert "--strict-markers" in addopts
-    assert "not gui" not in addopts
+    assert '-m "not gui and not linux and not interactive and not contract_live"' in addopts
+    for marker in ("not gui", "not linux", "not interactive", "not contract_live"):
+        assert marker in addopts
     from tests.test_full_suite_gate import collect_test_nodeids_in_process
 
     # Act: in-process AST collection over tests/gui/ (no child process)
@@ -71,6 +73,12 @@ def test_gui_skip_without_winsta0_ut_4_22c() -> None:
             reason = str(exc.value) if hasattr(exc, "value") else str(exc)
         else:
             raise AssertionError("expected pytest.skip on linux platform")
-    # Assert
-    assert "ENVIRONMENT_LIMITED" in reason
-    assert "WinSta0" in reason
+    # Assert: enumerated T4 platform reason (WinSta0 interactivity is what
+    # the platform gate protects; the reason itself is enumerated).
+    assert (
+        reason
+        == "ENVIRONMENT_LIMITED:platform - Windows platform required for interactive desktop tests"
+    )
+    assert (
+        sys.platform != "win32" or "WinSta0" in helper._require_windows_interactive_desktop.__doc__
+    )

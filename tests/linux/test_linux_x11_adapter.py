@@ -17,10 +17,7 @@ pytestmark = [
     pytest.mark.linux,
     pytest.mark.skipif(
         sys.platform != "linux",
-        reason=(
-            "Linux X11 tests require a live Linux desktop environment "
-            "(deferred to Phase 10; ENVIRONMENT_LIMITED on Windows host)"
-        ),
+        reason="ENVIRONMENT_LIMITED:platform - Linux X11 tests require a live Linux desktop environment (Windows host)",
     ),
 ]
 

@@ -1,6 +1,6 @@
 """Red-phase TDD suite for isolation scan (Phase 9 Sprint 1 Task 4).
 
- Tests ONLY — production module taketurn.regression.isolation does not exist yet.
+Tests ONLY — production module taketurn.regression.isolation does not exist yet.
 """
 
 # CHANGELOG:
@@ -20,13 +20,20 @@ from taketurn.regression.lifecycle_engine import FixtureError, run_lifecycle
 from taketurn.regression.lifecycle_models import STATUS_FAIL, STATUS_PASS, STEP_NAMES, LifecycleRow
 
 HAS_SYMLINK = hasattr(os, "symlink")
-needs_symlink = pytest.mark.skipif(not HAS_SYMLINK, reason="symlinks unsupported")
+needs_symlink = pytest.mark.skipif(
+    not HAS_SYMLINK,
+    reason="ENVIRONMENT_LIMITED:platform - symlink creation is not available on this host (isolation scan needs symlinks)",
+)
 
 
 def _seed_src(tmp_path: Path, files: dict[str, str] | None = None) -> Path:
     src = tmp_path / "mock_src" / "taketurn"
     src.mkdir(parents=True)
-    payload = files or {"models.py": "ORIGINAL_MODELS_V1\n", "wire.py": "WIRE_V1\n", "__init__.py": ""}
+    payload = files or {
+        "models.py": "ORIGINAL_MODELS_V1\n",
+        "wire.py": "WIRE_V1\n",
+        "__init__.py": "",
+    }
     for name, content in payload.items():
         (src / name).write_text(content, encoding="utf-8")
     return tmp_path / "mock_src"
@@ -95,7 +102,9 @@ class _FakeLauncher:
         self.reap_calls = 0
         self.active: list[_FakeProc] = []
 
-    def launch(self, cmd: tuple[str, ...], cwd: Path | None = None, *, bad_token: bool = False) -> _FakeSession:
+    def launch(
+        self, cmd: tuple[str, ...], cwd: Path | None = None, *, bad_token: bool = False
+    ) -> _FakeSession:
         _ = (cmd, cwd)
         assert self._row is not None
         proc = _FakeProc()
@@ -183,7 +192,9 @@ def test_scan_row_isolation_two_consecutive_rows_no_state_leak(tmp_path: Path) -
     shared = _FakeLauncher(row2)
     shared._row = row1  # first launch uses row1 shape; then switch
     baseline_launcher = _FakeLauncher(row2)
-    baseline = run_lifecycle(row2, launcher=baseline_launcher, probe=lambda t: True, clock=_ManualClock())
+    baseline = run_lifecycle(
+        row2, launcher=baseline_launcher, probe=lambda t: True, clock=_ManualClock()
+    )
 
     def runner(row: LifecycleRow, **kwargs: Any) -> Any:
         launcher = kwargs.get("launcher", shared)
@@ -224,7 +235,9 @@ def test_scan_tree_excludes_build_directories(tmp_path: Path) -> None:
     assert violations == []
 
 
-def test_scan_tree_unreadable_file_classified(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_scan_tree_unreadable_file_classified(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     # Arrange
     src_root = _seed_src(tmp_path)
     fixture = tmp_path / "fixture"

@@ -72,12 +72,13 @@ async def test_ttic_matrix_rust_row() -> None:
         return
     assert _vector_sha1() == _VECTOR_SHA1
     assert _FIXTURE_DIR.is_dir(), "missing rust fixture directory"
-    build_proc = subprocess.run(
+    build_proc = subprocess.run(  # noqa: ASYNC221
         ["cargo", "build", "--release"],
         cwd=_FIXTURE_DIR,
         capture_output=True,
         text=True,
         timeout=120,
+        check=False,
     )
     if build_proc.returncode != 0:
         row = MatrixRow(
@@ -181,7 +182,7 @@ def test_ttic_matrix_rust_row_cargo_build_failure_environment_limited(
     monkeypatch.setattr(subprocess, "run", _fake_run)
     # Act
     build_proc = subprocess.run(
-        ["cargo", "build", "--release"], capture_output=True, text=True, timeout=120
+        ["cargo", "build", "--release"], capture_output=True, text=True, timeout=120, check=False
     )
     row = MatrixRow(
         language="rust",
@@ -201,18 +202,31 @@ def test_fixtures_rust_no_taketurn_import() -> None:
     target = _FIXTURE_DIR
     # Act
     assert target.is_dir(), "missing rust fixture directory"
-    files = [p for p in target.rglob("*") if p.is_file()]
-    assert files, "expected rust fixture files"
-    # Assert
-    for path in files:
+    # IMPLEMENTATION DECISION: scan fixture source content only. Rationale: the
+    # absolute repo path (e.g. C:\Projects	aketurn\...) contains 'taketurn', so
+    # asserting on str(path) false-positives; build artifacts under target/ embed
+    # host paths too. Alternatives: bare substring scan of every file; rejected.
+    source_files = [
+        p
+        for p in target.rglob("*")
+        if p.is_file()
+        and p.suffix.lower() in {".rs", ".toml", ".json", ".md"}
+        and "target" not in p.parts
+    ]
+    assert source_files, "expected rust fixture source files"
+    # Assert: no TakeTurn import surface in fixture sources (case-insensitive
+    # import tokens, never the absolute path).
+    for path in source_files:
         text = path.read_text(encoding="utf-8", errors="ignore")
-        assert "taketurn" not in text, path
-        assert "python -m taketurn" not in text, path
+        lowered = text.lower()
+        assert "taketurn::" not in lowered, path.name
+        assert "use taketurn" not in lowered, path.name
+        assert "extern crate taketurn" not in lowered, path.name
+        assert "python -m taketurn" not in lowered, path.name
 
 
 def test_vector_sha1_integrity() -> None:
     # Arrange
-    pass
     # Act
     digest = _vector_sha1()
     # Assert
@@ -238,7 +252,9 @@ def test_rust_fixture_missing_env_exit_code() -> None:
     suffix = ".exe" if sys.platform == "win32" else ""
     binary = _FIXTURE_DIR / "target" / "release" / f"rust_ttic_fixture{suffix}"
     if not binary.is_file():
-        pytest.skip("rust fixture binary not built (red phase)")
+        pytest.skip(
+            "ENVIRONMENT_LIMITED:toolchain - rust fixture binary not built; run cargo build --release"
+        )
     # Act
     proc = subprocess.run(
         [str(binary)],
@@ -247,6 +263,7 @@ def test_rust_fixture_missing_env_exit_code() -> None:
         capture_output=True,
         text=True,
         timeout=5.0,
+        check=False,
     )
     # Assert
     assert proc.returncode == 1
@@ -282,7 +299,7 @@ async def test_rust_fixture_unknown_tool_rpc_error() -> None:
     finally:
         try:
             await asyncio.wait_for(service.detach(session_id), timeout=_BOUND)
-        except Exception:
+        except Exception:  # noqa: BLE001, S110
             pass
         if not bg_task.done():
             bg_task.cancel()

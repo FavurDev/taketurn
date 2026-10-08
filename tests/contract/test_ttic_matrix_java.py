@@ -59,8 +59,7 @@ async def test_ttic_matrix_java_row() -> None:
             toolchain=None,
             verdict="ENVIRONMENT_LIMITED",
             rerun_instructions=(
-                "JDK 21+ with javac not found on host. "
-                "Install JDK 21 to execute Java contract row."
+                "JDK 21+ with javac not found on host. Install JDK 21 to execute Java contract row."
             ),
         )
         assert row.verdict == "ENVIRONMENT_LIMITED"
@@ -73,8 +72,13 @@ async def test_ttic_matrix_java_row() -> None:
     run_spec = cast(
         "dict[str, Any]", json.loads((_FIXTURE_DIR / "run.json").read_text(encoding="utf-8"))
     )
-    build_cmd = run_spec.get("build", ["javac", "App.java"])
-    subprocess.run(build_cmd, cwd=_FIXTURE_DIR, check=True, capture_output=True)
+    build_cmd = run_spec.get("build", ["python", "fixtures/ttic/java/package_jar.py"])
+    # IMPLEMENTATION DECISION: run the builder from the repo root. Rationale: run.json
+    # carries a repo-relative build argv (fixtures/ttic/java/package_jar.py) which does
+    # not resolve when cwd is the fixture dir (python exits 2: can't open file).
+    # Alternatives: rewrite argv[1:] to absolute paths; rejected to keep run.json authoritative.
+    build_cwd = Path.cwd() if list(build_cmd)[:1] == ["python"] else _FIXTURE_DIR
+    subprocess.run(list(build_cmd), cwd=build_cwd, check=True, capture_output=True)  # noqa: ASYNC221
     service = _make_service()
     listener = await _start_listener(service)
     launcher = FixtureLauncher()
@@ -139,9 +143,9 @@ def test_fixtures_java_no_taketurn_import() -> None:
     for path in files:
         text = path.read_text(encoding="utf-8", errors="ignore")
         assert "taketurn" not in text, f"Forbidden contiguous token 'taketurn' found in {path}"
-        assert (
-            "python -m taketurn" not in text
-        ), f"Forbidden token 'python -m taketurn' found in {path}"
+        assert "python -m taketurn" not in text, (
+            f"Forbidden token 'python -m taketurn' found in {path}"
+        )
 
 
 def test_java_run_json_structure() -> None:
@@ -151,5 +155,5 @@ def test_java_run_json_structure() -> None:
     spec = cast("dict[str, Any]", json.loads(path.read_text(encoding="utf-8")))
     # Assert
     assert spec.get("language") == "java"
-    assert spec.get("build") == ["javac", "App.java"]
-    assert spec.get("run") == ["java", "App"]
+    assert spec.get("build") == ["python", "fixtures/ttic/java/package_jar.py"]
+    assert spec.get("run") == ["java", "-jar", "app.jar"]

@@ -19,7 +19,9 @@ ARCH_PATH = ROOT / "docs" / "phase-6-architecture.md"
 
 def _read_arch() -> str:
     if not ARCH_PATH.exists():
-        pytest.skip("phase-6-architecture.md is registry-only on this host")
+        pytest.skip(
+            "ENVIRONMENT_LIMITED:platform - phase-6-architecture.md is registry-only and not present on this host"
+        )
     return ARCH_PATH.read_text(encoding="utf-8")
 
 
