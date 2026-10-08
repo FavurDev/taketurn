@@ -548,6 +548,7 @@ class SequenceExecutor:
             failing_op = op.operation_id if op is not None else None
             failing_index = index if op is not None else None
             failing_started = step_started if op is not None else None
+            get_logger().error(f"Unexpected step error ({type(exc).__name__}): {exc}")
         finally:
             # --- Cleanup, always, shielded from caller cancellation. ---
             try:

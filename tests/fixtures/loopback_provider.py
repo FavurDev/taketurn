@@ -6,7 +6,7 @@ LoopbackTticProvider, and FakeInstrumentProvider (= LoopbackMcpProvider alias).
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from typing import Any
 
 from taketurn.instrument.models import (
@@ -59,7 +59,8 @@ class LoopbackMcpProvider:
         initial_tools: list[ToolDescriptor] | None = None,
         initial_resources: list[ResourceDescriptor] | None = None,
         initial_contents: dict[str, ResourceContent] | None = None,
-        custom_handlers: dict[str, Callable[..., Any]] | None = None,
+        custom_handlers: dict[str, Callable[[Mapping[str, Any]], Awaitable[ToolResult]]]
+        | None = None,
         server_name: str = "loopback-mcp",
         server_version: str = "1.0.0",
         protocol_version: str = "2024-11-05",
@@ -83,7 +84,7 @@ class LoopbackMcpProvider:
         self.connect_calls = 0
         self.close_calls = 0
         self.call_history: list[tuple[str, Mapping[str, Any]]] = []
-        self.custom_handlers: dict[str, Callable[..., Any]] = (
+        self.custom_handlers: dict[str, Callable[[Mapping[str, Any]], Awaitable[ToolResult]]] = (
             dict(custom_handlers) if custom_handlers else {}
         )
         if initial_tools is not None:
@@ -178,10 +179,10 @@ class LoopbackMcpProvider:
         if name == "echo":
             return _text_result(str(dict(normalized)), dict(normalized))
         if name == "add":
-            a = normalized.get("a", 0)
-            b = normalized.get("b", 0)
-            total = a + b  # type: ignore[operator]
-            return _text_result(str(total), {"sum": total})  # type: ignore[dict-item]
+            a = int(normalized.get("a", 0))
+            b = int(normalized.get("b", 0))
+            total = a + b
+            return _text_result(str(total), {"sum": total})
         if name not in self.tools:
             return _text_result(f"Tool not found: {name}", None, is_error=True)
         return _text_result(f"Executed {name}", None)
@@ -244,7 +245,8 @@ class LoopbackTticProvider:
         initial_tools: list[ToolDescriptor] | None = None,
         initial_resources: list[ResourceDescriptor] | None = None,
         initial_contents: dict[str, ResourceContent] | None = None,
-        custom_handlers: dict[str, Callable[..., Any]] | None = None,
+        custom_handlers: dict[str, Callable[[Mapping[str, Any]], Awaitable[ToolResult]]]
+        | None = None,
         server_name: str = "loopback-ttic",
         server_version: str = "1.0.0",
         session_id: str = "loopback-ttic-session-001",
@@ -271,7 +273,7 @@ class LoopbackTticProvider:
         self.connect_calls = 0
         self.close_calls = 0
         self.call_history: list[tuple[str, Mapping[str, Any]]] = []
-        self.custom_handlers: dict[str, Callable[..., Any]] = (
+        self.custom_handlers: dict[str, Callable[[Mapping[str, Any]], Awaitable[ToolResult]]] = (
             dict(custom_handlers) if custom_handlers else {}
         )
         if initial_tools is not None:
