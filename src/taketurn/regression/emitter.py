@@ -7,6 +7,7 @@ Raises:
 
 # CHANGELOG:
 # - Phase 8 Sprint 1 Task 3: Created pure deterministic emitter with internal spec types and line builders.
+# - Phase 10 Sprint 1 Task 3: emitter ix.run() session-setup fix (D-18..D-24).
 
 from __future__ import annotations
 

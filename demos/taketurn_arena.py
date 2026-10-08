@@ -4,6 +4,10 @@ Exports SemiFixedTimestepLoop, InputBuffer, SaveManager (headless-safe) and
 TaketurnArena (tkinter, lazy import). Palette: #1A1D20/#D9534F/#EBB15B/#48BCA2/#F4F1EA.
 """
 
+# CHANGELOG:
+# - Phase 10 Sprint 1 Task 3: defect fixes (D-2..D-7) — button styling, timed win,
+#   restart reset, state machine, overlay, legend.
+
 from __future__ import annotations
 
 import datetime

@@ -17,6 +17,8 @@ Public interface:
 
 # CHANGELOG:
 # - Phase 4 Sprint 2 Task 2: Created three-condition local page server (B1/B2/B3).
+# - Phase 10 Sprint 1 Task 3: fresh-token-when-omitted, shared-token determinism,
+#   main landmark fixes (D-15..D-17).
 
 from __future__ import annotations
 

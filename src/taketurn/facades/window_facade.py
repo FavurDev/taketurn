@@ -3,6 +3,7 @@
 # CHANGELOG:
 # - Phase 9 Sprint 3: added typing.cast annotations for mypy --strict
 #   no-any-return compliance (commit 29ec4bf, annotation-only, zero behavior change).
+# - Phase 10 Sprint 1 Task 3: attach() Optional narrowing fix (D-25, mypy strict clean).
 
 from __future__ import annotations
 

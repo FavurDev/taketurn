@@ -8,6 +8,7 @@
 
 # CHANGELOG:
 # - Phase 9 Sprint 1 Task 10: Created headless lifecycle-matrix stdout runner.
+# - Phase 10 Sprint 1 Task 3: defect-class remediation wiring (D-18..D-24 harness path).
 from __future__ import annotations
 
 import argparse

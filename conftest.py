@@ -1,5 +1,9 @@
 """Root conftest (TD-604): bounded session-finish teardown, never blocks exit."""
 
+# CHANGELOG:
+# - Phase 10 Sprint 1 Task 2: wired ADR-007 skip-reason collection hook
+#   (re-export pytest_collection_modifyitems from tests.gate.skip_reasons).
+
 from __future__ import annotations
 
 import sys
