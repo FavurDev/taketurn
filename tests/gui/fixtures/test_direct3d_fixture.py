@@ -235,46 +235,46 @@ def test_live_d3d_fixture_launches_and_reports_accelerated():
 
 
 def test_teardown_ordering_com_release_before_destroy_window():
-    # Arrange: recorder for native call ordering.
+    # Arrange: mocked Win32 handles and call-order recorder (TD-606).
     mod = _load_fixture_module()
-    assert hasattr(mod, "_com_release"), "RED: mod._com_release seam missing (Step 3 adds it)"
-    fixture = mod.Direct3DFixture()
+    assert hasattr(mod, "_teardown_d3d_and_window")
     call_order: list[tuple[str, object]] = []
+    user32 = mock.Mock()
+    user32.DestroyWindow.side_effect = lambda hwnd: call_order.append(("destroy_window", hwnd)) or 1
+    user32.UnregisterClassW.side_effect = (
+        lambda cls, hinst: call_order.append(("unregister_class", cls, hinst)) or 1
+    )
+    kernel32 = mock.Mock()
+    hwnd = 88888
+    hinst = 54321
+    device_ptrs = (1001, 1002, 1003)
 
     def _fake_release(ptr):
         # Arrange: record release and return 0.
         call_order.append(("release", ptr))
         return 0
 
-    def _fake_run_loop():
-        # Arrange: simulate pump thread doing ordered teardown via seams.
-        with fixture._lock:
-            fixture._running = True
-        fixture._ready.set()
-        fixture._stopped.wait(2.0)
-        release = mod._com_release  # type: ignore[attr-defined]
-        release(1003)
-        release(1002)
-        release(1001)
-        call_order.append(("destroy_window", 88888))
-        call_order.append(("unregister_class", "TakeTurnD3DFixtureClass"))
-
-    # Act: start and stop with mocked seams.
-    with (
-        mock.patch.object(mod, "_com_release", side_effect=_fake_release),
-        mock.patch.object(mod.Direct3DFixture, "_run_loop", side_effect=_fake_run_loop),
-    ):
-        fixture.start(timeout_sec=2.0)
-        fixture.stop(timeout_sec=2.0)
-    # Assert: reverse creation order, all releases before destroy, unregister after.
-    assert call_order.index(("release", 1003)) < call_order.index(("release", 1002))
-    assert call_order.index(("release", 1002)) < call_order.index(("release", 1001))
-    assert call_order.index(("release", 1001)) < call_order.index(("destroy_window", 88888))
-    assert call_order.index(("destroy_window", 88888)) < call_order.index(
-        ("unregister_class", "TakeTurnD3DFixtureClass")
-    )
-    tail = call_order[call_order.index(("destroy_window", 88888)) + 1 :]
-    assert all(kind != "release" for kind, _ in tail)
+    # Act: invoke the production helper directly (no _run_loop, no start/stop).
+    with mock.patch.object(mod, "_com_release", side_effect=_fake_release):
+        mod._teardown_d3d_and_window(user32, kernel32, hwnd, device_ptrs, hinst)
+    # Assert: 5 events; reverse creation order, releases before destroy, unregister after.
+    assert len(call_order) == 5
+    assert ("release", 1003) in call_order
+    assert ("release", 1002) in call_order
+    assert ("release", 1001) in call_order
+    assert ("destroy_window", 88888) in call_order
+    assert ("unregister_class", "TakeTurnD3DFixtureClass", 54321) in call_order
+    idx_context = call_order.index(("release", 1003))
+    idx_swapchain = call_order.index(("release", 1002))
+    idx_device = call_order.index(("release", 1001))
+    idx_destroy = call_order.index(("destroy_window", 88888))
+    idx_unregister = call_order.index(("unregister_class", "TakeTurnD3DFixtureClass", 54321))
+    assert idx_context < idx_swapchain
+    assert idx_swapchain < idx_device
+    assert idx_device < idx_destroy
+    assert idx_destroy < idx_unregister
+    user32.DestroyWindow.assert_called_once_with(88888)
+    user32.UnregisterClassW.assert_called_once_with("TakeTurnD3DFixtureClass", 54321)
 
 
 def test_wndproc_preserved_until_thread_exit():
