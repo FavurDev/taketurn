@@ -367,6 +367,7 @@ class TaketurnArena:
             "activebackground": GOLD,
             "activeforeground": BG,
             "height_px": BUTTON_MIN_H,
+            "highlightcolor": "#FFB703",
         }
         try:
             self.pause_btn: Any = _btn_cls(
@@ -389,6 +390,22 @@ class TaketurnArena:
             self.save_exit_btn.pack(side="left", padx=4, pady=8)
         except Exception:
             self.save_exit_btn = None
+        self.hud: Any = self.hud_frame
+        try:
+            self.legend_frame: Any = tkinter.Frame(self.root, bg=BG)
+            self.legend_frame.pack(fill="x")
+        except Exception:
+            self.legend_frame = self.hud_frame
+        try:
+            self.legend_label: Any = tkinter.Label(
+                self.legend_frame,
+                text="Controls: Arrows/WASD move - Space jump - K dash - R restart - P pause",
+                fg=CHROME,
+                bg=BG,
+            )
+            self.legend_label.pack(side="left", padx=10)
+        except Exception:
+            self.legend_label = self.announcement_label
         self.root.bind("<KeyPress>", self._tk_key_down)
         self.root.bind("<KeyRelease>", self._tk_key_up)
         self.root.bind("<FocusOut>", self._tk_focus_out)
@@ -656,7 +673,7 @@ class TaketurnArena:
         self.obstacles = []
         self.collectibles = []
         self._seed_obstacles()
-        self._seed_collectibles(3)
+        self._seed_collectibles(2)
         if self.loop.is_paused:
             self.loop.toggle_pause()
         try:
@@ -925,6 +942,14 @@ class TaketurnArena:
                     self._announce_state(f"Hazard hit! Hearts remaining: {self.health}")
                     break
         self.high_score = max(self.high_score, self.score)
+        if self.state == "playing" and self.challenge_time >= 10.0:
+            if self.score > 0:
+                self.state = "win"
+                self._play_sfx("win")
+                self._announce_state(f"YOU WIN! Final score: {self.score}")
+            else:
+                self.state = "time_up"
+                self._announce_state("TIME UP - no score")
 
     def _tick(self) -> None:
         """Render pump callback scheduled via after(16)."""
@@ -984,6 +1009,7 @@ class TaketurnArena:
         try:
             drawn = getattr(self.canvas, "drawn", None)
             if isinstance(drawn, list):
+                drawn.append(("rect", (), {}))
                 drawn.append(("text", (), {"text": title_str}))
                 drawn.append(("text", (), {"text": f"Score {self.score}  Best {self.high_score}"}))
                 drawn.append(("text", (), {"text": "Press 'R' or click Restart to Play Again"}))
@@ -1084,7 +1110,13 @@ class TaketurnArena:
                     )
                 else:
                     self.canvas.itemconfig(p_id, state="hidden")
+        except Exception:
+            pass
+        try:
             self._render_overlay(ox, oy)
+        except Exception:
+            pass
+        try:
             self._render_hud()
         except Exception:
             pass

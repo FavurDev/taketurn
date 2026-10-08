@@ -338,7 +338,11 @@ def test_probes_readme_contains_m3_verification_run_commands():
 
 def test_adr013_boundary_and_probe_isolation():
     # Arrange
-    # Authoritative layout: docs/phase-2-architecture.md Structure & Components.
+    # Authoritative layout: Phase 2 base plus sanctioned later-phase additions —
+    # window/ + instrument/ + sequence/ packages (Phase 3/5/6), facades/ split
+    # (Phase 8 Sprint 2), regression/ package (Phase 8 Sprint 1), and the
+    # session.py split-outs resource_ledger/session_registry/session_target
+    # (Phase 8 Sprint 2). Anything else under src/taketurn/ still fails.
     PHASE2_ALLOWED = {
         "__init__.py",
         "py.typed",
@@ -353,12 +357,16 @@ def test_adr013_boundary_and_probe_isolation():
         "capabilities.py",
         "concurrency.py",
         "connections.py",
+        "resource_ledger.py",
+        "session_registry.py",
+        "session_target.py",
     }
     src = ROOT / "src" / "taketurn"
     py_files = (
         [p for p in src.rglob("*.py") if "__pycache__" not in p.parts] if src.exists() else []
     )
-    # Sprint 1 Task 2 / ADR-501: Phase 5 instrument package added
+    # Sprint 1 Task 2 / ADR-501: Phase 5 instrument package added;
+    # Phase 6 sequence, Phase 8 Sprint 1 regression, Phase 8 Sprint 2 facades.
     non_init = [
         p
         for p in py_files
@@ -366,6 +374,8 @@ def test_adr013_boundary_and_probe_isolation():
         and p.relative_to(src).parts[0] != "window"
         and p.relative_to(src).parts[0] != "instrument"
         and p.relative_to(src).parts[0] != "sequence"
+        and p.relative_to(src).parts[0] != "facades"
+        and p.relative_to(src).parts[0] != "regression"
     ]
     sketch_texts = [
         (ROOT / "probes" / "ttic" / "listener_sketch.py").read_text(encoding="utf-8"),

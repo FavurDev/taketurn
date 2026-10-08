@@ -138,7 +138,7 @@ Runnable workflow scripts in `examples/`:
 | `examples/workflow_5_window.py` | Facade-only window control | Window observation, clicks, and coordinate service | `poetry run python examples/workflow_5_window.py` |
 | `examples/workflow_6_sequence.py` | Interaction sequence & evidence | Sequence builder, execution, frame capture, evidence | `poetry run python examples/workflow_6_sequence.py` |
 | `examples/workflow_7_replay.py` | Replay recorded runs | Replay recorded runs and compare outcomes | `poetry run python examples/workflow_7_replay.py` |
-| `examples/workflow_9_arena.py` | TakeTurn arena demo (`demos/taketurn_arena.py`) | Record inputs, capture frames, instrument loop, replay run | `poetry run python demos/taketurn_arena.py` |
+| `examples/workflow_9_ttic_reference.py` | TTIC loopback reference (see also TakeTurn arena demo `demos/taketurn_arena.py`) | Start listener, issue endpoint, await handshake, call tools, record run | `poetry run python examples/workflow_9_ttic_reference.py` |
 
 By intent: record and capture new runs (workflows 1, 5, 6, 9/arena), instrument live targets (workflows 2, 3), replay and compare runs (workflows 4, 7).
 
@@ -165,12 +165,14 @@ poetry run pytest tests/
 
 Pytest marker discipline (matching `pyproject.toml` markers):
 
-- `-m "not gui and not linux"`: exclude interactive gui windows and linux/X11 deferred tests.
+- `-m "not gui and not linux and not interactive and not contract_live"`: exclude interactive gui windows, linux/X11 deferred tests, interactive workflows, and live contract matrix tests.
 - `gui`: interactive GUI tests requiring a visible desktop display session.
 - `linux`: tests targeting Linux/X11 platform adapter (deferred to Phase 10).
 - `windows`: tests targeting Windows Win32 / GDI adapter.
 - `d3d`: Direct3D hardware-accelerated surface capture tests.
 - `contract`: TTIC multi-language contract matrix tests (C#, C++, Java, Go, Rust, Python).
+- `interactive`: interactive example workflows and desktop sessions.
+- `contract_live`: live multi-language TTIC contract matrix tests requiring external toolchains.
 
 ## Architecture and Documentation Map
 

@@ -281,7 +281,9 @@ def test_instrumentation_doc_has_no_private_attributes():
     privates = re.findall(r"\._[a-zA-Z_]+", text)
     tickets = re.findall(r"(ADR-|TD-)", text)
     # Assert
-    assert "_ttic_listener" not in text
+    # start_ttic_listener is the public tt.instrument facade API documented on
+    # purpose; strip it before asserting no private _ttic_listener reference.
+    assert "_ttic_listener" not in text.replace("start_ttic_listener", "")
     assert not tickets, f"internal tickets referenced: {tickets[:3]}"
     assert "ttic_endpoint" in text
     assert "await_ttic" in text

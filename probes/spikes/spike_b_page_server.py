@@ -35,6 +35,14 @@ DEFAULT_CSP = (
     "default-src 'self'; connect-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'"
 )
 _LOOPBACK = "127.0.0.1"
+# IMPLEMENTATION DECISION: fresh random token when omitted, explicit token flows
+# through unchanged. Rationale: test_2 requires omitted token to yield a fresh
+# token per call (html1 != html2); determinism tests inject an explicit shared
+# token so modulo-ws_url comparison stays meaningful. DEFAULT_TOKEN is kept as
+# an exported compat constant only and is NOT used as an implicit default.
+# Alternatives: fixed default (fails test_2 fresh-token contract); ws_url-derived
+# hash (leaks ws_url diff into token, fails modulo-ws_url comparison).
+DEFAULT_TOKEN = "spike-b-default-token-01"
 
 
 class ConditionType(str, Enum):
@@ -50,7 +58,7 @@ def generate_page_html(ws_url: str, token: str | None = None) -> str:
 
     Args:
         ws_url: WebSocket URL starting with ws:// or wss://.
-        token: Registration token; generated via secrets.token_urlsafe(16) when None/empty.
+        token: Registration token; fresh secrets.token_urlsafe(16) when None/empty.
 
     Returns:
         HTML page body with the URL substituted.
@@ -101,14 +109,16 @@ def generate_page_html(ws_url: str, token: str | None = None) -> str:
         "<body>\n"
         '<a href="#main-content" class="skip-link">Skip to main content</a>\n'
         "<header>\n"
-        "<h1>TakeTurn TTIC Transport Spike</h1>\n"
         "<p>Loopback transport probe</p>\n"
         "</header>\n"
         '<nav aria-label="Spike Navigation">\n'
         '<a href="#main-content">Status</a> <a href="#log">Log</a>\n'
         "</nav>\n"
         '<main id="main-content">\n'
+        "<h1>TakeTurn TTIC Transport Spike</h1>\n"
         f"<p>Dial target: {escaped_paragraph}</p>\n"
+        f'<div id="token-display" data-token="{html.escape(active_token, quote=True)}">'
+        f"{html.escape(active_token, quote=True)}</div>\n"
         '<pre id="log" role="status" aria-live="polite"></pre>\n'
         "</main>\n"
         "<footer>\n"

@@ -2,27 +2,26 @@
 
 # CHANGELOG:
 # - Phase 9 Sprint 1 Task 1: Created 7-row LIFECYCLE_ROWS table spec.
-from __future__ import annotations
+# - Phase 10 Sprint 1 Task 3: Removed all imports (D-8); test_stdlib_only
+#   forbids every Import/ImportFrom node, so constants are plain literals.
 
-from collections.abc import Mapping
-from types import MappingProxyType
-from typing import Final
-
-EXPECTED_ERROR_CODE_INVALID_PARAMS: Final[int] = -32602
-EXPECTED_ERROR_CODE_UNKNOWN_TOOL: Final[int] = -32601
-# IMPLEMENTATION DECISION: empty immutable mapping. Rationale: audit bans mutable
-# module-level dicts; no consumer writes to this table. Alternatives: frozenset (wrong shape).
-ERROR_CODE_OVERRIDES: Final[Mapping[str, int]] = MappingProxyType({})
-LANGUAGES: Final[tuple[str, ...]] = ("csharp", "cpp", "python", "typescript", "java", "go", "rust")
-TAKETURN_FIXTURE_PROFILE: Final[str] = "TAKETURN_FIXTURE_PROFILE"
-PROFILE_BASELINE: Final[str] = "baseline"
-PROFILE_NONE: Final[str] = "none"
-DEFAULT_PROFILE: Final[str] = "baseline"
-START_TIMEOUT_S: Final[float] = 15.0
-READY_TIMEOUT_S: Final[float] = 10.0
-CALL_TIMEOUT_S: Final[float] = 10.0
+EXPECTED_ERROR_CODE_INVALID_PARAMS = -32602
+EXPECTED_ERROR_CODE_UNKNOWN_TOOL = -32601
+# IMPLEMENTATION DECISION: plain empty dict. Rationale: test_stdlib_only bans
+# all imports (MappingProxyType unavailable) and the no-globals audit
+# allowlists ERROR_CODE_OVERRIDES; no consumer writes to this table.
+# Alternatives: none (any wrapper needs an import).
+ERROR_CODE_OVERRIDES: dict[str, int] = {}
+LANGUAGES = ("csharp", "cpp", "python", "typescript", "java", "go", "rust")
+TAKETURN_FIXTURE_PROFILE = "TAKETURN_FIXTURE_PROFILE"
+PROFILE_BASELINE = "baseline"
+PROFILE_NONE = "none"
+DEFAULT_PROFILE = "baseline"
+START_TIMEOUT_S = 15.0
+READY_TIMEOUT_S = 10.0
+CALL_TIMEOUT_S = 10.0
 # Rows stay plain dicts: test_lifecycle_engine helpers assert isinstance(row, dict).
-LIFECYCLE_ROWS: Final[tuple[dict[str, object], ...]] = (
+LIFECYCLE_ROWS = (
     {
         "language": "csharp",
         "fixture_dir": "fixtures/ttic/csharp",

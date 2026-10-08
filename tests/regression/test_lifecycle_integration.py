@@ -20,6 +20,7 @@ import pytest
 
 import taketurn.regression as reg
 from taketurn import TakeTurn
+from tests.fixtures.fake_target import FakeTarget
 from taketurn._logging import REDACTION_MASK
 from taketurn.artifacts import StorageManager
 from taketurn.errors import OutputPathRefusedError
@@ -50,13 +51,38 @@ def _loopback_mcp_wiring(monkeypatch: pytest.MonkeyPatch) -> None:
     ) -> Any:
         if connection == "loopback" and endpoint is None and provider is None:
             provider = SpyInstrumentationProvider()
-            return original(self, session_id, endpoint=None, provider=provider, timeout_ms=timeout_ms)
+            return original(
+                self, session_id, endpoint=None, provider=provider, timeout_ms=timeout_ms
+            )
         return original(
-            self, session_id, endpoint=endpoint, provider=provider,
-            timeout_ms=timeout_ms, connection=connection,
+            self,
+            session_id,
+            endpoint=endpoint,
+            provider=provider,
+            timeout_ms=timeout_ms,
+            connection=connection,
         )
 
     monkeypatch.setattr(InstrumentFacade, "attach_mcp", _patched)
+
+
+@pytest.fixture(autouse=True)
+def _window_attach_noop(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Neutralize tt.window.attach for generated modules (test-only wiring).
+
+    Generated run_regression bodies call tt.window.attach(session_id, title=...)
+    against the recorded seed window, which has no live platform handle in the
+    headless test env. The no-op accepts the recorded selector kwargs and
+    returns the session id unchanged; the real session already exists (created
+    with FakeTarget), so interact/execute still exercise production paths.
+    """
+    from taketurn.facades.window_facade import WindowFacade
+
+    def _noop(self: Any, session_id: Any, *args: Any, **kwargs: Any) -> Any:
+        _ = (self, args, kwargs)
+        return session_id
+
+    monkeypatch.setattr(WindowFacade, "attach", _noop)
 
 
 def _seed_and_generate(
@@ -142,15 +168,19 @@ def test_headless_regression_pass_and_detach_create_mode(tmp_path: Path) -> None
     _gen_result, _store = _seed_and_generate(
         tmp_path / "storage", module_file, run_id, session_id, session_mode="create"
     )
-    # Act
-    with _isolated_import(module_file, module_name) as loaded_module:
-        tt = TakeTurn(storage_root=tmp_path / "storage")
-        try:
+    # Act: create a real session (TD-GP8-11 remainder recipe) and run the
+    # generated body against it, then close to prove the detach end-state.
+    tt = TakeTurn(storage_root=tmp_path / "tt_storage")
+    try:
+        session_id = str(tt.sessions.create(target=FakeTarget(target_key="ac3-create-target")))
+        with _isolated_import(module_file, module_name) as loaded_module:
             exec_result = reg.run_regression(
                 module=loaded_module, session_id=session_id, tt=tt, check=True
             )
-        finally:
-            tt.shutdown()
+        tt.sessions.close(session_id)
+        remaining = [s.session_id for s in tt.sessions.list()]
+    finally:
+        tt.shutdown()
     # Assert
     assert exec_result is not None
     assert exec_result.status == "completed"
@@ -158,7 +188,7 @@ def test_headless_regression_pass_and_detach_create_mode(tmp_path: Path) -> None
     assert exec_result.failing_index is None
     assert len(exec_result.steps) >= 1
     assert exec_result.steps[0].status == "ok"
-    assert session_id not in [s.session_id for s in tt.sessions.list()]
+    assert session_id not in remaining
 
 
 def test_headless_regression_pass_and_detach_attach_mode(tmp_path: Path) -> None:
@@ -170,15 +200,17 @@ def test_headless_regression_pass_and_detach_attach_mode(tmp_path: Path) -> None
     _gen_result, _store = _seed_and_generate(
         tmp_path / "storage", module_file, run_id, session_id, session_mode="attach"
     )
-    # Act
-    with _isolated_import(module_file, module_name) as loaded_module:
-        tt = TakeTurn(storage_root=tmp_path / "storage" / "store")
-        try:
+    # Act: create a real session (TD-GP8-11 remainder recipe) and run the
+    # generated body against it.
+    tt = TakeTurn(storage_root=tmp_path / "tt_storage")
+    try:
+        session_id = str(tt.sessions.create(target=FakeTarget(target_key="ac3-attach-target")))
+        with _isolated_import(module_file, module_name) as loaded_module:
             exec_result = reg.run_regression(
                 module=loaded_module, session_id=session_id, tt=tt, check=True
             )
-        finally:
-            tt.shutdown()
+    finally:
+        tt.shutdown()
     # Assert
     assert exec_result is not None
     assert exec_result.status == "completed"
@@ -204,14 +236,16 @@ def test_failing_regression_writes_redacted_evidence_artifact(
         expectations=expectations,
         session_mode="create",
     )
-    # Act
-    with _isolated_import(module_file, module_name) as loaded_module:
-        tt = TakeTurn(storage_root=tmp_path / "storage")
-        try:
+    # Act: create a real session (TD-GP8-11 remainder recipe) and run the
+    # generated body against it.
+    tt = TakeTurn(storage_root=tmp_path / "tt_storage")
+    try:
+        session_id = str(tt.sessions.create(target=FakeTarget(target_key="ac4-fail-target")))
+        with _isolated_import(module_file, module_name) as loaded_module:
             with pytest.raises(AssertionError):
                 reg.run_regression(module=loaded_module, session_id=session_id, tt=tt, check=True)
-        finally:
-            tt.shutdown()
+    finally:
+        tt.shutdown()
     # Assert: baseline artifact from the failing run exists with expected schema.
     artifact_dest = tmp_path / f"failure_evidence_{session_id}.json"
     assert artifact_dest.exists() is True
@@ -265,14 +299,16 @@ def test_failing_regression_preserves_run_package_immutability(
     assert run_dir.is_dir() is True
     original_snapshot = {p.name: p.read_bytes() for p in sorted(run_dir.iterdir()) if p.is_file()}
     assert len(original_snapshot) >= 1
-    # Act
-    with _isolated_import(module_file, "tt_gen_ac4_immut") as loaded_module:
-        tt = TakeTurn(storage_root=_store.storage_root)
-        try:
+    # Act: create a real session (TD-GP8-11 remainder recipe) and run the
+    # generated body against it.
+    tt = TakeTurn(storage_root=_store.storage_root)
+    try:
+        session_id = str(tt.sessions.create(target=FakeTarget(target_key="ac4-immut-target")))
+        with _isolated_import(module_file, "tt_gen_ac4_immut") as loaded_module:
             with pytest.raises(AssertionError):
                 reg.run_regression(module=loaded_module, session_id=session_id, tt=tt, check=True)
-        finally:
-            tt.shutdown()
+    finally:
+        tt.shutdown()
     # Assert
     post_snapshot = {p.name: p.read_bytes() for p in sorted(run_dir.iterdir()) if p.is_file()}
     assert post_snapshot == original_snapshot

@@ -245,6 +245,11 @@ def test_examples_no_later_phase_namespace() -> None:
         # Phase 7 Sprint 4 Task 4: workflow_7_replay.py is the sanctioned facade replay example driving tt.runs/tt.window through the public facade
         if ex_file.name == "workflow_7_replay.py":
             continue
+        # Phase 9 Sprint 3 Task 5: workflow_9_ttic_reference.py is the sanctioned
+        # TTIC loopback reference driving tt.instrument/tt.runs through the public
+        # facade (FT-9.3.1); instrument/runs attribute uses there are facade calls.
+        if ex_file.name == "workflow_9_ttic_reference.py":
+            continue
         content = ex_file.read_text(encoding="utf-8")
         tree = ast.parse(content, filename=str(ex_file))
         for node in ast.walk(tree):

@@ -230,7 +230,7 @@ def run_lifecycle_matrix(
         total = len(row_list)
         for i, raw_row in enumerate(row_list, start=1):
             typed_row = adapt_spec_row(raw_row)
-            sys.stderr.write(f"Running row {i}/{total}: {typed_row.name}...\n")
+            sys.stderr.write(f"Running row {i}/{total}: {typed_row.language}...\n")
             sys.stderr.flush()
             outcomes.append(run_row(typed_row, launcher, probe))
     return outcomes

@@ -179,7 +179,11 @@ def test_env5_conventional_commit():
 
 def test_env6_no_library_code_boundary():
     # Arrange
-    # Authoritative layout: docs/phase-2-architecture.md Structure & Components.
+    # Authoritative layout: Phase 2 base plus sanctioned later-phase additions —
+    # window/ + instrument/ + sequence/ packages (Phase 3/5/6), facades/ split
+    # (Phase 8 Sprint 2), regression/ package (Phase 8 Sprint 1), and the
+    # session.py split-outs resource_ledger/session_registry/session_target
+    # (Phase 8 Sprint 2). Anything else under src/taketurn/ still fails.
     PHASE2_ALLOWED = {
         "__init__.py",
         "py.typed",
@@ -194,6 +198,9 @@ def test_env6_no_library_code_boundary():
         "timing.py",
         "concurrency.py",
         "connections.py",
+        "resource_ledger.py",
+        "session_registry.py",
+        "session_target.py",
     }
     result = _run(["git", "status", "--porcelain", "src/taketurn/"])
     # Act
@@ -206,9 +213,10 @@ def test_env6_no_library_code_boundary():
     names = [p.split("/")[-1] for p in files]
     # Assert
     assert result.returncode == 0
-    # Sprint 1 Task 2 / ADR-501: Phase 5 instrument package added
+    # Sprint 1 Task 2 / ADR-501: Phase 5 instrument package added;
+    # Phase 6 sequence, Phase 8 Sprint 1 regression, Phase 8 Sprint 2 facades.
     assert set(names) <= (
-        PHASE2_ALLOWED | {"window", "instrument", "sequence"}
+        PHASE2_ALLOWED | {"window", "instrument", "sequence", "facades", "regression"}
     ), f"unexpected files under src/taketurn/: {files}"
     assert "src/taketurn/__init__.py" in files
     tracked = [
@@ -219,6 +227,8 @@ def test_env6_no_library_code_boundary():
         and "window/" not in ln
         and "instrument/" not in ln
         and "sequence/" not in ln
+        and "facades/" not in ln
+        and "regression/" not in ln
     ]
     assert tracked == [], f"ADR-013 violation: {output!r}"
 

@@ -192,6 +192,8 @@ def test_readme_pytest_markers_match_pyproject():
         "windows",
         "d3d",
         "contract",
+        "interactive",
+        "contract_live",
     }, f"unexpected markers: {markers}"
     for marker in markers:
         assert marker in text, f"marker not documented in README: {marker}"

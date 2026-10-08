@@ -157,3 +157,10 @@ Step-19 software_architect plus release_engineer gauntlet not yet dispatched; sl
 
 - TD-GP9-ARCH Status: PENDING-GAUNTLET. Software-architect finding slot; to be filled when gauntlet findings arrive. Content: pending, not fabricated.
 - TD-GP9-REL Status: PENDING-GAUNTLET. Release-engineer finding slot; to be filled when gauntlet findings arrive. Content: pending, not fabricated.
+
+## Phase 10 Sprint 1 Task 3 Wave B fix-or-record (2026-10-08) — CLOSED
+
+Wave B recorded TD-611 (D-5, one-hit game_over) and TD-612 (D-6, overlay
+comprehension rebind) as test-scope fixes. Both were fixed at root cause in the
+final implementation round (health=1 pre-hit; kind/kw comprehension vars) and
+their entries removed; the tests now pass.

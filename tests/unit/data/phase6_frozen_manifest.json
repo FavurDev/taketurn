@@ -39,7 +39,7 @@
     },
     {
       "path": "src/taketurn/instrument/ttic/listener.py",
-      "sha256": "e68c6e8b11a24151edb34708336e771f4a16f880d9cb24d8e9f275dc2a610e2b"
+      "sha256": "57f609f786b4d8f93dabe76e669bf983f3a69b4d61f9de6a6f046223f3dba569"
     },
     {
       "path": "src/taketurn/instrument/ttic/wire.py",
@@ -51,7 +51,7 @@
     },
     {
       "path": "src/taketurn/window/__init__.py",
-      "sha256": "984bcfd915e9ed9a6a2d73b886b9f7baef21648ad41ac0cc1d5fdfa8288bbfc6"
+      "sha256": "9f32a9f8841ed37e7187fd3f29cfe0dd3ae277addcb386eb74f06fb6911c7b4a"
     },
     {
       "path": "src/taketurn/window/adapters/__init__.py",
@@ -113,11 +113,11 @@
     },
     {
       "path": "src/taketurn/window/models.py",
-      "sha256": "7d02468c8cf321d3779928de247cad23eddf4d01e11ec72c3fc3800864a8586a"
+      "sha256": "c6c6f2af82397388efd92f9ce1aad441470f55d6e4115b4b52af83d916eca006"
     },
     {
       "path": "src/taketurn/window/observer.py",
-      "sha256": "052b65081cb51059ed098f3acb3007c9d26535e4c7b184cf965cd2a83ede88c8"
+      "sha256": "d13a7029ec0052565c64d8a0668f7ca60b7fa71c7e06093136e5f63dba512a3c"
     },
     {
       "path": "src/taketurn/window/png.py",
@@ -145,11 +145,11 @@
     },
     {
       "path": "src/taketurn/window/target/_session.py",
-      "sha256": "21b85a59e8d6e7c4cd784b1791b34b2b3c28bfa147c1ebac6ca69eff8bfc2dac"
+      "sha256": "401bcc3fa870da9c4c148f19d5f3cd9bbb7face9bb7b1621487efa829ebdae2e"
     },
     {
       "path": "src/taketurn/errors.py",
-      "sha256": "097dfbe2b5dfbc48c508ddc2101483e850f2bd1e5ff777a658cc9da648b299fe",
+      "sha256": "f52092760c55ac8919603319b564dd26847e4ede6900184e82f1532a2e15caa2",
       "reason": "Phase 6 Sprint 1 Task 4: TT-120..TT-126 sequence error band (ADR-603)"
     },
     {
@@ -159,7 +159,7 @@
     },
     {
       "path": "src/taketurn/session.py",
-      "sha256": "b02d22b58a9d3277d082ea2d7dc98b91970b5ace457050e234a5b73b5ff04bf8",
+      "sha256": "a59e14c8825f86cf636e16f1a947697a2dfe0bfb1736c2c10fa921e9518fa495",
       "reason": "Phase 6 Sprint 1 Task 6: additive public execute_async alias (ADR-604)"
     }
   ]

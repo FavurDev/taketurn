@@ -202,7 +202,11 @@ def test_doc_10_task_5_placeholders_updated():
 
 def test_doc_11_adr_013_boundary_clean():
     # Arrange
-    # Authoritative layout: docs/phase-2-architecture.md Structure & Components.
+    # Authoritative layout: Phase 2 base plus sanctioned later-phase additions —
+    # window/ + instrument/ + sequence/ packages (Phase 3/5/6), facades/ split
+    # (Phase 8 Sprint 2), regression/ package (Phase 8 Sprint 1), and the
+    # session.py split-outs resource_ledger/session_registry/session_target
+    # (Phase 8 Sprint 2). Anything else under src/taketurn/ still fails.
     PHASE2_ALLOWED = {
         "__init__.py",
         "py.typed",
@@ -217,6 +221,9 @@ def test_doc_11_adr_013_boundary_clean():
         "capabilities.py",
         "concurrency.py",
         "connections.py",
+        "resource_ledger.py",
+        "session_registry.py",
+        "session_target.py",
     }
     src = SRC_DIR
     # Act
@@ -227,7 +234,8 @@ def test_doc_11_adr_013_boundary_clean():
         if p.is_file() and "__pycache__" not in p.parts and not p.name.endswith((".pyc", ".pyo"))
     )
     # Assert
-    # Sprint 1 Task 2 / ADR-501: Phase 5 instrument package added
+    # Sprint 1 Task 2 / ADR-501: Phase 5 instrument package added;
+    # Phase 6 sequence, Phase 8 Sprint 1 regression, Phase 8 Sprint 2 facades.
     assert [
         f
         for f in files
@@ -236,5 +244,7 @@ def test_doc_11_adr_013_boundary_clean():
         and not f.startswith("window/")
         and not f.startswith("instrument/")
         and not f.startswith("sequence/")
+        and not f.startswith("facades/")
+        and not f.startswith("regression/")
     ] == [], f"ADR-013 boundary violated: {files}"
     assert "__init__.py" in files

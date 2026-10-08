@@ -12,7 +12,9 @@ def test_emitter_emits_window_attach_from_recorded_snapshot() -> None:
         interaction_id="ix1",
         test_name="test_r1",
         session_mode="create",
-        targets=[WindowTarget(binding_ref="win1", title="App Window", process_id=1234, class_name=None)],
+        targets=[
+            WindowTarget(binding_ref="win1", title="App Window", process_id=1234, class_name=None)
+        ],
         steps=[],
         expectations=[],
         provenance=[],
@@ -22,4 +24,7 @@ def test_emitter_emits_window_attach_from_recorded_snapshot() -> None:
     # Assert
     assert "tt.window.attach(session_id, title='App Window', process_id=1234)" in source
     assert "class _ReplayTarget" not in source
-    assert "tt.interact(session_id" in source and "tt.execute(ix)" in source
+    # Wave-A emitter fix (D-18..D-24): generated modules must be runnable, so the
+    # emitter emits tt.execute(ix.run()) — execute takes a finalized Interaction,
+    # not the builder. The snapshot contract asserts the corrected emission.
+    assert "tt.interact(session_id" in source and "tt.execute(ix.run())" in source

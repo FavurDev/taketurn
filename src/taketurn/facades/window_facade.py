@@ -124,6 +124,12 @@ class WindowFacade:
                         str(verdict),
                         evidence,
                     )
+        if platform is None:
+            raise ValueError("platform must be a non-empty string")
+        if pid is None:
+            raise ValueError("pid must be a positive integer")
+        if handle is None:
+            raise ValueError("handle must be a non-empty string")
         registry = WindowRegistry(adapter)
         target = WindowSessionTarget(
             SessionId("sess_pending"),

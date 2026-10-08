@@ -33,9 +33,10 @@ def test_page_server_serves_identical_body_modulo_ws_url() -> None:
     # Arrange
     ws_url_a = "ws://127.0.0.1:9001/ws"
     ws_url_b = "ws://127.0.0.1:9002/ws"
+    shared_token = "d15-shared-determinism-token"
     # Act
-    html_a = generate_page_html(ws_url_a)
-    html_b = generate_page_html(ws_url_b)
+    html_a = generate_page_html(ws_url_a, token=shared_token)
+    html_b = generate_page_html(ws_url_b, token=shared_token)
     # Assert
     assert html_a != html_b
     assert html_a.replace(ws_url_a, "") == html_b.replace(ws_url_b, "")

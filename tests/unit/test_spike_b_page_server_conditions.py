@@ -40,11 +40,14 @@ def test_page_server_serves_identical_body_modulo_ws_url() -> None:
     # Arrange
     ws_a = "ws://127.0.0.1:9001/"
     ws_b = "ws://127.0.0.1:9002/"
+    shared_token = "d15-shared-determinism-token"
     # Act
-    html_a = ps.generate_page_html(ws_a)
-    html_b = ps.generate_page_html(ws_b)
-    srv_a = ps.ConditionServer(condition=ps.ConditionType.HTTP, ws_url=ws_a)
-    srv_b = ps.ConditionServer(condition=ps.ConditionType.RESTRICTIVE_CSP, ws_url=ws_b)
+    html_a = ps.generate_page_html(ws_a, token=shared_token)
+    html_b = ps.generate_page_html(ws_b, token=shared_token)
+    srv_a = ps.ConditionServer(condition=ps.ConditionType.HTTP, ws_url=ws_a, token=shared_token)
+    srv_b = ps.ConditionServer(
+        condition=ps.ConditionType.RESTRICTIVE_CSP, ws_url=ws_b, token=shared_token
+    )
     try:
         srv_a.start()
         srv_b.start()

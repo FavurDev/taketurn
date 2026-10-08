@@ -180,7 +180,11 @@ def test_evidence_citations_and_preservation_contract():
 
 def test_clean_workspace_no_src_taketurn_created():
     # Arrange
-    # Authoritative layout: docs/phase-2-architecture.md Structure & Components.
+    # Authoritative layout: Phase 2 base plus sanctioned later-phase additions —
+    # window/ + instrument/ + sequence/ packages (Phase 3/5/6), facades/ split
+    # (Phase 8 Sprint 2), regression/ package (Phase 8 Sprint 1), and the
+    # session.py split-outs resource_ledger/session_registry/session_target
+    # (Phase 8 Sprint 2). Anything else under src/taketurn/ still fails.
     PHASE2_ALLOWED = {
         "__init__.py",
         "py.typed",
@@ -195,6 +199,9 @@ def test_clean_workspace_no_src_taketurn_created():
         "capabilities.py",
         "concurrency.py",
         "connections.py",
+        "resource_ledger.py",
+        "session_registry.py",
+        "session_target.py",
     }
     base = SRC_DIR
     # Act
@@ -210,7 +217,8 @@ def test_clean_workspace_no_src_taketurn_created():
         else []
     )
     # Assert
-    # Sprint 1 Task 2 / ADR-501: Phase 5 instrument package added
+    # Sprint 1 Task 2 / ADR-501: Phase 5 instrument package added;
+    # Phase 6 sequence, Phase 8 Sprint 1 regression, Phase 8 Sprint 2 facades.
     assert [
         f
         for f in files
@@ -219,7 +227,9 @@ def test_clean_workspace_no_src_taketurn_created():
         and not f.startswith("window/")
         and not f.startswith("instrument/")
         and not f.startswith("sequence/")
-    ] == [], f"src/taketurn must contain only Phase 2 modules, saw: {files}"
+        and not f.startswith("facades/")
+        and not f.startswith("regression/")
+    ] == [], f"src/taketurn must contain only sanctioned modules, saw: {files}"
     assert "__init__.py" in files
 
 

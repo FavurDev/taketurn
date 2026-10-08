@@ -119,7 +119,9 @@ def _build_demo_ui(root: Any) -> tuple[Any, Any, Any]:
         pady=6,
     )
     input_box.pack(fill="x", padx=16, pady=4)
-    title_label = tkinter.Label(input_box, text="Target Window Title:", font=("Segoe UI", 9), bg="#f5f5f5", fg="#222222")
+    title_label = tkinter.Label(
+        input_box, text="Target Window Title:", font=("Segoe UI", 9), bg="#f5f5f5", fg="#222222"
+    )
     title_label.pack(side="left", padx=(0, 4))
     entry_widget = tkinter.Entry(input_box, width=28, font=("Segoe UI", 9))
     entry_widget.pack(side="left")

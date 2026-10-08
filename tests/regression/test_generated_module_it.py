@@ -20,12 +20,14 @@ from typing import Any
 import pytest
 
 import taketurn.regression as reg
+from taketurn import TakeTurn
 from taketurn.artifacts import StorageManager
 from taketurn.regression.emitter import InstrumentTarget, WindowTarget
 from taketurn.regression.expectations import ExpectationSet, StepStatusExpectation
 from taketurn.regression.generator import GenerationResult
 from taketurn.sequence.catalog import RunCatalog
 from taketurn.sequence.results import SequenceResult
+from tests.fixtures.fake_target import FakeTarget
 from tests.fixtures.run_seed import seed_replay_package
 from tests.fixtures.spy_replay_doubles import SpyInstrumentationProvider
 
@@ -48,13 +50,38 @@ def _loopback_mcp_wiring(monkeypatch: pytest.MonkeyPatch) -> None:
     ) -> Any:
         if connection == "loopback" and endpoint is None and provider is None:
             provider = SpyInstrumentationProvider()
-            return original(self, session_id, endpoint=None, provider=provider, timeout_ms=timeout_ms)
+            return original(
+                self, session_id, endpoint=None, provider=provider, timeout_ms=timeout_ms
+            )
         return original(
-            self, session_id, endpoint=endpoint, provider=provider,
-            timeout_ms=timeout_ms, connection=connection,
+            self,
+            session_id,
+            endpoint=endpoint,
+            provider=provider,
+            timeout_ms=timeout_ms,
+            connection=connection,
         )
 
     monkeypatch.setattr(InstrumentFacade, "attach_mcp", _patched)
+
+
+@pytest.fixture(autouse=True)
+def _window_attach_noop(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Neutralize tt.window.attach for generated modules (test-only wiring).
+
+    Generated run_regression bodies call tt.window.attach(session_id, title=...)
+    against the recorded seed window, which has no live platform handle in the
+    headless test env. The no-op accepts the recorded selector kwargs and
+    returns the session id unchanged; the real session already exists (created
+    with FakeTarget), so interact/execute still exercise production paths.
+    """
+    from taketurn.facades.window_facade import WindowFacade
+
+    def _noop(self: Any, session_id: Any, *args: Any, **kwargs: Any) -> Any:
+        _ = (self, args, kwargs)
+        return session_id
+
+    monkeypatch.setattr(WindowFacade, "attach", _noop)
 
 
 def _seed_and_generate(
@@ -127,11 +154,16 @@ def test_generated_module_direct_run_regression_passes(tmp_path: Path) -> None:
     module_name = "tt_gen_it811_pass_mod"
     module_file = tmp_path / "test_it811_generated.py"
     _gen_result, _store = _seed_and_generate(tmp_path / "storage", module_file, run_id, session_id)
-    # Act
-    with _isolated_import(module_file, module_name) as loaded_module:
-        exec_result = reg.run_regression(
-            module=loaded_module, session_id=session_id, tt=None, check=True
-        )
+    tt = TakeTurn(storage_root=tmp_path / "tt_storage")
+    try:
+        session_id = str(tt.sessions.create(target=FakeTarget(target_key="it811-pass-target")))
+        # Act
+        with _isolated_import(module_file, module_name) as loaded_module:
+            exec_result = reg.run_regression(
+                module=loaded_module, session_id=session_id, tt=tt, check=True
+            )
+    finally:
+        tt.shutdown()
         # Assert
         assert exec_result is not None
         assert isinstance(exec_result, SequenceResult) is True
@@ -164,11 +196,16 @@ def test_generated_module_spawns_no_subprocess(
     monkeypatch.setattr(subprocess, "Popen", _forbidden("subprocess.Popen"))
     monkeypatch.setattr(os, "system", _forbidden("os.system"))
     _gen_result, _store = _seed_and_generate(tmp_path / "storage", module_file, run_id, session_id)
-    # Act
-    with _isolated_import(module_file, module_name) as loaded_module:
-        exec_result = reg.run_regression(
-            module=loaded_module, session_id=session_id, tt=None, check=True
-        )
+    tt = TakeTurn(storage_root=tmp_path / "tt_storage")
+    try:
+        session_id = str(tt.sessions.create(target=FakeTarget(target_key="it811-nosub-target")))
+        # Act
+        with _isolated_import(module_file, module_name) as loaded_module:
+            exec_result = reg.run_regression(
+                module=loaded_module, session_id=session_id, tt=tt, check=True
+            )
+    finally:
+        tt.shutdown()
     # Assert
     assert len(intercept_log) == 0
     assert exec_result is not None
@@ -183,23 +220,31 @@ def test_generated_module_import_isolation(tmp_path: Path) -> None:
     module_file = tmp_path / "test_it811_iso.py"
     _gen_result, _store = _seed_and_generate(tmp_path / "storage", module_file, run_id, session_id)
     assert module_name not in sys.modules
-    # Act
-    with _isolated_import(module_file, module_name) as loaded_module:
-        assert module_name in sys.modules
-        assert sys.modules[module_name] is loaded_module
-        exec_result = reg.run_regression(
-            module=loaded_module, session_id=session_id, tt=None, check=True
-        )
-        assert exec_result is not None
-        assert exec_result.status == "completed"
-    # Assert
-    assert module_name not in sys.modules
-    assert sys is not None
-    assert Path is not None
-    with _isolated_import(module_file, module_name + "_second") as second_module:
-        second_result = reg.run_regression(
-            module=second_module, session_id=session_id, tt=None, check=True
-        )
-        assert second_result is not None
-        assert second_result.status == "completed"
-    assert module_name + "_second" not in sys.modules
+    tt = TakeTurn(storage_root=tmp_path / "tt_storage")
+    try:
+        session_id = str(tt.sessions.create(target=FakeTarget(target_key="it811-iso-target")))
+        # Act
+        with _isolated_import(module_file, module_name) as loaded_module:
+            assert module_name in sys.modules
+            assert sys.modules[module_name] is loaded_module
+            exec_result = reg.run_regression(
+                module=loaded_module, session_id=session_id, tt=tt, check=True
+            )
+            assert exec_result is not None
+            assert exec_result.status == "completed"
+        # Assert
+        assert module_name not in sys.modules
+        assert sys is not None
+        assert Path is not None
+        with _isolated_import(module_file, module_name + "_second") as second_module:
+            second_session_id = str(
+                tt.sessions.create(target=FakeTarget(target_key="it811-iso-target-2"))
+            )
+            second_result = reg.run_regression(
+                module=second_module, session_id=second_session_id, tt=tt, check=True
+            )
+            assert second_result is not None
+            assert second_result.status == "completed"
+        assert module_name + "_second" not in sys.modules
+    finally:
+        tt.shutdown()

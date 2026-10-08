@@ -182,6 +182,9 @@ def test_hud_throttled_update_caching(monkeypatch):
 def test_one_time_state_announcement_trigger(monkeypatch):
     # Arrange
     arena = _make_arena(monkeypatch)
+    # Per-hit damage is 1 heart (demos/taketurn_arena.py:930/937); a single hit
+    # reaches game_over only at 1 remaining heart, so pre-set health honestly.
+    arena.health = 1
     ob = arena.obstacles[0]
     arena.player_x = float(ob["x"])
     arena.player_y = float(ob["y"])
@@ -207,7 +210,7 @@ def test_end_state_overlay_drawn_on_canvas(monkeypatch):
     # Assert
     drawn = getattr(arena.canvas, "drawn", [])
     assert any(k == "rect" for k, _, _ in drawn)
-    texts = [str(k.get("text", "")) for k, _, k in drawn if k == "text"]
+    texts = [str(kw.get("text", "")) for kind, _, kw in drawn if kind == "text"]
     assert any("GAME OVER" in t for t in texts)
     assert any("Restart" in t for t in texts)
 

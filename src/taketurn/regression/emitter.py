@@ -282,12 +282,21 @@ def _emit_snapshot_module(snapshot: Any) -> str:
         "def run_regression(tt: taketurn.TakeTurn, session_id: str) -> taketurn.SequenceResult:"
     )
     lines.append(_snapshot_attach_line(snapshot))
+    # IMPLEMENTATION DECISION: emit tt.interact without a label kwarg.
+    # Rationale: TakeTurn.interact has no label parameter (session_id, *,
+    # max_steps, max_runtime_ms, evidence, recording); emitting label= made
+    # every generated module unrunnable (TypeError, D-18..D-24). The
+    # regression run id remains in SOURCE_RUN_ID and provenance headers.
+    # Alternatives: add label to interact (public API change, forbidden).
     lines.append(
-        "    ix = tt.interact(session_id, label="
-        + _lit("regression_" + str(run_id))
+        "    ix = tt.interact(session_id,"
         + ', evidence=taketurn.EvidencePolicy(retention="always"))'
     )
-    lines.append("    return tt.execute(ix)")
+    # IMPLEMENTATION DECISION: execute the finalized Interaction, not the
+    # builder. Rationale: TakeTurn.execute takes an Interaction snapshot;
+    # InteractionBuilder.run() finalizes it (D-18..D-24 root cause, same as
+    # the label kwarg above). Alternatives: none (only finalizer path).
+    lines.append("    return tt.execute(ix.run())")
     lines.append("")
     return "\n".join(lines) + "\n"
 
@@ -645,13 +654,12 @@ def emit_module(spec: GenerationSpec | Any) -> str:
     )
     all_lines.extend(_target_block(spec))
     all_lines.append(
-        "    ix = tt.interact(session_id, label="
-        + _lit("regression_" + spec.run_id)
-        + ', evidence=taketurn.EvidencePolicy(retention="always"))'
+        "    ix = tt.interact(session_id,"
+        + ' evidence=taketurn.EvidencePolicy(retention="always"))'
     )
     for step in sorted(spec.steps, key=lambda s: s.position):
         all_lines.append(_step_line(step))
-    all_lines.append("    return tt.execute(ix)")
+    all_lines.append("    return tt.execute(ix.run())")
     all_lines.append("")
     all_lines.append("")
     all_lines.append("def check_expectations(result: taketurn.SequenceResult) -> None:")
