@@ -156,7 +156,9 @@ async def test_listener_handle_fault_isolation_logs_close_failure() -> None:
         logging_seam.remove_sink(sink_id)
     # Assert
     messages = _messages(captured)
-    assert any("TTIC connection handler fault isolated" in m and "corrupted frame" in m for m in messages)
+    assert any(
+        "TTIC connection handler fault isolated" in m and "corrupted frame" in m for m in messages
+    )
     assert any(
         "TTIC listener failed to close fault-isolated websocket" in m and "peer aborted" in m
         for m in messages

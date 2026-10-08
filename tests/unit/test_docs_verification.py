@@ -80,7 +80,9 @@ def test_ttic_install_commands_agree() -> None:
     has_poetry_conflict = "poetry install --extras ttic" in instrument
     # Assert
     assert has_canonical, "canonical 'pip install taketurn[ttic]' missing from instrument docs"
-    assert not has_poetry_conflict, "conflicting 'poetry install --extras ttic' still in docs/instrument.md"
+    assert (
+        not has_poetry_conflict
+    ), "conflicting 'poetry install --extras ttic' still in docs/instrument.md"
 
 
 def test_ttic_listener_starter_inlined() -> None:
@@ -89,7 +91,9 @@ def test_ttic_listener_starter_inlined() -> None:
     # Act
     blocks = re.findall(r"```python(.*?)```", text, flags=re.DOTALL)
     # Assert
-    assert any("start_ttic_listener(" in b for b in blocks), "start_ttic_listener( starter not inlined"
+    assert any(
+        "start_ttic_listener(" in b for b in blocks
+    ), "start_ttic_listener( starter not inlined"
     joined = "\n".join(blocks)
     assert "ttic_endpoint" in joined, "ttic_endpoint missing from instrumentation.md blocks"
     assert "await_ttic" in joined, "await_ttic missing from instrumentation.md blocks"

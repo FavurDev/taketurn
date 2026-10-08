@@ -113,7 +113,7 @@
     },
     {
       "path": "src/taketurn/window/models.py",
-      "sha256": "c6c6f2af82397388efd92f9ce1aad441470f55d6e4115b4b52af83d916eca006"
+      "sha256": "7d02468c8cf321d3779928de247cad23eddf4d01e11ec72c3fc3800864a8586a"
     },
     {
       "path": "src/taketurn/window/observer.py",
@@ -159,7 +159,7 @@
     },
     {
       "path": "src/taketurn/session.py",
-      "sha256": "a59e14c8825f86cf636e16f1a947697a2dfe0bfb1736c2c10fa921e9518fa495",
+      "sha256": "4688d8c2e4161e3614f02e8f2e85f0dac589837bfa58d2c175f0ee0af7ca0f70",
       "reason": "Phase 6 Sprint 1 Task 6: additive public execute_async alias (ADR-604)"
     }
   ]

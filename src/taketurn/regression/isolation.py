@@ -140,9 +140,7 @@ def scan_tree(root: Path, *, src_root: Path) -> list[Violation]:
                 target = _is_escape(full, root_resolved)
                 if target is not None:
                     rel = str(full.relative_to(root))
-                    violations.append(
-                        Violation(path=rel, line=0, kind="symlink", token=target)
-                    )
+                    violations.append(Violation(path=rel, line=0, kind="symlink", token=target))
                 continue
             if name == "taketurn":
                 rel = str(full.relative_to(root))
@@ -157,24 +155,18 @@ def scan_tree(root: Path, *, src_root: Path) -> list[Violation]:
             if full.is_symlink() or os.path.islink(full):
                 target = _is_escape(full, root_resolved)
                 if target is not None:
-                    violations.append(
-                        Violation(path=rel, line=0, kind="symlink", token=target)
-                    )
+                    violations.append(Violation(path=rel, line=0, kind="symlink", token=target))
                 continue
             try:
                 content = full.read_bytes()
             except (PermissionError, OSError):
-                violations.append(
-                    Violation(path=rel, line=0, kind="import", token="<unreadable>")
-                )
+                violations.append(Violation(path=rel, line=0, kind="import", token="<unreadable>"))
                 continue
             if filename in src_index:
                 digest = hashlib.sha256(content).hexdigest()
                 if digest in src_index[filename]:
                     violations.append(
-                        Violation(
-                            path=rel, line=0, kind="vendored_file", token=filename
-                        )
+                        Violation(path=rel, line=0, kind="vendored_file", token=filename)
                     )
     violations.sort(key=lambda v: (v.path, v.line, v.kind, v.token))
     return violations
@@ -349,9 +341,7 @@ def scan_isolation(root: Path, *, src_root: Path) -> LifecycleOutcome:
             reason="Tree isolation verified cleanly",
         )
     verdicts.append(
-        StepVerdict(
-            name="reap", ok=False, detail="Isolation verification failed", elapsed_s=0.0
-        )
+        StepVerdict(name="reap", ok=False, detail="Isolation verification failed", elapsed_s=0.0)
     )
     first_bad = next(v for v in verdicts if not v.ok)
     return LifecycleOutcome(

@@ -38,7 +38,7 @@ from taketurn.sequence.results import SequenceResult
 
 if TYPE_CHECKING:
     from taketurn import TakeTurn
-    from taketurn.regression.failures import FailureEvidenceRecorder, FailureSummary
+    from taketurn.regression.failures import FailureEvidenceRecorder
 
 # General secret shape the shared redactor does not cover: a credential
 # value following the word "password" in free text (e.g. exception messages).

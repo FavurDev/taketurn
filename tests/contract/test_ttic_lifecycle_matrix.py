@@ -35,7 +35,9 @@ def _probe_toolchain(toolchain: str) -> bool:
     return shutil.which(toolchain) is not None
 
 
-async def _run_row_async(row_dict: dict[str, Any], service: Any, listener_url: str, loop: Any) -> Any:
+async def _run_row_async(
+    row_dict: dict[str, Any], service: Any, listener_url: str, loop: Any
+) -> Any:
     # Arrange
     row = adapt_spec_row(row_dict)
     probe = _probe_toolchain
@@ -46,7 +48,9 @@ async def _run_row_async(row_dict: dict[str, Any], service: Any, listener_url: s
     return outcome
 
 
-@pytest.mark.parametrize("row_dict", list(LIFECYCLE_ROWS), ids=[str(r["language"]) for r in LIFECYCLE_ROWS])
+@pytest.mark.parametrize(
+    "row_dict", list(LIFECYCLE_ROWS), ids=[str(r["language"]) for r in LIFECYCLE_ROWS]
+)
 async def test_ttic_lifecycle_matrix(row_dict: dict[str, Any], ttic_environment: Any) -> None:
     # Arrange
     service = ttic_environment.service
@@ -58,7 +62,9 @@ async def test_ttic_lifecycle_matrix(row_dict: dict[str, Any], ttic_environment:
     )
     # Assert
     if outcome.status == STATUS_ENVIRONMENT_LIMITED:
-        pytest.skip(f"ENVIRONMENT_LIMITED:toolchain - {row_dict['toolchain']} not found on this host")
+        pytest.skip(
+            f"ENVIRONMENT_LIMITED:toolchain - {row_dict['toolchain']} not found on this host"
+        )
     if outcome.status != STATUS_PASS:
         failed = [(s.name, s.ok, s.detail) for s in outcome.steps if not s.ok]
         pytest.fail("Lifecycle matrix row failed: " + str(failed))

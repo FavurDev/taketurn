@@ -20,6 +20,13 @@ from contextlib import redirect_stdout
 from pathlib import Path
 from typing import Any, cast
 
+from taketurn.regression.lifecycle_models import (
+    STATUS_ENVIRONMENT_LIMITED,
+    STATUS_FAIL,
+    LifecycleOutcome,
+    LifecycleRow,
+)
+
 _REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
@@ -32,13 +39,6 @@ LIMITED_FALLBACK_REASON = "toolchain not found"
 
 RowRunner = Callable[[], Sequence["LifecycleOutcome | Mapping[str, Any]"]]
 WorkflowRunner = Callable[[], "tuple[int, str | None]"]
-
-from taketurn.regression.lifecycle_models import (
-    STATUS_ENVIRONMENT_LIMITED,
-    STATUS_FAIL,
-    LifecycleOutcome,
-    LifecycleRow,
-)
 
 
 def redact_tokens(text: str, tokens: Sequence[str]) -> str:

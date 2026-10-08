@@ -71,7 +71,10 @@ def test_format_row_summary_pass() -> None:
 def test_format_row_summary_environment_limited() -> None:
     # Arrange
     outcome = LifecycleOutcome(
-        language="rust", status="ENVIRONMENT_LIMITED", steps=(), reason="toolchain 'cargo' not found"
+        language="rust",
+        status="ENVIRONMENT_LIMITED",
+        steps=(),
+        reason="toolchain 'cargo' not found",
     )
     # Act
     line = format_row_summary(outcome)
@@ -83,7 +86,10 @@ def test_format_row_summary_fail() -> None:
     # Arrange
     step_fail = StepVerdict(name="call_error", ok=False, detail="received 200 instead of -32602")
     outcome = LifecycleOutcome(
-        language="csharp", status="FAIL", steps=(step_fail,), reason="lifecycle step call_error failed"
+        language="csharp",
+        status="FAIL",
+        steps=(step_fail,),
+        reason="lifecycle step call_error failed",
     )
     # Act
     line = format_row_summary(outcome)
@@ -118,7 +124,9 @@ def test_evaluate_matrix_verdicts_environment_limited_is_honest_zero() -> None:
         _pass_outcome("python"),
         _pass_outcome("csharp"),
         LifecycleOutcome(language="cpp", status="ENVIRONMENT_LIMITED", steps=(), reason="absent"),
-        LifecycleOutcome(language="typescript", status="ENVIRONMENT_LIMITED", steps=(), reason="absent"),
+        LifecycleOutcome(
+            language="typescript", status="ENVIRONMENT_LIMITED", steps=(), reason="absent"
+        ),
         LifecycleOutcome(language="java", status="ENVIRONMENT_LIMITED", steps=(), reason="absent"),
         LifecycleOutcome(language="go", status="ENVIRONMENT_LIMITED", steps=(), reason="absent"),
         LifecycleOutcome(language="rust", status="ENVIRONMENT_LIMITED", steps=(), reason="absent"),
@@ -134,7 +142,9 @@ def test_evaluate_matrix_verdicts_injected_fail_gives_nonzero() -> None:
     # Arrange
     outcomes = [_pass_outcome(lang) for lang in LANGS[:6]]
     fail_step = StepVerdict(name="connect", ok=False, detail="refused")
-    outcomes.append(LifecycleOutcome(language="go", status="FAIL", steps=(fail_step,), reason="boom"))
+    outcomes.append(
+        LifecycleOutcome(language="go", status="FAIL", steps=(fail_step,), reason="boom")
+    )
     # Act
     exit_code, failure_messages = evaluate_matrix_verdicts(outcomes)
     # Assert
@@ -150,7 +160,9 @@ def test_main_cli_success_stdout_and_exit_code(monkeypatch: pytest.MonkeyPatch) 
     mock_outcomes = [_pass_outcome(lang) for lang in LANGS]
     monkeypatch.setattr(runner, "run_lifecycle_matrix", lambda **kw: mock_outcomes)
     monkeypatch.setattr(
-        runner, "run_guidance_docs_check", lambda root=None: CheckOutcome(name="guidance_docs", status="PASS")
+        runner,
+        "run_guidance_docs_check",
+        lambda root=None: CheckOutcome(name="guidance_docs", status="PASS"),
     )
     monkeypatch.setattr(
         runner,
@@ -171,12 +183,16 @@ def test_main_cli_injected_fail_names_failed_row_on_stderr(monkeypatch: pytest.M
     # Arrange
     mock_outcomes = [_pass_outcome(lang) for lang in LANGS[:6]]
     fail_step = StepVerdict(name="connect", ok=False, detail="refused")
-    mock_outcomes.append(LifecycleOutcome(language="rust", status="FAIL", steps=(fail_step,), reason="boom"))
+    mock_outcomes.append(
+        LifecycleOutcome(language="rust", status="FAIL", steps=(fail_step,), reason="boom")
+    )
     from tools.run_lifecycle_matrix import CheckOutcome as _CO
 
     monkeypatch.setattr(runner, "run_lifecycle_matrix", lambda **kw: mock_outcomes)
     monkeypatch.setattr(
-        runner, "run_guidance_docs_check", lambda root=None: _CO(name="guidance_docs", status="PASS")
+        runner,
+        "run_guidance_docs_check",
+        lambda root=None: _CO(name="guidance_docs", status="PASS"),
     )
     monkeypatch.setattr(
         runner,
@@ -238,7 +254,10 @@ def test_format_check_summary_all_statuses() -> None:
     fail_line = format_check_summary(fail)
     # Assert
     assert ok_line == "guidance_docs=PASS"
-    assert skip_line == "profile_optionality=SKIP - Python fixture lacks requested capability (-32601 Tool not found)"
+    assert (
+        skip_line
+        == "profile_optionality=SKIP - Python fixture lacks requested capability (-32601 Tool not found)"
+    )
     assert fail_line == "guidance_docs=FAIL - baseline-profile.md missing"
 
 
@@ -328,7 +347,9 @@ def test_evaluate_all_verdicts_optionality_fail_gives_nonzero() -> None:
     matrix = _seven_pass_outcomes()
     checks = [
         CheckOutcome(name="guidance_docs", status="PASS", reason=None),
-        CheckOutcome(name="profile_optionality", status="FAIL", reason="unexpected tools: {'echo'}"),
+        CheckOutcome(
+            name="profile_optionality", status="FAIL", reason="unexpected tools: {'echo'}"
+        ),
     ]
     # Act
     exit_code, failure_messages = evaluate_all_verdicts(matrix, checks)
@@ -417,7 +438,10 @@ def test_main_cli_injected_fail_names_check_on_stderr() -> None:
     lines = stdout_capture.getvalue().strip().splitlines()
     assert len(lines) == 9
     assert lines[7] == "guidance_docs=FAIL - broken doc"
-    assert "FAIL: Verification runner reported errors in one or more checks:" in stderr_capture.getvalue()
+    assert (
+        "FAIL: Verification runner reported errors in one or more checks:"
+        in stderr_capture.getvalue()
+    )
     assert "guidance_docs" in stderr_capture.getvalue()
 
 

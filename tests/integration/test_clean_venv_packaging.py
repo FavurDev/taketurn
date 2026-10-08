@@ -188,6 +188,8 @@ def test_clean_venv_transcript_artifact_structure() -> None:
     assert "runs/" in content
     assert "layout.json" in content
     assert '{"layout_version": 1}' in content
+
+
 def test_clean_venv_wheel_installation_installs_runtime_deps(tmp_path: Path) -> None:
     # Arrange
     python_exe = str(_create_clean_venv(tmp_path / "clean_venv_deps"))

@@ -18,20 +18,14 @@ namespaces, including run replay (RunsFacade.replay) and run comparison
 from __future__ import annotations
 
 import asyncio
-import os
 import threading
 import time
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 import importlib.metadata
 from importlib.metadata import PackageNotFoundError
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Self
-
-if TYPE_CHECKING:
-    from taketurn.instrument.models import ProviderHandshake
-    from taketurn.instrument.service import TticEndpointInfo
-    from taketurn.window.models import WindowInfo
+from typing import Any, Self
 
 from taketurn.artifacts import StorageManager
 from taketurn.capabilities import CapabilityGate
@@ -41,7 +35,6 @@ from taketurn.connections import ConnectionRegistry
 from taketurn.errors import (
     ConnectionExistsError,
     ConnectionNotFoundError,
-    InstrumentUnavailableError,
     RuntimeConflictError,
     SchemaVersionError,
     SessionClosedError,
@@ -74,15 +67,9 @@ from taketurn.sequence.model import (
     RecordingPolicy,
     SequenceLimits,
 )
-from taketurn.sequence.catalog import RunCatalog, RunSummary
-from taketurn.sequence.compat import build_live_session_view
-from taketurn.sequence.package import RunPackage, WindowTargetSnapshot
-from taketurn.sequence.replay import (
-    ReplayComparison,
-    ReplayOrchestrator,
-    StepDifference,
-    compare_runs,
-)
+from taketurn.sequence.catalog import RunSummary
+from taketurn.sequence.package import RunPackage
+from taketurn.sequence.replay import ReplayComparison, StepDifference
 from taketurn.sequence.results import SequenceResult
 from taketurn.facades.instrument_facade import InstrumentFacade
 from taketurn.facades.observe_facade import ObserveFacade

@@ -16,6 +16,13 @@ def test_facade_classes_extracted_without_circular_imports() -> None:
     from taketurn.facades.regression_facade import RegressionFacade
 
     # Assert
-    for cls in (WindowFacade, ObserveFacade, InstrumentFacade, SessionsFacade, RunsFacade, RegressionFacade):
+    for cls in (
+        WindowFacade,
+        ObserveFacade,
+        InstrumentFacade,
+        SessionsFacade,
+        RunsFacade,
+        RegressionFacade,
+    ):
         assert cls.__name__ in taketurn.__all__, f"{cls.__name__} missing from __all__"
         assert getattr(taketurn, cls.__name__) is cls

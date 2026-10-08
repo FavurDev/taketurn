@@ -1,9 +1,9 @@
 """Headless lifecycle-matrix stdout runner (Phase 9 Sprint 1 Task 10).
 
- Runs the 7-row TTIC lifecycle matrix and prints one summary line per row.
+Runs the 7-row TTIC lifecycle matrix and prints one summary line per row.
 
- Phase 9 Sprint 2 Task 8 extension: also prints guidance_docs= and
- profile_optionality= verdict lines (9 lines total).
+Phase 9 Sprint 2 Task 8 extension: also prints guidance_docs= and
+profile_optionality= verdict lines (9 lines total).
 """
 
 # CHANGELOG:
@@ -500,12 +500,18 @@ def main(
     if stderr is None:
         stderr = sys.stderr
     parser = argparse.ArgumentParser(description="Run the TTIC lifecycle matrix.")
-    parser.add_argument("--workspace-root", default=None, help="Repository root anchoring fixtures and docs.")
+    parser.add_argument(
+        "--workspace-root", default=None, help="Repository root anchoring fixtures and docs."
+    )
     args = parser.parse_args(list(argv) if argv is not None else None)
     parsed_root = Path(args.workspace_root) if args.workspace_root else None
-    workspace_arg: Path = parsed_root if parsed_root is not None else Path(__file__).resolve().parents[1]
+    workspace_arg: Path = (
+        parsed_root if parsed_root is not None else Path(__file__).resolve().parents[1]
+    )
     effective_matrix_runner = matrix_runner if matrix_runner is not None else run_lifecycle_matrix
-    effective_guidance_checker = guidance_checker if guidance_checker is not None else run_guidance_docs_check
+    effective_guidance_checker = (
+        guidance_checker if guidance_checker is not None else run_guidance_docs_check
+    )
     effective_optionality_checker = (
         optionality_checker if optionality_checker is not None else run_profile_optionality_check
     )

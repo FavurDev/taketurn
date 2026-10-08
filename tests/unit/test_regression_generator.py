@@ -55,7 +55,9 @@ def test_generate_successful_write_and_result_metrics(tmp_path: Path) -> None:
     out_path = out_dir / "test_generated_ac1.py"
     snap_before = sorted(os.listdir(out_dir))
     # Act
-    result = generator.generate("run_ac1cce550001", expectations=expectations, targets=targets, output_path=out_path)
+    result = generator.generate(
+        "run_ac1cce550001", expectations=expectations, targets=targets, output_path=out_path
+    )
     # Assert
     assert isinstance(result, GenerationResult)
     assert result.output_path == out_path.resolve()
@@ -92,7 +94,9 @@ def test_refusal_ineligible_runs_leave_directory_unchanged(tmp_path: Path) -> No
         snap_before = sorted(os.listdir(out_dir))
         # Act
         with pytest.raises(RunNotEligibleError) as exc_info:
-            generator.generate(run_arg, expectations=expectations, targets=tgts, output_path=out_file)
+            generator.generate(
+                run_arg, expectations=expectations, targets=tgts, output_path=out_file
+            )
         # Assert
         assert exc_info.value.code == "TT-151"
         assert exc_info.value.reason == reason
@@ -120,7 +124,9 @@ def test_refusal_output_path_refused_leaves_directory_unchanged(tmp_path: Path) 
         snap_before = sorted(os.listdir(parent_dir))
         # Act
         with pytest.raises(OutputPathRefusedError) as exc_info:
-            generator.generate("run_ac3000000003", expectations=expectations, targets=targets, output_path=out_path)
+            generator.generate(
+                "run_ac3000000003", expectations=expectations, targets=targets, output_path=out_path
+            )
         # Assert
         assert exc_info.value.code == "TT-154"
         assert exc_info.value.reason == reason
@@ -128,7 +134,9 @@ def test_refusal_output_path_refused_leaves_directory_unchanged(tmp_path: Path) 
         assert not Path(out_path).exists()
 
 
-def test_atomic_write_os_error_cleans_temp_and_raises_tt150(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_atomic_write_os_error_cleans_temp_and_raises_tt150(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     # Arrange
     _, spy, _, generator = _seed(tmp_path / "storage", "run_ac4000000004")
     out_dir = tmp_path / "atomic_dir"
@@ -142,7 +150,12 @@ def test_atomic_write_os_error_cleans_temp_and_raises_tt150(tmp_path: Path, monk
     monkeypatch.setattr(os, "replace", _failing_replace)
     # Act
     with pytest.raises(RegressionGenerationError) as exc_info:
-        generator.generate("run_ac4000000004", expectations=_make_expectations(), targets=_make_targets(spy), output_path=out_path)
+        generator.generate(
+            "run_ac4000000004",
+            expectations=_make_expectations(),
+            targets=_make_targets(spy),
+            output_path=out_path,
+        )
     # Assert
     assert exc_info.value.code == "TT-150"
     assert "os_error" in exc_info.value.reason
@@ -154,7 +167,9 @@ def test_atomic_write_os_error_cleans_temp_and_raises_tt150(tmp_path: Path, monk
 def test_regeneration_cross_catalog_load_byte_identical(tmp_path: Path) -> None:
     # Arrange
     spy = SpyInstrumentationProvider()
-    storage = seed_replay_package(tmp_path=tmp_path, run_id="run_ac5000000005", spy=spy, target_key="win_main")
+    storage = seed_replay_package(
+        tmp_path=tmp_path, run_id="run_ac5000000005", spy=spy, target_key="win_main"
+    )
     cat1 = RunCatalog(storage)
     cat2 = RunCatalog(storage)
     gen1 = RegressionGenerator(catalog=cat1)
@@ -164,8 +179,12 @@ def test_regeneration_cross_catalog_load_byte_identical(tmp_path: Path) -> None:
     out1 = tmp_path / "regen1.py"
     out2 = tmp_path / "regen2.py"
     # Act
-    res1 = gen1.generate("run_ac5000000005", expectations=expectations, targets=targets, output_path=out1)
-    res2 = gen2.generate("run_ac5000000005", expectations=expectations, targets=targets, output_path=out2)
+    res1 = gen1.generate(
+        "run_ac5000000005", expectations=expectations, targets=targets, output_path=out1
+    )
+    res2 = gen2.generate(
+        "run_ac5000000005", expectations=expectations, targets=targets, output_path=out2
+    )
     # Assert
     assert out1.read_bytes() == out2.read_bytes()
     assert res1.source == res2.source
@@ -180,11 +199,19 @@ def test_refusal_unmapped_binding_or_invalid_expectation_raises_tt152(tmp_path: 
     out_file = out_dir / "test_tt152.py"
     _, spy, catalog, generator = _seed(tmp_path / "storage", "run_ac6000000006")
     pkg = catalog.load("run_ac6000000006")
-    bad_pkg = dataclasses.replace(pkg, bindings=(*pkg.bindings, dataclasses.replace(pkg.bindings[0], label="missing_in_targets")))
+    bad_pkg = dataclasses.replace(
+        pkg,
+        bindings=(*pkg.bindings, dataclasses.replace(pkg.bindings[0], label="missing_in_targets")),
+    )
     snap_before = sorted(os.listdir(out_dir))
     # Act
     with pytest.raises(ExpectationStepMissingError) as exc_info:
-        generator.generate(bad_pkg, expectations=_make_expectations(), targets=_make_targets(spy), output_path=out_file)
+        generator.generate(
+            bad_pkg,
+            expectations=_make_expectations(),
+            targets=_make_targets(spy),
+            output_path=out_file,
+        )
     # Assert
     assert exc_info.value.code == "TT-152"
     assert exc_info.value.reason == "binding_missing"
@@ -204,7 +231,12 @@ def test_refusal_unsupported_operation_raises_tt153(tmp_path: Path) -> None:
     snap_before = sorted(os.listdir(out_dir))
     # Act
     with pytest.raises(UnsupportedOperationError) as exc_info:
-        generator.generate(bad_pkg, expectations=_make_expectations(), targets=_make_targets(spy), output_path=out_file)
+        generator.generate(
+            bad_pkg,
+            expectations=_make_expectations(),
+            targets=_make_targets(spy),
+            output_path=out_file,
+        )
     # Assert
     assert exc_info.value.code == "TT-153"
     assert exc_info.value.verb == "unsupported_teleport"
@@ -217,11 +249,18 @@ def test_refusal_syntax_error_raises_tt150(tmp_path: Path, monkeypatch: pytest.M
     out_dir.mkdir(parents=True, exist_ok=True)
     out_file = out_dir / "test_syn.py"
     _, spy, _, generator = _seed(tmp_path / "storage", "run_ac8000000008")
-    monkeypatch.setattr("taketurn.regression.generator.emit_module", lambda spec: "def syntax_broken(:")
+    monkeypatch.setattr(
+        "taketurn.regression.generator.emit_module", lambda spec: "def syntax_broken(:"
+    )
     snap_before = sorted(os.listdir(out_dir))
     # Act
     with pytest.raises(RegressionGenerationError) as exc_info:
-        generator.generate("run_ac8000000008", expectations=_make_expectations(), targets=_make_targets(spy), output_path=out_file)
+        generator.generate(
+            "run_ac8000000008",
+            expectations=_make_expectations(),
+            targets=_make_targets(spy),
+            output_path=out_file,
+        )
     # Assert
     assert exc_info.value.code == "TT-150"
     assert "syntax_error" in exc_info.value.reason

@@ -37,7 +37,9 @@ def test_workflow_5_execution_tests_carry_gui_marker() -> None:
     tree = ast.parse((_REPO_ROOT / "tests" / "test_examples.py").read_text(encoding="utf-8"))
     funcs = {n.name: n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef)}
     # Act
-    missing = [name for name in sorted(_EXECUTION_TESTS & set(funcs)) if not _gui_marked(funcs[name])]
+    missing = [
+        name for name in sorted(_EXECUTION_TESTS & set(funcs)) if not _gui_marked(funcs[name])
+    ]
     present = sorted(_EXECUTION_TESTS & set(funcs))
     # Assert
     assert present, "expected workflow_5 execution tests to exist"
@@ -49,6 +51,10 @@ def test_workflow_5_static_contract_tests_remain_unmarked() -> None:
     tree = ast.parse((_REPO_ROOT / "tests" / "test_examples.py").read_text(encoding="utf-8"))
     funcs = {n.name: n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef)}
     # Act
-    wrongly_marked = [name for name in sorted(_STATIC_TESTS & set(funcs)) if _gui_marked(funcs[name])]
+    wrongly_marked = [
+        name for name in sorted(_STATIC_TESTS & set(funcs)) if _gui_marked(funcs[name])
+    ]
     # Assert
-    assert wrongly_marked == [], f"static contract tests must not carry gui marker: {wrongly_marked}"
+    assert (
+        wrongly_marked == []
+    ), f"static contract tests must not carry gui marker: {wrongly_marked}"

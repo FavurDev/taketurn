@@ -40,7 +40,9 @@ def test_sequence_package_persister_persist_run(tmp_path: Path) -> None:
     # Arrange
     from taketurn.sequence.package_persister import SequencePackagePersister
 
-    persister = SequencePackagePersister(storage_resolver=MagicMock(), evidence_redactor=MagicMock())
+    persister = SequencePackagePersister(
+        storage_resolver=MagicMock(), evidence_redactor=MagicMock()
+    )
     package = MagicMock()
     package.run_id = "run_0123456789ab"
     # Act
@@ -59,13 +61,17 @@ def test_sequence_compensation_coordinator_releases_held_inputs() -> None:
     ledger = MagicMock()
     ledger.held_inputs = ["ctrl"]
     registry.get_ledger.return_value = ledger
-    coordinator = SequenceCompensationCoordinator(dispatcher=dispatcher, window_controller=MagicMock())
+    coordinator = SequenceCompensationCoordinator(
+        dispatcher=dispatcher, window_controller=MagicMock()
+    )
     # Act
     issues = coordinator.compensate_held_inputs(session_id="s1", registry=registry)
     # Assert
     assert isinstance(issues, list)
     assert dispatcher.dispatch.called
-    source = (_REPO_ROOT / "src" / "taketurn" / "sequence" / "compensation_coordinator.py").read_text()
+    source = (
+        _REPO_ROOT / "src" / "taketurn" / "sequence" / "compensation_coordinator.py"
+    ).read_text()
     assert "_ledgers" not in source
 
 
@@ -92,14 +98,18 @@ def test_sequence_storage_resolver_run_dir(tmp_path: Path) -> None:
     # Act
     result = resolver.resolve_run_dir("s1", "run_100")
     # Assert
-    assert Path(str(result)) == (tmp_path / "runs" / "s1" / "run_100").resolve() or str(result).endswith(
-        "runs/s1/run_100".replace("/", str(Path("/"))[0] if False else "/")
-    ) or ("run_100" in str(result) and "s1" in str(result))
+    assert (
+        Path(str(result)) == (tmp_path / "runs" / "s1" / "run_100").resolve()
+        or str(result).endswith("runs/s1/run_100".replace("/", str(Path("/"))[0] if False else "/"))
+        or ("run_100" in str(result) and "s1" in str(result))
+    )
 
 
 def test_sequence_executor_never_accesses_private_ledgers() -> None:
     # Arrange
-    source = (_REPO_ROOT / "src" / "taketurn" / "sequence" / "executor.py").read_text(encoding="utf-8")
+    source = (_REPO_ROOT / "src" / "taketurn" / "sequence" / "executor.py").read_text(
+        encoding="utf-8"
+    )
     tree = ast.parse(source)
     # Act
     hits = [
@@ -113,7 +123,9 @@ def test_sequence_executor_never_accesses_private_ledgers() -> None:
 
 def test_sequence_executor_delegates_to_collaborators() -> None:
     # Arrange
-    source = (_REPO_ROOT / "src" / "taketurn" / "sequence" / "executor.py").read_text(encoding="utf-8")
+    source = (_REPO_ROOT / "src" / "taketurn" / "sequence" / "executor.py").read_text(
+        encoding="utf-8"
+    )
     # Act
     names = [
         "SequenceVideoRecorder",

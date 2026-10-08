@@ -142,8 +142,13 @@ def test_atomic_write_failure_on_manifest_leaves_zero_partial_files(tmp_path: Pa
         writer.write(pkg, policy)
     assert exc_info.value.code == "TT-126"
     # Assert: all five part documents were attempted before manifest.
-    for part in ("operations.json", "steps.json", "timeline.json",
-                 "instrumentation.json", "diagnostics.json"):
+    for part in (
+        "operations.json",
+        "steps.json",
+        "timeline.json",
+        "instrumentation.json",
+        "diagnostics.json",
+    ):
         assert any(p.endswith(part) for p in store.recorded), part
     # Assert: zero partial documents remain on disk.
     _assert_zero_partials(store, run_rel_dir, root)

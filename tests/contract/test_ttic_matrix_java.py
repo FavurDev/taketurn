@@ -143,9 +143,9 @@ def test_fixtures_java_no_taketurn_import() -> None:
     for path in files:
         text = path.read_text(encoding="utf-8", errors="ignore")
         assert "taketurn" not in text, f"Forbidden contiguous token 'taketurn' found in {path}"
-        assert "python -m taketurn" not in text, (
-            f"Forbidden token 'python -m taketurn' found in {path}"
-        )
+        assert (
+            "python -m taketurn" not in text
+        ), f"Forbidden token 'python -m taketurn' found in {path}"
 
 
 def test_java_run_json_structure() -> None:

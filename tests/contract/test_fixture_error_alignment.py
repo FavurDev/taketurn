@@ -76,8 +76,12 @@ async def _launch_fixture(
     return proc, listener
 
 
-async def _teardown(proc: subprocess.Popen[str] | None, listener: TticListener, session_id: str,
-                    service: InstrumentService) -> None:
+async def _teardown(
+    proc: subprocess.Popen[str] | None,
+    listener: TticListener,
+    session_id: str,
+    service: InstrumentService,
+) -> None:
     # Arrange N/A: cleanup path.
     # Act
     try:
@@ -89,7 +93,9 @@ async def _teardown(proc: subprocess.Popen[str] | None, listener: TticListener, 
         await asyncio.wait_for(listener.stop(), timeout=_BOUND)
 
 
-async def _call_expect_32602(service: InstrumentService, session_id: str, args: dict[str, Any]) -> None:
+async def _call_expect_32602(
+    service: InstrumentService, session_id: str, args: dict[str, Any]
+) -> None:
     # Arrange N/A
     # Act
     try:
@@ -112,7 +118,9 @@ async def test_python_fixture_returns_32602_on_invalid_args() -> None:
         # Act
         await _call_expect_32602(service, session_id, {"a": "x", "b": 10})
         # Assert: binding stays alive with a follow-up valid call
-        valid = await asyncio.wait_for(service.call(session_id, "add", {"a": 2, "b": 3}), timeout=_BOUND)
+        valid = await asyncio.wait_for(
+            service.call(session_id, "add", {"a": 2, "b": 3}), timeout=_BOUND
+        )
         assert valid.structured == {"sum": 5}
         assert proc.poll() is None
     finally:
@@ -128,7 +136,9 @@ async def test_python_fixture_rejects_boolean_args_as_invalid() -> None:
         # Act
         await _call_expect_32602(service, session_id, {"a": True, "b": 10})
         # Assert: binding stays alive
-        valid = await asyncio.wait_for(service.call(session_id, "add", {"a": 2, "b": 3}), timeout=_BOUND)
+        valid = await asyncio.wait_for(
+            service.call(session_id, "add", {"a": 2, "b": 3}), timeout=_BOUND
+        )
         assert valid.structured == {"sum": 5}
         assert proc.poll() is None
     finally:
@@ -146,7 +156,9 @@ async def test_typescript_fixture_returns_32602_on_invalid_args() -> None:
         # Act
         await _call_expect_32602(service, session_id, {"a": "not_a_number", "b": 5})
         # Assert: binding stays alive
-        valid = await asyncio.wait_for(service.call(session_id, "add", {"a": 20, "b": 30}), timeout=_BOUND)
+        valid = await asyncio.wait_for(
+            service.call(session_id, "add", {"a": 20, "b": 30}), timeout=_BOUND
+        )
         assert valid.structured == {"sum": 50}
         assert proc.poll() is None
     finally:
@@ -165,7 +177,9 @@ async def test_typescript_fixture_rejects_nan_and_boolean_args() -> None:
         await _call_expect_32602(service, session_id, {"a": "nan", "b": 1})
         await _call_expect_32602(service, session_id, {"a": True, "b": 1})
         # Assert: binding stays alive
-        valid = await asyncio.wait_for(service.call(session_id, "add", {"a": 20, "b": 30}), timeout=_BOUND)
+        valid = await asyncio.wait_for(
+            service.call(session_id, "add", {"a": 20, "b": 30}), timeout=_BOUND
+        )
         assert valid.structured == {"sum": 50}
         assert proc.poll() is None
     finally:

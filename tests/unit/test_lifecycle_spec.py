@@ -35,6 +35,8 @@ def test_default_profile_stable_when_unset() -> None:
 def test_stdlib_only() -> None:
     tree = ast.parse(Path(spec.__file__).read_text(encoding="utf-8"))
     for node in ast.walk(tree):
-        assert not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)), "constants only"
+        assert not isinstance(
+            node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)
+        ), "constants only"
         if isinstance(node, (ast.Import, ast.ImportFrom)):
             raise AssertionError("no imports allowed in constants module")

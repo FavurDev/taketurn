@@ -37,14 +37,18 @@ class PublicImportVisitor(ast.NodeVisitor):
 
     def visit_Import(self, node: ast.Import) -> None:
         for alias in node.names:
-            self.imports.append(ImportRecord(line=node.lineno, module=alias.name, symbol=None, level=0))
+            self.imports.append(
+                ImportRecord(line=node.lineno, module=alias.name, symbol=None, level=0)
+            )
         self.generic_visit(node)
 
     def visit_ImportFrom(self, node: ast.ImportFrom) -> None:
         base = node.module or ""
         level = node.level or 0
         for alias in node.names:
-            self.imports.append(ImportRecord(line=node.lineno, module=base, symbol=alias.name, level=level))
+            self.imports.append(
+                ImportRecord(line=node.lineno, module=base, symbol=alias.name, level=level)
+            )
         self.generic_visit(node)
 
 
@@ -144,7 +148,9 @@ def check_example_imports(source_text: str, filename: str = "<synthetic>") -> li
     surface = derive_public_surface()
     violations: list[str] = []
     for record in records:
-        allowed, reason = surface.is_import_allowed(record.module, record.symbol, level=record.level)
+        allowed, reason = surface.is_import_allowed(
+            record.module, record.symbol, level=record.level
+        )
         if not allowed:
             violations.append(f"{filename}:{record.line}: {reason}")
     return violations

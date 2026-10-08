@@ -12,6 +12,7 @@ from unittest import mock
 
 # --- helpers ---
 
+
 def _install_fake_tkinter() -> types.ModuleType:
     fake = types.ModuleType("tkinter")
 
@@ -84,6 +85,7 @@ def _load_arena_class() -> type:
 def test_1_generate_page_html_dynamic_token() -> None:
     # Arrange
     from probes.spikes.spike_b_page_server import generate_page_html
+
     token = "test-token-xyz123"
     ws_url = "ws://127.0.0.1:9999"
     # Act
@@ -99,6 +101,7 @@ def test_1_generate_page_html_dynamic_token() -> None:
 def test_2_generate_page_html_fresh_token_when_omitted() -> None:
     # Arrange
     from probes.spikes.spike_b_page_server import generate_page_html
+
     ws_url = "ws://127.0.0.1:9999"
     # Act
     html1 = generate_page_html(ws_url)
@@ -112,6 +115,7 @@ def test_2_generate_page_html_fresh_token_when_omitted() -> None:
 def test_3_make_listener_state_dynamic_token() -> None:
     # Arrange
     from probes.spikes.spike_b_ttic_browser import make_listener_state
+
     # Act
     state = make_listener_state(token=None)
     # Assert
@@ -135,10 +139,15 @@ def test_4_typescript_fixture_landmarks_and_csp() -> None:
 def test_5_condition_server_csp_all_conditions() -> None:
     # Arrange
     from probes.spikes.spike_b_page_server import ConditionType, SpikeBPageHandler
+
     src = inspect.getsource(SpikeBPageHandler._serve_page)
     # Act: check handler emits CSP for non-restrictive conditions too
     b1_branch = "RESTRICTIVE_CSP" in src
-    unconditional_csp = src.count("Content-Security-Policy") >= 1 and "else" in src and "Content-Security-Policy" in src.split("else", 1)[1]
+    unconditional_csp = (
+        src.count("Content-Security-Policy") >= 1
+        and "else" in src
+        and "Content-Security-Policy" in src.split("else", 1)[1]
+    )
     # Assert
     assert b1_branch
     assert unconditional_csp, "CSP must be served on B1/B2 as well as B3"
@@ -222,6 +231,7 @@ def test_10_arena_wins_at_10s_score_positive() -> None:
 def test_11_facade_attach_selector_dispatch() -> None:
     # Arrange
     from taketurn.facades.window_facade import WindowFacade
+
     facade = WindowFacade.__new__(WindowFacade)
     # Act
     with mock.patch.object(WindowFacade, "attach_window", return_value="sess-1") as m:
@@ -235,6 +245,7 @@ def test_11_facade_attach_selector_dispatch() -> None:
 def test_12_facade_attach_legacy_positional() -> None:
     # Arrange
     from taketurn.facades.window_facade import WindowFacade
+
     facade = WindowFacade.__new__(WindowFacade)
     fake_adapter = mock.MagicMock()
     facade._tt = mock.MagicMock()
@@ -252,6 +263,7 @@ def test_13_error_envelope_recovery_hint() -> None:
     # Arrange
     from taketurn.errors import WindowNotFoundError
     from taketurn.window.models import WindowSelector
+
     err = WindowNotFoundError(selector=WindowSelector(title_contains="Nonexistent"))
     # Act
     payload = err.envelope()
@@ -264,6 +276,7 @@ def test_13_error_envelope_recovery_hint() -> None:
 def test_14_matrix_cli_help_strings() -> None:
     # Arrange
     import ast
+
     src = Path("tools/run_lifecycle_matrix.py").read_text(encoding="utf-8")
     # Act
     tree = ast.parse(src)
@@ -285,7 +298,7 @@ def test_readme_quickstart_short_path() -> None:
     text = Path("README.md").read_text(encoding="utf-8")
     # Act: quickstart uses high-level selector attach
     # Assert
-    assert 'attach(title_contains=' in text or "attach_window" in text
+    assert "attach(title_contains=" in text or "attach_window" in text
     assert "workflow_9" in text and "taketurn_arena" in text
 
 

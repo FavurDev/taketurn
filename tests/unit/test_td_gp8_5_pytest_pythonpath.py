@@ -37,7 +37,9 @@ def test_src_path_resolves_taketurn_package() -> None:
     # Assert
     assert spec is not None
     assert spec.origin is not None
-    assert Path(spec.origin).resolve() == (_REPO_ROOT / "src" / "taketurn" / "__init__.py").resolve()
+    assert (
+        Path(spec.origin).resolve() == (_REPO_ROOT / "src" / "taketurn" / "__init__.py").resolve()
+    )
 
 
 def test_no_nested_pytest_invocations_in_test_files() -> None:
@@ -53,7 +55,12 @@ def test_no_nested_pytest_invocations_in_test_files() -> None:
         for node in ast.walk(tree):
             if isinstance(node, ast.Call):
                 func = node.func
-                if isinstance(func, ast.Attribute) and func.attr in ("run", "Popen", "call", "system"):
+                if isinstance(func, ast.Attribute) and func.attr in (
+                    "run",
+                    "Popen",
+                    "call",
+                    "system",
+                ):
                     hits.append(f"{target.name}:{func.attr}")
                 elif isinstance(func, ast.Attribute) and func.attr == "main":
                     hits.append(f"{target.name}:pytest.main")

@@ -24,7 +24,9 @@ def test_license_file_and_metadata_compliant() -> None:
     # Assert
     assert "MIT License" in content, "LICENSE must contain MIT License text"
     lic_val = proj.get("license", "")
-    assert "MIT" in str(lic_val) or "LICENSE" in str(data), "pyproject license must cite MIT/LICENSE"
+    assert "MIT" in str(lic_val) or "LICENSE" in str(
+        data
+    ), "pyproject license must cite MIT/LICENSE"
     assert len(proj.get("authors", [])) >= 1, "at least one author required"
     classifiers = proj.get("classifiers", [])
     assert len(classifiers) >= 5
@@ -40,7 +42,8 @@ def test_wheel_contains_license() -> None:
         namelist = zf.namelist()
     # Assert
     assert any(
-        n.endswith(".dist-info/LICENSE") or n.endswith("/LICENSE") or n == "LICENSE" for n in namelist
+        n.endswith(".dist-info/LICENSE") or n.endswith("/LICENSE") or n == "LICENSE"
+        for n in namelist
     ), f"LICENSE missing in wheel namelist: {namelist[:10]}"
 
 

@@ -113,9 +113,7 @@ async def test_it921_profile_none_echo_add(ttic_environment: TticEnvironment) ->
             service.await_ttic(session_id, timeout_ms=10000), timeout=_BOUND
         )
         assert handshake.protocol_version == "ttic/1"
-        tool_descriptors = await asyncio.wait_for(
-            service.list_tools(session_id), timeout=_BOUND
-        )
+        tool_descriptors = await asyncio.wait_for(service.list_tools(session_id), timeout=_BOUND)
         # Assert
         tool_names = {t.name for t in tool_descriptors}
         assert tool_names == {"echo", "add"}
@@ -267,9 +265,7 @@ async def test_it924_default_profile_advertised_tools(
             service.await_ttic(session_id, timeout_ms=10000), timeout=_BOUND
         )
         assert handshake.protocol_version == "ttic/1"
-        tool_descriptors = await asyncio.wait_for(
-            service.list_tools(session_id), timeout=_BOUND
-        )
+        tool_descriptors = await asyncio.wait_for(service.list_tools(session_id), timeout=_BOUND)
         # Assert
         tool_names = {t.name for t in tool_descriptors}
         assert tool_names == _DEFAULT_TOOLS

@@ -52,7 +52,9 @@ class _StructuredFieldExpectation:
 class _ObservationExpectation:
     """Duck-typed observation expectation (ADR-802 structural contract)."""
 
-    def __init__(self, step: int, present: bool, width: int | None = None, height: int | None = None) -> None:
+    def __init__(
+        self, step: int, present: bool, width: int | None = None, height: int | None = None
+    ) -> None:
         self.step = step
         self.present = present
         self.width = width
@@ -230,7 +232,9 @@ def test_emitted_module_compiles_and_ast_invariants() -> None:
     assert imported <= allowed, f"Unexpected imports: {imported - allowed}"
     for attr in ast_scan_attributes(tree):
         if attr.startswith("_"):
-            assert attr.startswith("__") and attr.endswith("__"), f"Private attribute access: {attr}"
+            assert attr.startswith("__") and attr.endswith(
+                "__"
+            ), f"Private attribute access: {attr}"
     text = ast.dump(tree)
     assert "sleep" not in text or "time" not in imported
     assert "subprocess" not in imported
@@ -245,7 +249,10 @@ def test_step_recorder_calls_with_verbatim_timing() -> None:
     # Act
     source = emit_module(spec)
     # Assert
-    assert "ix.window.click(at={'x': 100, 'y': 200}, button='left', before_ms=50, after_ms=100)" in source
+    assert (
+        "ix.window.click(at={'x': 100, 'y': 200}, button='left', before_ms=50, after_ms=100)"
+        in source
+    )
     assert "ix.window.type_text('hello world', before_ms=0, after_ms=30)" in source
     assert "ix.instrument.call(name='get_weather'" in source
     assert "timeout_ms=3000" in source
@@ -259,26 +266,85 @@ def test_hold_origin_triples_expansion() -> None:
     """TEST 4 (AC-3): hold-origin triples emitted as explicit down/wait/up calls."""
     # Arrange
     steps = (
-        EmittableStep(position=1, family="window", verb="key_down", binding_ref="app_window",
-                       args=(("key", "Shift"),), before_ms=0, after_ms=0, timeout_ms=None, origin="hold"),
-        EmittableStep(position=2, family="timing", verb="wait", binding_ref=None,
-                       args=(("duration_ms", 250),), before_ms=0, after_ms=0, timeout_ms=None, origin="hold"),
-        EmittableStep(position=3, family="window", verb="key_up", binding_ref="app_window",
-                       args=(("key", "Shift"),), before_ms=0, after_ms=0, timeout_ms=None, origin="hold"),
-        EmittableStep(position=4, family="window", verb="pointer_down", binding_ref="app_window",
-                       args=(("at", {"x": 10, "y": 20}), ("button", "left")), before_ms=0, after_ms=0,
-                       timeout_ms=None, origin="hold"),
-        EmittableStep(position=5, family="timing", verb="wait", binding_ref=None,
-                       args=(("duration_ms", 100),), before_ms=0, after_ms=0, timeout_ms=None, origin="hold"),
-        EmittableStep(position=6, family="window", verb="pointer_up", binding_ref="app_window",
-                       args=(("at", {"x": 10, "y": 20}), ("button", "left")), before_ms=0, after_ms=0,
-                       timeout_ms=None, origin="hold"),
+        EmittableStep(
+            position=1,
+            family="window",
+            verb="key_down",
+            binding_ref="app_window",
+            args=(("key", "Shift"),),
+            before_ms=0,
+            after_ms=0,
+            timeout_ms=None,
+            origin="hold",
+        ),
+        EmittableStep(
+            position=2,
+            family="timing",
+            verb="wait",
+            binding_ref=None,
+            args=(("duration_ms", 250),),
+            before_ms=0,
+            after_ms=0,
+            timeout_ms=None,
+            origin="hold",
+        ),
+        EmittableStep(
+            position=3,
+            family="window",
+            verb="key_up",
+            binding_ref="app_window",
+            args=(("key", "Shift"),),
+            before_ms=0,
+            after_ms=0,
+            timeout_ms=None,
+            origin="hold",
+        ),
+        EmittableStep(
+            position=4,
+            family="window",
+            verb="pointer_down",
+            binding_ref="app_window",
+            args=(("at", {"x": 10, "y": 20}), ("button", "left")),
+            before_ms=0,
+            after_ms=0,
+            timeout_ms=None,
+            origin="hold",
+        ),
+        EmittableStep(
+            position=5,
+            family="timing",
+            verb="wait",
+            binding_ref=None,
+            args=(("duration_ms", 100),),
+            before_ms=0,
+            after_ms=0,
+            timeout_ms=None,
+            origin="hold",
+        ),
+        EmittableStep(
+            position=6,
+            family="window",
+            verb="pointer_up",
+            binding_ref="app_window",
+            args=(("at", {"x": 10, "y": 20}), ("button", "left")),
+            before_ms=0,
+            after_ms=0,
+            timeout_ms=None,
+            origin="hold",
+        ),
     )
     base = sample_spec()
-    spec = GenerationSpec(run_id=base.run_id, interaction_id=base.interaction_id,
-                          package_schema_version=base.package_schema_version, provenance=base.provenance,
-                          steps=steps, expectations=(), targets=base.targets,
-                          session_mode="create", test_name=base.test_name)
+    spec = GenerationSpec(
+        run_id=base.run_id,
+        interaction_id=base.interaction_id,
+        package_schema_version=base.package_schema_version,
+        provenance=base.provenance,
+        steps=steps,
+        expectations=(),
+        targets=base.targets,
+        session_mode="create",
+        test_name=base.test_name,
+    )
     # Act
     source = emit_module(spec)
     # Assert
@@ -296,28 +362,60 @@ def test_unknown_operation_verb_or_family_raises_tt153() -> None:
     """TEST 5 (AC-4): unknown verb or family raises TT-153 naming position and verb."""
     # Arrange
     base = sample_spec()
-    bad_verb = EmittableStep(position=4, family="window", verb="hypothetical_teleport",
-                             binding_ref=None, args=(), before_ms=0, after_ms=0,
-                             timeout_ms=None, origin="direct")
-    bad_family = EmittableStep(position=5, family="unknown_family", verb="click",
-                               binding_ref=None, args=(), before_ms=0, after_ms=0,
-                               timeout_ms=None, origin="direct")
+    bad_verb = EmittableStep(
+        position=4,
+        family="window",
+        verb="hypothetical_teleport",
+        binding_ref=None,
+        args=(),
+        before_ms=0,
+        after_ms=0,
+        timeout_ms=None,
+        origin="direct",
+    )
+    bad_family = EmittableStep(
+        position=5,
+        family="unknown_family",
+        verb="click",
+        binding_ref=None,
+        args=(),
+        before_ms=0,
+        after_ms=0,
+        timeout_ms=None,
+        origin="direct",
+    )
     # Act & Assert
     with pytest.raises(UnsupportedOperationError) as exc_info:
-        emit_module(GenerationSpec(run_id=base.run_id, interaction_id=base.interaction_id,
-                                   package_schema_version=base.package_schema_version,
-                                   provenance=base.provenance, steps=(bad_verb,),
-                                   expectations=(), targets=base.targets,
-                                   session_mode="create", test_name=base.test_name))
+        emit_module(
+            GenerationSpec(
+                run_id=base.run_id,
+                interaction_id=base.interaction_id,
+                package_schema_version=base.package_schema_version,
+                provenance=base.provenance,
+                steps=(bad_verb,),
+                expectations=(),
+                targets=base.targets,
+                session_mode="create",
+                test_name=base.test_name,
+            )
+        )
     assert exc_info.value.code == "TT-153"
     assert "hypothetical_teleport" in str(exc_info.value)
     assert "4" in str(exc_info.value)
     with pytest.raises(UnsupportedOperationError) as exc_info2:
-        emit_module(GenerationSpec(run_id=base.run_id, interaction_id=base.interaction_id,
-                                   package_schema_version=base.package_schema_version,
-                                   provenance=base.provenance, steps=(bad_family,),
-                                   expectations=(), targets=base.targets,
-                                   session_mode="create", test_name=base.test_name))
+        emit_module(
+            GenerationSpec(
+                run_id=base.run_id,
+                interaction_id=base.interaction_id,
+                package_schema_version=base.package_schema_version,
+                provenance=base.provenance,
+                steps=(bad_family,),
+                expectations=(),
+                targets=base.targets,
+                session_mode="create",
+                test_name=base.test_name,
+            )
+        )
     assert exc_info2.value.code == "TT-153"
 
 
@@ -388,10 +486,17 @@ def test_structural_assertion_lines() -> None:
         _ObservationExpectation(step=3, present=True, width=1920, height=1080),
     )
     base = sample_spec()
-    spec = GenerationSpec(run_id=base.run_id, interaction_id=base.interaction_id,
-                          package_schema_version=base.package_schema_version, provenance=base.provenance,
-                          steps=base.steps, expectations=expectations, targets=base.targets,
-                          session_mode="create", test_name=base.test_name)
+    spec = GenerationSpec(
+        run_id=base.run_id,
+        interaction_id=base.interaction_id,
+        package_schema_version=base.package_schema_version,
+        provenance=base.provenance,
+        steps=base.steps,
+        expectations=expectations,
+        targets=base.targets,
+        session_mode="create",
+        test_name=base.test_name,
+    )
     # Act
     source = emit_module(spec)
     # Assert
