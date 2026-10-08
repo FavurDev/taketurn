@@ -1,6 +1,8 @@
 """UT-8.1.3 binding-order shuffle determinism suite (Phase 8 Sprint 2 Task 5).
 
 Regression scope: TT-146.
+
+Citations: Phase 8 Sprint 2 Task 5 (UT-8.1.3 binding-order shuffle determinism, TT-146); protects against regression of non-deterministic regression test generation across randomized binding evaluation orders.
 """
 
 from __future__ import annotations

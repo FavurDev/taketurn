@@ -5,6 +5,8 @@ retention-always policy, and headless pass/teardown against the existing
 emitter surface in src/taketurn/regression/emitter.py.
 
 Regression scope: TT-140, TT-141.
+
+Citations: TD-GP8-10 (emitter attach-from-snapshot vs _ReplayTarget, closed Phase 9 Sprint 1 Task 7); Phase 8 Sprint 2 Task 3 (session lifecycle emission, TT-140, TT-141); protects against regression of commit-fixed snapshot attach emission defect and unhandled session teardown.
 """
 
 from __future__ import annotations

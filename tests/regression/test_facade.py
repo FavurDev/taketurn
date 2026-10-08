@@ -4,6 +4,8 @@ Covers facade entry points, minimal __all__, generate with explicit
 session_id, session_id validation, and run_regression direct-call paths.
 
 Regression scope: TT-142.
+
+Citations: Phase 8 Sprint 2 Task 4 (RegressionFacade composition root and entry point exposure, TT-142); protects against regression of unexposed regression facade entry points and session_id validation failures.
 """
 
 from __future__ import annotations

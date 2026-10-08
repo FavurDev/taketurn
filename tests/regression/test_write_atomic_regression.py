@@ -5,6 +5,8 @@ backward-compatible _write_atomic delegator: normal write, interrupted
 write, OSError mapping, and delegator compatibility.
 
 Regression scope: TT-126.
+
+Citations: TD-GP7-3 (atomic-write partial-file purge defect and no-partial-package proof, closed Phase 9 Sprint 2 Task 7); Phase 8 Sprint 2 Task 3 (atomic write context manager and delegator compatibility, TT-126); protects against regression of partially written regression artifacts on I/O interruption.
 """
 
 from __future__ import annotations

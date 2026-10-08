@@ -3,6 +3,8 @@
 Headless, deterministic, no nested pytest (ADR-711/805).
 
 Regression scope: TT-145.
+
+Citations: TD-GP8-11 (emitter attach_mcp connection kwarg mismatch, closed Phase 9 Sprint 2 Task 6); Phase 8 Sprint 2 Task 5 (IT-8.1.1 generated module run_regression direct-call execution, TT-145); protects against regression of emitter attach_mcp kwarg errors and import isolation leaks.
 """
 
 from __future__ import annotations

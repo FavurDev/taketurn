@@ -3,6 +3,8 @@
 Headless, deterministic, no nested pytest (ADR-711/805).
 
 Regression scope: TT-120, TT-126.
+
+Citations: TD-GP8-11 (emitter attach_mcp connection kwarg mismatch, closed Phase 9 Sprint 2 Task 6); Phase 8 Sprint 2 Task 3 (lifecycle integration: AC-3 pass/detach, AC-4 failure artifacts, AC-5 honest reporting, TT-120, TT-126); protects against regression of emitter attach signature mismatches and missing lifecycle failure evidence.
 """
 
 from __future__ import annotations

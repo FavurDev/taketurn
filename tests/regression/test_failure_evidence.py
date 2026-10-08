@@ -6,6 +6,8 @@ failure-summary content, detach guarantees across exit paths, write-refusal
 semantics, and secret redaction in persisted artifacts.
 
 Regression scope: TT-143.
+
+Citations: Phase 8 Sprint 2 Task 1 (failure_evidence context manager and artifact retention, TT-143); protects against regression of suppressed test exceptions, unredacted secrets in failure artifacts, and detached session leaks.
 """
 
 from __future__ import annotations
