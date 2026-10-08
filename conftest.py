@@ -9,6 +9,8 @@ import warnings
 import pytest
 from _pytest.warning_types import PytestWarning
 
+from tests.gate.skip_reasons import pytest_collection_modifyitems as pytest_collection_modifyitems
+
 
 def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
     """Dump residual non-daemon threads without blocking interpreter exit.
