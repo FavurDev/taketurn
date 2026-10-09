@@ -43,11 +43,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Window control facade: discovery, attach, focus, and physical input injection.
-- Window observation facade: screenshots, cropped regions, and grid mapping.
-- MCP and TTIC instrumentation providers with session-bound endpoints.
-- Sequence recording, ordered execution, and run persistence with evidence.
-- Replay orchestration, run comparison, and regression test generation.
+- Window input runtime via `tt.window`: discovery, attach, focus, and physical input injection.
+- Window observation runtime via `tt.observe`: screenshots, cropped regions, and grid mapping.
+- MCP instrumentation provider via `tt.instrument` (optional extra `taketurn[mcp]`).
+- TTIC instrumentation provider via `tt.instrument` with session-bound endpoints.
+- Typed interaction recording and ordered execution via `tt.runs`.
+- Run package v1 persist, load, and list via `tt.runs`.
+- Deterministic replay with run comparison via `tt.runs`.
+- Regression test generation via `tt.regression`.
+- Session lifecycle engine via `tt.sessions`.
+- Guidance docs with `examples/workflow_1..7` through the public facade.
 
 ### Changed
 
