@@ -50,6 +50,7 @@ Project-wide technical debt ledger for TakeTurn. Each entry carries an ID, sever
 | TD-608 | tests/unit/test_run_lifecycle_matrix.py:422-444 | Lint/typing gate test scopes tools/run_lifecycle_matrix.py only; regressions in the test file itself escape the gate. Extend gate to both files or record scoping rationale. | medium | Phase 9 Sprint 2 Task 8 review | OPEN (deferred, next touch of the runner gate) |
 | TD-609 | tests/unit/test_examples_public_imports.py:85-88 | is_import_allowed returns allow on ImportError for taketurn.* submodules, so a typo'd or nonexistent submodule silently passes the audit; fail closed instead. | medium | Phase 9 Sprint 3 Task 2 review | OPEN (deferred, synthetic-only audit-strictness edge) |
 | TD-610 | tests/unit/test_examples_public_imports.py:42-46 | PublicImportVisitor.visit_ImportFrom records node.module without checking node.level, so relative imports escape the audit; flag node.level > 0 as a violation. | medium | Phase 9 Sprint 3 Task 2 review | OPEN (deferred, synthetic-only audit-strictness edge) |
+| TD-GP9-7 | CHANGELOG.md footer URLs and per-version release notes | Footer URLs resolve against real tag v0.0.1; per-version notes at docs/release-notes/v0.0.1.md; tag-after-final-commit convention at docs/release-conventions.md. | POLISH | Phase 9 gauntlet | CLOSED (Phase 10 Sprint 4 Task 6, commit 0fe4eb2) |
 
 ## Sprint 3 Review Update (2026-09-24)
 
@@ -164,3 +165,33 @@ Wave B recorded TD-611 (D-5, one-hit game_over) and TD-612 (D-6, overlay
 comprehension rebind) as test-scope fixes. Both were fixed at root cause in the
 final implementation round (health=1 pre-hit; kind/kw comprehension vars) and
 their entries removed; the tests now pass.
+
+## TD-GP9-7 closure - 2026-10-09 (Phase 10 Sprint 4 Task 6)
+
+### TD-GP9-7: CHANGELOG footer URLs and release-notes scoping
+
+Status: CLOSED (Phase 10 Sprint 4 Task 6, commit 0fe4eb2).
+
+Resolution summary: CHANGELOG.md footer URLs for [Unreleased] and [0.0.1]
+verified against real tag v0.0.1; emitted per-version release notes artifact
+docs/release-notes/v0.0.1.md scoped strictly to the [0.0.1] section; documented
+the tag-after-final-commit convention in docs/release-conventions.md; preserved
+v0.0.1 without retroactive re-cutting per the Phase 10 Sprint 3 review
+adjudication.
+
+ID-collision note: TD-GP9-7 is unique and originates from Gauntlet Phase 9
+Item 7. No collision exists with other debt identifiers.
+
+Verifying tests: tests/unit/test_td_gp9_7_regression.py::test_changelog_footer_urls_resolve_against_v0_0_1, tests/unit/test_td_gp9_7_regression.py::test_per_version_release_notes_v0_0_1_content_parity, tests/unit/test_td_gp9_7_regression.py::test_release_conventions_policy_documented; register lint tests/unit/test_td_register_lint.py 10/10 green.
+
+## Phase 10 Sprint 4 Deferred Technical Debt Restatement
+
+Restatement of the 7 deferred items with honest disposition, post-v1 target, and architectural rationale. No new register IDs are introduced here; identifiers below refer to existing entries.
+
+- TD-GP8-7 (src/taketurn/errors.py god module): disposition DEFERRED; target post-v1; rationale: 1238-line error hierarchy is stable and functioning; domain split is low urgency.
+- TD-GP8-2 residual (src/taketurn/__init__.py composition root split remainder): disposition DEFERRED; target post-v1; rationale: remainder requires coordinated facade overhaul; core facades already decomposed in Phase 8.
+- TD-GP9-9 (src/taketurn/session.py re-export barrel coupling): disposition DEFERRED; target post-v1; rationale: re-export barrel does not impede runtime behavior; consumer migration deferred to avoid churn.
+- TD-GP8-8 POLISH remainder (advisory items outside mcp-extra subset): disposition DEFERRED; target post-v1; rationale: packaging subset closed in Phase 10 Sprint 3; non-critical advisory items deferred to post-v1 polish wave.
+- TD-004 (protocol/ttic-v1 json formatting): disposition OPEN advisory; target post-v1; rationale: single-line minified protocol JSON is functionally valid and verified by all schema suites; formatting is purely cosmetic.
+- TD-005 (probes/ttic partial type annotations): disposition OPEN advisory; target post-v1; rationale: probes/ttic sketches are standalone historical artifacts outside shipped runtime surface.
+- TD-SP7S2-001 (EvidenceWriter/RunPackageWriter cleanup helper duplication): disposition DEFERRED; target post-v1; rationale: 20-line cleanup helper duplication across 2 classes does not yet justify shared abstraction until a third callsite emerges.

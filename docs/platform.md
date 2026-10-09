@@ -2,7 +2,7 @@
 
 Honest support matrix. A verdict is `Verified` only with evidence collected on
 that platform; anything else stays `ENVIRONMENT_LIMITED` or `Limited`, and no
-Linux PASS verdict is claimed without a remote CI run URL (per constraint
+PASS verdict for Linux is claimed without a remote CI run URL (per constraint
 C-13).
 
 | Platform | Backend | Verdict | Notes |
@@ -20,6 +20,8 @@ Notes:
   rejects raises `TT-013`; a failed capture raises `TT-014`.
 - Elevated targets on Windows are subject to UIPI restrictions; see
   [Troubleshooting](troubleshooting.md).
+
+See the per-requirement Linux verdict record at [phase-10-linux-verdicts.md](platform/phase-10-linux-verdicts.md): all 9 Linux rows are ENVIRONMENT_LIMITED with qualified reasons and rerun commands; no PASS for Linux is claimed without a remote CI run URL (per constraint C-13).
 
 Error codes referenced here are defined in `src/taketurn/errors.py`: `TT-001`
 (base `TakeTurnError`), `TT-090` (capability unavailable), `TT-010` (window
