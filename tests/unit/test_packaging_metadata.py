@@ -80,3 +80,47 @@ def test_release_tag_aligned_with_project_version() -> None:
     # Assert
     assert version == "0.0.1", f"project version must be 0.0.1, got {version!r}"
     assert isinstance(version, str) and len(version.split(".")) == 3
+
+
+def test_extras_groups_declared() -> None:
+    # Arrange
+    path = _REPO_ROOT / "pyproject.toml"
+    # Act
+    with path.open("rb") as fh:
+        data = tomllib.load(fh)
+    extras = data["project"]["optional-dependencies"]
+    # Assert
+    assert extras["mcp"] == ["mcp==2.2.0"]
+    assert extras["ttic"] == ["websockets>=13.0,<14.0", "jsonschema>=4.23,<5.0"]
+    assert extras["all"] == ["mcp==2.2.0", "websockets>=13.0,<14.0", "jsonschema>=4.23,<5.0"]
+
+
+def test_base_install_requires_no_optional_extras() -> None:
+    # Arrange
+    path = _REPO_ROOT / "pyproject.toml"
+    # Act
+    with path.open("rb") as fh:
+        data = tomllib.load(fh)
+    deps = data["project"]["dependencies"]
+    # Assert
+    assert deps == ["loguru>=0.7,<0.8"]
+    assert not any("mcp" in d for d in deps)
+
+
+def test_metadata_matches_packaging_constants() -> None:
+    # Arrange
+    from taketurn import packaging
+
+    # Act
+    path = _REPO_ROOT / "pyproject.toml"
+    with path.open("rb") as fh:
+        data = tomllib.load(fh)
+    proj = data["project"]
+    extras = proj["optional-dependencies"]
+    # Assert
+    assert proj["name"] == packaging.PACKAGE_NAME == "taketurn"
+    assert proj["version"] == packaging.PACKAGE_VERSION == "0.0.1"
+    assert packaging.MCP_PIN in extras["mcp"]
+    assert packaging.TTIC_DEP_WEBSOCKETS in extras["ttic"]
+    assert packaging.TTIC_DEP_JSONSCHEMA in extras["ttic"]
+    assert packaging.BASE_DEP_LOGURU in proj["dependencies"]
