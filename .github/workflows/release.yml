@@ -1,0 +1,118 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to verify (e.g. v0.0.1)"
+        required: false
+        default: ""
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install Poetry
+        run: pipx install poetry==2.1.2
+      - name: Install dependencies
+        run: poetry install --with dev --no-interaction
+      - name: Build sdist and wheel
+        run: poetry build
+      - name: Check distributions
+        run: pipx run twine check --strict dist/*
+      - name: Upload dist artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: taketurn-dist
+          path: dist/*
+
+  integrity-check:
+    needs: [build]
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install Poetry
+        run: pipx install poetry==2.1.2
+      - name: Install dependencies
+        run: poetry install --with dev --no-interaction
+      - name: Download dist artifacts
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: actions/download-artifact@v4
+        with:
+          name: taketurn-dist
+          path: dist
+      - name: Release integrity check (T4 seam)
+        run: python tools/check_release_integrity.py --tag ${{ github.ref_name }} --chain build,integrity-check,tag,dry-run-publish
+
+  tag:
+    needs: [integrity-check]
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Verify annotated tag matches pyproject version
+        run: |
+          python - <<'EOF'
+          import subprocess
+          import tomllib
+
+          version = tomllib.load(open("pyproject.toml", "rb"))["project"]["version"]
+          tag = subprocess.run(
+              ["git", "describe", "--exact-match", "HEAD"],
+              capture_output=True,
+              text=True,
+              check=False,
+          ).stdout.strip()
+          expected = "v" + version
+          if tag != expected:
+              raise SystemExit(f"HEAD tag {tag!r} != expected {expected!r}")
+          print(f"tag {tag} matches pyproject {version}")
+          EOF
+      - name: Verify clean tree
+        run: test -z "$(git status --porcelain)"
+
+  dry-run-publish:
+    needs: [tag]
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install Poetry
+        run: pipx install poetry==2.1.2
+      - name: Install dependencies
+        run: poetry install --with dev --no-interaction
+      - name: Download dist artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: taketurn-dist
+          path: dist
+      - name: Dry-run publish (local install smoke)
+        run: |
+          pipx run twine check --strict dist/*
+          python -m venv /tmp/venv-release-dryrun
+          /tmp/venv-release-dryrun/bin/pip install dist/*.whl
+          /tmp/venv-release-dryrun/bin/python -c "import taketurn"
+      - name: Remote publish verdict
+        run: echo "ENVIRONMENT_LIMITED:publish - remote TestPyPI publish, tag push and GitHub Release are operator-blocked per C-3; local dry-run smoke above is the executed evidence"
