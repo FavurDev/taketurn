@@ -81,3 +81,76 @@ def test_ci_push_to_main_trigger_present() -> None:
     content = path.read_text(encoding="utf-8")
     # Assert
     assert "branches" in content and "main" in content, "push trigger on main must be present"
+
+
+def _load_ci_jobs() -> dict:
+    import yaml  # type: ignore[import-untyped]
+
+    path = _REPO_ROOT / ".github" / "workflows" / "ci.yml"
+    data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    assert isinstance(data, dict) and isinstance(data.get("jobs"), dict)
+    return data["jobs"]
+
+
+def test_ci_six_job_matrix_present() -> None:
+    jobs = _load_ci_jobs()
+    expected = {
+        "lint-type",
+        "test-windows-headless",
+        "test-linux-headless",
+        "test-linux-gui",
+        "ttic-contract",
+        "build",
+    }
+    assert expected <= set(jobs), f"missing I-6 jobs: {expected - set(jobs)}"
+
+
+def test_ci_job_runners_and_markers() -> None:
+    jobs = _load_ci_jobs()
+    assert jobs["lint-type"]["runs-on"] == "ubuntu-22.04"
+    assert jobs["test-windows-headless"]["runs-on"] == "windows-latest"
+    assert jobs["test-linux-headless"]["runs-on"] == "ubuntu-22.04"
+    assert jobs["test-linux-gui"]["runs-on"] == "ubuntu-22.04"
+    content = (_REPO_ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+    assert "mypy --strict src" in content
+    assert '"3.11", "3.12"' in content or "'3.11', '3.12'" in content
+    assert "xvfb-run -a" in content
+    assert '"linux or gui"' in content or "'linux or gui'" in content
+    assert "pytest tests/contract" in content
+    assert "poetry build" in content
+    assert "twine check --strict dist/*" in content
+    for name in (
+        "lint-type",
+        "test-windows-headless",
+        "test-linux-headless",
+        "test-linux-gui",
+        "ttic-contract",
+        "build",
+    ):
+        assert jobs[name].get("timeout-minutes") == 30, f"{name} must set timeout-minutes: 30"
+
+
+def test_ci_no_continue_on_error_on_test_jobs() -> None:
+    jobs = _load_ci_jobs()
+    for name in ("test-windows-headless", "test-linux-headless", "test-linux-gui", "ttic-contract"):
+        assert (
+            jobs[name].get("continue-on-error") is not True
+        ), f"{name} must not set continue-on-error"
+
+
+def test_ci_verdicts_ci_job_crosscheck() -> None:
+    import re
+
+    jobs = _load_ci_jobs()
+    text = (_REPO_ROOT / "docs" / "platform" / "phase-10-linux-verdicts.md").read_text(
+        encoding="utf-8"
+    )
+    refs = set(
+        re.findall(
+            r"\|\s*(test-linux-[a-z]+|ttic-contract|build|lint-type|test-windows-headless)\s*\|",
+            text,
+        )
+    )
+    assert refs, "verdicts doc must reference ci_job names"
+    unknown = refs - set(jobs)
+    assert not unknown, f"verdicts doc references unknown ci jobs: {unknown}"

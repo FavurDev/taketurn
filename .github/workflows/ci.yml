@@ -28,6 +28,108 @@ jobs:
         run: poetry run mypy src/taketurn
       - name: Tests (pytest headless)
         run: poetry run pytest tests/ -q -m "not gui and not windows and not linux and not d3d and not contract"
+  lint-type:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install Poetry
+        run: pipx install poetry==2.1.2
+      - name: Install dependencies
+        run: poetry install --with dev --no-interaction
+      - name: Lint (ruff check)
+        run: poetry run ruff check .
+      - name: Format check (ruff format)
+        run: poetry run ruff format --check .
+      - name: Type check (mypy --strict)
+        run: poetry run mypy --strict src
+  test-windows-headless:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install Poetry
+        run: pipx install poetry==2.1.2
+      - name: Install dependencies
+        run: poetry install --with dev --no-interaction
+      - name: Tests (headless)
+        run: poetry run pytest tests/ -q -m "not gui and not linux and not interactive and not contract_live"
+  test-linux-headless:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install Poetry
+        run: pipx install poetry==2.1.2
+      - name: Install dependencies
+        run: poetry install --with dev --no-interaction
+      - name: Tests (headless)
+        run: poetry run pytest tests/ -q -m "not gui and not linux and not interactive and not contract_live"
+  test-linux-gui:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install Poetry
+        run: pipx install poetry==2.1.2
+      - name: Install dependencies
+        run: poetry install --with dev --no-interaction
+      - name: Tests (linux/gui under xvfb)
+        run: xvfb-run -a poetry run pytest tests/ -q -m "linux or gui"
+  ttic-contract:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install Poetry
+        run: pipx install poetry==2.1.2
+      - name: Install dependencies
+        run: poetry install --with dev --no-interaction
+      - name: TTIC contract matrix
+        run: poetry run pytest tests/contract -q
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install Poetry
+        run: pipx install poetry==2.1.2
+      - name: Install dependencies
+        run: poetry install --with dev --no-interaction
+      - name: Build sdist and wheel
+        run: poetry build
+      - name: Check distributions
+        run: pipx run twine check --strict dist/*
+      - name: Clean-venv smoke (bare wheel)
+        run: python -m venv /tmp/venv-bare && /tmp/venv-bare/bin/pip install dist/*.whl && /tmp/venv-bare/bin/python -c "import taketurn"
+      - name: Clean-venv smoke (all extra)
+        run: python -m venv /tmp/venv-all && /tmp/venv-all/bin/pip install "dist/*.whl[all]" && /tmp/venv-all/bin/python -c "import taketurn; import mcp"
   release:
     needs: ci
     if: startsWith(github.ref, 'refs/tags/v')
