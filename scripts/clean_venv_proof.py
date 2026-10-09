@@ -4,6 +4,7 @@ Shape 1 (bare): venv + bare wheel install -> import taketurn works, mcp/ttic abs
 Shape 2 (all): venv + wheel[all] install -> import taketurn, mcp, ttic extras work.
 Prints per-shape exit codes; exits 0 only if both shapes pass.
 """
+
 from __future__ import annotations
 
 import subprocess

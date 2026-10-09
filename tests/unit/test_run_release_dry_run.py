@@ -119,7 +119,13 @@ def test_run_release_dry_run_orchestrates_all_stages_in_order() -> None:
         stage_runners=fake_runners,
     )
     # Assert
-    assert execution_order == ["build", "integrity-check", "twine-check", "clean-venv-install", "publish"]
+    assert execution_order == [
+        "build",
+        "integrity-check",
+        "twine-check",
+        "clean-venv-install",
+        "publish",
+    ]
     assert len(outcomes) == 5
     assert [o.name for o in outcomes] == execution_order
 

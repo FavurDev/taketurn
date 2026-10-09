@@ -28,7 +28,11 @@ def _pyproject_version() -> str:
 
 
 def _verdict_rows() -> list[list[str]]:
-    lines = (_REPO_ROOT / "docs/platform/phase-10-linux-verdicts.md").read_text(encoding="utf-8").splitlines()
+    lines = (
+        (_REPO_ROOT / "docs/platform/phase-10-linux-verdicts.md")
+        .read_text(encoding="utf-8")
+        .splitlines()
+    )
     rows: list[list[str]] = []
     for line in lines:
         if not line.startswith("|"):

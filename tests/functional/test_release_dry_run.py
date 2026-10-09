@@ -40,9 +40,18 @@ def test_dry_run_tooling_cleanliness() -> None:
         _repo_root() / "tests" / "unit" / "test_run_release_dry_run.py",
         _repo_root() / "tests" / "functional" / "test_release_dry_run.py",
     ]
-    banned_tokens = ("sub" + "process", "py" + "test", "dese" + "lect", "x" + "fail", "os.sys" + "tem", "os.po" + "pen")
+    banned_tokens = (
+        "sub" + "process",
+        "py" + "test",
+        "dese" + "lect",
+        "x" + "fail",
+        "os.sys" + "tem",
+        "os.po" + "pen",
+    )
     # Act
-    parsed = [ast.parse(path.read_text(encoding="utf-8"), filename=str(path)) for path in target_files]
+    parsed = [
+        ast.parse(path.read_text(encoding="utf-8"), filename=str(path)) for path in target_files
+    ]
     sources = [path.read_text(encoding="utf-8") for path in target_files]
     # Assert
     for path in target_files:
