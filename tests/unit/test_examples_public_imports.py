@@ -13,6 +13,8 @@ import importlib
 from dataclasses import dataclass, field
 from pathlib import Path
 
+import pytest
+
 import taketurn
 
 ROOT = Path(__file__).resolve().parent.parent.parent
@@ -267,3 +269,26 @@ def test_st_9_3_4_real_examples_clean() -> None:
         all_violations.extend(check_example_imports(text, path.name))
     # Assert
     assert all_violations == [], "Import violations in examples:\n" + "\n".join(all_violations)
+
+
+_SEVEN_WORKFLOWS = [
+    "workflow_1_uninstrumented.py",
+    "workflow_2_mcp.py",
+    "workflow_3_ttic.py",
+    "workflow_4_regression.py",
+    "workflow_5_window.py",
+    "workflow_6_sequence.py",
+    "workflow_7_replay.py",
+]
+
+
+@pytest.mark.parametrize("workflow_filename", _SEVEN_WORKFLOWS)
+def test_examples_public_imports_all_seven(workflow_filename: str) -> None:
+    # Arrange
+    path = EXAMPLES_DIR / workflow_filename
+    assert path.is_file(), f"missing example file: {workflow_filename}"
+    source_text = path.read_text(encoding="utf-8")
+    # Act
+    violations = check_example_imports(source_text, workflow_filename)
+    # Assert
+    assert violations == [], f"Import violations in {workflow_filename}:\n" + "\n".join(violations)

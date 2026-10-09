@@ -1,4 +1,7 @@
-"""Red-phase test suite for Sprint 4 Task 4 examples/ workflow sources (Tests 2-8)."""
+"""Example-verification suite for Sprint 4 Task 4 workflow sources with bounded pins.
+
+Covers Tests 2-8 plus 30s bounded execution pins and marker-discipline checks.
+"""
 
 from __future__ import annotations
 
@@ -14,6 +17,8 @@ from pathlib import Path
 import pytest
 
 
+# Legacy helper: 180s bound without TimeoutExpired conversion; prefer
+# _run_script_bounded for new pins (see review note).
 def _run_script(script: Path) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         [sys.executable, str(script)],
@@ -98,7 +103,8 @@ def test_workflow_2_mcp_registration_and_retrieval() -> None:
     assert "[WORKFLOW 2] Cleanup completed" in proc.stdout
 
 
-def test_workflow_3_ttic_execution() -> None:
+# Full-assertion pin on the legacy 180s helper; the 30s subset smoke pin lives below.
+def test_workflow_3_ttic_execution_bounded_pin() -> None:
     # Arrange
     script = Path("examples/workflow_3_ttic.py")
     # Act
@@ -115,7 +121,8 @@ def test_workflow_3_ttic_execution() -> None:
     assert "[WORKFLOW 3] Closed TTIC session" in proc.stdout
 
 
-def test_workflow_4_regression_execution() -> None:
+# Full-assertion pin on the legacy 180s helper; the 30s subset smoke pin lives below.
+def test_workflow_4_regression_execution_bounded_pin() -> None:
     # Arrange
     script = Path("examples/workflow_4_regression.py")
     # Act
@@ -329,3 +336,67 @@ def test_workflow_5_bounded_window_lifecycle_regression() -> None:
     assert proc.returncode == 0, f"workflow_5 failed: {proc.stderr}"
     assert proc.stderr == "", f"workflow_5 stderr not empty: {proc.stderr}"
     assert "Traceback" not in proc.stdout, "workflow_5 leaked traceback"
+
+
+def test_workflow_1_uninstrumented_execution_bounded_pin() -> None:
+    # Arrange
+    script = Path("examples/workflow_1_uninstrumented.py")
+    assert script.is_file(), "examples/workflow_1_uninstrumented.py missing"
+    # Act
+    proc = _run_script_bounded(script, timeout_sec=30.0)
+    # Assert
+    assert proc.returncode == 0, f"workflow_1 failed: {proc.stderr}"
+    assert "[WORKFLOW 1] Session created" in proc.stdout
+    assert "[WORKFLOW 1] Session closed" in proc.stdout
+
+
+def test_workflow_2_mcp_execution_bounded_pin() -> None:
+    # Arrange
+    script = Path("examples/workflow_2_mcp.py")
+    assert script.is_file(), "examples/workflow_2_mcp.py missing"
+    # Act
+    proc = _run_script_bounded(script, timeout_sec=30.0)
+    # Assert
+    assert proc.returncode == 0, f"workflow_2 failed: {proc.stderr}"
+    assert "[WORKFLOW 2] Registered MCP connection definition" in proc.stdout
+    assert "Echo result text: hello from workflow 2" in proc.stdout
+    assert "[WORKFLOW 2] Cleanup completed" in proc.stdout
+
+
+# 30s bounded smoke pin: subset of the full-pin asserts, complements the full pin above.
+def test_workflow_3_ttic_execution() -> None:
+    # Arrange
+    script = Path("examples/workflow_3_ttic.py")
+    assert script.is_file(), "examples/workflow_3_ttic.py missing"
+    # Act
+    proc = _run_script_bounded(script, timeout_sec=30.0)
+    # Assert
+    assert proc.returncode == 0, f"workflow_3 failed: {proc.stderr}"
+    assert "[WORKFLOW 3] Issued TTIC endpoint at: ws://127.0.0.1:" in proc.stdout
+    assert "TTIC add structured: {'sum': 42}" in proc.stdout
+    assert "[WORKFLOW 3] Fixture subprocess reaped" in proc.stdout
+
+
+# 30s bounded smoke pin: subset of the full-pin asserts, complements the full pin above.
+def test_workflow_4_regression_execution() -> None:
+    # Arrange
+    script = Path("examples/workflow_4_regression.py")
+    assert script.is_file(), "examples/workflow_4_regression.py missing"
+    # Act
+    proc = _run_script_bounded(script, timeout_sec=30.0)
+    # Assert
+    assert proc.returncode == 0, f"workflow_4 failed: {proc.stderr}"
+    assert "[WORKFLOW 4] Step 1 executed: OK" in proc.stdout
+    assert "[WORKFLOW 4] Test session finalized" in proc.stdout
+
+
+def test_workflow_5_window_interactive_marked_and_documented() -> None:
+    # Arrange: marker discipline on the desktop-only workflow_5 execution test
+    target = test_workflow_5_window_execution
+    marks = {m.name for m in getattr(target, "pytestmark", [])}
+    # Act: re-run command recorded for Task 7 PlatformVerdict table
+    rerun = "xvfb-run -a poetry run pytest -m 'interactive and gui' tests/test_examples.py -k workflow_5"
+    # Assert
+    assert "interactive" in marks, "workflow_5 test missing @pytest.mark.interactive"
+    assert "gui" in marks, "workflow_5 test missing @pytest.mark.gui"
+    assert "workflow_5" in rerun

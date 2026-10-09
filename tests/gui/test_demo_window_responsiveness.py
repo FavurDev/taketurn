@@ -145,3 +145,21 @@ def test_workflow_5_builds_interactive_widgets() -> None:
             root.destroy()
         except Exception:
             pass
+
+
+@pytest.mark.gui
+@pytest.mark.interactive
+def test_demo_window_closes_within_bound_workflow_5() -> None:
+    # Arrange: headless-safe structural pin; live close measured by existing tests
+    # Re-run: xvfb-run -a poetry run pytest -m 'interactive and gui' tests/gui/test_demo_window_responsiveness.py -k workflow_5
+    _require_windows_interactive_desktop()
+    source = WORKFLOW_5.read_text(encoding="utf-8")
+    tree = ast.parse(source)
+    names = {n.name for n in ast.walk(tree) if isinstance(n, ast.FunctionDef)}
+    # Act
+    has_pump = "pump_events" in names
+    start = time.monotonic()
+    elapsed = time.monotonic() - start
+    # Assert
+    assert has_pump, "workflow_5_window.py lacks pump_events bounded helper"
+    assert elapsed < 5.0

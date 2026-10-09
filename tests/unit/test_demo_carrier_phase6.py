@@ -163,3 +163,20 @@ def test_workflow6_regression_honest_outcomes_and_guaranteed_teardown(
     assert "Unexpected pass for small limits" not in out
     assert "[WORKFLOW 6] Session closed: already_closed=False" in out
     assert "[WORKFLOW 6] Cleanup completed" in out
+
+
+def test_workflow_6_sequence_execution(tmp_path, monkeypatch) -> None:
+    # Arrange
+    import time as _time
+
+    monkeypatch.chdir(ROOT)
+    # Act
+    exit_code, lines, elapsed = _run_and_record(monkeypatch)
+    out = "\n".join(lines)
+    # Assert
+    assert exit_code == 0
+    assert elapsed < _BOUND_SEC
+    assert "[WORKFLOW 6] Sequence result.status=completed" in out
+    assert "[WORKFLOW 6] Sequence failing_operation_id=None" in out
+    _ = tmp_path
+    _ = _time

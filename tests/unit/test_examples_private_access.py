@@ -55,3 +55,25 @@ def test_workflow_9_private_access_explicit() -> None:
     violations = _collect_violations(target)
     # Assert
     assert violations == [], "Private attribute access in workflow_9:\n" + "\n".join(violations)
+
+
+_SEVEN_WORKFLOWS = [
+    "workflow_1_uninstrumented.py",
+    "workflow_2_mcp.py",
+    "workflow_3_ttic.py",
+    "workflow_4_regression.py",
+    "workflow_5_window.py",
+    "workflow_6_sequence.py",
+    "workflow_7_replay.py",
+]
+
+
+@pytest.mark.parametrize("workflow_filename", _SEVEN_WORKFLOWS)
+def test_examples_private_access_all_seven(workflow_filename: str) -> None:
+    # Arrange
+    target = EXAMPLES_DIR / workflow_filename
+    assert target.is_file(), f"missing example file: {workflow_filename}"
+    # Act
+    violations = _collect_violations(target)
+    # Assert
+    assert violations == [], f"Private access in {workflow_filename}:\n" + "\n".join(violations)

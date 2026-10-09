@@ -149,3 +149,17 @@ def test_new_phase7_test_files_have_zero_nested_pytest_violations() -> None:
             all_violations.append(str(target_path) + ": " + violation)
     # Assert
     assert all_violations == [], "Nested pytest violations:\n" + "\n".join(all_violations)
+
+
+def test_workflow_7_replay_execution(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # Arrange
+    _ = tmp_path
+    monkeypatch.chdir(ROOT)
+    # Act
+    exit_code, lines, elapsed = _run_and_record(monkeypatch)
+    out = "\n".join(lines)
+    # Assert
+    assert exit_code == 0
+    assert elapsed < _BOUND_SEC
+    assert "[WORKFLOW 7] SequenceResult 1: status=completed" in out
+    assert "[WORKFLOW 7] Comparison verdict: equivalent=True" in out
