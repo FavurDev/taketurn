@@ -370,15 +370,16 @@ def test_mcp_exact_pin_in_pyproject_and_lock() -> None:
     lock_content = tomllib.loads((REPO_ROOT / "poetry.lock").read_text(encoding="utf-8"))
     # Act: extract the mcp dependency and the locked mcp package.
     project_deps = pyproject_content.get("project", {}).get("dependencies", [])
-    mcp_dep = next((d for d in project_deps if "mcp" in d), "")
-    poetry_deps = pyproject_content.get("tool", {}).get("poetry", {}).get("dependencies", {})
-    poetry_mcp_dep = poetry_deps.get("mcp", "")
+    optional_deps = pyproject_content.get("project", {}).get("optional-dependencies", {})
+    mcp_optional = optional_deps.get("mcp", [])
     locked_mcp: dict[str, Any] = next(
         (p for p in lock_content.get("package", []) if p.get("name") == "mcp"), {}
     )
-    # Assert: exact 2.2.0 pin in both manifests and the lock.
-    assert mcp_dep == "mcp==2.2.0" or mcp_dep == "==2.2.0"
-    assert poetry_mcp_dep == "==2.2.0"
+    # Assert: mcp excluded from base deps, exact 2.2.0 pin in extras and the lock.
+    assert "mcp" not in "".join(project_deps), "mcp must not be in base runtime dependencies"
+    assert any(
+        "mcp==2.2.0" in entry for entry in mcp_optional
+    ), "mcp==2.2.0 must be in project.optional-dependencies.mcp"
     assert locked_mcp.get("version") == "2.2.0"
 
 

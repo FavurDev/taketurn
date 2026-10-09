@@ -360,6 +360,8 @@ def test_adr013_boundary_and_probe_isolation():
         "resource_ledger.py",
         "session_registry.py",
         "session_target.py",
+        "packaging.py",
+        "release_integrity.py",
     }
     src = ROOT / "src" / "taketurn"
     py_files = (

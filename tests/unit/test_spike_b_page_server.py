@@ -7,9 +7,11 @@ serving checks. Headless, deterministic, AAA-structured; stdlib only.
 from __future__ import annotations
 
 import ast
+import errno
 import socket
 import ssl
 import subprocess
+import time
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -60,6 +62,44 @@ def test_b1_plain_http_serves_page_200() -> None:
     assert "TakeTurn TTIC Transport Spike" in body
 
 
+def _is_aborted_loopback_error(exc: BaseException) -> bool:
+    """Return True only for transient loopback aborts (WinError 10053 class)."""
+    if isinstance(exc, ConnectionAbortedError):
+        return True
+    if isinstance(exc, urllib.error.URLError) and isinstance(exc.reason, ConnectionAbortedError):
+        return True
+    winerror = getattr(exc, "winerror", None)
+    if winerror == 10053:
+        return True
+    reason = getattr(exc, "reason", None)
+    if getattr(reason, "winerror", None) == 10053:
+        return True
+    err_no = getattr(exc, "errno", None)
+    if err_no in (errno.WSAECONNABORTED if hasattr(errno, "WSAECONNABORTED") else 10053,):
+        return True
+    return False
+
+
+def _connect_tls_with_retry(
+    host: str, port: int, ctx: ssl.SSLContext, max_attempts: int = 3
+) -> ssl.SSLSocket:
+    """Connect+TLS-wrap with bounded retry on transient loopback aborts only."""
+    last: BaseException | None = None
+    for attempt in range(1, max_attempts + 1):
+        try:
+            raw = socket.create_connection((host, port))
+            return ctx.wrap_socket(raw, server_hostname=host)
+        except (ConnectionAbortedError, urllib.error.URLError) as exc:
+            if not _is_aborted_loopback_error(exc):
+                raise
+            last = exc
+            if attempt == max_attempts:
+                raise
+            time.sleep(0.05)
+    assert last is not None
+    raise last
+
+
 def _generate_self_signed_cert(tmp: Path) -> tuple[str, str]:
     cert = tmp / "cert.pem"
     key = tmp / "key.pem"
@@ -108,9 +148,7 @@ def test_b2_https_serves_page_over_tls(tmp_path: Path) -> None:
         ctx = ssl.create_default_context()
         ctx.check_hostname = False
         ctx.verify_mode = ssl.CERT_NONE
-        with ctx.wrap_socket(
-            socket.create_connection(("127.0.0.1", server.get_port())), server_hostname="127.0.0.1"
-        ) as tls:
+        with _connect_tls_with_retry("127.0.0.1", server.get_port(), ctx) as tls:
             tls.sendall(b"GET / HTTP/1.0\r\nHost: 127.0.0.1\r\n\r\n")
             raw = b""
             while True:

@@ -202,6 +202,8 @@ def test_clean_workspace_no_src_taketurn_created():
         "resource_ledger.py",
         "session_registry.py",
         "session_target.py",
+        "packaging.py",
+        "release_integrity.py",
     }
     base = SRC_DIR
     # Act

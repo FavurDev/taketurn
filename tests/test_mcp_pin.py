@@ -29,6 +29,15 @@ def _pyproject_mcp_spec() -> str | None:
     except (OSError, tomllib.TOMLDecodeError):
         data = None
     if isinstance(data, dict):
+        opt = (
+            data.get("project", {}).get("optional-dependencies", {})
+            if isinstance(data.get("project"), dict)
+            else {}
+        )
+        mcp_extra = opt.get("mcp", []) if isinstance(opt, dict) else []
+        for entry in mcp_extra if isinstance(mcp_extra, list) else []:
+            if isinstance(entry, str) and "mcp" in entry:
+                return entry
         candidates: list[dict] = []
         tool = data.get("tool")
         if isinstance(tool, dict):
@@ -106,7 +115,8 @@ def test_env1_dev_dependency_and_lock():
     # Act
     lock_version = _lock_mcp_version()
     # Assert
-    assert spec is not None, "mcp not registered in dev-dependency group in pyproject.toml"
+    assert spec is not None, "mcp not registered in optional-dependencies.mcp in pyproject.toml"
+    assert "2.2.0" in spec, f"expected 2.2.0 pin, got: {spec!r}"
     assert not spec.startswith("^") and not spec.startswith("~"), f"range specifier found: {spec!r}"
     assert LOCK.exists(), "poetry.lock does not exist"
     assert lock_version is not None, "poetry.lock has no [[package]] name = mcp entry"
@@ -201,6 +211,8 @@ def test_env6_no_library_code_boundary():
         "resource_ledger.py",
         "session_registry.py",
         "session_target.py",
+        "packaging.py",
+        "release_integrity.py",
     }
     result = _run(["git", "status", "--porcelain", "src/taketurn/"])
     # Act

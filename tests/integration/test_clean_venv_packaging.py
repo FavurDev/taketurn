@@ -68,9 +68,11 @@ def test_pyproject_toml_syntax_and_pep621_requires_python() -> None:
     # Assert
     assert data["project"]["requires-python"] == ">=3.13"
     assert data["tool"]["poetry"]["dependencies"]["python"] == "^3.13"
-    assert "mcp==2.2.0" in data["project"]["dependencies"]
     assert "loguru>=0.7,<0.8" in data["project"]["dependencies"]
-    assert data["tool"]["poetry"]["dependencies"]["mcp"] == "==2.2.0"
+    assert "mcp" not in "".join(data["project"]["dependencies"])
+    assert "mcp" in data["project"]["optional-dependencies"]
+    assert "mcp==2.2.0" in data["project"]["optional-dependencies"]["mcp"]
+    assert data["tool"]["poetry"]["dependencies"]["loguru"] == "^0.7"
 
 
 def test_td003_dependency_declarations() -> None:
@@ -79,18 +81,22 @@ def test_td003_dependency_declarations() -> None:
     # Act
     runtime = data["project"]["dependencies"]
     poetry_runtime = data["tool"]["poetry"]["dependencies"]
-    ttic = data["project"]["optional-dependencies"]["ttic"]
+    optional_deps = data["project"]["optional-dependencies"]
+    ttic = optional_deps["ttic"]
+    mcp = optional_deps["mcp"]
     dev = data["tool"]["poetry"]["group"]["dev"]["dependencies"]
     # Assert
     assert not any("websockets" in d for d in runtime)
     assert not any("jsonschema" in d for d in runtime)
+    assert not any("mcp" in d for d in runtime)
     assert "websockets" not in poetry_runtime
     assert "jsonschema" not in poetry_runtime
+    assert "mcp" not in poetry_runtime
     assert any("websockets" in d for d in ttic)
     assert any("jsonschema" in d for d in ttic)
+    assert any("mcp==2.2.0" in d for d in mcp)
     assert "websockets" in dev
     assert "jsonschema" in dev
-    assert poetry_runtime.get("mcp") == "==2.2.0"
 
 
 def test_wheel_build_contains_py_typed_and_metadata() -> None:

@@ -19,7 +19,7 @@
     },
     {
       "path": "src/taketurn/instrument/providers/mcp.py",
-      "sha256": "f4b3cef81c6e824041dac4b409247ab621aa6c8b885f961ffc143d363da12650"
+      "sha256": "7ec667c774a6bd8627ee35f70aa93e75b78566ac7cfc3f211a2020b18a03aeed"
     },
     {
       "path": "src/taketurn/instrument/providers/ttic.py",

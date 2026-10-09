@@ -224,6 +224,8 @@ def test_doc_11_adr_013_boundary_clean():
         "resource_ledger.py",
         "session_registry.py",
         "session_target.py",
+        "packaging.py",
+        "release_integrity.py",
     }
     src = SRC_DIR
     # Act
