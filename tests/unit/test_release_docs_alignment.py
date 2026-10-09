@@ -1,5 +1,8 @@
 """Task 7 release-docs alignment: CHANGELOG, LICENSE, PlatformVerdict table."""
 
+# CHANGELOG:
+# - Phase 10 Sprint 4 remediation: verdict table row-count expectation 8→9.
+
 from __future__ import annotations
 
 import re
