@@ -16,6 +16,7 @@ TRACKED_RULES = (
     "silent-pass",
     "concrete-provider-import",
     "private-ledger",
+    "eager-mcp-import",
 )
 
 
@@ -294,6 +295,58 @@ def check_private_ledger(
     return violations
 
 
+def _is_mcp_module(name: str | None) -> bool:
+    return name is not None and (name == "mcp" or name.startswith("mcp."))
+
+
+def check_eager_mcp_import(
+    tree: ast.AST, rel_path: str, source_lines: list[str]
+) -> list[PolicyViolation]:
+    """Scan an AST for eager module-level imports of mcp or subpackages.
+
+    Args:
+        tree: Parsed AST of the Python module.
+        rel_path: Slash-separated workspace-relative path of the source file.
+        source_lines: Full source lines of the module for error context.
+
+    Returns:
+        list[PolicyViolation]: Detected eager-mcp-import policy violations.
+    """
+    violations: list[PolicyViolation] = []
+
+    def _check_import_node(node: ast.Import | ast.ImportFrom) -> None:
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                if _is_mcp_module(alias.name):
+                    violations.append(
+                        PolicyViolation(
+                            rule="eager-mcp-import",
+                            path=rel_path,
+                            line=node.lineno,
+                            snippet=_line_snippet(source_lines, node.lineno),
+                        )
+                    )
+        elif _is_mcp_module(node.module):
+            violations.append(
+                PolicyViolation(
+                    rule="eager-mcp-import",
+                    path=rel_path,
+                    line=node.lineno,
+                    snippet=_line_snippet(source_lines, node.lineno),
+                )
+            )
+
+    body: list[ast.stmt] = getattr(tree, "body", [])
+    for node in body:
+        if isinstance(node, (ast.Import, ast.ImportFrom)):
+            _check_import_node(node)
+        elif isinstance(node, ast.ClassDef):
+            for class_stmt in node.body:
+                if isinstance(class_stmt, (ast.Import, ast.ImportFrom)):
+                    _check_import_node(class_stmt)
+    return violations
+
+
 def _find_repo_root(start: Path) -> Path:
     current = start.resolve()
     for candidate in [current, *current.parents]:
@@ -342,6 +395,7 @@ def run_structural_policy_scan(
             all_violations.extend(check_silent_pass(parsed, rel_path, lines))
             all_violations.extend(check_concrete_provider_import(parsed, rel_path, lines))
             all_violations.extend(check_private_ledger(parsed, rel_path, lines))
+            all_violations.extend(check_eager_mcp_import(parsed, rel_path, lines))
     all_violations.sort(key=lambda v: (v.path, v.line, v.rule))
     return all_violations
 
@@ -403,6 +457,9 @@ SNIPPET_CLEAN_EXCEPT_LOG = (
 )
 SNIPPET_CLEAN_INJECTED_PROVIDER = "provider = self._providers[kind](binding_request)\n"
 SNIPPET_CLEAN_GET_LEDGER = "ledger = registry.get_ledger(session_id)\n"
+SNIPPET_EAGER_MCP_IMPORT = "from mcp.shared.exceptions import MCPError\n"
+SNIPPET_LAZY_MCP_IMPORT = "def _connect():\n    import mcp\n    return mcp\n"
+SNIPPET_OTHER_MODULE_EAGER_MCP = "import mcp\n"
 
 
 def _parse(source: str) -> tuple[ast.AST, list[str]]:

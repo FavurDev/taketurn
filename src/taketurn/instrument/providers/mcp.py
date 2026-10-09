@@ -47,8 +47,6 @@ from taketurn.instrument.models import (
 )
 from taketurn.instrument.providers.base import InstrumentProvider
 
-from mcp.shared.exceptions import MCPError
-
 REQUIRED_REVISION = "2026-07-28"
 _FALLBACK_SDK_VERSION = "2.2.0"
 _REAP_TIMEOUT_S = 2.0
@@ -249,6 +247,45 @@ class McpProvider(InstrumentProvider):
         self._lock = asyncio.Lock()
         self._owns_process = False
         self._server_capabilities: frozenset[str] = frozenset()
+        self._mcp_error_type: type[BaseException] | None = None
+
+    def _verify_mcp_available(self) -> None:
+        """Verify the MCP SDK is importable; raise TT-130 otherwise.
+
+        Raises:
+            InstrumentUnavailableError: TT-130 if mcp cannot be imported,
+                containing guidance 'pip install "taketurn[mcp]"'.
+        """
+        try:
+            import mcp  # noqa: F401
+            import mcp.shared.exceptions  # noqa: F401
+        except ImportError as exc:
+            # Function-local import: resolves through sys.modules at call time so the
+            # raised class matches the caller's binding even after sys.modules
+            # purge/restore cycles (masked-import tests) orphan duplicate modules.
+            from taketurn.errors import InstrumentUnavailableError as _UnavailableError
+
+            raise _UnavailableError(
+                session_id="",
+                kind="mcp",
+                endpoint=str(self.endpoint),
+                reason="MCP SDK is not installed. To use the MCP instrument provider, "
+                'install with: pip install "taketurn[mcp]"',
+            ) from exc
+
+    def _get_mcp_error_type(self) -> type[BaseException]:
+        """Resolve MCPError dynamically without module-level caching.
+
+        Raises:
+            InstrumentUnavailableError: If the mcp package is not installed.
+        """
+        if self._mcp_error_type is not None:
+            return self._mcp_error_type
+        self._verify_mcp_available()
+        from mcp.shared.exceptions import MCPError
+
+        self._mcp_error_type = MCPError
+        return MCPError
 
     def _extract_capabilities(
         self, session: Any, discover_result: Any, init_result: Any
@@ -940,6 +977,13 @@ class McpProvider(InstrumentProvider):
             CapabilityNotAdvertisedError: Resource capability refused (TT-139).
             PayloadTooLargeError: Resource payload exceeded the limit (TT-136).
         """
+        self._verify_mcp_available()
+        # Lazily resolved SDK error type (kept under an SDK-evocative local name).
+        _McpError = self._get_mcp_error_type()
+        # Call-time error resolution (see _verify_mcp_available): matches the caller's
+        # binding even after sys.modules purge/restore cycles orphan duplicate modules.
+        from taketurn.errors import ToolCallFailedError as _CallFailedError
+
         session = self._require_session("read_resource")
         self._check_capability("resources", "read_resource")
         try:
@@ -951,7 +995,7 @@ class McpProvider(InstrumentProvider):
             ) from err
         except TakeTurnError:
             raise
-        except MCPError as err:
+        except _McpError as err:
             inner = getattr(err, "error", None)
             code = getattr(inner, "code", getattr(err, "code", None))
             raw_msg = getattr(inner, "message", getattr(err, "message", str(err)))
@@ -959,7 +1003,7 @@ class McpProvider(InstrumentProvider):
             lowered = server_msg.lower()
             if code in (-32601, -32602) or "not found" in lowered or "unknown" in lowered:
                 content = f"Unknown resource URI: {uri} ({server_msg})"
-                raise ToolCallFailedError(tool_name=uri, content=content, is_error=True) from err
+                raise _CallFailedError(tool_name=uri, content=content, is_error=True) from err
             if code in (-32700, -32600) or "parse error" in lowered or "invalid request" in lowered:
                 raise ProtocolViolationError(
                     operation="read_resource",
@@ -983,7 +1027,7 @@ class McpProvider(InstrumentProvider):
         except Exception as err:
             msg = str(err).lower()
             if "unknown" in msg and "resource" in msg:
-                raise ToolCallFailedError(
+                raise _CallFailedError(
                     tool_name=uri, content=f"Unknown resource URI: {uri}", is_error=True
                 ) from err
             raise InstrumentUnavailableError(
@@ -1003,7 +1047,7 @@ class McpProvider(InstrumentProvider):
             else:
                 contents = getattr(result, "contents", []) or []
             if not contents:
-                raise ToolCallFailedError(
+                raise _CallFailedError(
                     tool_name=uri, content=f"Resource contains no contents: {uri}", is_error=True
                 )
             text_found: str | None = None
@@ -1038,7 +1082,7 @@ class McpProvider(InstrumentProvider):
                     capability="resource_blob", provider="mcp", operation="read_resource"
                 )
             return ResourceContent(uri=uri, text=text_found or "", mime_type=mime_found)
-        except (ToolCallFailedError, CapabilityNotAdvertisedError):
+        except (_CallFailedError, CapabilityNotAdvertisedError):
             raise
         except TakeTurnError as err:
             raise InstrumentUnavailableError(
