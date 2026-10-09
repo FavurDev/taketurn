@@ -32,7 +32,7 @@ Sequences (`docs/sequence.md`) record ordered physical inputs, observations, and
 
 Requires Python >= 3.13 (see `pyproject.toml`). Use Poetry (or standard pip in a venv).
 
-Current version: 0.0.1.
+Current version: 0.0.1 (following [Semantic Versioning](https://semver.org/spec/v2.0.0.html); see [CHANGELOG.md](CHANGELOG.md)).
 
 TakeTurn is currently in pre-release development and is not yet published to the public PyPI
 registry. Install from local source or from locally built wheel artifacts.
@@ -72,6 +72,16 @@ Declared dependencies (from `pyproject.toml`):
 - `mcp == 2.2.0` (optional extra `mcp`): official Model Context Protocol SDK.
 - `websockets >= 13.0, < 14.0` (optional extra `ttic`): TTIC loopback listener and client transport.
 - `jsonschema >= 4.23, < 5.0` (optional extra `ttic`): protocol v1 schema conformance.
+
+### Rollout, Rollback & Yank Recovery
+
+TakeTurn follows Semantic Versioning. In the event of a critical packaging or runtime defect in a published release, the affected version will be yanked from PyPI in accordance with PEP 592. Yanked versions remain downloadable for pinned dependencies but are excluded from installer resolution.
+
+To roll back or pin to a known-working prior version:
+
+```bash
+pip install taketurn==<prior_version>
+```
 
 ## Quickstart
 

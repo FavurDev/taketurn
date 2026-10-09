@@ -20,7 +20,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Window input runtime via `tt.window`: discovery, attach, focus, and physical input injection.
 - Window observation runtime via `tt.observe`: screenshots, cropped regions, and grid mapping.
 - MCP instrumentation provider via `tt.instrument` (optional extra `taketurn[mcp]`).
-- TTIC instrumentation provider via `tt.instrument` with session-bound endpoints.
+- TTIC instrumentation provider via `tt.instrument` with session-bound endpoints (optional extra `taketurn[ttic]`).
+- Optional bundled extra `taketurn[all]` providing both MCP and TTIC capabilities.
 - Typed interaction recording and ordered execution via `tt.runs`.
 - Run package v1 persist, load, and list via `tt.runs`.
 - Deterministic replay with run comparison via `tt.runs`.
@@ -54,7 +55,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Window input runtime via `tt.window`: discovery, attach, focus, and physical input injection.
 - Window observation runtime via `tt.observe`: screenshots, cropped regions, and grid mapping.
 - MCP instrumentation provider via `tt.instrument` (optional extra `taketurn[mcp]`).
-- TTIC instrumentation provider via `tt.instrument` with session-bound endpoints.
+- TTIC instrumentation provider via `tt.instrument` with session-bound endpoints (optional extra `taketurn[ttic]`).
+- Optional bundled extra `taketurn[all]` providing both MCP and TTIC capabilities.
 - Typed interaction recording and ordered execution via `tt.runs`.
 - Run package v1 persist, load, and list via `tt.runs`.
 - Deterministic replay with run comparison via `tt.runs`.

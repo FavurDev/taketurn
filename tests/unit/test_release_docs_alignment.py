@@ -88,7 +88,7 @@ def test_verdict_table_honest_and_complete() -> None:
     lines = [ln for ln in path.read_text(encoding="utf-8").splitlines() if ln.startswith("|")]
     rows = [ln for ln in lines[2:] if "ENVIRONMENT_LIMITED" in ln or "PASS" in ln or "FAIL" in ln]
     # Assert
-    assert len(rows) == 8, f"expected 8 verdict rows, got {len(rows)}"
+    assert len(rows) == 9, f"expected 9 verdict rows, got {len(rows)}"
     for row in rows:
         cells = [c.strip() for c in row.strip().strip("|").split("|")]
         assert len(cells) == 7, f"row must have 7 cells: {row}"
