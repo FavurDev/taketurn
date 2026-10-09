@@ -2,41 +2,40 @@
 
 Programmatic interaction, observation, instrumentation, and regression testing for running GUI applications.
 
-Python 3.13 | Poetry | MIT License | Windows & Linux
+Python 3.13 | Poetry | MIT License | Windows 10/11 verified; Linux X11 ENVIRONMENT_LIMITED (see Platform Support)
 
 ## What is TakeTurn?
 
-TakeTurn is a standalone Python 3.13 library that interacts with, observes, instruments, records, and regression-tests running desktop applications.
+TakeTurn is a standalone Python 3.13 library that interacts with, observes, instruments, records, and regression-tests running desktop applications through one synchronous facade (`TakeTurn` in `src/taketurn/__init__.py`).
 
-- Operates as a reliable external controller without requiring modification or instrumentation of black-box target applications.
+- Operates as an external controller without requiring modification or instrumentation of black-box target applications.
 - Uses OS-native window discovery, targeted keyboard and mouse input injection, and client-area visual capture.
 - Bridges physical GUI automation with semantic inspection: supports real Model Context Protocol (MCP) clients and lightweight WebSocket-based TakeTurn Instrumentation Contract (TTIC) endpoints.
-- Solves core testing challenges: deterministic timing independent of caller latency, multi-session concurrency, Playwright-inspired execution evidence (screenshots, frame sequences, timeline manifests), and promotion of live sessions into pytest regression suites.
+- Records deterministic interaction sequences with explicit timing, executes them under lock, persists run evidence, and promotes live sessions into pytest regression suites.
+
+See [Scope](docs/scope.md) for what TakeTurn does and [Non-goals](docs/non-goals.md) for what it explicitly does not do.
 
 ## Key Capabilities
 
-- Safe Window Discovery & Ownership: locate windows by title substring, process name, or PID; enforce explicit window ownership before dispatching input.
-- Physical Input Injection: key press/down/up, typed text, hotkey chords, click, drag, scroll, and held-input tracking with automatic cleanup on session close.
-- Client-Area Observation: capture window-focused PNG screenshots, cropped observation regions, and grid-cell coordinate mapping without capturing background clutter.
-- Dual Instrumentation:
-  - Real MCP client supporting official Model Context Protocol 2026-07-28 transports (stdio, Streamable HTTP).
-  - TTIC: lightweight JSON-RPC 2.0 WebSocket protocol with multi-language targets (C#, C++, Python, TS/JS, Java, Go, Rust).
-- Deterministic Interaction Sequences: record ordered physical inputs, observations, and semantic calls with explicit `before_ms`/`after_ms` timing, executed locally under lock.
-- Rich Execution Evidence: produces structured run directories containing manifest.json, timeline.json, step outcomes, diagnostics, and timestamped PNG frames.
-- Concurrency & Session Isolation: multi-session registry managing independent session lifecycles, target locks, and cancellation scopes without global mutable state.
+The six facade namespaces on `TakeTurn`:
+
+- `tt.sessions`: create, inspect, dispatch, and close sessions (`docs/sessions.md`). Closing a session never terminates the target process.
+- `tt.window`: discover, attach, focus, and send input — key press/down/up, typed text, hotkey chords, click, drag, scroll (`docs/window.md`).
+- `tt.observe`: window-focused PNG screenshots, cropped observation regions, and grid-cell coordinate mapping (`docs/observe.md`).
+- `tt.runs`: list, load, replay, and compare persisted run packages (`docs/runs.md`).
+- `tt.instrument`: bind MCP and TTIC providers and call tools through a normalized surface (`docs/instrument.md`).
+- `tt.regression`: generate pytest regression modules from recorded runs.
+
+Sequences (`docs/sequence.md`) record ordered physical inputs, observations, and semantic calls with explicit `before_ms`/`after_ms` timing, executed locally under lock with structured run evidence (manifest.json, timeline.json, step outcomes, diagnostics, timestamped PNG frames).
 
 ## Installation
 
 Requires Python >= 3.13 (see `pyproject.toml`). Use Poetry (or standard pip in a venv).
 
-Current version: 0.0.1. See [CHANGELOG.md](CHANGELOG.md) for release notes.
+Current version: 0.0.1.
 
 TakeTurn is currently in pre-release development and is not yet published to the public PyPI
 registry. Install from local source or from locally built wheel artifacts.
-
-TakeTurn adheres to Semantic Versioning 2.0.0 (SemVer). Breaking changes before
-1.0.0 increment the MINOR version; patch releases increment PATCH with zero
-breaking changes.
 
 Base library (core window control, observation, sequences, MCP client):
 
@@ -58,72 +57,77 @@ With optional TTIC WebSocket and schema validation dependencies:
 poetry install --extras ttic
 ```
 
-### Rollout, Rollback & Yank Recovery
-
-Pre-release distributions are published to TestPyPI before any general release.
-If a published release has critical flaws, maintainers yank the release on the
-package index per PEP 592. Package managers (pip, Poetry) will not select yanked
-versions unless specifically pinned.
-
-Rollback runbook: if an installed version is yanked or defective, pin to the
-previous known-good release:
+Once published, the install commands for the base package and optional extras are:
 
 ```bash
-pip install taketurn==<prior_version>
+pip install taketurn
+pip install "taketurn[mcp]"
+pip install "taketurn[ttic]"
+pip install "taketurn[all]"
 ```
-
-Or revert the version constraint in `pyproject.toml` and re-lock dependencies
-(`poetry lock` followed by `poetry install`).
 
 Declared dependencies (from `pyproject.toml`):
 
 - `loguru`: project logging seam.
-- `mcp == 2.2.0`: official Model Context Protocol SDK.
+- `mcp == 2.2.0` (optional extra `mcp`): official Model Context Protocol SDK.
 - `websockets >= 13.0, < 14.0` (optional extra `ttic`): TTIC loopback listener and client transport.
 - `jsonschema >= 4.23, < 5.0` (optional extra `ttic`): protocol v1 schema conformance.
 
 ## Quickstart
 
-Self-contained, copy-pasteable example using only public facade APIs from `src/taketurn/__init__.py`:
+Self-contained, copy-pasteable example using only public facade APIs from `src/taketurn/__init__.py`.
+It attaches by explicit coordinates, sends input, captures an observation, records and runs a
+sequence, then closes the session. Against a scripted adapter it runs with no desktop.
 
 ```python
 from taketurn import TakeTurn
 
-# 1. Initialize TakeTurn composition root with isolated storage directory
+# taketurn quick-start: discover, attach, send input, capture an
+# observation, run a recorded sequence, then close.
 tt = TakeTurn(storage_root="./storage")
 
 try:
-    # 2. Discover visible application windows by title substring
-    windows = tt.window.find_windows(title_contains="Calculator")
-    if not windows:
-        print("No matching window found; please open a target application.")
-    else:
-        # 3. Attach a safe session to the discovered window (short path also works)
-        session_id = tt.window.attach(title_contains="Calculator")
-        print(f"Attached session: {session_id}")
+    session_id = tt.window.attach(title_contains="TestApp")
 
-        # 4. Bring window to foreground and dispatch physical inputs
-        tt.window.focus(session_id)
-        tt.window.type(session_id, "42")
-        tt.window.click(session_id, at={"x": 50, "y": 50})
+    tt.window.focus(session_id)
+    tt.window.type(session_id, "42")
+    tt.window.click(session_id, at={"x": 50, "y": 50})
 
-        # 5. Capture a window-focused visual observation
-        observation = tt.observe.capture(session_id, label="post_input")
-        print(f"Captured observation {observation.observation_id}: "
-              f"{observation.client_bounds.width}x{observation.client_bounds.height}")
+    observation = tt.observe.capture(session_id, label="post_input")
+    print(f"Captured observation {observation.observation_id}: "
+          f"{observation.client_bounds.width}x{observation.client_bounds.height}")
 
-        # 6. Close the session cleanly, releasing any held keys/buttons
-        report = tt.sessions.close(session_id)
-        print(f"Session closed: {report.session_id} (already_closed={report.already_closed})")
+    builder = tt.interact(session_id)
+    builder.window.type_text("42")
+    builder.window.click(at={"x": 50, "y": 50})
+    builder.observe.screenshot(label="post_input")
+    builder.wait(10)
+    interaction = builder.run()
+    result = tt.execute(interaction)
+    print(f"Sequence status={result.status} failing_operation_id={result.failing_operation_id}")
+
+    report = tt.sessions.close(session_id)
+    print(f"Session closed: {report.session_id} (already_closed={report.already_closed})")
 finally:
-    # 7. Stop background runtime loop thread
     tt.shutdown()
 ```
 
 Key idioms:
 
 - Always shut down the runtime loop (wrap in try/finally with `tt.shutdown()`).
-- `storage_root` owns session records, connection definitions, and run evidence.
+- `storage_root` owns session records, connection definitions, and run evidence; an invalid root raises `TT-070`.
+- A selector that matches nothing raises `TT-010`; input outside the safe client bounds raises `TT-013`.
+
+## Platform Support
+
+| Platform | Backend | Verdict |
+|---|---|---|
+| Windows 10/11 | Win32 / GDI client-area capture | Verified on this host |
+| Linux X11 | X11 adapter | ENVIRONMENT_LIMITED — pending remote CI evidence; no PASS verdict claimed without a remote CI run URL |
+| Linux Wayland | Wayland | Limited — compositor restrictions apply; see `docs/platform.md` |
+| macOS | None | Non-goal — no adapter and none planned; see `docs/non-goals.md` |
+
+Full matrix with honest verdicts: [Platform support](docs/platform.md).
 
 ## Running Examples
 
@@ -177,6 +181,10 @@ Pytest marker discipline (matching `pyproject.toml` markers):
 ## Architecture and Documentation Map
 
 - [User guide index](docs/index.md): task-oriented walkthroughs for every facade namespace.
+- [Scope](docs/scope.md): what TakeTurn does.
+- [Non-goals](docs/non-goals.md): what TakeTurn explicitly does not do.
+- [Platform support](docs/platform.md): support matrix with honest verdicts.
+- [Troubleshooting](docs/troubleshooting.md): common failures and recovery hints.
 - [Window control](docs/window.md): discover, attach, focus, and send input.
 - [Observation](docs/observe.md): screenshots, crops, and grid-cell mapping.
 - [Instrumentation usage](docs/instrument.md): attach providers and call tools.
@@ -190,7 +198,7 @@ Pytest marker discipline (matching `pyproject.toml` markers):
 - [TTIC JSON schema](protocol/ttic-v1.schema.json): formal JSON Schema for TTIC v1 frames.
 - [TTIC worked examples](protocol/ttic-v1.examples.json): worked examples of registration, tool calls, and events.
 
-## Error Taxonomy & Diagnostics
+## Error Taxonomy
 
 TakeTurn's typed exception taxonomy is defined in `src/taketurn/errors.py`:
 
@@ -204,6 +212,13 @@ TakeTurn's typed exception taxonomy is defined in `src/taketurn/errors.py`:
   - `TT-110..TT-111`: async runtime concurrency and shutdown errors.
   - `TT-120..TT-127`: interaction sequence errors (queue timeout, step limits, nested capture refusal, execution failure, stale frame refusal).
   - `TT-130..TT-139`: instrumentation errors (protocol unsupported, auth rejected, timeout, tool call failed).
+
+Common codes you will meet first: `TT-010` (no window matches the selector), `TT-011`
+(operation targets a window the session does not own), `TT-013` (input rejected),
+`TT-014` (observation failed), `TT-070` (invalid storage root), `TT-090` (capability
+unavailable on this host), `TT-130` (instrument unavailable, e.g. missing `mcp` extra),
+`TT-131` (non-loopback endpoint rejected by policy), `TT-134` (TTIC authentication
+rejected). See [Troubleshooting](docs/troubleshooting.md) for recovery hints.
 
 ## License
 
