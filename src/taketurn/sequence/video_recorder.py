@@ -1,5 +1,8 @@
 """SequenceVideoRecorder: video capture lifecycle collaborator (Gauntlet 8c1aaf8e D1)."""
 
+# CHANGELOG:
+# - Phase 10 Sprint 2: Structural debt remediation; no public behavior change.
+
 from __future__ import annotations
 
 from typing import Any

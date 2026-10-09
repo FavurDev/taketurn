@@ -11,6 +11,7 @@ through :class:`EvidenceRedactor` before any write.
 
 # CHANGELOG:
 # - Phase 7 Sprint 2 Task 2 (676723d): RunPackageWriter manifest-last persist with EvidenceRedactor redaction.
+# - Phase 10 Sprint 2: Structural debt remediation; no public behavior change.
 
 from __future__ import annotations
 

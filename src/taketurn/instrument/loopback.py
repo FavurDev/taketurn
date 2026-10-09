@@ -1,5 +1,8 @@
 """Production loopback providers and default concrete provider factories (Phase 10 Sprint 2 Task 4)."""
 
+# CHANGELOG:
+# - Phase 10 Sprint 2: Structural debt remediation; no public behavior change.
+
 from __future__ import annotations
 
 from collections.abc import Mapping

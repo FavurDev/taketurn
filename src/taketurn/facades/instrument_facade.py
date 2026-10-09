@@ -5,6 +5,9 @@ MCP verbs (attach_mcp, list_tools, call, list_resources, read, detach)
 and the TTIC verbs (ttic_endpoint, await_ttic, start_ttic_listener).
 """
 
+# CHANGELOG:
+# - Phase 10 Sprint 2: Structural debt remediation; no public behavior change.
+
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any, cast

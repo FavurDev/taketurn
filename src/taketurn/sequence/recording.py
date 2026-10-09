@@ -7,6 +7,7 @@ optional via the VideoBackend Protocol with an honest NullVideoBackend.
 # CHANGELOG:
 # - Phase 6 Sprint 3 Task 2: Created VideoAvailability, VideoBackend,
 #   NullVideoBackend, and FrameRecorder with index.json generation.
+# - Phase 10 Sprint 2: Structural debt remediation; no public behavior change.
 
 from __future__ import annotations
 
