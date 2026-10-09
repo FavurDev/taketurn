@@ -1,0 +1,74 @@
+{
+  "schema": "taketurn.phase10.release-proof/1",
+  "timestamp": "2026-10-09T21:07:34.118539Z",
+  "exit_code": 0,
+  "verdicts": {
+    "integrity.agree": "PASS",
+    "wheel.provides_extra": "PASS",
+    "optional_extra_probe.message_has_install_hint": "PASS",
+    "workflow.replay_equivalent": "PASS",
+    "publish.publish-testpypi": "ENVIRONMENT_LIMITED",
+    "publish.github-release": "ENVIRONMENT_LIMITED",
+    "publish.post-publish-smoke": "ENVIRONMENT_LIMITED",
+    "publish.tag-push": "ENVIRONMENT_LIMITED"
+  },
+  "integrity": {
+    "agree": true,
+    "version": "0.0.1",
+    "tag": null,
+    "mismatches": []
+  },
+  "wheel": {
+    "provides_extra": [
+      "all",
+      "mcp",
+      "ttic"
+    ],
+    "required_extras": [
+      "all",
+      "mcp",
+      "ttic"
+    ],
+    "has_required_extras": true
+  },
+  "optional_extra_probe": {
+    "message_has_install_hint": true,
+    "sample_hint": "Install with: poetry install -E mcp (or pip install 'taketurn[mcp]')"
+  },
+  "workflow": {
+    "run_id": "run_b48f163482f72f3d",
+    "replay_equivalent": true,
+    "steps_executed": 1,
+    "comparison_summary": "deterministic match"
+  },
+  "environment_limited": [
+    {
+      "stage": "publish.publish-testpypi",
+      "status": "ENVIRONMENT_LIMITED",
+      "reason": "Operator publish gate blocked per C-3 concern 642e03f9; manual token and tag release required",
+      "concern_id": "642e03f9",
+      "operator_blocked": true
+    },
+    {
+      "stage": "publish.github-release",
+      "status": "ENVIRONMENT_LIMITED",
+      "reason": "Operator publish gate blocked per C-3 concern 642e03f9; manual token and tag release required",
+      "concern_id": "642e03f9",
+      "operator_blocked": true
+    },
+    {
+      "stage": "publish.post-publish-smoke",
+      "status": "ENVIRONMENT_LIMITED",
+      "reason": "Operator publish gate blocked per C-3 concern 642e03f9; manual token and tag release required",
+      "concern_id": "642e03f9",
+      "operator_blocked": true
+    },
+    {
+      "stage": "publish.tag-push",
+      "status": "ENVIRONMENT_LIMITED",
+      "reason": "Operator publish gate blocked per C-3 concern 642e03f9; manual token and tag release required",
+      "concern_id": "642e03f9",
+      "operator_blocked": true
+    }
+  ]
+}

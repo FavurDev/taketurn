@@ -1,0 +1,11 @@
+=== TAKETURN PHASE 10 RELEASE PROOF TRANSCRIPT ===
+--------------------------------------------------------------------------------
+[ PASS ] integrity.agree - All version declarations agree: 0.0.1
+[ PASS ] wheel.provides_extra - Provides-Extra superset satisfied: ['all', 'mcp', 'ttic']
+[ PASS ] optional_extra_probe.message_has_install_hint - Optional extra probe message provides actionable installation hint
+[ PASS ] workflow.replay_equivalent - Headless workflow executed and replay proved equivalent for run run_b48f163482f72f3d
+[ ENVIRONMENT_LIMITED ] publish.publish-testpypi - Operator publish gate blocked per C-3 concern 642e03f9; manual token and tag release required
+[ ENVIRONMENT_LIMITED ] publish.github-release - Operator publish gate blocked per C-3 concern 642e03f9; manual token and tag release required
+[ ENVIRONMENT_LIMITED ] publish.post-publish-smoke - Operator publish gate blocked per C-3 concern 642e03f9; manual token and tag release required
+[ ENVIRONMENT_LIMITED ] publish.tag-push - Operator publish gate blocked per C-3 concern 642e03f9; manual token and tag release required
+--------------------------------------------------------------------------------
