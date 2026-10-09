@@ -171,3 +171,39 @@ def test_storage_manager_failure_attaches_tt126_cleanup_issue() -> None:
     assert record.result.cleanup_issues[0].stage == "evidence"
     assert record.result.cleanup_issues[0].code == "TT-126"
     assert EvidenceRedactor is not None
+
+
+def test_cleanup_suppressed_observations_inner_skip_warning() -> None:
+    # Arrange
+    import taketurn._logging as logging_seam
+
+    storage_mock = Mock(spec=StorageManager)
+    fake_entry = Mock()
+    fake_entry.is_file.return_value = True
+    resolved_entry = Mock()
+    resolved_entry.relative_to.side_effect = ValueError("path escapes root")
+    fake_entry.resolve.return_value = resolved_entry
+    fake_dir = Mock()
+    fake_dir.exists.return_value = True
+    fake_dir.is_dir.return_value = True
+    fake_dir.iterdir.return_value = [fake_entry]
+    storage_mock.resolve.return_value = fake_dir
+    storage_mock.list_json.return_value = []
+    writer = EvidenceWriter(storage_mock)
+    captured: list = []
+
+    def _append(message) -> None:  # type: ignore[no-untyped-def]
+        captured.append(message.record)
+
+    sink_id = logging_seam.add_sink(_append)
+    try:
+        # Act
+        writer._cleanup_suppressed_observations(run_id="run_test_skip")
+    finally:
+        logging_seam.remove_sink(sink_id)
+    # Assert
+    messages = [str(record["message"]) for record in captured]
+    assert any(
+        "Cleanup of observations failed for run run_test_skip: path escapes root" in m
+        for m in messages
+    ), f"Expected inner-skip warning, got: {messages}"

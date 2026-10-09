@@ -376,7 +376,11 @@ class EvidenceWriter:
         }
 
     def _cleanup_suppressed_observations(self, run_id: str) -> None:
-        """Purge suppressed observation artifacts without raising."""
+        """Purge suppressed observation artifacts without raising.
+
+        Args:
+            run_id: Run identifier whose suppressed observations are purged.
+        """
         obs_dir = "runs/" + run_id + "/observations"
         try:
             self._storage.list_json(obs_dir)
@@ -387,11 +391,17 @@ class EvidenceWriter:
                     if entry.is_file():
                         try:
                             rel_path = entry.resolve(strict=False).relative_to(root).as_posix()
-                        except ValueError:
+                        except ValueError as exc:
+                            get_logger().warning(
+                                f"Cleanup of observations failed for run {run_id}: {exc}"
+                            )
                             continue
                         try:
                             self._storage.delete(rel_path)
-                        except Exception:
+                        except Exception as exc:
+                            get_logger().warning(
+                                f"Cleanup of observations failed for run {run_id}: {exc}"
+                            )
                             continue
         except Exception as exc:
             get_logger().warning(f"Cleanup of observations failed for run {run_id}: {exc}")
