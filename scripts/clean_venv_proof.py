@@ -5,6 +5,9 @@ Shape 2 (all): venv + wheel[all] install -> import taketurn, mcp, ttic extras wo
 Prints per-shape exit codes; exits 0 only if both shapes pass.
 """
 
+# CHANGELOG:
+# - Phase 10 Sprint 3 remediation cycle 1 (commit 6755879): ruff-format only, no behavior change.
+
 from __future__ import annotations
 
 import subprocess

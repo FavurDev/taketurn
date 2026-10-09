@@ -6,6 +6,9 @@ honest ENVIRONMENT_LIMITED publish invariant — all via dependency-injected
 fakes with zero child processes.
 """
 
+# CHANGELOG:
+# - Phase 10 Sprint 3 remediation cycle 1 (commit 6755879): ruff-format only, no behavior change.
+
 from __future__ import annotations
 
 import io

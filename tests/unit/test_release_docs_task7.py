@@ -1,5 +1,8 @@
 """Phase 10 Sprint 3 Task 7: release docs (CHANGELOG/LICENSE/verdicts) verification."""
 
+# CHANGELOG:
+# - Phase 10 Sprint 3 remediation cycle 1 (commit 6755879): ruff-format only, no behavior change.
+
 from __future__ import annotations
 
 from pathlib import Path
