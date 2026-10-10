@@ -97,7 +97,7 @@ def pytest_collection_modifyitems(
         items: Collected test items (not reordered).
 
     Raises:
-        pytest.UsageError: If any skip/skipif marker reason is non-conforming.
+        pytest.UsageError: If any skip/skipif/xfail marker reason is non-conforming.
     """
     for item in items:
         for marker in item.iter_markers(name="skip"):
@@ -136,5 +136,24 @@ def pytest_collection_modifyitems(
             except ValueError as err:
                 raise pytest.UsageError(
                     f"Test '{item.nodeid}' has non-conforming skipif reason '{reason_val}'. "
+                    f"Reason: {err}. Must match pattern: {EXPECTED_PATTERN}"
+                ) from err
+        for marker in item.iter_markers(name="xfail"):
+            if "reason" in marker.kwargs:
+                reason_val = marker.kwargs["reason"]
+            elif len(marker.args) >= 1:
+                reason_val = marker.args[0]
+            else:
+                reason_val = None
+            if reason_val is None:
+                raise pytest.UsageError(
+                    f"Test '{item.nodeid}' has xfail marker without a reason. "
+                    f"Must match pattern: {EXPECTED_PATTERN}"
+                )
+            try:
+                validate_skip_reason(reason_val)
+            except ValueError as err:
+                raise pytest.UsageError(
+                    f"Test '{item.nodeid}' has non-conforming xfail reason '{reason_val}'. "
                     f"Reason: {err}. Must match pattern: {EXPECTED_PATTERN}"
                 ) from err

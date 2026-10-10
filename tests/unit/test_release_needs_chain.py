@@ -90,3 +90,36 @@ def test_needs_chain_absent_is_environment_limited() -> None:
     checker = ReleaseIntegrityCheck(repo_root=_REPO_ROOT)
     verdict = checker.check_needs_chain(chain=None)
     assert verdict.status == CheckStatus.ENVIRONMENT_LIMITED
+
+
+def test_release_single_needs_gated_chain_py313() -> None:
+    # Arrange
+    jobs = _load_release_jobs()
+    content = _RELEASE_WORKFLOW.read_text(encoding="utf-8")
+    # Act & Assert: single chain build->integrity-check->tag->publish on py3.13
+    assert set(["build", "integrity-check", "tag"]) <= set(jobs)
+    assert '"3.13"' in content or "'3.13'" in content, "release chain must run Python 3.13"
+
+
+def test_release_chain_has_sha256_and_attestations() -> None:
+    # Arrange
+    content = _RELEASE_WORKFLOW.read_text(encoding="utf-8")
+    # Act & Assert
+    assert "SHA256SUMS" in content, "chain must compute SHA256SUMS"
+    assert "attest-build-provenance" in content, "chain must include PEP 740 attestations"
+    assert "check-wheel-contents" in content, "chain must run check-wheel-contents"
+
+
+def test_release_testpypi_skip_existing_false() -> None:
+    # Arrange
+    content = _RELEASE_WORKFLOW.read_text(encoding="utf-8")
+    # Act & Assert
+    assert "skip-existing: false" in content, "TestPyPI must use skip-existing: false"
+
+
+def test_build_system_pins_poetry_core_exact() -> None:
+    # Arrange
+    text = (_REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    # Act & Assert: AC-3 exact pin e.g. poetry-core==2.1.3
+    assert "poetry-core==" in text, "build-system must pin poetry-core to an exact version"
+    assert "poetry-core>=" not in text, "unpinned poetry-core>= drift must go"

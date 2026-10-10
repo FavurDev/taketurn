@@ -133,6 +133,64 @@ def test_window_ownership_and_target_contract_documented() -> None:
         assert method in joined, f"SessionTarget method {method} not documented"
 
 
+def test_index_one_hop_completeness() -> None:
+    # Arrange
+    text = _read_doc("index.md")
+    # Act & Assert: AC-12 one-hop links to 7 API + 7 guide pages
+    for page in (
+        "window.md",
+        "observe.md",
+        "instrument.md",
+        "sequence.md",
+        "sessions.md",
+        "runs.md",
+        "regression.md",
+    ):
+        assert page in text, f"docs/index.md missing API page link: {page}"
+    for page in (
+        "platform.md",
+        "troubleshooting.md",
+        "scope.md",
+        "non-goals.md",
+        "release-conventions.md",
+    ):
+        assert page in text, f"docs/index.md missing guide page link: {page}"
+    assert "ttic" in text.lower(), "docs/index.md missing TTIC authoring guide link"
+
+
+def test_window_docs_cover_all_13_facade_methods() -> None:
+    # Arrange
+    text = _read_doc("window.md")
+    # Act & Assert: AC-13 all 13 WindowFacade methods documented
+    for method in (
+        "attach",
+        "find_windows",
+        "attach_window",
+        "bind",
+        "bounds",
+        "focus",
+        "key",
+        "type",
+        "hotkey",
+        "click",
+        "drag",
+        "scroll",
+        "close",
+    ):
+        assert method in text, f"docs/window.md missing WindowFacade method: {method}"
+
+
+def test_sessions_docs_current_api_no_deferrals() -> None:
+    # Arrange
+    text = _read_doc("sessions.md")
+    # Act & Assert: AC-14 current API, no stale deferrals
+    for symbol in ("create", "get_record", "get_summary", "dispatch", "close", "list"):
+        assert symbol in text, f"docs/sessions.md missing session API: {symbol}"
+    assert (
+        "Phase 2" not in text and "Phase 3" not in text
+    ), "stale Phase 2/3 deferral language must go"
+
+
 def test_regression_module_docstrings_cite_tt_issue_ids() -> None:
     # Arrange
     import ast as _ast

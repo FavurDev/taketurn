@@ -174,6 +174,40 @@ def test_pyproject_config_strict_markers_and_registrations() -> None:
         assert any(str(m).startswith(name + ":") for m in markers), f"marker {name} missing"
 
 
+def test_xfail_marker_reason_validation_rejects_free_form() -> None:
+    # Arrange
+    bad = create_fake_item(
+        "tests/unit/test_x.py::test_bad",
+        [("xfail", ["broken free-form reason"], {})],
+    )
+    # Act & Assert
+    with pytest.raises(pytest.UsageError) as exc_info:
+        pytest_collection_modifyitems(session=None, config=None, items=[bad])  # type: ignore[arg-type]
+    # Assert
+    assert "broken free-form reason" in str(exc_info.value)
+
+
+def test_xfail_marker_reason_validation_accepts_closed_vocab() -> None:
+    # Arrange
+    good = create_fake_item(
+        "tests/unit/test_x.py::test_good",
+        [("xfail", [], {"reason": "ENVIRONMENT_LIMITED:toolchain - toolchain unavailable"})],
+    )
+    items = [good]
+    # Act
+    pytest_collection_modifyitems(session=None, config=None, items=items)  # type: ignore[arg-type]
+    # Assert
+    assert len(items) == 1
+
+
+def test_xfail_marker_missing_reason_rejected() -> None:
+    # Arrange
+    bad = create_fake_item("tests/unit/test_x.py::test_noreason", [("xfail", [], {})])
+    # Act & Assert
+    with pytest.raises(pytest.UsageError):
+        pytest_collection_modifyitems(session=None, config=None, items=[bad])  # type: ignore[arg-type]
+
+
 def test_default_marker_expression_excludes_interactive_and_platform_markers() -> None:
     # Arrange
     expr_str = "not gui and not linux and not interactive and not contract_live"

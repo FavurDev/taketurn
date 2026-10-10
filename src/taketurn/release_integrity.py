@@ -15,6 +15,7 @@ fabricated PASS.
 from __future__ import annotations
 
 import re
+import subprocess
 import tomllib
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
@@ -224,7 +225,7 @@ class ReleaseIntegrityCheck:
         )
 
     def check_tag_validity(self, tag: str | None = None) -> CheckVerdict:
-        """Validate the release tag format.
+        """Validate the release tag format and its tag-to-HEAD mapping.
 
         Args:
             tag: Tag to validate. None or empty string means no tag was
@@ -232,8 +233,10 @@ class ReleaseIntegrityCheck:
 
         Returns:
             CheckVerdict named "tag_validity": ENVIRONMENT_LIMITED when
-            no tag was supplied, PASS for a v-prefixed semver tag, else
-            FAIL (missing v-prefix or non-semver body).
+            no tag was supplied, PASS for a v-prefixed semver tag that
+            resolves to the current HEAD commit, else FAIL (missing
+            v-prefix, non-semver body, unresolvable tag commit,
+            unresolvable HEAD, or tag commit != HEAD commit).
         """
         if tag is None or tag == "":
             return CheckVerdict(
@@ -249,18 +252,53 @@ class ReleaseIntegrityCheck:
                 detail=f"Tag must start with 'v' prefix: received {tag}",
                 evidence={"tag": tag, "valid": "false"},
             )
-        if re.match(_SEMVER_PATTERN, tag):
+        if not re.match(_SEMVER_PATTERN, tag):
             return CheckVerdict(
                 name="tag_validity",
-                status=CheckStatus.PASS,
-                detail="Tag conforms to semver v-prefix format",
-                evidence={"tag": tag, "valid": "true"},
+                status=CheckStatus.FAIL,
+                detail=f"Tag is not valid semver: {tag}",
+                evidence={"tag": tag, "valid": "false"},
+            )
+        tag_proc = subprocess.run(
+            ["git", "rev-parse", tag + "^{commit}"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if tag_proc.returncode != 0:
+            return CheckVerdict(
+                name="tag_validity",
+                status=CheckStatus.FAIL,
+                detail=f"Failed to resolve tag commit via git rev-parse: {tag}",
+                evidence={"tag": tag, "valid": "false"},
+            )
+        head_proc = subprocess.run(
+            ["git", "rev-parse", "HEAD"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if head_proc.returncode != 0:
+            return CheckVerdict(
+                name="tag_validity",
+                status=CheckStatus.FAIL,
+                detail="Failed to resolve HEAD commit via git rev-parse",
+                evidence={"tag": tag, "valid": "false"},
+            )
+        tag_commit = tag_proc.stdout.strip()
+        head_commit = head_proc.stdout.strip()
+        if tag_commit != head_commit:
+            return CheckVerdict(
+                name="tag_validity",
+                status=CheckStatus.FAIL,
+                detail=f"Tag does not point to current HEAD: {tag_commit} != {head_commit}",
+                evidence={"tag": tag, "tag_commit": tag_commit, "head_commit": head_commit},
             )
         return CheckVerdict(
             name="tag_validity",
-            status=CheckStatus.FAIL,
-            detail=f"Tag is not valid semver: {tag}",
-            evidence={"tag": tag, "valid": "false"},
+            status=CheckStatus.PASS,
+            detail=f"Tag conforms to semver and resolves to current HEAD commit {head_commit}",
+            evidence={"tag": tag, "valid": "true", "commit": head_commit},
         )
 
     def check_dist_artifacts(self, require_built: bool = False) -> CheckVerdict:

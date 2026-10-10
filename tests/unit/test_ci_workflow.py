@@ -8,14 +8,13 @@ _REPO_ROOT = Path(__file__).resolve().parents[2]
 
 
 def test_ci_workflow_poetry_pin_and_release_job() -> None:
-    # Arrange
-    path = _REPO_ROOT / ".github" / "workflows" / "ci.yml"
-    # Act
-    content = path.read_text(encoding="utf-8")
-    # Assert
-    assert "poetry==2.1.2" in content, "CI must pin poetry 2.1.2"
-    assert "poetry==1.8.3" not in content, "stale poetry 1.8.3 pin must go"
-    assert "release" in content, "release job must exist"
+    # Arrange: AC-1 single release pipeline lives in release.yml; CI keeps the poetry pin.
+    ci_content = (_REPO_ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+    content = (_REPO_ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
+    # Act & Assert
+    assert "poetry==2.1.2" in ci_content, "CI must pin poetry 2.1.2"
+    assert "poetry==1.8.3" not in ci_content, "stale poetry 1.8.3 pin must go"
+    assert "release" in content, "release pipeline must exist in release.yml"
     assert "v*" in content or "'v*'" in content or '"v*"' in content
     assert "poetry build" in content
     assert "sha256" in content.lower()
@@ -23,8 +22,8 @@ def test_ci_workflow_poetry_pin_and_release_job() -> None:
 
 
 def test_ci_workflow_hardened_release_job() -> None:
-    # Arrange
-    path = _REPO_ROOT / ".github" / "workflows" / "ci.yml"
+    # Arrange: AC-1 hardened release job lives in release.yml (single pipeline).
+    path = _REPO_ROOT / ".github" / "workflows" / "release.yml"
     # Act
     content = path.read_text(encoding="utf-8")
     # Assert
@@ -42,8 +41,8 @@ def test_ci_workflow_hardened_release_job() -> None:
 
 
 def test_ci_release_testpypi_precedes_github_release() -> None:
-    # Arrange
-    path = _REPO_ROOT / ".github" / "workflows" / "ci.yml"
+    # Arrange: AC-1 publish ordering lives in release.yml (single pipeline).
+    path = _REPO_ROOT / ".github" / "workflows" / "release.yml"
     # Act
     content = path.read_text(encoding="utf-8")
     testpypi_idx = content.find("TestPyPI")
@@ -55,8 +54,8 @@ def test_ci_release_testpypi_precedes_github_release() -> None:
 
 
 def test_ci_release_version_tag_guard() -> None:
-    # Arrange
-    path = _REPO_ROOT / ".github" / "workflows" / "ci.yml"
+    # Arrange: AC-1 version tag guard lives in release.yml (single pipeline).
+    path = _REPO_ROOT / ".github" / "workflows" / "release.yml"
     # Act
     content = path.read_text(encoding="utf-8")
     # Assert
@@ -65,8 +64,8 @@ def test_ci_release_version_tag_guard() -> None:
 
 
 def test_ci_release_notes_version_scoped() -> None:
-    # Arrange
-    path = _REPO_ROOT / ".github" / "workflows" / "ci.yml"
+    # Arrange: AC-1 version-scoped notes live in release.yml (single pipeline).
+    path = _REPO_ROOT / ".github" / "workflows" / "release.yml"
     # Act
     content = path.read_text(encoding="utf-8")
     # Assert
@@ -113,7 +112,7 @@ def test_ci_job_runners_and_markers() -> None:
     assert jobs["test-linux-gui"]["runs-on"] == "ubuntu-22.04"
     content = (_REPO_ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
     assert "mypy --strict src" in content
-    assert '"3.11", "3.12"' in content or "'3.11', '3.12'" in content
+    assert '"3.13"' in content or "'3.13'" in content
     assert "xvfb-run -a" in content
     assert '"linux or gui"' in content or "'linux or gui'" in content
     assert "pytest tests/contract" in content
@@ -136,6 +135,29 @@ def test_ci_no_continue_on_error_on_test_jobs() -> None:
         assert (
             jobs[name].get("continue-on-error") is not True
         ), f"{name} must not set continue-on-error"
+
+
+def test_ci_no_duplicate_release_job() -> None:
+    # Arrange & Act
+    jobs = _load_ci_jobs()
+    # Assert: AC-1 duplicate release job removed from ci.yml
+    assert "release" not in jobs, "ci.yml must not contain a duplicate release job"
+
+
+def test_ci_matrix_py313_only() -> None:
+    # Arrange & Act
+    content = (_REPO_ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+    # Assert: AC-7 matrix is 3.13
+    assert '"3.13"' in content or "'3.13'" in content, "CI matrix must include 3.13"
+    assert '"3.11"' not in content and "'3.11'" not in content, "CI matrix must not include 3.11"
+    assert '"3.12"' not in content and "'3.12'" not in content, "CI matrix must not include 3.12"
+
+
+def test_ci_build_runs_check_wheel_contents() -> None:
+    # Arrange & Act
+    content = (_REPO_ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+    # Assert: AC-7 check-wheel-contents on build job
+    assert "check-wheel-contents" in content, "CI build job must run check-wheel-contents"
 
 
 def test_ci_verdicts_ci_job_crosscheck() -> None:

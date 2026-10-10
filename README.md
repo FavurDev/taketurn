@@ -37,7 +37,7 @@ Current version: 0.0.1 (following [Semantic Versioning](https://semver.org/spec/
 TakeTurn is currently in pre-release development and is not yet published to the public PyPI
 registry. Install from local source or from locally built wheel artifacts.
 
-Base library (core window control, observation, sequences, MCP client):
+Base library (core window control, observation, sequences; MCP instrumentation via optional extra taketurn[mcp]):
 
 ```bash
 git clone https://github.com/FavurDev/taketurn.git
@@ -97,7 +97,9 @@ from taketurn import TakeTurn
 tt = TakeTurn(storage_root="./storage")
 
 try:
-    session_id = tt.window.attach(title_contains="TestApp")
+    windows = tt.window.find_windows(title_contains="TestApp")
+    print(f"Discovered {len(windows)} window(s)")
+    session_id = tt.window.attach_window(title_contains="TestApp")
 
     tt.window.focus(session_id)
     tt.window.type(session_id, "42")
@@ -229,6 +231,17 @@ Common codes you will meet first: `TT-010` (no window matches the selector), `TT
 unavailable on this host), `TT-130` (instrument unavailable, e.g. missing `mcp` extra),
 `TT-131` (non-loopback endpoint rejected by policy), `TT-134` (TTIC authentication
 rejected). See [Troubleshooting](docs/troubleshooting.md) for recovery hints.
+
+## See Also
+
+- [User guide index](docs/index.md): task-oriented walkthroughs for every facade namespace.
+- [Window control](docs/window.md): discover, attach, focus, and send input.
+- [Observation](docs/observe.md): screenshots, crops, and grid-cell mapping.
+- [Instrumentation usage](docs/instrument.md): attach providers and call tools.
+- [Sequences](docs/sequence.md): record ordered interactions and run them.
+- [Sessions](docs/sessions.md): create, inspect, dispatch, and close sessions.
+- [Runs and Replay](docs/runs.md): inspect run packages, replay interactions, and compare executions.
+- [Regression](docs/regression.md): generate pytest regression modules from recorded runs.
 
 ## License
 

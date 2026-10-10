@@ -12,6 +12,20 @@ from taketurn.release_integrity import (
 )
 
 
+def _matching_git() -> object:
+    # Arrange helper (blueprint PASS-path rule): fake git rev-parse so the
+    # tag commit and HEAD resolve to the same SHA without touching the real
+    # v0.0.1 tag, which must never be moved.
+    from unittest.mock import patch
+
+    def fake_run(cmd: object, **kwargs: object) -> object:
+        from subprocess import CompletedProcess
+
+        return CompletedProcess(args=cmd, returncode=0, stdout="aaa111\n", stderr="")
+
+    return patch("subprocess.run", side_effect=fake_run)
+
+
 def _write_repo(root: Path, version: str = "0.0.1", changelog_version: str | None = None) -> None:
     # Arrange helper: synthesize a minimal valid repository tree.
     clog = changelog_version if changelog_version is not None else version
@@ -100,8 +114,9 @@ def test_tag_validity_valid_semver(tmp_path: Path) -> None:
     # Arrange
     _write_repo(tmp_path)
     check = ReleaseIntegrityCheck(repo_root=tmp_path)
-    # Act
-    results = [check.check_tag_validity(tag=t) for t in ("v0.0.1", "v1.2.3", "v2.0.0-rc.1")]
+    # Act: tag-vs-HEAD PASS path uses a matching-commit fixture (blueprint rule).
+    with _matching_git():
+        results = [check.check_tag_validity(tag=t) for t in ("v0.0.1", "v1.2.3", "v2.0.0-rc.1")]
     # Assert
     assert all(r.status == CheckStatus.PASS for r in results)
 
@@ -266,10 +281,11 @@ def test_run_all_full_pass_exit_code_0(tmp_path: Path) -> None:
     # Arrange
     _write_repo(tmp_path)
     check = ReleaseIntegrityCheck(repo_root=tmp_path)
-    # Act
-    verdict = check.run_all(
-        tag="v0.0.1", chain=["build", "integrity-check", "tag", "dry-run-publish"]
-    )
+    # Act: tag-vs-HEAD PASS path uses a matching-commit fixture (blueprint rule).
+    with _matching_git():
+        verdict = check.run_all(
+            tag="v0.0.1", chain=["build", "integrity-check", "tag", "dry-run-publish"]
+        )
     # Assert
     assert verdict.status == CheckStatus.PASS
     assert verdict.agree is True
@@ -280,8 +296,9 @@ def test_run_all_mismatch_exit_code_1(tmp_path: Path) -> None:
     # Arrange
     _write_repo(tmp_path)
     check = ReleaseIntegrityCheck(repo_root=tmp_path)
-    # Act
-    verdict = check.run_all(tag="v0.9.9")
+    # Act: git resolves cleanly so the version mismatch alone drives exit 1.
+    with _matching_git():
+        verdict = check.run_all(tag="v0.9.9")
     # Assert
     assert verdict.status == CheckStatus.FAIL
     assert verdict.agree is False
@@ -313,8 +330,74 @@ def test_run_all_unparseable_tag_exit_code_2(tmp_path: Path) -> None:
 def test_check_release_integrity_convenience_function(tmp_path: Path) -> None:
     # Arrange
     _write_repo(tmp_path)
-    # Act
-    verdict = check_release_integrity(repo_root=tmp_path, tag="v0.0.1")
+    # Act: tag-vs-HEAD PASS path uses a matching-commit fixture (blueprint rule).
+    with _matching_git():
+        verdict = check_release_integrity(repo_root=tmp_path, tag="v0.0.1")
     # Assert
     assert verdict.agree is True
     assert verdict.exit_code == 0
+
+
+def test_check_tag_validity_head_mismatch_fails(tmp_path: Path) -> None:
+    # Arrange
+    from unittest.mock import patch
+
+    _write_repo(tmp_path)
+    check = ReleaseIntegrityCheck(repo_root=tmp_path)
+    calls = {"n": 0}
+
+    def fake_run(cmd: object, **kwargs: object) -> object:
+        # Arrange: first call tag commit, second call HEAD commit (differ).
+        from subprocess import CompletedProcess
+
+        calls["n"] += 1
+        out = "aaa111\n" if calls["n"] == 1 else "bbb222\n"
+        return CompletedProcess(args=cmd, returncode=0, stdout=out, stderr="")
+
+    # Act
+    with patch("subprocess.run", side_effect=fake_run):
+        verdict = check.check_tag_validity(tag="v0.0.1")
+    # Assert
+    assert verdict.status == CheckStatus.FAIL
+    assert "HEAD" in verdict.detail
+
+
+def test_check_tag_validity_head_match_passes(tmp_path: Path) -> None:
+    # Arrange
+    from unittest.mock import patch
+
+    _write_repo(tmp_path)
+    check = ReleaseIntegrityCheck(repo_root=tmp_path)
+
+    def fake_run(cmd: object, **kwargs: object) -> object:
+        # Arrange: tag and HEAD resolve to the same SHA.
+        from subprocess import CompletedProcess
+
+        return CompletedProcess(args=cmd, returncode=0, stdout="aaa111\n", stderr="")
+
+    # Act
+    with patch("subprocess.run", side_effect=fake_run):
+        verdict = check.check_tag_validity(tag="v0.0.1")
+    # Assert
+    assert verdict.status == CheckStatus.PASS
+    assert "aaa111" in verdict.detail or "HEAD" in verdict.detail
+
+
+def test_check_tag_validity_git_failure_fails(tmp_path: Path) -> None:
+    # Arrange
+    from unittest.mock import patch
+
+    _write_repo(tmp_path)
+    check = ReleaseIntegrityCheck(repo_root=tmp_path)
+
+    def fake_run(cmd: object, **kwargs: object) -> object:
+        # Arrange: git rev-parse fails.
+        from subprocess import CompletedProcess
+
+        return CompletedProcess(args=cmd, returncode=128, stdout="", stderr="fatal")
+
+    # Act
+    with patch("subprocess.run", side_effect=fake_run):
+        verdict = check.check_tag_validity(tag="v0.0.1")
+    # Assert
+    assert verdict.status == CheckStatus.FAIL

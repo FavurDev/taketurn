@@ -24,6 +24,20 @@ README_PATH = REPO_ROOT / "README.md"
 DOCS_DIR = REPO_ROOT / "docs"
 DIST_DIR = REPO_ROOT / "dist"
 
+
+def test_readme_snippets_use_real_window_facade_methods() -> None:
+    # Arrange
+    text = README_PATH.read_text(encoding="utf-8")
+    # Act: collect python blocks
+    blocks = PYTHON_BLOCK_RE.findall(text)
+    joined = "\n".join(blocks)
+    # Assert: AC-10 snippets use real methods, no window.find
+    assert (
+        "find_windows" in joined or "attach_window" in joined
+    ), "README snippets must use real WindowFacade methods"
+    assert "window.find(" not in joined, "README must not use non-existent window.find"
+
+
 QUICKSTART_MARKER = "taketurn quick-start"
 TT_TOKEN_RE = re.compile(r"\bTT-\d{3}\b")
 PYTHON_BLOCK_RE = re.compile(r"```python(.*?)```", re.DOTALL)

@@ -109,6 +109,10 @@ async def test_lazy_03_mcp_provider_read_resource_raises_tt130_when_uninstalled(
 @pytest.mark.asyncio
 async def test_lazy_04_mcp_provider_read_resource_maps_mcp_error_lazily_when_present() -> None:
     # Arrange
+    import importlib.util
+
+    if importlib.util.find_spec("mcp") is None:
+        pytest.skip("OPTIONAL_EXTRA:mcp - official mcp package not installed in environment")
     from mcp.shared.exceptions import MCPError
 
     from taketurn.instrument.models import StdioEndpoint

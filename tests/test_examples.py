@@ -17,6 +17,23 @@ from pathlib import Path
 import pytest
 
 
+def test_workflow_1_no_phase3_comments_and_real_facade() -> None:
+    # Arrange
+    from pathlib import Path as _P
+
+    text = (
+        _P(__file__).resolve().parents[1] / "examples" / "workflow_1_uninstrumented.py"
+    ).read_text(encoding="utf-8")
+    # Act & Assert: AC-11 no PHASE3 comments, real facade usage
+    assert (
+        "PHASE 3 NOT YET AVAILABLE" not in text
+    ), "example must not contain PHASE 3 deferral comments"
+    assert (
+        "find_windows" in text or "attach_window" in text
+    ), "example must use real WindowFacade surface"
+    assert "ExampleTarget" not in text, "ExampleTarget stub must be replaced with real facade usage"
+
+
 # Legacy helper: 180s bound without TimeoutExpired conversion; prefer
 # _run_script_bounded for new pins (see review note).
 def _run_script(script: Path) -> subprocess.CompletedProcess[str]:

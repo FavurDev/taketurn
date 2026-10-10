@@ -45,6 +45,33 @@ def test_changelog_has_unreleased_and_compare_links() -> None:
     assert "[0.0.1]: https://github.com/FavurDev/taketurn/releases/tag/v0.0.1" in content
 
 
+def test_readme_base_library_mcp_is_optional_extra() -> None:
+    # Arrange & Act
+    content = (_REPO_ROOT / "README.md").read_text(encoding="utf-8")
+    # Assert: AC-4/AC-10 line 40 must not claim MCP in base
+    assert "taketurn[mcp]" in content, "README must identify MCP as optional extra taketurn[mcp]"
+    assert "Base library (core window control, observation, sequences, MCP client)" not in content
+
+
+def test_readme_see_also_links_index_and_api_pages() -> None:
+    # Arrange & Act
+    content = (_REPO_ROOT / "README.md").read_text(encoding="utf-8")
+    # Assert: AC-10 See Also links
+    assert "docs/index.md" in content, "README See Also must link docs/index.md"
+    assert "docs/window.md" in content, "README See Also must link window API page"
+
+
+def test_changelog_and_release_notes_dates_agree() -> None:
+    # Arrange & Act
+    changelog = (_REPO_ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+    notes = (_REPO_ROOT / "docs" / "release-notes" / "v0.0.1.md").read_text(encoding="utf-8")
+    # Assert: AC-4 both agree on 2026-10-05
+    assert "2026-10-05" in changelog
+    assert "2026-10-05" in notes, "release-notes date must agree with CHANGELOG on 2026-10-05"
+    assert "2026-10-06" not in notes, "stale 2026-10-06 date must go"
+    assert "taketurn[all]" in notes, "release-notes must list taketurn[all] extra"
+
+
 def test_readme_has_yank_recovery_and_pre_release_status() -> None:
     # Arrange
     path = _REPO_ROOT / "README.md"

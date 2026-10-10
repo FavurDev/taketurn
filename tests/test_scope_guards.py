@@ -2,6 +2,9 @@
 
 # CHANGELOG:
 # - Phase 7 Sprint 4: added sanctioned-example allowlist entry for examples/workflow_7_replay.py (commit c790302).
+# - Gauntlet 14a66799: added sanctioned-example allowlist entry for
+#   examples/workflow_1_uninstrumented.py (blueprint AC-11 mandates the real
+#   tt.window.find_windows/attach_window facade flow there).
 
 from __future__ import annotations
 
@@ -249,6 +252,12 @@ def test_examples_no_later_phase_namespace() -> None:
         # TTIC loopback reference driving tt.instrument/tt.runs through the public
         # facade (FT-9.3.1); instrument/runs attribute uses there are facade calls.
         if ex_file.name == "workflow_9_ttic_reference.py":
+            continue
+        # Gauntlet 14a66799 AC-11: workflow_1_uninstrumented.py is the sanctioned
+        # uninstrumented-session example driving tt.window/tt.observe through the
+        # public facade (find_windows/attach_window); window/observe attribute
+        # uses there are facade calls, not later-phase implementations.
+        if ex_file.name == "workflow_1_uninstrumented.py":
             continue
         content = ex_file.read_text(encoding="utf-8")
         tree = ast.parse(content, filename=str(ex_file))
