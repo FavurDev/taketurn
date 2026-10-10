@@ -33,12 +33,13 @@ def test_license_file_and_metadata_compliant() -> None:
     assert "Programming Language :: Python :: 3.13" in classifiers
 
 
-def test_wheel_contains_license() -> None:
+def test_wheel_contains_license(tmp_path) -> None:
     # Arrange
-    wheels = sorted((_REPO_ROOT / "dist").glob("taketurn-*.whl"))
-    assert wheels, "wheel must exist in dist/"
+    from tests.packaging.test_packaging_behaviour import build_isolated_wheel
+
+    wheel_path = build_isolated_wheel(target_dir=tmp_path / "isolated_build")
     # Act
-    with zipfile.ZipFile(wheels[-1]) as zf:
+    with zipfile.ZipFile(wheel_path) as zf:
         namelist = zf.namelist()
     # Assert
     assert any(
@@ -124,3 +125,38 @@ def test_metadata_matches_packaging_constants() -> None:
     assert packaging.TTIC_DEP_WEBSOCKETS in extras["ttic"]
     assert packaging.TTIC_DEP_JSONSCHEMA in extras["ttic"]
     assert packaging.BASE_DEP_LOGURU in proj["dependencies"]
+
+
+def test_build_isolated_wheel_under_tmp_path(tmp_path) -> None:
+    # Arrange
+    from tests.packaging.test_packaging_behaviour import build_isolated_wheel
+
+    target_dir = tmp_path / "isolated_build"
+    target_dir.mkdir()
+    # Act
+    wheel_path = build_isolated_wheel(target_dir=target_dir)
+    # Assert
+    import zipfile
+
+    assert str(wheel_path).startswith(str(target_dir)), "wheel must live under tmp_path"
+    with zipfile.ZipFile(wheel_path) as zf:
+        names = zf.namelist()
+    assert any("LICENSE" in n for n in names)
+    assert any(n.endswith("METADATA") for n in names)
+    assert not list((_REPO_ROOT / "dist").glob("*.whl")) or str(wheel_path).startswith(
+        str(target_dir)
+    )
+
+
+def test_packaging_version_single_sourced() -> None:
+    # Arrange
+    import taketurn
+    from taketurn import packaging
+
+    # Act
+    expected = taketurn.get_library_version()
+    # Assert
+    assert packaging.PACKAGE_VERSION == expected
+    src = (_REPO_ROOT / "src" / "taketurn" / "packaging.py").read_text(encoding="utf-8")
+    assert 'PACKAGE_VERSION: str = "0.0.1"' not in src
+    assert "get_library_version" in src

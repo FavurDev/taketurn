@@ -123,3 +123,25 @@ def test_build_system_pins_poetry_core_exact() -> None:
     # Act & Assert: AC-3 exact pin e.g. poetry-core==2.1.3
     assert "poetry-core==" in text, "build-system must pin poetry-core to an exact version"
     assert "poetry-core>=" not in text, "unpinned poetry-core>= drift must go"
+
+
+def test_release_publish_needs_ci_matrix() -> None:
+    # Arrange
+    jobs = _load_release_jobs()
+    # Act
+    needs = jobs["publish"].get("needs", [])
+    if isinstance(needs, str):
+        needs = [needs]
+    # Assert: publish must gate on CI matrix verification
+    assert "dry-run-publish" in needs
+    assert any("ci" in str(n).lower() for n in needs), f"publish needs must include CI: {needs!r}"
+
+
+def test_release_smoke_does_not_swallow_failures() -> None:
+    # Arrange
+    content = _RELEASE_WORKFLOW.read_text(encoding="utf-8")
+    # Act: isolate smoke job section
+    idx = content.find("smoke:")
+    smoke = content[idx:] if idx != -1 else content
+    # Assert
+    assert "|| echo" not in smoke, "smoke pip install must fail the job on install failure"

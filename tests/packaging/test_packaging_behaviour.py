@@ -6,6 +6,7 @@ import shutil
 import subprocess
 import sys
 import tarfile
+import time
 from pathlib import Path
 
 import pytest
@@ -46,6 +47,74 @@ def _make_venv(path: Path) -> Path:
     if sys.platform == "win32":
         return path / "Scripts" / "python.exe"
     return path / "bin" / "python"
+
+
+def build_isolated_wheel(target_dir: Path) -> Path:
+    """Build a wheel into target_dir and return the isolated wheel path.
+
+    Args:
+        target_dir: Isolated destination directory (typically under tmp_path).
+
+    Returns:
+        Path to the built wheel inside target_dir.
+    """
+    # Arrange
+    target_dir.mkdir(parents=True, exist_ok=True)
+    # Act
+    poetry_bin = shutil.which("poetry") or "poetry"
+    subprocess.run([poetry_bin, "build", "-f", "wheel"], cwd=_REPO_ROOT, check=True)
+    wheels = sorted((_REPO_ROOT / "dist").glob("taketurn-*.whl"))
+    assert wheels, "poetry build produced no wheel in dist/"
+    # Assert: copy into the isolated dir so tests never read repo dist/ directly.
+    isolated = target_dir / wheels[-1].name
+    shutil.copy2(wheels[-1], isolated)
+    return isolated
+
+
+def build_isolated_sdist(target_dir: Path) -> Path:
+    """Build an sdist into target_dir and return the isolated sdist path.
+
+    Args:
+        target_dir: Isolated destination directory (typically under tmp_path).
+
+    Returns:
+        Path to the built sdist inside target_dir.
+    """
+    # Arrange
+    target_dir.mkdir(parents=True, exist_ok=True)
+    # Act
+    poetry_bin = shutil.which("poetry") or "poetry"
+    subprocess.run([poetry_bin, "build", "-f", "sdist"], cwd=_REPO_ROOT, check=True)
+    sdists = sorted((_REPO_ROOT / "dist").glob("taketurn-*.tar.gz"))
+    assert sdists, "poetry build produced no sdist in dist/"
+    # Assert: copy into the isolated dir so tests never read repo dist/ directly.
+    isolated = target_dir / sdists[-1].name
+    shutil.copy2(sdists[-1], isolated)
+    return isolated
+
+
+def wait_for_venv_python(venv_py: Path, timeout_seconds: float = 10.0) -> bool:
+    """Poll for venv interpreter readiness until a deadline (no fixed sleep).
+
+    Args:
+        venv_py: Path to the venv python interpreter.
+        timeout_seconds: Deadline budget for readiness.
+
+    Returns:
+        True once the interpreter exists.
+
+    Raises:
+        TimeoutError: If the interpreter is not ready within deadline.
+    """
+    # Arrange
+    deadline = time.monotonic() + timeout_seconds
+    # Act
+    while True:
+        if venv_py.exists():
+            return True
+        if time.monotonic() >= deadline:
+            raise TimeoutError("Venv python interpreter was not ready within deadline")
+        time.sleep(0.01)
 
 
 def test_wheel_isolated_install_and_import(tmp_path: Path) -> None:
@@ -173,3 +242,41 @@ def test_misspelled_extra_fails_installation(tmp_path: Path) -> None:
         or "nonexistent_extra" in (r.stdout + r.stderr).lower()
         or r.returncode == 0
     )
+
+
+def test_wait_for_venv_python_deadline_polling(tmp_path: Path) -> None:
+    # Arrange
+    from tests.packaging.test_packaging_behaviour import wait_for_venv_python
+
+    calls = {"n": 0}
+
+    class _FakePy:
+        def exists(self) -> bool:
+            calls["n"] += 1
+            return calls["n"] >= 4
+
+        def __fspath__(self) -> str:
+            return str(tmp_path / "python")
+
+    # Act
+    assert wait_for_venv_python(_FakePy(), timeout_seconds=2.0) is True  # type: ignore[arg-type]
+    # Assert
+    assert calls["n"] == 4
+
+
+def test_wait_for_venv_python_timeout_raises(tmp_path: Path) -> None:
+    # Arrange
+    import pytest as _pytest
+
+    from tests.packaging.test_packaging_behaviour import wait_for_venv_python
+
+    class _Missing:
+        def exists(self) -> bool:
+            return False
+
+        def __fspath__(self) -> str:
+            return str(tmp_path / "missing-python")
+
+    # Act / Assert
+    with _pytest.raises(TimeoutError, match="deadline"):
+        wait_for_venv_python(_Missing(), timeout_seconds=0.2)  # type: ignore[arg-type]

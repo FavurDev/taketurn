@@ -85,3 +85,26 @@ def test_readme_has_yank_recovery_and_pre_release_status() -> None:
     assert "### Rollout, Rollback & Yank Recovery" in content
     assert "592" in content
     assert "pip install taketurn==<prior_version>" in content
+
+
+def test_changelog_unreleased_has_no_duplicates() -> None:
+    # Arrange
+    content = (_REPO_ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+    # Act
+    unrel = content.split("## [Unreleased]")[1].split("## [0.0.1]")[0]
+    added = unrel.split("### Added")[1].split("###")[0] if "### Added" in unrel else ""
+    # Assert: Unreleased Added must be just None (no duplicated 0.0.1 items)
+    assert "- None." in added
+    assert "Window input runtime" not in added, "Unreleased must not duplicate 0.0.1 items"
+
+
+def test_changelog_001_has_none_subsections() -> None:
+    # Arrange
+    content = (_REPO_ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+    # Act
+    section = content.split("## [0.0.1]")[1]
+    # Assert
+    for name in ("### Deprecated", "### Removed", "### Security"):
+        assert name in section, f"0.0.1 must contain {name}"
+        body = section.split(name)[1].split("###")[0].split("[")[0]
+        assert "None" in body, f"{name} must state None"

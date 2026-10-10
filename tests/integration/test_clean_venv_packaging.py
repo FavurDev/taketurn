@@ -35,11 +35,15 @@ def _venv_python(venv_dir: Path) -> Path:
 
 def _create_clean_venv(venv_dir: Path) -> Path:
     """Create a clean venv and install the local wheel, returning the python exe."""
-    # Arrange
-    dist_dir = _REPO_ROOT / "dist"
-    wheels = sorted(dist_dir.glob("taketurn-*.whl"))
-    assert wheels, "wheel must exist in dist/"
-    target_wheel = wheels[-1]
+    # Arrange: isolated wheel build under tmp_path sibling dir (no repo artifacts).
+    from tests.packaging.test_packaging_behaviour import (
+        build_isolated_wheel,
+        wait_for_venv_python,
+    )
+
+    wheel_dir = venv_dir.parent / f"{venv_dir.name}-wheel"
+    wheel_dir.mkdir(parents=True, exist_ok=True)
+    target_wheel = build_isolated_wheel(target_dir=wheel_dir)
     # Act
     r = subprocess.run(
         [sys.executable, "-m", "venv", str(venv_dir)],
@@ -49,7 +53,7 @@ def _create_clean_venv(venv_dir: Path) -> Path:
     )
     assert r.returncode == 0, r.stderr
     python_exe = _venv_python(venv_dir)
-    assert python_exe.is_file()
+    assert wait_for_venv_python(python_exe, timeout_seconds=10.0) is True
     r = subprocess.run(
         [str(python_exe), "-m", "pip", "install", str(target_wheel)],
         capture_output=True,
@@ -205,3 +209,19 @@ def test_clean_venv_wheel_installation_installs_runtime_deps(tmp_path: Path) -> 
     # Assert
     assert r.returncode == 0, r.stderr
     assert r.stdout.strip() == "[]"
+
+
+def test_clean_venv_uses_isolated_build() -> None:
+    # Arrange
+    import inspect as _inspect
+
+    import tests.integration.test_clean_venv_packaging as _mod
+
+    # Act
+    helper_src = _inspect.getsource(_mod._create_clean_venv)
+    # Assert: helper must build isolated wheel under tmp_path, not read repo dist/
+    assert "build_isolated_wheel" in helper_src, "clean-venv helper must use isolated tmp_path builds"
+    assert "wait_for_venv_python" in helper_src, "clean-venv helper must use deadline polling"
+    assert 'dist/"' not in helper_src and "'dist'" not in helper_src and "/dist" not in helper_src.replace(
+        "build_isolated_wheel", ""
+    ), "helper must not reference repo dist/"

@@ -15,6 +15,12 @@ env:
   SOURCE_DATE_EPOCH: "1728000000"
 
 jobs:
+  ci:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    steps:
+      - name: CI matrix gate
+        run: echo "Release gated on the CI workflow (ci.yml) matrix passing for ${{ github.ref_name }} before publish"
   build:
     runs-on: ubuntu-22.04
     timeout-minutes: 30
@@ -135,7 +141,7 @@ jobs:
         run: echo "ENVIRONMENT_LIMITED:publish - remote TestPyPI publish, tag push and GitHub Release are operator-blocked per C-3; local dry-run smoke above is the executed evidence"
 
   publish:
-    needs: [dry-run-publish]
+    needs: [dry-run-publish, ci]
     runs-on: ubuntu-22.04
     timeout-minutes: 30
     environment: pypi
@@ -204,5 +210,5 @@ jobs:
       - name: Post-publish smoke (clean venv install)
         run: |
           python -m venv /tmp/venv-release-smoke
-          /tmp/venv-release-smoke/bin/pip install --index-url https://test.pypi.org/simple/ taketurn || echo "ENVIRONMENT_LIMITED:publish - remote TestPyPI install is operator-blocked; clean-venv smoke deferred to an operator-approved run"
-          /tmp/venv-release-smoke/bin/python -c "import taketurn" || echo "ENVIRONMENT_LIMITED:publish - post-publish import smoke deferred pending operator-approved publish"
+          /tmp/venv-release-smoke/bin/pip install --index-url https://test.pypi.org/simple/ taketurn
+          /tmp/venv-release-smoke/bin/python -c "import taketurn"

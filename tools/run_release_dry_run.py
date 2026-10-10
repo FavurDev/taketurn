@@ -325,6 +325,46 @@ def run_stage_clean_venv(
         shutil.rmtree(tmp_dir, ignore_errors=True)
 
 
+def _prior_version(tag: str) -> str:
+    """Derive the previous patch version from a release tag for rollback guidance.
+
+    Args:
+        tag: Release tag such as ``v0.0.1``.
+
+    Returns:
+        Previous version string such as ``0.0.0`` for rollback pinning.
+    """
+    version = tag.removeprefix("v")
+    parts = version.split(".")
+    try:
+        numbers = [int(p) for p in parts]
+    except ValueError:
+        return version
+    if numbers and numbers[-1] > 0:
+        numbers[-1] -= 1
+    return ".".join(str(n) for n in numbers)
+
+
+def run_stage_yank_dry_run(tag: str, prior_version: str) -> StageOutcome:
+    """Simulate a PEP 592 yank without contacting PyPI.
+
+    Args:
+        tag: Release tag that would be marked yanked.
+        prior_version: Previous version operators should pin for recovery.
+
+    Returns:
+        PASS outcome carrying the rollback recovery command evidence.
+    """
+    message = f"Simulated yank of release {tag}. Version would be marked yanked on PyPI per PEP 592."
+    recovery = f"pip install taketurn=={prior_version}"
+    return StageOutcome(
+        name="yank-dry-run",
+        status=CheckStatus.PASS,
+        detail=f"{message} Rollback command: {recovery}",
+        evidence={"tag": tag, "recovery_command": recovery},
+    )
+
+
 def run_stage_publish() -> StageOutcome:
     """Record publish as honestly ENVIRONMENT_LIMITED per C-3.
 
@@ -415,7 +455,19 @@ def main(
     parser.add_argument("--tag", default="v0.0.1")
     parser.add_argument("--chain", default=",".join(DEFAULT_CHAIN))
     parser.add_argument("--json", action="store_true")
+    parser.add_argument(
+        "--yank-dry-run",
+        action="store_true",
+        help="Simulate version yank and display recovery guidance",
+    )
     args = parser.parse_args(list(argv) if argv is not None else None)
+    if bool(args.yank_dry_run):
+        prior = _prior_version(str(args.tag))
+        outcome = run_stage_yank_dry_run(str(args.tag), prior)
+        stdout.write(format_stage_summary(outcome) + "\n")
+        stdout.write(f"Rollback command: pip install taketurn=={prior}\n")
+        stdout.flush()
+        return EXIT_SUCCESS
     repo_root = (
         Path(args.repo_root).resolve() if args.repo_root else Path(__file__).resolve().parents[1]
     )

@@ -70,3 +70,17 @@ def test_version_source_has_no_fallback_string() -> None:
     assert 'return "0.0.1"' not in text
     assert "return '0.0.1'" not in text
     assert "__version__ = get_library_version()" in text
+
+
+def test_packaging_version_single_sourced() -> None:
+    # Arrange
+    import taketurn
+    from taketurn import packaging
+
+    # Act
+    expected = taketurn.get_library_version()
+    # Assert
+    assert packaging.PACKAGE_VERSION == expected
+    src = pathlib.Path(packaging.__file__).read_text(encoding="utf-8")
+    assert 'PACKAGE_VERSION: str = "0.0.1"' not in src
+    assert "get_library_version" in src

@@ -206,3 +206,20 @@ def test_publish_stage_honestly_reports_environment_limited() -> None:
     assert outcome.evidence["constraint"] == "C-3"
     assert outcome.evidence["concern_ref"] == "642e03f9"
     assert "operator-blocked" in outcome.detail
+
+
+def test_yank_dry_run_flag_outputs_rollback() -> None:
+    # Arrange
+    stdout_buffer = io.StringIO()
+    stderr_buffer = io.StringIO()
+    # Act
+    exit_code = main(
+        argv=["--yank-dry-run", "--tag", "v0.0.1"],
+        stdout=stdout_buffer,
+        stderr=stderr_buffer,
+    )
+    # Assert
+    assert exit_code == 0
+    out = stdout_buffer.getvalue()
+    assert "yank" in out.lower()
+    assert "pip install taketurn==" in out

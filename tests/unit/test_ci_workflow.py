@@ -176,3 +176,26 @@ def test_ci_verdicts_ci_job_crosscheck() -> None:
     assert refs, "verdicts doc must reference ci_job names"
     unknown = refs - set(jobs)
     assert not unknown, f"verdicts doc references unknown ci jobs: {unknown}"
+
+
+def test_ci_linux_headless_includes_linux_marked() -> None:
+    # Arrange
+    import yaml  # type: ignore[import-untyped]
+
+    path = _REPO_ROOT / ".github" / "workflows" / "ci.yml"
+    # Act
+    data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    steps = data["jobs"]["test-linux-headless"]["steps"]
+    blob = " ".join(str(s.get("run", "")) for s in steps if isinstance(s, dict))
+    # Assert
+    assert "-m" in blob and "not linux" not in blob, f"linux-headless must not exclude linux: {blob!r}"
+
+
+def test_ci_pytest_includes_rs_summary() -> None:
+    # Arrange
+    content = (_REPO_ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+    # Act: collect pytest run lines
+    lines = [ln for ln in content.splitlines() if "pytest" in ln]
+    # Assert
+    assert lines, "CI must contain pytest invocations"
+    assert all("-rs" in ln for ln in lines), f"every pytest line must include -rs: {lines!r}"

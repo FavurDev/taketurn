@@ -19,7 +19,10 @@ from typing import Any, TypeVar
 from unittest import mock
 
 import anyio
-from mcp import types
+import pytest
+
+mcp = pytest.importorskip("mcp", reason="OPTIONAL_EXTRA:mcp - official mcp SDK required for probe operations")
+from mcp import types  # noqa: E402  # guarded by pytest.importorskip above
 
 ROOT = Path(__file__).resolve().parent.parent
 PROBE_PATH = ROOT / "probes" / "mcp" / "probe_operations.py"
