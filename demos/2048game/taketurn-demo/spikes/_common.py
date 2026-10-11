@@ -190,7 +190,11 @@ def attach_by_title(turn: Any, title: str = WINDOW_TITLE) -> str:
         matches = turn.window.find_windows(title_contains=title)
         if not matches:
             raise AttachFailedError(f"no window matching {title!r}")
-        return str(turn.window.attach_window(title_contains=title))
+        # OWNERSHIP OPT-IN: the spike launches the game as its own child
+        # process, so the window is self-owned (no focus theft). Without this,
+        # attach_window derives focus_window for later-spawned (higher-pid)
+        # windows and the static Phase 1 table refuses it with TT-090.
+        return str(turn.window.attach_window(title_contains=title, assume_ownership=True))
     except TakeTurnError as exc:
         raise AttachFailedError(
             f"attach to {title!r} failed: {exc} (tt_code={_tt_code(exc)})",

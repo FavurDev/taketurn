@@ -84,7 +84,17 @@ Derivation chain:
 
 ### Windows (Task 5)
 
-Status: PENDING.
+Status: COMPLETE (run executed 2026-10-11, `--assert` exit 0).
+
+- Run ID: `run_49b24d968538679e`
+- Package path: `.taketurn/runs/run_49b24d968538679e` (retained)
+- Client bounds: 700x800 physical pixels (`ClientBounds.matches_native = true`)
+- DPI scale: 1.0
+- BoardDelta: `changed = true`, `changed_pixels_ratio = 1.0`
+- Recording format: `frames` — timestamped-frames fallback (SP-E12); video recording unavailable
+- TakeTurn version: 0.0.1
+- Evidence: `spikes/out/s2_windows.json` (`assert_result: "pass"`)
+- Visual still: `docs/img/s2-windows.png` (16,891 bytes, ≤300 KB)
 
 ### Linux X11 (Tasks 3/6)
 
