@@ -217,7 +217,7 @@ def test_attach_by_title_returns_session_id() -> None:
     # Assert
     assert result == "sess-1"
     assert stub.window.find_kwargs == {"title_contains": "Favur 2048"}
-    assert stub.window.attach_kwargs == {"title_contains": "Favur 2048"}
+    assert stub.window.attach_kwargs == {"title_contains": "Favur 2048", "assume_ownership": True}
 
 
 def test_attach_by_title_no_match_raises_sp_e02() -> None:
