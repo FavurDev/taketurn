@@ -59,7 +59,10 @@ def test_linux_x11_mocked_enumeration_returns_pid_identified_windows(
     assert windows[1].handle == "0x101"
     assert windows[1].title == "Text Editor"
     assert all(w.is_visible is True for w in windows)
-    assert all((w.client_size.width, w.client_size.height) == (100, 100) for w in windows)
+    # TD-002: the 100x100 stub is gone; the seam must never fabricate it or pid=1.
+    assert all((w.client_size.width, w.client_size.height) != (100, 100) for w in windows)
+    assert all(w.process_id != 1 for w in windows)
+    assert all(w.client_size.width > 0 and w.client_size.height > 0 for w in windows)
 
 
 def test_linux_x11_mocked_bounds_derives_decoration_delta_from_extents(
@@ -234,3 +237,50 @@ def test_linux_x11_wayland_enumeration_refusal_without_x11_call(
     # Assert
     assert exc_info.value.capability is Capability.ENUMERATE_WINDOWS
     fake_lib.XOpenDisplay.assert_not_called()
+
+
+def test_linux_x11_td002_title_resolution_prefers_net_wm_name(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """TD-002 (linux-marked): title resolves from _NET_WM_NAME via mocked ctypes."""
+    # Arrange
+    monkeypatch.setattr("sys.platform", "linux")
+    monkeypatch.setenv("DISPLAY", ":0")
+    monkeypatch.delenv("WAYLAND_DISPLAY", raising=False)
+    fake_lib = mock.MagicMock()
+    fake_lib.enumerate_client_list.return_value = [
+        {"handle": "77", "pid": 321, "title": "Favur 2048", "size": (700, 800)}
+    ]
+    monkeypatch.setattr(linux_x11_module, "_load_x11", lambda: fake_lib)
+    adapter = linux_x11_module.LinuxX11Adapter()
+    # Act
+    windows = adapter.enumerate_windows()
+    # Assert
+    assert len(windows) == 1
+    assert windows[0].title == "Favur 2048"
+    assert windows[0].title != windows[0].handle
+    # MOCK BOUNDARY: seam double only; ctypes.CDLL never reached.
+
+
+def test_linux_x11_td002_real_shaped_records_never_stub_values(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """TD-002 (linux-marked): seam records carry real shapes, never 100x100/pid=1."""
+    # Arrange
+    monkeypatch.setattr("sys.platform", "linux")
+    monkeypatch.setenv("DISPLAY", ":0")
+    monkeypatch.delenv("WAYLAND_DISPLAY", raising=False)
+    fake_lib = mock.MagicMock()
+    fake_lib.enumerate_client_list.return_value = [
+        {"handle": "78", "pid": 999, "title": "Favur 2048", "size": (640, 480)}
+    ]
+    monkeypatch.setattr(linux_x11_module, "_load_x11", lambda: fake_lib)
+    adapter = linux_x11_module.LinuxX11Adapter()
+    # Act
+    windows = adapter.enumerate_windows()
+    # Assert
+    assert len(windows) == 1
+    assert (windows[0].client_size.width, windows[0].client_size.height) == (640, 480)
+    assert windows[0].process_id == 999
+    assert windows[0].process_id != 1
+    # MOCK BOUNDARY: seam double only; ctypes.CDLL never reached.

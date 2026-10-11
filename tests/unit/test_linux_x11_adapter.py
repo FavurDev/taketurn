@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ast
+import ctypes
 import importlib
 import re
 from pathlib import Path
@@ -12,6 +13,7 @@ from unittest import mock
 import pytest
 
 from taketurn.window.adapters import linux_x11 as linux_x11_module
+from taketurn.window.models import Size
 
 ADAPTER_SOURCE = (
     Path(__file__).resolve().parent.parent.parent
@@ -301,8 +303,10 @@ def _module_skipif_applies_in_process(module_name: str) -> bool:
             outcomes.append(condition)
         elif isinstance(condition, str):
             try:
-                outcomes.append(bool(eval(condition, {"__builtins__": {}}, namespace)))  # noqa: S102
-            except Exception:
+                outcomes.append(bool(eval(condition, {"__builtins__": {}}, namespace)))
+            # Intentionally swallows malformed skipif conditions: eval-based helper treats
+            # unparseable conditions as non-applicable rather than failing collection.
+            except Exception:  # noqa: BLE001, S112
                 continue
     return bool(outcomes) and all(outcomes)
 
@@ -331,7 +335,7 @@ def _assert_tt090_fields(exc: Any, operation: str) -> None:
     assert exc.code == "TT-090"
     assert exc.operation == operation
     assert exc.verdict == "ENVIRONMENT_LIMITED"
-    assert exc.platform == "win32" or "linux" in exc.backend or True
+    assert exc.platform in ("win32", "linux") or "linux" in exc.backend
     assert "DISPLAY=:0" in exc.evidence
     assert "xvfb-run -a" in exc.evidence
 
@@ -450,3 +454,448 @@ def test_linux_no_linux_marked_test_passes_on_this_host_ut_3_18() -> None:
     # Assert
     assert collected, "expected linux-marked tests collected in-process"
     assert all("linux" in n.lower() for n in collected)
+
+
+# ---------------------------------------------------------------------------
+# TD-002 red-phase regression tests (Phase 1 Sprint 1).
+#
+# Mock boundary: libX11 is fully faked; linux_x11._load_x11 is patched so
+# ctypes.CDLL is never reached. No X server, no GUI toolkit, no subprocess,
+# no wall-clock/randomness/filesystem dependencies. These tests FAIL against
+# the pre-fix stub (title=str(xid), Size(100,100), pid=1) and PASS after fix.
+# ---------------------------------------------------------------------------
+
+
+class _FakeX11RealPath:
+    """Fake libX11 serving the real-query path (no enumerate_client_list seam)."""
+
+    def __init__(
+        self,
+        xids: list[int],
+        properties: dict[int, dict[str, bytes]],
+        width: int = 100,
+        height: int = 100,
+        screen_x: int = 0,
+        screen_y: int = 0,
+    ) -> None:
+        self._xids = list(xids)
+        self._properties = properties
+        self._width = width
+        self._height = height
+        self._screen_x = screen_x
+        self._screen_y = screen_y
+        self._atoms: dict[bytes, int] = {}
+        self._next_atom = 100
+        self.translate_calls: list[dict[str, Any]] = []
+        self.closed: list[Any] = []
+
+    def XOpenDisplay(self, _name: Any) -> int:
+        return 1
+
+    def XDefaultRootWindow(self, _display: Any) -> int:
+        return 0x1000
+
+    def XInternAtom(self, _display: Any, name: bytes, _only_if_exists: Any) -> int:
+        key = bytes(name)
+        if key not in self._atoms:
+            self._atoms[key] = self._next_atom
+            self._next_atom += 1
+        return self._atoms[key]
+
+    def atom_name(self, atom: int) -> str:
+        for name, ident in self._atoms.items():
+            if ident == atom:
+                return name.decode("utf-8", errors="replace")
+        return ""
+
+    def XGetGeometry(
+        self,
+        _display: Any,
+        _xid: Any,
+        root: Any,
+        x: Any,
+        y: Any,
+        width: Any,
+        height: Any,
+        border: Any,
+        depth: Any,
+    ) -> int:
+        root.value = 0x1000
+        x.value = 0
+        y.value = 0
+        width.value = self._width
+        height.value = self._height
+        border.value = 0
+        depth.value = 24
+        return 1
+
+    def XTranslateCoordinates(
+        self,
+        _display: Any,
+        src: Any,
+        dest: Any,
+        src_x: Any,
+        src_y: Any,
+        dest_x: Any,
+        dest_y: Any,
+        child: Any,
+    ) -> int:
+        self.translate_calls.append(
+            {"src": int(src), "dest": int(dest), "src_x": int(src_x), "src_y": int(src_y)}
+        )
+        dest_x.value = self._screen_x
+        dest_y.value = self._screen_y
+        child.value = 0
+        return 1
+
+    def XCloseDisplay(self, display: Any) -> int:
+        self.closed.append(display)
+        return 1
+
+
+def _install_td002_fake(
+    monkeypatch: pytest.MonkeyPatch,
+    fake: _FakeX11RealPath,
+) -> _FakeX11RealPath:
+    # Arrange helper: force linux/x11 session and patch loader + property reader.
+    monkeypatch.setattr("sys.platform", "linux")
+    monkeypatch.setenv("DISPLAY", ":0")
+    monkeypatch.delenv("WAYLAND_DISPLAY", raising=False)
+    monkeypatch.setattr(linux_x11_module, "_load_x11", lambda: fake)
+
+    def _fake_read_property(
+        library: Any, display: Any, window: Any, atom: Any
+    ) -> bytes | None:
+        name = fake.atom_name(int(atom))
+        if name == "_NET_CLIENT_LIST" and int(window) == 0x1000:
+            return b"".join(int(x).to_bytes(8, "little") for x in fake._xids)
+        props = fake._properties.get(int(window), {})
+        payload = props.get(name)
+        if payload is None or len(payload) == 0:
+            return None
+        return payload
+
+    monkeypatch.setattr(linux_x11_module, "_read_window_property", _fake_read_property)
+    return fake
+
+
+def _td002_pid_bytes(pid: int) -> bytes:
+    # Arrange helper: _NET_WM_PID is a 32-bit CARDINAL, little-endian.
+    return int(pid).to_bytes(4, "little")
+
+
+def test_td002_title_comes_from_net_wm_name(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Arrange
+    fake = _FakeX11RealPath(
+        xids=[0x1A],
+        properties={0x1A: {"_NET_WM_NAME": b"Favur 2048"}},
+        width=700,
+        height=800,
+        screen_x=10,
+        screen_y=20,
+    )
+    fake._properties[0x1A]["_NET_WM_PID"] = _td002_pid_bytes(4242)
+    _install_td002_fake(monkeypatch, fake)
+    adapter = linux_x11_module.LinuxX11Adapter()
+    # Act
+    windows = adapter.enumerate_windows(None)
+    # Assert
+    assert len(windows) == 1
+    assert windows[0].title == "Favur 2048"
+    # MOCK BOUNDARY: libX11 never loaded; all calls served by the fake.
+
+
+def test_td002_wm_name_fallback_when_net_wm_name_absent(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Arrange
+    fake = _FakeX11RealPath(
+        xids=[0x1B],
+        properties={0x1B: {"WM_NAME": b"Legacy Title"}},
+        width=300,
+        height=200,
+    )
+    fake._properties[0x1B]["_NET_WM_PID"] = _td002_pid_bytes(7)
+    _install_td002_fake(monkeypatch, fake)
+    adapter = linux_x11_module.LinuxX11Adapter()
+    # Act
+    windows = adapter.enumerate_windows(None)
+    # Assert
+    assert len(windows) == 1
+    assert windows[0].title == "Legacy Title"
+    # MOCK BOUNDARY: libX11 never loaded; all calls served by the fake.
+
+
+def test_td002_net_wm_name_preferred_over_wm_name(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Arrange
+    fake = _FakeX11RealPath(
+        xids=[0x1C],
+        properties={0x1C: {"_NET_WM_NAME": b"Preferred", "WM_NAME": b"Fallback"}},
+        width=300,
+        height=200,
+    )
+    fake._properties[0x1C]["_NET_WM_PID"] = _td002_pid_bytes(7)
+    _install_td002_fake(monkeypatch, fake)
+    adapter = linux_x11_module.LinuxX11Adapter()
+    # Act
+    windows = adapter.enumerate_windows(None)
+    # Assert
+    assert len(windows) == 1
+    assert windows[0].title == "Preferred"
+    # MOCK BOUNDARY: libX11 never loaded; all calls served by the fake.
+
+
+def test_td002_title_less_window_is_skipped_never_xid_as_title(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Arrange
+    fake = _FakeX11RealPath(
+        xids=[0x2B],
+        properties={0x2B: {}},
+        width=100,
+        height=100,
+    )
+    fake._properties[0x2B]["_NET_WM_PID"] = _td002_pid_bytes(9)
+    _install_td002_fake(monkeypatch, fake)
+    adapter = linux_x11_module.LinuxX11Adapter()
+    # Act
+    windows = adapter.enumerate_windows(None)
+    # Assert
+    assert all(w.handle != "43" for w in windows)
+    assert all(w.title != str(w.handle) for w in windows)
+    # MOCK BOUNDARY: libX11 never loaded; all calls served by the fake.
+
+
+def test_td002_real_geometry_is_returned_not_100x100(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Arrange
+    fake = _FakeX11RealPath(
+        xids=[0x1D],
+        properties={0x1D: {"_NET_WM_NAME": b"Geo Win"}},
+        width=640,
+        height=480,
+    )
+    fake._properties[0x1D]["_NET_WM_PID"] = _td002_pid_bytes(5)
+    _install_td002_fake(monkeypatch, fake)
+    adapter = linux_x11_module.LinuxX11Adapter()
+    # Act
+    windows = adapter.enumerate_windows(None)
+    # Assert
+    assert len(windows) == 1
+    assert windows[0].client_size.width == 640
+    assert windows[0].client_size.height == 480
+    assert (windows[0].client_size.width, windows[0].client_size.height) != (100, 100)
+    # MOCK BOUNDARY: libX11 never loaded; all calls served by the fake.
+
+
+def test_td002_real_pid_from_net_wm_pid_not_constant_1(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Arrange
+    fake = _FakeX11RealPath(
+        xids=[0x1E],
+        properties={0x1E: {"_NET_WM_NAME": b"Pid Win"}},
+        width=100,
+        height=100,
+    )
+    fake._properties[0x1E]["_NET_WM_PID"] = _td002_pid_bytes(4242)
+    _install_td002_fake(monkeypatch, fake)
+    adapter = linux_x11_module.LinuxX11Adapter()
+    # Act
+    windows = adapter.enumerate_windows(None)
+    # Assert
+    assert len(windows) == 1
+    assert windows[0].process_id == 4242
+    assert windows[0].process_id != 1
+    # MOCK BOUNDARY: libX11 never loaded; all calls served by the fake.
+
+
+def test_td002_missing_net_wm_pid_yields_positive_valid_process_id(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Arrange
+    fake = _FakeX11RealPath(
+        xids=[0x2A],
+        properties={0x2A: {"_NET_WM_NAME": b"No Pid Win"}},
+        width=100,
+        height=100,
+    )
+    _install_td002_fake(monkeypatch, fake)
+    adapter = linux_x11_module.LinuxX11Adapter()
+    # Act
+    windows = adapter.enumerate_windows(None)
+    # Assert
+    assert len(windows) == 1
+    assert windows[0].process_id > 0
+    # Never the fabricated constant 1 (stub gives pid=1 here, so this fails red).
+    assert windows[0].process_id != 1
+    # MOCK BOUNDARY: libX11 never loaded; all calls served by the fake.
+
+def test_td002_xtranslatecoordinates_used_for_absolute_screen_position(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Arrange
+    fake = _FakeX11RealPath(
+        xids=[0x1F],
+        properties={0x1F: {"_NET_WM_NAME": b"Pos Win"}},
+        width=700,
+        height=800,
+        screen_x=1234,
+        screen_y=5678,
+    )
+    fake._properties[0x1F]["_NET_WM_PID"] = _td002_pid_bytes(11)
+    _install_td002_fake(monkeypatch, fake)
+    helper = getattr(linux_x11_module, "_read_window_geometry", None)
+    # Act
+    if helper is None:
+        pytest.fail("red: _read_window_geometry helper missing (stub cannot translate)")
+    result = helper(fake, 1, 0x1000, 0x1F)
+    # Assert
+    assert result == (700, 800, 1234, 5678)
+    assert len(fake.translate_calls) == 1
+    call = fake.translate_calls[0]
+    assert call["src"] == 0x1F
+    assert call["dest"] == 0x1000
+    assert call["src_x"] == 0
+    assert call["src_y"] == 0
+    # MOCK BOUNDARY: libX11 never loaded; all calls served by the fake.
+
+
+def test_td002_xtranslatecoordinates_prototype_entry_declared() -> None:
+    # Arrange
+    recording = mock.MagicMock()
+    # Act
+    linux_x11_module._apply_x11_prototypes(recording)
+    # Assert
+    handle = recording.XTranslateCoordinates
+    argtypes = list(handle.argtypes)
+    assert argtypes[:5] == [
+        ctypes.c_void_p,
+        ctypes.c_ulong,
+        ctypes.c_ulong,
+        ctypes.c_int,
+        ctypes.c_int,
+    ]
+    # POINTER(...) factories build a fresh class per call, so compare pointed-to
+    # types via _type_ instead of identity.
+    assert [t._type_ for t in argtypes[5:]] == [
+        ctypes.c_int,
+        ctypes.c_int,
+        ctypes.c_ulong,
+    ]
+    assert handle.restype is ctypes.c_int
+    # MOCK BOUNDARY: recording double only; ctypes.CDLL never reached.
+
+
+def test_td002_mock_helper_seam_builds_real_shaped_records(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Arrange
+    monkeypatch.setattr("sys.platform", "linux")
+    monkeypatch.setenv("DISPLAY", ":0")
+    monkeypatch.delenv("WAYLAND_DISPLAY", raising=False)
+    fake_lib = mock.MagicMock()
+    fake_lib.enumerate_client_list.return_value = [
+        {"handle": "77", "pid": 321, "title": "Favur 2048", "size": (700, 800)}
+    ]
+    monkeypatch.setattr(linux_x11_module, "_load_x11", lambda: fake_lib)
+    adapter = linux_x11_module.LinuxX11Adapter()
+    # Act
+    windows = adapter.enumerate_windows(None)
+    # Assert
+    assert len(windows) == 1
+    assert windows[0].title == "Favur 2048"
+    assert windows[0].process_id == 321
+    assert windows[0].client_size == Size(700, 800)
+    assert (windows[0].client_size.width, windows[0].client_size.height) != (100, 100)
+    assert windows[0].process_id != 1
+    # MOCK BOUNDARY: libX11 never loaded; seam double only.
+
+
+def test_td002_mock_helper_seam_omitting_size_not_100x100(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Arrange
+    monkeypatch.setattr("sys.platform", "linux")
+    monkeypatch.setenv("DISPLAY", ":0")
+    monkeypatch.delenv("WAYLAND_DISPLAY", raising=False)
+    fake_lib = mock.MagicMock()
+    fake_lib.enumerate_client_list.return_value = [
+        {"handle": "77", "pid": 321, "title": "T"}
+    ]
+    monkeypatch.setattr(linux_x11_module, "_load_x11", lambda: fake_lib)
+    adapter = linux_x11_module.LinuxX11Adapter()
+    # Act
+    windows = adapter.enumerate_windows(None)
+    # Assert
+    assert len(windows) == 1
+    assert windows[0].client_size != Size(100, 100)
+    assert windows[0].client_size.width > 0
+    assert windows[0].client_size.height > 0
+    # MOCK BOUNDARY: libX11 never loaded; seam double only.
+
+
+def test_td002_selector_title_contains_matches_a_real_title(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Arrange
+    from taketurn.window.models import WindowSelector
+
+    fake = _FakeX11RealPath(
+        xids=[0x20, 0x21],
+        properties={
+            0x20: {"_NET_WM_NAME": b"Favur 2048"},
+            0x21: {"_NET_WM_NAME": b"Other App"},
+        },
+        width=640,
+        height=480,
+    )
+    fake._properties[0x20]["_NET_WM_PID"] = _td002_pid_bytes(100)
+    fake._properties[0x21]["_NET_WM_PID"] = _td002_pid_bytes(101)
+    _install_td002_fake(monkeypatch, fake)
+    adapter = linux_x11_module.LinuxX11Adapter()
+    # Act
+    windows = adapter.enumerate_windows(WindowSelector(title_contains="Favur 2048"))
+    # Assert
+    assert len(windows) == 1
+    assert windows[0].title == "Favur 2048"
+    # MOCK BOUNDARY: libX11 never loaded; all calls served by the fake.
+
+
+def test_td002_wayland_refusal_unchanged_zero_x11_calls(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Arrange
+    from taketurn.errors import CapabilityUnavailableError
+
+    monkeypatch.setattr("sys.platform", "linux")
+    monkeypatch.delenv("DISPLAY", raising=False)
+    monkeypatch.setenv("WAYLAND_DISPLAY", "wayland-0")
+    spy = mock.MagicMock()
+    monkeypatch.setattr(linux_x11_module, "_load_x11", lambda: spy)
+    adapter = linux_x11_module.LinuxX11Adapter()
+    # Act
+    with pytest.raises(CapabilityUnavailableError):
+        adapter.enumerate_windows(None)
+    # Assert
+    spy.XOpenDisplay.assert_not_called()
+    # MOCK BOUNDARY: loader patched to a spy; ctypes.CDLL never reached.
+
+
+def test_td002_non_linux_headless_returns_empty_without_loading_x11(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Arrange
+    loader = mock.MagicMock()
+    monkeypatch.setattr(linux_x11_module, "_load_x11", loader)
+    monkeypatch.setattr("sys.platform", "win32")
+    adapter = linux_x11_module.LinuxX11Adapter()
+    # Act
+    windows = adapter.enumerate_windows(None)
+    # Assert
+    assert windows == []
+    loader.assert_not_called()
+    # MOCK BOUNDARY: loader patched; ctypes.CDLL never reached.

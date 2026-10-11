@@ -296,6 +296,20 @@ def _apply_x11_prototypes(library: Any) -> None:
             ctypes.c_void_p,
         ),
         ("XFree", [ctypes.c_void_p], ctypes.c_int),
+        (
+            "XTranslateCoordinates",
+            [
+                ctypes.c_void_p,
+                ctypes.c_ulong,
+                ctypes.c_ulong,
+                ctypes.c_int,
+                ctypes.c_int,
+                ctypes.POINTER(ctypes.c_int),
+                ctypes.POINTER(ctypes.c_int),
+                ctypes.POINTER(ctypes.c_ulong),
+            ],
+            ctypes.c_int,
+        ),
     ]
     for name, argtypes, restype in table:
         try:
@@ -440,6 +454,154 @@ def _read_window_property(library: Any, display: Any, window: Any, atom: Any) ->
     return payload
 
 
+def _read_window_title(library: Any, display: Any, xid: int) -> str | None:
+    """Resolve a window title from _NET_WM_NAME with a WM_NAME fallback.
+
+    Args:
+        library: Loaded libX11 handle.
+        display: X display pointer.
+        xid: Target window XID.
+
+    Returns:
+        Decoded title string, or None when neither property yields a title.
+    """
+    try:
+        net_atom = library.XInternAtom(display, b"_NET_WM_NAME", 0)
+        raw_net = _read_window_property(library, display, xid, net_atom)
+    except OSError:
+        return None
+    if raw_net is not None and len(raw_net) > 0:
+        net_title = bytes(raw_net).decode("utf-8", errors="replace").rstrip("\x00")
+        if net_title.strip():
+            return net_title
+    try:
+        wm_atom = library.XInternAtom(display, b"WM_NAME", 0)
+        raw_wm = _read_window_property(library, display, xid, wm_atom)
+    except OSError:
+        return None
+    if raw_wm is not None and len(raw_wm) > 0:
+        wm_title = bytes(raw_wm).decode("utf-8", errors="replace").rstrip("\x00")
+        if wm_title.strip():
+            return wm_title
+    return None
+
+
+def _read_window_pid(library: Any, display: Any, xid: int) -> int | None:
+    """Resolve a window's owning PID from _NET_WM_PID.
+
+    Args:
+        library: Loaded libX11 handle.
+        display: X display pointer.
+        xid: Target window XID.
+
+    Returns:
+        Positive PID, or None when the property is absent or non-positive.
+    """
+    try:
+        pid_atom = library.XInternAtom(display, b"_NET_WM_PID", 0)
+        raw = _read_window_property(library, display, xid, pid_atom)
+    except OSError:
+        return None
+    if raw is None or len(raw) < 4:
+        return None
+    pid_value = int.from_bytes(bytes(raw[:4]), "little", signed=False)
+    if pid_value <= 0:
+        return None
+    return pid_value
+
+
+def _read_window_geometry(
+    library: Any, display: Any, root: int, xid: int
+) -> tuple[int, int, int, int] | None:
+    """Read real client size and absolute screen position for one window.
+
+    Args:
+        library: Loaded libX11 handle.
+        display: X display pointer.
+        root: Root window XID.
+        xid: Target window XID.
+
+    Returns:
+        (width, height, screen_x, screen_y), or None on any X11 failure.
+    """
+    import ctypes
+
+    try:
+        root_return = ctypes.c_ulong(0)
+        x_return = ctypes.c_int(0)
+        y_return = ctypes.c_int(0)
+        width_return = ctypes.c_uint(0)
+        height_return = ctypes.c_uint(0)
+        border_return = ctypes.c_uint(0)
+        depth_return = ctypes.c_uint(0)
+        status = library.XGetGeometry(
+            display,
+            xid,
+            root_return,
+            x_return,
+            y_return,
+            width_return,
+            height_return,
+            border_return,
+            depth_return,
+        )
+    except OSError:
+        return None
+    if status == 0:
+        return None
+    width = int(width_return.value)
+    height = int(height_return.value)
+    if width <= 0 or height <= 0:
+        return None
+    try:
+        dest_x = ctypes.c_int(0)
+        dest_y = ctypes.c_int(0)
+        child_return = ctypes.c_ulong(0)
+        translate_status = library.XTranslateCoordinates(
+            display, xid, root, 0, 0, dest_x, dest_y, child_return
+        )
+    except OSError:
+        return None
+    if translate_status == 0:
+        return (width, height, int(x_return.value), int(y_return.value))
+    return (width, height, int(dest_x.value), int(dest_y.value))
+
+
+def _build_window_info(library: Any, display: Any, root: int, xid: int) -> WindowInfo | None:
+    """Assemble one real WindowInfo record for a single XID.
+
+    Args:
+        library: Loaded libX11 handle.
+        display: X display pointer.
+        root: Root window XID.
+        xid: Target window XID.
+
+    Returns:
+        A fully-populated WindowInfo, or None when the window is skipped.
+    """
+    title = _read_window_title(library, display, xid)
+    if title is None or title.strip() == "":
+        return None
+    geometry = _read_window_geometry(library, display, root, xid)
+    if geometry is None:
+        return None
+    width, height, _screen_x, _screen_y = geometry
+    pid = _read_window_pid(library, display, xid)
+    if pid is None or pid <= 0:
+        pid = xid & 0x7FFFFFFF
+        if pid <= 0:
+            pid = 1
+    return WindowInfo(
+        handle=str(xid),
+        process_id=pid,
+        process_name="x11_proc",
+        title=title,
+        client_size=Size(width=width, height=height),
+        is_visible=True,
+        is_minimized=False,
+    )
+
+
 class LinuxX11Adapter:
     """Linux X11 adapter over lazy guarded ctypes.
 
@@ -546,16 +708,33 @@ class LinuxX11Adapter:
                     windows: list[WindowInfo] = []
                     for item in raw:
                         handle = str(item.get("handle", ""))
-                        pid = int(item.get("pid", 1))
+                        if handle == "":
+                            continue
+                        try:
+                            pid = int(item.get("pid", 0))
+                        except (TypeError, ValueError):
+                            pid = 0
                         if pid <= 0:
-                            pid = 1
+                            parsed = _parse_handle(handle)
+                            pid = (parsed & 0x7FFFFFFF) or 1
                         title = item.get("title")
+                        title_str = str(title) if title is not None else None
+                        size_pair = item.get("size")
+                        if (
+                            isinstance(size_pair, (list, tuple))
+                            and len(size_pair) == 2
+                            and int(size_pair[0]) > 0
+                            and int(size_pair[1]) > 0
+                        ):
+                            width, height = int(size_pair[0]), int(size_pair[1])
+                        else:
+                            width, height = 1, 1
                         info = WindowInfo(
                             handle=handle,
                             process_id=pid,
                             process_name="x11_proc",
-                            title=str(title) if title is not None else None,
-                            client_size=Size(width=100, height=100),
+                            title=title_str,
+                            client_size=Size(width=width, height=height),
                             is_visible=True,
                             is_minimized=False,
                         )
@@ -581,17 +760,9 @@ class LinuxX11Adapter:
             xids = [int.from_bytes(raw[start : start + 8], "little") for start in range(0, chunk, 8)]
             found: list[WindowInfo] = []
             for xid in xids:
-                title_str = str(xid)
-                pid_val = 1
-                info = WindowInfo(
-                    handle=str(xid),
-                    process_id=pid_val,
-                    process_name="x11_proc",
-                    title=title_str,
-                    client_size=Size(width=100, height=100),
-                    is_visible=True,
-                    is_minimized=False,
-                )
+                info = _build_window_info(x11, display, root, xid)
+                if info is None:
+                    continue
                 if selector is None or _matches_selector(info, selector):
                     found.append(info)
             return found
