@@ -1,0 +1,56 @@
+"""Main entry module: process entry only, no loop or rendering."""
+
+# CHANGELOG:
+# - Phase 3 Sprint 2: main() process entry with freeze_support plus display-failure path.
+
+from __future__ import annotations
+
+import multiprocessing
+import sys
+from pathlib import Path
+
+
+def main() -> int:
+    """Run the game loop with default collaborators; return 0 clean, 1 on display failure.
+
+    Returns:
+        Integer status: 0 on clean exit, 1 on display-initialization failure.
+
+    Raises:
+        pygame.error: Never raised; caught internally per E-DISP-01.
+    """
+    multiprocessing.freeze_support()
+    import pygame
+
+    try:
+        from src.game.achievements import Achievements
+        from src.game.app import App
+        from src.game.board import Board
+        from src.game.history import History
+        from src.game.score import Score
+        from src.game.twist import Twist
+
+        board = Board()
+        achievements = Achievements()
+        twist = Twist()
+        score = Score()
+        history = History()
+        high_score_path = Path.home() / ".favur2048" / "highscore.txt"
+        app = App(
+            board,
+            achievements,
+            twist,
+            high_score_path,
+            score=score,
+            history=history,
+        )
+        app.run()
+        return 0
+    except pygame.error as detail:
+        print(f"favur2048: display initialization failed: {detail}", file=sys.stderr)
+        pygame.display.quit()
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
