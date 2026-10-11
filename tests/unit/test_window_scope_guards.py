@@ -110,6 +110,7 @@ ALLOWED_ADAPTER_IMPORT_ROOTS = frozenset(
         "taketurn.window.models",
         "taketurn.window.adapters.base",
         "taketurn.window.adapters.fake",
+        "taketurn.window.adapters.linux_x11",
         "taketurn.window.adapters.windows",
     }
 )

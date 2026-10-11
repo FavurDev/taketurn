@@ -202,16 +202,18 @@ def test_select_adapter_host_simulation(monkeypatch: pytest.MonkeyPatch) -> None
     stub.FakeWindowAdapter = FakeWindowAdapter  # type: ignore[attr-defined]
     monkeypatch.setitem(sys.modules, "taketurn.window.adapters.fake", stub)
     # Act & Assert
+    from taketurn.window.adapters.linux_x11 import LinuxX11Adapter
+
     assert select_adapter(platform_override="win32", env_override={}) is WindowsAdapter  # type: ignore[comparison-overlap]  # select_adapter returns class type; exact class identity check
     assert (
         select_adapter(platform_override="linux", env_override={"DISPLAY": ":0"})
-        is FakeWindowAdapter
+        is LinuxX11Adapter
     )  # type: ignore[comparison-overlap]  # select_adapter returns class type; exact class identity check
     assert (
         select_adapter(platform_override="linux", env_override={"WAYLAND_DISPLAY": "wayland-0"})
-        is FakeWindowAdapter  # type: ignore[comparison-overlap]  # select_adapter returns class type; exact class identity check
+        is LinuxX11Adapter  # type: ignore[comparison-overlap]  # select_adapter returns class type; exact class identity check
     )
-    assert select_adapter(platform_override="linux", env_override={}) is FakeWindowAdapter  # type: ignore[comparison-overlap]  # select_adapter returns class type; exact class identity check
+    assert select_adapter(platform_override="linux", env_override={}) is LinuxX11Adapter  # type: ignore[comparison-overlap]  # select_adapter returns class type; exact class identity check
     with pytest.raises(TakeTurnError, match="darwin"):
         select_adapter(platform_override="darwin", env_override={})
 
@@ -565,6 +567,8 @@ def test_select_adapter_linux_env_override_invariance(
     stub.FakeWindowAdapter = FakeWindowAdapter  # type: ignore[attr-defined]
     monkeypatch.setitem(sys.modules, "taketurn.window.adapters.fake", stub)
     # Act
+    from taketurn.window.adapters.linux_x11 import LinuxX11Adapter
+
     result = select_adapter(platform_override="linux", env_override=env_override)
     # Assert
-    assert result is FakeWindowAdapter  # type: ignore[comparison-overlap]
+    assert result is LinuxX11Adapter  # type: ignore[comparison-overlap]

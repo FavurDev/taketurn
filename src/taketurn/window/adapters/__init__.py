@@ -6,6 +6,7 @@ Pure host identification; no platform calls, no probing, no import-time side eff
 # CHANGELOG:
 # - Phase 3 Sprint 1 Task 3: Created select_adapter host selection.
 # - Phase 3 Sprint 4 Task 7: win32 branch returns WindowsAdapter (linux keeps FakeWindowAdapter).
+# - Phase 1 Sprint 1 Task TD-001: linux branch returns LinuxX11Adapter via lazy import.
 
 from __future__ import annotations
 
@@ -46,7 +47,7 @@ def select_adapter(
             pure host identification.
 
     Returns:
-        The WindowsAdapter class for win32; the FakeWindowAdapter class for linux.
+        The WindowsAdapter class for win32; the LinuxX11Adapter class for linux.
 
     Raises:
         TakeTurnError: If the platform is unknown.
@@ -57,7 +58,7 @@ def select_adapter(
 
         return cast("type[WindowPlatformAdapter]", WindowsAdapter)
     if host.startswith("linux"):
-        from taketurn.window.adapters.fake import FakeWindowAdapter
+        from taketurn.window.adapters.linux_x11 import LinuxX11Adapter
 
-        return cast("type[WindowPlatformAdapter]", FakeWindowAdapter)
+        return cast("type[WindowPlatformAdapter]", LinuxX11Adapter)
     raise TakeTurnError(f"Unsupported platform '{host}'")

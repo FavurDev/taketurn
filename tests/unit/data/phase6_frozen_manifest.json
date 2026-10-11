@@ -55,7 +55,8 @@
     },
     {
       "path": "src/taketurn/window/adapters/__init__.py",
-      "sha256": "95b47d84ede0a96215ea357fde8e2cef0779258b5c8a3cf20b4762ee3eaae91c"
+      "sha256": "ebca8855eadc3c18c2491a18dab69282ee3ef7c5deeaeb614e602aa222bfef6f",
+      "reason": "Phase 1 Sprint 1 TD-001: linux branch lazily imports and returns LinuxX11Adapter class (authorized frozen-substrate exception)"
     },
     {
       "path": "src/taketurn/window/adapters/base.py",
@@ -67,7 +68,8 @@
     },
     {
       "path": "src/taketurn/window/adapters/linux_x11.py",
-      "sha256": "ee7b753411c03b4193ae1f83b30bbfab5e35abc056992afd8c992a8043bd5969"
+      "sha256": "44791aaf461cf8e13f8ca88cda0acce3fec54351659f351ad63b8afd5cd4c207",
+      "reason": "Phase 1 Sprint 1 TD-001: X11/XTEST ctypes prototype layer plus 12-arg XGetWindowProperty helper (authorized frozen-substrate exception)"
     },
     {
       "path": "src/taketurn/window/adapters/windows.py",

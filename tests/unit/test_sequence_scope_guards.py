@@ -355,6 +355,8 @@ class TestFrozenSubstrateManifest:
             "src/taketurn/instrument/service.py",
             "src/taketurn/window/held_input.py",
             "src/taketurn/window/adapters/windows_capture.py",
+            "src/taketurn/window/adapters/__init__.py",
+            "src/taketurn/window/adapters/linux_x11.py",
         }, f"unexpected reason entries: {sorted(with_reason)}"
         assert "ADR-604" in with_reason["src/taketurn/session.py"]
         assert "ADR-603" in with_reason["src/taketurn/errors.py"]

@@ -102,7 +102,18 @@ def test_linux_x11_mocked_xgetimage_capture_returns_matching_image(
     monkeypatch.delenv("WAYLAND_DISPLAY", raising=False)
     fake_x11 = mock.MagicMock()
     fake_x11.XOpenDisplay.return_value = 1
-    fake_x11.XGetGeometry.return_value = (0, 0, 0, 50, 40, 0, 24)
+
+    def _geometry_effect(display, window, root, x, y, width, height, border, depth):
+        root.value = 0
+        x.value = 0
+        y.value = 0
+        width.value = 50
+        height.value = 40
+        border.value = 0
+        depth.value = 24
+        return 1
+
+    fake_x11.XGetGeometry.side_effect = _geometry_effect
     fake_x11.XGetImage.return_value = 99999
     fake_xcomposite = mock.MagicMock()
     monkeypatch.setattr(linux_x11_module, "_load_x11", lambda: fake_x11)

@@ -228,7 +228,18 @@ def test_capture_buffer_read_failure_raises_observation_error(
     monkeypatch.delenv("WAYLAND_DISPLAY", raising=False)
     fake_x11 = mock.MagicMock()
     fake_x11.XOpenDisplay.return_value = 1
-    fake_x11.XGetGeometry.return_value = (0, 0, 0, 10, 10)
+
+    def _geometry_effect(display, window, root, x, y, width, height, border, depth):
+        root.value = 0
+        x.value = 0
+        y.value = 0
+        width.value = 10
+        height.value = 10
+        border.value = 0
+        depth.value = 24
+        return 1
+
+    fake_x11.XGetGeometry.side_effect = _geometry_effect
     fake_x11.XGetImage.return_value = 12345
     monkeypatch.setattr(linux_x11_module, "_load_x11", lambda: fake_x11)
     monkeypatch.setattr(linux_x11_module, "_load_xcomposite", lambda: mock.MagicMock())

@@ -13,11 +13,13 @@ without X11.
 # CHANGELOG:
 # - Phase 3 Sprint 4 Task 1: Created LinuxX11Adapter over lazy guarded ctypes.
 # - Phase 4 Sprint 3 Task 3: AC-6 command verbs raise TT-090 off-Linux with rerun strings (5f23c5e).
+# - Phase 1 Sprint 1 Task TD-001: Added ctypes prototype layer (_apply_x11_prototypes,
+#   _apply_xtst_prototypes, _xwindowattributes_type, _read_window_property) and fixed
+#   XGetWindowProperty/XGetGeometry/XGetWindowAttributes call arity.
 
 from __future__ import annotations
 
 import os
-import shutil
 import sys
 import time
 from collections.abc import Mapping
@@ -92,19 +94,30 @@ def _load_library(library_name: str) -> Any:
 def _load_x11() -> Any:
     """Load libX11.so.6 lazily with guarded fallback.
 
+    Applies the X11 prototype table after a real load so ctypes marshals
+    pointer-sized arguments and return values correctly (TD-001).
+
     Returns:
         libX11 handle or _DummyDLL when unavailable.
     """
-    return _load_library("libX11.so.6")
+    handle = _load_library("libX11.so.6")
+    if not isinstance(handle, _DummyDLL):
+        _apply_x11_prototypes(handle)
+    return handle
 
 
 def _load_xtst() -> Any:
     """Load libXtst.so.6 lazily with guarded fallback.
 
+    Applies the XTEST prototype table after a real load (TD-001).
+
     Returns:
         libXtst handle or _DummyDLL when unavailable.
     """
-    return _load_library("libXtst.so.6")
+    handle = _load_library("libXtst.so.6")
+    if not isinstance(handle, _DummyDLL):
+        _apply_xtst_prototypes(handle)
+    return handle
 
 
 def _load_xcomposite() -> Any:
@@ -194,9 +207,237 @@ def _matches_selector(info: WindowInfo, selector: WindowSelector) -> bool:
         info.title is None or selector.title_contains not in info.title
     ):
         return False
-    if selector.process_name is not None and info.process_name != selector.process_name:
-        return False
-    return True
+    return selector.process_name is None or info.process_name == selector.process_name
+
+
+_XWINDOWATTRIBUTES_TYPE: Any = None
+
+
+def _apply_x11_prototypes(library: Any) -> None:
+    """Set argtypes/restype for every libX11 function the adapter calls.
+
+    Args:
+        library: Handle returned by _load_x11 (real CDLL or _DummyDLL).
+
+    Returns:
+        None. No-op when library is a _DummyDLL; a missing symbol never raises.
+    """
+    if isinstance(library, _DummyDLL):
+        return
+    import ctypes
+
+    attributes_type = _xwindowattributes_type()
+    table: list[tuple[str, list[Any], Any]] = [
+        ("XOpenDisplay", [ctypes.c_char_p], ctypes.c_void_p),
+        ("XCloseDisplay", [ctypes.c_void_p], ctypes.c_int),
+        ("XDefaultRootWindow", [ctypes.c_void_p], ctypes.c_ulong),
+        ("XInternAtom", [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_bool], ctypes.c_ulong),
+        (
+            "XGetWindowProperty",
+            [
+                ctypes.c_void_p,
+                ctypes.c_ulong,
+                ctypes.c_ulong,
+                ctypes.c_long,
+                ctypes.c_long,
+                ctypes.c_bool,
+                ctypes.c_ulong,
+                ctypes.POINTER(ctypes.c_ulong),
+                ctypes.POINTER(ctypes.c_int),
+                ctypes.POINTER(ctypes.c_ulong),
+                ctypes.POINTER(ctypes.c_ulong),
+                ctypes.POINTER(ctypes.c_void_p),
+            ],
+            ctypes.c_int,
+        ),
+        (
+            "XGetGeometry",
+            [
+                ctypes.c_void_p,
+                ctypes.c_ulong,
+                ctypes.POINTER(ctypes.c_ulong),
+                ctypes.POINTER(ctypes.c_int),
+                ctypes.POINTER(ctypes.c_int),
+                ctypes.POINTER(ctypes.c_uint),
+                ctypes.POINTER(ctypes.c_uint),
+                ctypes.POINTER(ctypes.c_uint),
+                ctypes.POINTER(ctypes.c_uint),
+            ],
+            ctypes.c_int,
+        ),
+        (
+            "XGetWindowAttributes",
+            [ctypes.c_void_p, ctypes.c_ulong, ctypes.POINTER(attributes_type)],
+            ctypes.c_int,
+        ),
+        ("XSetInputFocus", [ctypes.c_void_p, ctypes.c_ulong, ctypes.c_int, ctypes.c_ulong], ctypes.c_int),
+        (
+            "XGetInputFocus",
+            [ctypes.c_void_p, ctypes.POINTER(ctypes.c_ulong), ctypes.POINTER(ctypes.c_int)],
+            ctypes.c_int,
+        ),
+        ("XFlush", [ctypes.c_void_p], ctypes.c_int),
+        ("XStringToKeysym", [ctypes.c_char_p], ctypes.c_ulong),
+        ("XKeysymToKeycode", [ctypes.c_void_p, ctypes.c_ulong], ctypes.c_uint),
+        ("XDisplayWidth", [ctypes.c_void_p, ctypes.c_int], ctypes.c_int),
+        ("XDisplayHeight", [ctypes.c_void_p, ctypes.c_int], ctypes.c_int),
+        (
+            "XGetImage",
+            [
+                ctypes.c_void_p,
+                ctypes.c_ulong,
+                ctypes.c_int,
+                ctypes.c_int,
+                ctypes.c_uint,
+                ctypes.c_uint,
+                ctypes.c_ulong,
+                ctypes.c_int,
+            ],
+            ctypes.c_void_p,
+        ),
+        ("XFree", [ctypes.c_void_p], ctypes.c_int),
+    ]
+    for name, argtypes, restype in table:
+        try:
+            handle = getattr(library, name)
+        except AttributeError:
+            continue
+        try:
+            handle.argtypes = argtypes
+            handle.restype = restype
+        except (AttributeError, TypeError):
+            continue
+
+
+def _apply_xtst_prototypes(library: Any) -> None:
+    """Set argtypes/restype for the three XTEST functions the adapter calls.
+
+    Args:
+        library: Handle returned by _load_xtst (real CDLL or _DummyDLL).
+
+    Returns:
+        None. No-op when library is a _DummyDLL; a missing symbol never raises.
+    """
+    if isinstance(library, _DummyDLL):
+        return
+    import ctypes
+
+    table: list[tuple[str, list[Any], Any]] = [
+        ("XTestFakeKeyEvent", [ctypes.c_void_p, ctypes.c_uint, ctypes.c_bool, ctypes.c_ulong], ctypes.c_int),
+        (
+            "XTestFakeMotionEvent",
+            [ctypes.c_void_p, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_ulong],
+            ctypes.c_int,
+        ),
+        ("XTestFakeButtonEvent", [ctypes.c_void_p, ctypes.c_uint, ctypes.c_bool, ctypes.c_ulong], ctypes.c_int),
+    ]
+    for name, argtypes, restype in table:
+        try:
+            handle = getattr(library, name)
+        except AttributeError:
+            continue
+        try:
+            handle.argtypes = argtypes
+            handle.restype = restype
+        except (AttributeError, TypeError):
+            continue
+
+
+def _xwindowattributes_type() -> Any:
+    """Return the lazily-defined XWindowAttributes ctypes.Structure subclass.
+
+    Returns:
+        The memoised XWindowAttributes structure class (stable identity).
+    """
+    global _XWINDOWATTRIBUTES_TYPE
+    if _XWINDOWATTRIBUTES_TYPE is not None:
+        return _XWINDOWATTRIBUTES_TYPE
+    import ctypes
+
+    class XWindowAttributes(ctypes.Structure):
+        """XWindowAttributes in X11 header field order."""
+
+        _fields_ = [
+            ("x", ctypes.c_int),
+            ("y", ctypes.c_int),
+            ("width", ctypes.c_int),
+            ("height", ctypes.c_int),
+            ("border_width", ctypes.c_int),
+            ("depth", ctypes.c_int),
+            ("visual", ctypes.c_void_p),
+            ("root", ctypes.c_ulong),
+            ("class", ctypes.c_int),
+            ("bit_gravity", ctypes.c_int),
+            ("win_gravity", ctypes.c_int),
+            ("backing_store", ctypes.c_int),
+            ("backing_planes", ctypes.c_ulong),
+            ("backing_pixel", ctypes.c_ulong),
+            ("save_under", ctypes.c_bool),
+            ("colormap", ctypes.c_ulong),
+            ("map_installed", ctypes.c_bool),
+            ("map_state", ctypes.c_int),
+            ("all_event_masks", ctypes.c_long),
+            ("your_event_mask", ctypes.c_long),
+            ("do_not_propagate_mask", ctypes.c_long),
+            ("override_redirect", ctypes.c_bool),
+            ("screen", ctypes.c_void_p),
+        ]
+
+    _XWINDOWATTRIBUTES_TYPE = XWindowAttributes
+    return XWindowAttributes
+
+
+def _read_window_property(library: Any, display: Any, window: Any, atom: Any) -> bytes | None:
+    """Read an X window property via the full XGetWindowProperty signature.
+
+    Args:
+        library: Loaded libX11 handle carrying XGetWindowProperty/XFree.
+        display: X display pointer.
+        window: Target window XID.
+        atom: Property atom XID.
+
+    Returns:
+        Property payload as raw bytes, or None when the property is absent.
+    """
+    import ctypes
+
+    actual_type = ctypes.c_ulong(0)
+    actual_format = ctypes.c_int(0)
+    nitems = ctypes.c_ulong(0)
+    bytes_after = ctypes.c_ulong(0)
+    prop_data = ctypes.c_void_p(None)
+    status = library.XGetWindowProperty(
+        display,
+        window,
+        atom,
+        0,
+        1000,
+        False,
+        0,
+        actual_type,
+        actual_format,
+        nitems,
+        bytes_after,
+        prop_data,
+    )
+    if status != 0:
+        return None
+    if not prop_data.value:
+        return None
+    if nitems.value == 0:
+        return None
+    byte_count = nitems.value * (actual_format.value // 8)
+    if byte_count <= 0:
+        return None
+    try:
+        payload = bytes(ctypes.string_at(prop_data, byte_count))
+    except (OSError, ValueError):
+        return None
+    try:
+        library.XFree(prop_data)
+    except OSError:
+        pass
+    return payload
 
 
 class LinuxX11Adapter:
@@ -332,20 +573,18 @@ class LinuxX11Adapter:
         try:
             root = x11.XDefaultRootWindow(display)
             atom_list = x11.XInternAtom(display, b"_NET_CLIENT_LIST", 0)
-            atom_net_name = x11.XInternAtom(display, b"_NET_WM_NAME", 0)
-            atom_name = x11.XInternAtom(display, b"WM_NAME", 0)
-            atom_pid = x11.XInternAtom(display, b"_NET_WM_PID", 0)
-            atom_utf8 = x11.XInternAtom(display, b"UTF8_STRING", 0)
-            _ = (root, atom_list, atom_net_name, atom_name, atom_pid, atom_utf8)
-            handles = x11.XGetWindowProperty(display)
-            if not isinstance(handles, list):
+            raw = _read_window_property(x11, display, root, atom_list)
+            if raw is None:
                 return []
+            # _NET_CLIENT_LIST is an array of Window XIDs at pointer width.
+            chunk = len(raw) - len(raw) % 8
+            xids = [int.from_bytes(raw[start : start + 8], "little") for start in range(0, chunk, 8)]
             found: list[WindowInfo] = []
-            for win_handle in handles:
-                title_str = str(win_handle)
+            for xid in xids:
+                title_str = str(xid)
                 pid_val = 1
                 info = WindowInfo(
-                    handle=str(win_handle),
+                    handle=str(xid),
                     process_id=pid_val,
                     process_name="x11_proc",
                     title=title_str,
@@ -418,26 +657,39 @@ class LinuxX11Adapter:
         if display is None or display == 0:
             raise WindowNotFoundError(handle=handle)
         try:
-            geometry = x11.XGetGeometry(display, win_id)
-            if not isinstance(geometry, tuple) or len(geometry) < 5:
+            import ctypes
+
+            root: Any = ctypes.c_ulong(0)
+            gx: Any = ctypes.c_int(0)
+            gy: Any = ctypes.c_int(0)
+            gw: Any = ctypes.c_uint(0)
+            gh: Any = ctypes.c_uint(0)
+            border: Any = ctypes.c_uint(0)
+            depth: Any = ctypes.c_uint(0)
+            status = x11.XGetGeometry(display, win_id, root, gx, gy, gw, gh, border, depth)
+            if status == 0:
                 raise WindowNotFoundError(handle=handle)
-            _root, gx, gy, gw, gh = geometry[0], geometry[1], geometry[2], geometry[3], geometry[4]
-            _ = shutil.which("Xvfb")
+            atom_extents = x11.XInternAtom(display, b"_NET_FRAME_EXTENTS", 0)
+            extents_raw = _read_window_property(x11, display, win_id, atom_extents)
             ext_left, ext_right, ext_top, ext_bottom = 0, 0, 0, 0
-            try:
-                extents_raw = x11.XGetWindowProperty(display)
-                if isinstance(extents_raw, (list, tuple)) and len(extents_raw) == 4:
-                    ext_left, ext_right, ext_top, ext_bottom = (int(v) for v in extents_raw)
-            except OSError:
-                pass
+            if extents_raw is not None and len(extents_raw) >= 16:
+                # Four 32-bit CARDINALs (left, right, top, bottom); values that
+                # fit a window frame live in each word's low byte.
+                ext_left, ext_right, ext_top, ext_bottom = (
+                    int(extents_raw[start]) for start in range(0, 16, 4)
+                )
             client = Bounds(
-                x=int(gx), y=int(gy), width=int(gw), height=int(gh), space=CoordinateSpace.CLIENT
+                x=int(gx.value) + ext_left,
+                y=int(gy.value) + ext_top,
+                width=int(gw.value) - ext_left - ext_right,
+                height=int(gh.value) - ext_top - ext_bottom,
+                space=CoordinateSpace.CLIENT,
             )
             window = Bounds(
-                x=int(gx) - ext_left,
-                y=int(gy) - ext_top,
-                width=int(gw) + ext_left + ext_right,
-                height=int(gh) + ext_top + ext_bottom,
+                x=int(gx.value),
+                y=int(gy.value),
+                width=int(gw.value),
+                height=int(gh.value),
                 space=CoordinateSpace.SCREEN,
             )
             return BoundsPair(client=client, window=window)
@@ -469,7 +721,9 @@ class LinuxX11Adapter:
             if display is None or display == 0:
                 return False
             try:
-                status = x11.XGetWindowAttributes(display, _parse_handle(handle))
+                attributes_type = _xwindowattributes_type()
+                attributes = attributes_type()
+                status = x11.XGetWindowAttributes(display, _parse_handle(handle), attributes)
                 return bool(status)
             except OSError:
                 return False
@@ -498,10 +752,12 @@ class LinuxX11Adapter:
             if display is None or display == 0:
                 return False
             try:
-                attr = x11.XGetWindowAttributes(display, _parse_handle(handle))
-                if isinstance(attr, dict):
-                    return attr.get("map_state") == 2
-                return bool(attr)
+                attributes_type = _xwindowattributes_type()
+                attributes = attributes_type()
+                status = x11.XGetWindowAttributes(display, _parse_handle(handle), attributes)
+                if status == 0:
+                    return False
+                return int(attributes.map_state) == 2
             except OSError:
                 return False
             finally:
@@ -610,7 +866,6 @@ class LinuxX11Adapter:
                 x11.XCloseDisplay(display)
             except OSError:
                 pass
-        return None
 
     def send_pointer(
         self,
@@ -688,7 +943,6 @@ class LinuxX11Adapter:
                 x11.XCloseDisplay(display)
             except OSError:
                 pass
-        return None
 
     def capture_client_area(self, handle: str, region: Bounds | None = None) -> CapturedImage:
         """Capture client pixels via XGetImage; honest ENVIRONMENT_LIMITED otherwise.
@@ -730,11 +984,20 @@ class LinuxX11Adapter:
             import ctypes
 
             win_id = _parse_handle(handle)
-            geometry = x11.XGetGeometry(display, win_id)
-            if isinstance(geometry, tuple) and len(geometry) >= 5:
-                width, height = int(geometry[3]), int(geometry[4])
-            else:
+            root = ctypes.c_ulong(0)
+            cap_x0 = ctypes.c_int(0)
+            cap_y0 = ctypes.c_int(0)
+            cap_w0 = ctypes.c_uint(0)
+            cap_h0 = ctypes.c_uint(0)
+            cap_border = ctypes.c_uint(0)
+            cap_depth = ctypes.c_uint(0)
+            geom_status = x11.XGetGeometry(
+                display, win_id, root, cap_x0, cap_y0, cap_w0, cap_h0, cap_border, cap_depth
+            )
+            if geom_status == 0:
                 width, height = 100, 100
+            else:
+                width, height = int(cap_w0.value), int(cap_h0.value)
             if region is not None:
                 cap_x, cap_y, cap_w, cap_h = region.x, region.y, region.width, region.height
             else:
