@@ -1,0 +1,283 @@
+# SPIKE — Phase 1, throwaway; remove in Phase 9 cleanup
+"""Throwaway Phase 1 spike helper; removed during Phase 9 cleanup."""
+
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import time
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from PIL import Image, ImageChops
+from taketurn.errors import TakeTurnError
+
+WINDOW_TITLE = "Favur 2048"
+CLIENT_SIZE = (700, 800)
+STORAGE_ROOT = ".taketurn"
+LAUNCH_TIMEOUT_S = 15
+MIN_ARROW_KEYS = 4
+BOARD_REGION = (5, 105, 690, 690)
+HUD_BAND = (0, 0, 700, 120)
+
+
+def _tt_code(exc: BaseException) -> str | None:
+    """Extract a TakeTurn TT code string from a caught exception, else None."""
+    code = getattr(type(exc), "code", None)
+    if code is None:
+        code = getattr(exc, "code", None)
+    if isinstance(code, str) and code != "":
+        return code
+    return None
+
+
+class SpikeError(Exception):
+    """Base spike failure carrying the architecture SP code and TT code."""
+
+    spike_code: str = ""
+    tt_code: str | None
+
+    def __init__(self, message: str, *, tt_code: str | None = None) -> None:
+        super().__init__(message)
+        self.tt_code = tt_code
+
+
+class LaunchTimeoutError(SpikeError):
+    """SP-E01: game window never became discoverable within the budget."""
+
+    spike_code = "SP-E01"
+
+
+class AttachFailedError(SpikeError):
+    """SP-E02: window discovery/attach failed."""
+
+    spike_code = "SP-E02"
+
+
+class BoundsMismatchError(SpikeError):
+    """SP-E03: client bounds do not match the native size."""
+
+    spike_code = "SP-E03"
+
+
+class FocusRefusedError(SpikeError):
+    """SP-E04: window focus was refused."""
+
+    spike_code = "SP-E04"
+
+
+class NoBoardChangeError(SpikeError):
+    """SP-E05: no board change was observed."""
+
+    spike_code = "SP-E05"
+
+
+def _default_probe(_timeout_s: float) -> bool:
+    """Readiness probe used when the caller injects none (never ready)."""
+    return False
+
+
+def _reap(proc: Any) -> None:
+    """Reap a child: terminate, wait(5), kill, wait. Already-gone is success."""
+    try:
+        if proc.poll() is not None:
+            return
+        proc.terminate()
+        try:
+            proc.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait()
+    except ProcessLookupError:
+        return
+
+
+class GameProcess:
+    """Launch the demo game with an isolated home dir and guaranteed reap."""
+
+    def __init__(
+        self,
+        *,
+        spike_name: str,
+        cwd: str | Path,
+        popen: Callable[..., Any] = subprocess.Popen,
+        probe: Callable[[float], bool] | None = None,
+        timeout_s: int = LAUNCH_TIMEOUT_S,
+        out_dir: str | Path = "spikes/out",
+    ) -> None:
+        self._spike_name = spike_name
+        self._cwd = str(cwd)
+        self._popen = popen
+        self._probe = probe if probe is not None else _default_probe
+        self._timeout_s = timeout_s
+        self._out_dir = Path(out_dir)
+        self._home = Path(tempfile.mkdtemp())
+        self._stderr_path = self._out_dir / f"{spike_name}_stderr.txt"
+        self._proc: Any | None = None
+
+    @property
+    def stderr_path(self) -> Path:
+        """Path of the captured-stderr file written on launch timeout."""
+        return self._stderr_path
+
+    def start(self) -> GameProcess:
+        """Launch the child and wait until its window is discoverable."""
+        self._out_dir.mkdir(parents=True, exist_ok=True)
+        argv = [sys.executable, "-m", "src.game.main"]
+        env = os.environ.copy()
+        env["HOME"] = str(self._home)
+        env["USERPROFILE"] = str(self._home)
+        proc = self._popen(
+            argv,
+            cwd=self._cwd,
+            env=env,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+        self._proc = proc
+        deadline = time.monotonic() + self._timeout_s
+        ready = False
+        while True:
+            if self._probe(self._timeout_s):
+                ready = True
+                break
+            if proc.poll() is not None:
+                break
+            if time.monotonic() >= deadline:
+                break
+            remaining = deadline - time.monotonic()
+            time.sleep(min(0.1, max(0.0, remaining)))
+        if ready:
+            return self
+        text = ""
+        try:
+            stream = getattr(proc, "stderr", None)
+            if stream is not None:
+                raw = stream.read()
+                if isinstance(raw, str):
+                    text = raw
+                elif isinstance(raw, bytes):
+                    text = raw.decode("utf-8", errors="replace")
+        except OSError:
+            text = ""
+        self._stderr_path.parent.mkdir(parents=True, exist_ok=True)
+        self._stderr_path.write_text(text, encoding="utf-8", errors="replace")
+        _reap(proc)
+        self._proc = None
+        raise LaunchTimeoutError(
+            f"spike {self._spike_name!r} not ready within "
+            f"{self._timeout_s}s; stderr at {self._stderr_path}",
+            tt_code=None,
+        )
+
+    def stop(self) -> None:
+        """Reap the child; idempotent and a no-op before start."""
+        if self._proc is None:
+            return
+        _reap(self._proc)
+        self._proc = None
+
+
+def attach_by_title(turn: Any, title: str = WINDOW_TITLE) -> str:
+    """Attach to the window matching title via the public facade."""
+    try:
+        matches = turn.window.find_windows(title_contains=title)
+        if not matches:
+            raise AttachFailedError(f"no window matching {title!r}")
+        return str(turn.window.attach_window(title_contains=title))
+    except TakeTurnError as exc:
+        raise AttachFailedError(
+            f"attach to {title!r} failed: {exc} (tt_code={_tt_code(exc)})",
+            tt_code=_tt_code(exc),
+        ) from exc
+
+
+@dataclass(frozen=True)
+class ClientBounds:
+    """Physical client size plus whether it matches the native size."""
+
+    width: int
+    height: int
+    dpi_scale: float
+    matches_native: bool
+    reason: str | None = None
+
+    @classmethod
+    def from_report(cls, width: int, height: int, dpi_scale: float) -> ClientBounds:
+        """Normalise logical dimensions to physical pixels."""
+        phys_w = round(width * dpi_scale)
+        phys_h = round(height * dpi_scale)
+        if (phys_w, phys_h) == (CLIENT_SIZE[0], CLIENT_SIZE[1]):
+            return cls(width=phys_w, height=phys_h, dpi_scale=dpi_scale,
+                       matches_native=True, reason=None)
+        parts: list[str] = []
+        if phys_w != CLIENT_SIZE[0]:
+            parts.append(f"width mismatch: expected {CLIENT_SIZE[0]}, got {phys_w}")
+        if phys_h != CLIENT_SIZE[1]:
+            parts.append(f"height mismatch: expected {CLIENT_SIZE[1]}, got {phys_h}")
+        return cls(width=phys_w, height=phys_h, dpi_scale=dpi_scale,
+                   matches_native=False, reason="; ".join(parts))
+
+
+@dataclass(frozen=True)
+class BoardDelta:
+    """Fraction of board-region pixels that differ, plus a changed flag."""
+
+    changed_pixels_ratio: float
+    changed: bool
+
+
+def board_delta(
+    before_img: Image.Image,
+    after_img: Image.Image,
+    region: tuple[int, int, int, int] = BOARD_REGION,
+) -> BoardDelta:
+    """Compare two screenshots over the board region only."""
+    left, top, w, h = region
+    box = (left, top, left + w, top + h)
+    before_crop = before_img.convert("RGB").crop(box)
+    after_crop = after_img.convert("RGB").crop(box)
+    if before_crop.size != after_crop.size:
+        raise ValueError(
+            f"crop size mismatch: {before_crop.size} vs {after_crop.size}"
+        )
+    total = before_crop.size[0] * before_crop.size[1]
+    if total == 0:
+        return BoardDelta(changed_pixels_ratio=0.0, changed=False)
+    diff = ImageChops.difference(before_crop, after_crop).convert("L")
+    changed_count = total - diff.histogram()[0]
+    ratio = changed_count / total
+    return BoardDelta(changed_pixels_ratio=ratio, changed=ratio > 0)
+
+
+def write_evidence(path: str | Path, record: Mapping[str, Any]) -> Path:
+    """Write a JSON evidence record atomically via temp file + os.replace."""
+    target = Path(path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        text = json.dumps(record, indent=2, sort_keys=True)
+    except TypeError as exc:
+        raise TypeError(f"record value is not JSON-serialisable: {exc}") from exc
+    tmp_path: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w", dir=str(target.parent), delete=False,
+            suffix=".tmp", encoding="utf-8",
+        ) as tmp:
+            tmp_path = Path(tmp.name)
+            tmp.write(text)
+        os.replace(tmp_path, target)
+    except OSError:
+        if tmp_path is not None:
+            try:
+                tmp_path.unlink(missing_ok=True)
+            except OSError:
+                pass
+        raise
+    return target
