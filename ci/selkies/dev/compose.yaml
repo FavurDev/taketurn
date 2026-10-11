@@ -1,0 +1,42 @@
+name: taketurn-dev
+
+x-desktop: &desktop
+  build: .
+  image: taketurn-dev:local
+  shm_size: "1gb"
+  security_opt: [seccomp=unconfined]
+  restart: unless-stopped
+
+x-env: &env
+  TZ: America/Chicago
+  PASSWORD: "pick-a-password"
+  SELKIES_MANUAL_WIDTH: "1920"
+  SELKIES_MANUAL_HEIGHT: "1080"
+  SELKIES_ENABLE_RESIZE: "false"
+  NO_DECOR: "true"
+
+services:
+  wayland:
+    <<: *desktop
+    container_name: tt-wayland
+    environment:
+      <<: *env
+      PIXELFLUX_WAYLAND: "true"
+      PIXELFLUX_CU: "5000"
+      SELKIES_ENCODER: "x264enc"
+      PIXELFLUX_RECORDING_SOCKET: /tmp/pixelflux_record
+    ports: ["127.0.0.1:3001:3001"]
+    volumes: ["../../..:/workspace", "tt-wayland-config:/config"]
+
+  x11:
+    <<: *desktop
+    container_name: tt-x11
+    environment:
+      <<: *env
+      PIXELFLUX_WAYLAND: "false"
+    ports: ["127.0.0.1:3011:3001"]
+    volumes: ["../../..:/workspace", "tt-x11-config:/config"]
+
+volumes:
+  tt-wayland-config:
+  tt-x11-config:
