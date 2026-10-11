@@ -62,7 +62,8 @@ def test_changelog_lists_delivered_capabilities() -> None:
     # Arrange
     content = _changelog()
     # Act
-    added = content.split("### Added", 1)[1].split("###", 1)[0]
+    release_tail = content.split("## [0.0.1]", 1)[1]
+    added = release_tail.split("### Added", 1)[1].split("###", 1)[0]
     # Assert
     for cap in _CAPABILITIES:
         assert cap in added, f"CHANGELOG Added section missing {cap}"

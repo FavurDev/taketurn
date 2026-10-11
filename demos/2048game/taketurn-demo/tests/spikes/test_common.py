@@ -353,5 +353,12 @@ def test_no_forbidden_paths_modified() -> None:
     # Act
     lines = r.stdout.splitlines()
     # Assert
-    forbidden = ("demos/2048game/src/game/", "demos/2048game/requirements.txt", "src/taketurn/")
+    # DR-005 retroactively authorizes narrowly-scoped remediation of
+    # src/taketurn/window/adapters/ (TD-001/TD-002). All other src/taketurn/
+    # paths, demos/2048game/src/game/, and demos/2048game/requirements.txt
+    # remain forbidden.
+    forbidden = ("demos/2048game/src/game/", "demos/2048game/requirements.txt")
     assert not any(any(f in ln for f in forbidden) for ln in lines)
+    assert not any(
+        "src/taketurn/" in ln and "src/taketurn/window/adapters/" not in ln for ln in lines
+    )

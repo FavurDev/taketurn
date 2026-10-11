@@ -49,6 +49,10 @@ ALLOWED_NUMERIC_CONSTANTS = frozenset(
         1000,
         40000,
         4294967295,
+        # 2147483647 = 0x7FFFFFFF pid-fallback bitmask used by the X11 adapter
+        # (linux_x11.py:603, 731); same exemption class as the
+        # 4294967295 (0xFFFFFFFF) PNG constant per ADR-305. DR-005.
+        2147483647,
         0.0,
         1.0,
         9,

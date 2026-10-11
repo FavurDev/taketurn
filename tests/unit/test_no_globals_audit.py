@@ -42,6 +42,10 @@ _FROZEN_ALLOWLIST = frozenset(
         # Phase 9 Sprint 1 Task 8: frozen profile table in
         # taketurn/regression/profiles.py (Final + MappingProxyType, read-only).
         "AVAILABLE_PROFILES",
+        # DR-005: PACKAGE_VERSION (src/taketurn/packaging.py) is a
+        # single-assignment str constant derived from get_library_version();
+        # never reassigned or mutated. Frozen per frozen-allowlist precedent.
+        "PACKAGE_VERSION",
     }
 )
 

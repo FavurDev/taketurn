@@ -1,9 +1,9 @@
-"""TD-001 red-phase regression tests for LinuxX11Adapter prototypes (Phase 1 Sprint 1).
+"""TD-001 behavior-pin tests for LinuxX11Adapter prototypes (Phase 1 Sprint 1).
 
 Headless, no display, no real CDLL. Every test uses fake library recorder
-doubles. All tests currently FAIL because the production helpers
+doubles. Pins the DR-005/TD-002 remediated behavior of the production helpers
 (_apply_x11_prototypes, _apply_xtst_prototypes, _xwindowattributes_type,
-_read_window_property) and the select_adapter linux branch do not exist yet.
+_read_window_property) and the select_adapter linux branch. DR-005.
 """
 
 from __future__ import annotations
@@ -200,13 +200,29 @@ def test_enumerate_windows_uses_twelve_arg_property_call(monkeypatch: pytest.Mon
     fake.XOpenDisplay.return_value = 1
     fake.XDefaultRootWindow.return_value = 10
     fake.XInternAtom.return_value = 20
+    # DR-005/TD-002: _build_window_info gates each window on _read_window_geometry,
+    # which fills real ctypes out-params (root,x,y,w,h,border,depth = args[2:9]).
+    # A bare MagicMock leaves width at 0 so the window is skipped before its pid
+    # read; fill positive geometry (same shape as the _geom helper below).
+    def _geom(*args: Any, **kwargs: Any) -> int:
+        _root, x, y, w, h, _border, _depth = args[2:9]
+        x.value = 100
+        y.value = 100
+        w.value = 800
+        h.value = 600
+        return 1
+
+    fake.XGetGeometry.side_effect = _geom
     monkeypatch.setattr(mod, "_load_x11", lambda: fake)
     adapter = mod.LinuxX11Adapter()
     monkeypatch.setattr(mod, "_read_window_property", mock.MagicMock(return_value=b"\x01" * 16))
     # Act
     result = adapter.enumerate_windows()
     # Assert
-    assert mod._read_window_property.call_count == 1  # type: ignore[attr-defined]
+    # Remediated enumerate_windows performs 1 _NET_CLIENT_LIST read plus, per
+    # window, a title read and a pid read. With 2 windows and title present,
+    # that is 1 + 2*2 = 5 property reads. DR-005 / TD-002.
+    assert mod._read_window_property.call_count == 5  # type: ignore[attr-defined]
     assert len(result) == 2
 
 

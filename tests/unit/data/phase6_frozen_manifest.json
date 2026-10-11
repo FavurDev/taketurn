@@ -68,8 +68,8 @@
     },
     {
       "path": "src/taketurn/window/adapters/linux_x11.py",
-      "sha256": "44791aaf461cf8e13f8ca88cda0acce3fec54351659f351ad63b8afd5cd4c207",
-      "reason": "Phase 1 Sprint 1 TD-001: X11/XTEST ctypes prototype layer plus 12-arg XGetWindowProperty helper (authorized frozen-substrate exception)"
+      "sha256": "a24b39ef74102cc16aafdee9e6714ac6c7038f65434f4021f950c4d34233e4c2",
+      "reason": "DR-005 constraint amendment: TD-001/TD-002 adapter defect remediation, commits 821124d/8a6eae0"
     },
     {
       "path": "src/taketurn/window/adapters/windows.py",
