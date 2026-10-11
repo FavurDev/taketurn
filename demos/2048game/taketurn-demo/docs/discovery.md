@@ -115,3 +115,11 @@ Status: PLACEHOLDER — filled in Sprint 3.
 ## §6 Risks and open questions (Sprint 3 placeholder)
 
 Status: PLACEHOLDER — filled in Sprint 3.
+
+## Sprint 1 hygiene (Task 7 — R2 repair, 2026-10-11)
+
+- `poetry check --lock` in `taketurn-demo/`: exit 0, lock consistent (only `[tool.poetry.*]` deprecation warnings).
+- `git check-ignore -v` transcript: `demos/2048game/taketurn-demo/.taketurn/out.json` → `.gitignore:2:.taketurn/`; `spikes/out/s2_windows.json` → `.gitignore:5:spikes/out/`; probe `out.webp` → `.gitignore:8:*.webp`; probe `out.mp4` → `.gitignore:9:*.mp4`. `.venv-spike/` is absent from this checkout so no real file under it could be checked.
+- Header test: `tests/spikes/test_spike_headers.py` — 2 passed (seeded missing-header case + real-tree case).
+- Stills: `docs/img/s2-windows.png` 16,891 bytes (≤300 KB); `docs/img/s2-x11.png` pending R1 X11 re-run.
+- Strays removed (22 untracked throwaway probes, all self-declared throwaway): `taketurn-demo/tmp_probe.py`, `taketurn-demo/tmp_run_s2.py`, and 20 `scripts/ttx_*.py` helpers.
