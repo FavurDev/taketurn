@@ -18,5 +18,7 @@ __pycache__/
 .ruff_cache/
 .mypy_cache/
 
-# Game-side throwaway spike venv (sibling of this project)
+# Game-side throwaway spike venv (sibling of this project; root .gitignore owns the sibling ignore, kept here as belt-and-braces)
 .venv-spike/
+../.venv-spike/
+**/.venv-spike/

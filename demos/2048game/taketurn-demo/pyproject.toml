@@ -17,6 +17,7 @@ mypy = "^1.11"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+norecursedirs = [".venv-spike", ".venv", ".taketurn", "spikes/out", ".mypy_cache", ".ruff_cache", ".pytest_cache", "__pycache__"]
 markers = [
   "gui: interactive GUI spike runs (real desktop)",
   "linux: Linux/X11 spike runs (tt-x11 container)",
@@ -27,6 +28,12 @@ addopts = "--strict-markers"
 [tool.ruff]
 target-version = "py313"
 line-length = 100
+extend-exclude = ["**/.venv-spike/**", "**/.venv/**", "**/.taketurn/**", "spikes/out/**"]
+
+[tool.mypy]
+python_version = "3.13"
+ignore_missing_imports = true
+exclude = "(^|/)(\\.venv-spike/|\\.venv/|\\.taketurn/|spikes/out/)"
 
 [tool.ruff.format]
 quote-style = "double"

@@ -233,3 +233,7 @@ data/
 
 # Temporary probe/verification scripts (single-use, not project source)
 tmp/
+
+# Spike game-side throwaway venv (sibling of taketurn-demo harness; harness .gitignore cannot reach above its own dir)
+demos/2048game/.venv-spike/
+**/.venv-spike/

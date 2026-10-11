@@ -57,6 +57,12 @@ loguru = "^0.7"
 [tool.ruff]
 target-version = "py313"
 line-length = 100
+extend-exclude = ["**/.venv-spike/**", "**/.venv/**", "**/.taketurn/**", "spikes/out/**"]
+
+[tool.mypy]
+python_version = "3.13"
+ignore_missing_imports = true
+exclude = "(^|/)(\\.venv-spike/|\\.venv/|\\.taketurn/|spikes/out/)"
 
 [tool.ruff.format]
 quote-style = "double"
@@ -75,6 +81,7 @@ pre-commit = "^3.8"
 [tool.pytest.ini_options]
 pythonpath = ["src", "."]
 testpaths = ["tests"]
+norecursedirs = [".venv-spike", ".venv", ".taketurn", "spikes/out", ".mypy_cache", ".ruff_cache", ".pytest_cache", "__pycache__"]
 addopts = "--strict-markers -m \"not gui and not linux and not interactive and not contract_live\""
 markers = [
     "linux: tests targeting Linux/X11 platform (deferred to Phase 10)",
