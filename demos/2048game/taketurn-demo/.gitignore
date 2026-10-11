@@ -1,0 +1,22 @@
+# TakeTurn run packages (storage root, harness-relative)
+.taketurn/
+
+# Bulk spike output: screenshots, recordings, WebPs, transcripts
+spikes/out/
+
+# Bulk media anywhere in the harness
+*.webp
+*.mp4
+
+# Small committed stills are explicitly allowed
+!docs/img/*.png
+
+# Python caches / venvs
+__pycache__/
+*.py[codz]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# Game-side throwaway spike venv (sibling of this project)
+.venv-spike/

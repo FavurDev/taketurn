@@ -1,0 +1,33 @@
+[tool.poetry]
+name = "taketurn-demo"
+version = "0.1.0"
+description = "Phase 1 spike harness for the 2048 integration track (throwaway)"
+package-mode = false
+
+[tool.poetry.dependencies]
+python = ">=3.13,<3.14"
+taketurn = { path = "../../..", develop = true }
+pillow = ">=12.0,<13"
+psutil = ">=7.0,<8"
+
+[tool.poetry.group.dev.dependencies]
+pytest = "^8.3"
+ruff = "^0.6"
+mypy = "^1.11"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = [
+  "gui: interactive GUI spike runs (real desktop)",
+  "linux: Linux/X11 spike runs (tt-x11 container)",
+  "contract_live: live provider contract runs requiring external toolchains",
+]
+addopts = "--strict-markers"
+
+[tool.ruff]
+target-version = "py313"
+line-length = 100
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
