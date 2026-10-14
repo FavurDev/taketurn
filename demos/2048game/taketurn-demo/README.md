@@ -18,12 +18,15 @@ Note: `poetry run python -c "import taketurn"` must succeed here.
 
 ```text
 py -3.13 -m venv demos/2048game/.venv-spike
-demos/2048game/.venv-spike/Scripts/python -m pip install -r demos/2048game/requirements.txt
+demos/2048game/.venv-spike/Scripts/python -m pip install -r demos/2048game/taketurn-demo/spikes/game_side/requirements-spike.txt
 ```
 
 POSIX equivalent: `demos/2048game/.venv-spike/bin/python`.
 
-Note: the Spike 3/4 pins (mcp, websockets) are added in Sprint 2.
+Sprint 2: the game-side spike venv installs from `spikes/game_side/requirements-spike.txt`,
+which references the frozen `demos/2048game/requirements.txt` (never edited) plus
+`mcp==2.2.0` and `websockets>=13,<14` for the M2 instrumentation spikes.
+Rebuild after any pin change by re-running the pip install line above.
 Note: `import taketurn` must FAIL from this interpreter.
 
 ## Spike 2 run commands
