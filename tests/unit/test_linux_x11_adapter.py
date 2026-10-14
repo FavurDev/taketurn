@@ -563,9 +563,7 @@ def _install_td002_fake(
     monkeypatch.delenv("WAYLAND_DISPLAY", raising=False)
     monkeypatch.setattr(linux_x11_module, "_load_x11", lambda: fake)
 
-    def _fake_read_property(
-        library: Any, display: Any, window: Any, atom: Any
-    ) -> bytes | None:
+    def _fake_read_property(library: Any, display: Any, window: Any, atom: Any) -> bytes | None:
         name = fake.atom_name(int(atom))
         if name == "_NET_CLIENT_LIST" and int(window) == 0x1000:
             return b"".join(int(x).to_bytes(8, "little") for x in fake._xids)
@@ -734,6 +732,7 @@ def test_td002_missing_net_wm_pid_yields_positive_valid_process_id(
     assert windows[0].process_id != 1
     # MOCK BOUNDARY: libX11 never loaded; all calls served by the fake.
 
+
 def test_td002_xtranslatecoordinates_used_for_absolute_screen_position(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -823,9 +822,7 @@ def test_td002_mock_helper_seam_omitting_size_not_100x100(
     monkeypatch.setenv("DISPLAY", ":0")
     monkeypatch.delenv("WAYLAND_DISPLAY", raising=False)
     fake_lib = mock.MagicMock()
-    fake_lib.enumerate_client_list.return_value = [
-        {"handle": "77", "pid": 321, "title": "T"}
-    ]
+    fake_lib.enumerate_client_list.return_value = [{"handle": "77", "pid": 321, "title": "T"}]
     monkeypatch.setattr(linux_x11_module, "_load_x11", lambda: fake_lib)
     adapter = linux_x11_module.LinuxX11Adapter()
     # Act

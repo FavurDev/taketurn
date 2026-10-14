@@ -218,15 +218,21 @@ class ClientBounds:
         phys_w = round(width * dpi_scale)
         phys_h = round(height * dpi_scale)
         if (phys_w, phys_h) == (CLIENT_SIZE[0], CLIENT_SIZE[1]):
-            return cls(width=phys_w, height=phys_h, dpi_scale=dpi_scale,
-                       matches_native=True, reason=None)
+            return cls(
+                width=phys_w, height=phys_h, dpi_scale=dpi_scale, matches_native=True, reason=None
+            )
         parts: list[str] = []
         if phys_w != CLIENT_SIZE[0]:
             parts.append(f"width mismatch: expected {CLIENT_SIZE[0]}, got {phys_w}")
         if phys_h != CLIENT_SIZE[1]:
             parts.append(f"height mismatch: expected {CLIENT_SIZE[1]}, got {phys_h}")
-        return cls(width=phys_w, height=phys_h, dpi_scale=dpi_scale,
-                   matches_native=False, reason="; ".join(parts))
+        return cls(
+            width=phys_w,
+            height=phys_h,
+            dpi_scale=dpi_scale,
+            matches_native=False,
+            reason="; ".join(parts),
+        )
 
 
 @dataclass(frozen=True)
@@ -248,9 +254,7 @@ def board_delta(
     before_crop = before_img.convert("RGB").crop(box)
     after_crop = after_img.convert("RGB").crop(box)
     if before_crop.size != after_crop.size:
-        raise ValueError(
-            f"crop size mismatch: {before_crop.size} vs {after_crop.size}"
-        )
+        raise ValueError(f"crop size mismatch: {before_crop.size} vs {after_crop.size}")
     total = before_crop.size[0] * before_crop.size[1]
     if total == 0:
         return BoardDelta(changed_pixels_ratio=0.0, changed=False)
@@ -271,8 +275,11 @@ def write_evidence(path: str | Path, record: Mapping[str, Any]) -> Path:
     tmp_path: Path | None = None
     try:
         with tempfile.NamedTemporaryFile(
-            mode="w", dir=str(target.parent), delete=False,
-            suffix=".tmp", encoding="utf-8",
+            mode="w",
+            dir=str(target.parent),
+            delete=False,
+            suffix=".tmp",
+            encoding="utf-8",
         ) as tmp:
             tmp_path = Path(tmp.name)
             tmp.write(text)

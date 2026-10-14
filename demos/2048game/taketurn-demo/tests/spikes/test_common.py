@@ -112,6 +112,7 @@ def tmp_out_dir(tmp_path: Path) -> Path:
 def _make_gp(factory: _FakePopenFactory, probe_val: bool, **kw: object) -> GameProcess:
     def probe(_t: float) -> bool:
         return probe_val
+
     params: dict = {"spike_name": "s", "cwd": "demos/2048game", "popen": factory, "probe": probe}
     params.update(kw)
     return GameProcess(**params)  # type: ignore[arg-type]

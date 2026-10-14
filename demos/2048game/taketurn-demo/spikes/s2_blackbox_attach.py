@@ -107,7 +107,9 @@ def _recording_policy() -> Any:
     from taketurn import RecordingPolicy
 
     try:
-        return RecordingPolicy(frames=True, frame_interval_ms=250, video="if_available", max_frames=600)
+        return RecordingPolicy(
+            frames=True, frame_interval_ms=250, video="if_available", max_frames=600
+        )
     except _GUARD_ERRORS:
         pass
     try:
@@ -480,7 +482,9 @@ def run_spike(
             except SpikeError:
                 raise
             except _GUARD_ERRORS as exc_interp:
-                raise LaunchTimeoutError(f"SP-E01: cannot resolve .venv-spike interpreter: {exc_interp}") from exc_interp
+                raise LaunchTimeoutError(
+                    f"SP-E01: cannot resolve .venv-spike interpreter: {exc_interp}"
+                ) from exc_interp
             process = launch_game(SPIKE_NAME, interp, launch_timeout, game_process_factory)
         except SpikeError:
             raise
@@ -653,7 +657,10 @@ def main(argv: list[str] | None = None) -> int:
         still_exporter=_real_still_exporter,
     )
     if code != 0 and args.assert_mode:
-        _emit_fail("assert_failed", f"run_spike exited {code} (see evidence spikes/out/s2_{args.platform}.json)")
+        _emit_fail(
+            "assert_failed",
+            f"run_spike exited {code} (see evidence spikes/out/s2_{args.platform}.json)",
+        )
     return code
 
 

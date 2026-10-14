@@ -200,6 +200,7 @@ def test_enumerate_windows_uses_twelve_arg_property_call(monkeypatch: pytest.Mon
     fake.XOpenDisplay.return_value = 1
     fake.XDefaultRootWindow.return_value = 10
     fake.XInternAtom.return_value = 20
+
     # DR-005/TD-002: _build_window_info gates each window on _read_window_geometry,
     # which fills real ctypes out-params (root,x,y,w,h,border,depth = args[2:9]).
     # A bare MagicMock leaves width at 0 so the window is skipped before its pid

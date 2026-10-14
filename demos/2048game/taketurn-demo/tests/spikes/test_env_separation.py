@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-GAME_VENV = Path("demos/2048game/.venv-spike")
+GAME_VENV = Path(__file__).resolve().parents[3] / ".venv-spike"
 
 _TIMEOUT_S = 60
 SKIP_REASON = (
@@ -75,3 +75,12 @@ def test_skip_path_when_game_interpreter_missing(
     with pytest.raises(pytest.skip.Exception) as excinfo:
         module_under_test.test_game_interpreter_cannot_import_taketurn()
     assert str(excinfo.value).startswith("ENVIRONMENT_LIMITED:toolchain - ")
+
+
+def test_game_venv_resolves_to_repo_anchor() -> None:
+    # Arrange
+    expected = Path(__file__).resolve().parents[3] / ".venv-spike"
+    # Act
+    actual = GAME_VENV
+    # Assert
+    assert actual == expected, f"Expected {expected}, got {actual}"

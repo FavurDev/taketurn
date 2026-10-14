@@ -77,7 +77,7 @@ def test_scanner_accepts_allowed_imports(tmp_path: Path) -> None:
                 "import websockets",
                 "from websockets import connect",
                 "import pygame",
-                ""
+                "",
             ]
         ),
         encoding="utf-8",
@@ -103,11 +103,7 @@ def test_scanner_ignores_text_mentions(tmp_path: Path) -> None:
     tmp.mkdir()
     (tmp / "mentions.py").write_text(
         "\n".join(
-            [
-                "# this file must not import taketurn",
-                'doc = "taketurn is forbidden here"',
-                ""
-            ]
+            ["# this file must not import taketurn", 'doc = "taketurn is forbidden here"', ""]
         ),
         encoding="utf-8",
     )
