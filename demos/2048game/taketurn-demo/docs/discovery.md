@@ -101,14 +101,14 @@ Status: COMPLETE (round 8, 2026-10-14). The round-6/round-7 deferral is resolved
 - Reproducible container procedure: image `ghcr.io/linuxserver/baseimage-selkies:ubunturesolute` pinned by digest sha256:65efeffcbee232868721de574ae0ef1bb1350b166f15301743f38250ebe4a814 (container id cbd7260f140e), `PIXELFLUX_WAYLAND=false`, port 3000 (Selkies viewer), repo bind-mounted at `/workspace`, user `abc`, `DISPLAY=:1` with Xvfb resized to 1280x1024 via xrandr (default 1024x768 is too small for a 700x800 window plus frame), openbox running as the window manager (source of `_NET_FRAME_EXTENTS`). LF line endings required for any host-seeded scripts.
 - Run command (exact, final): `docker exec -w /workspace/demos/2048game/taketurn-demo tt-x11 sh -c "cd /workspace/demos/2048game/taketurn-demo && DISPLAY=:1 SDL_VIDEODRIVER=x11 SDL_AUDIODRIVER=dummy PYTHONPATH=/workspace/src:/workspace/demos/2048game/taketurn-demo timeout 220 /lsiopy/bin/python -u -m spikes.s2_blackbox_attach --platform linux --assert --evidence-name s2_x11.json"` — note `--platform linux` (the harness accepts only `windows` or `linux`); `--evidence-name s2_x11.json` routes the evidence record to `spikes/out/s2_x11.json` directly.
 - Adapter: `LinuxX11Adapter` (seeded into the container via `docker cp` of `src/taketurn/window/adapters/linux_x11.py`).
-- RUN_ID: `run_ea00fbbf020916fd` (fallback_frames fix fresh run; `run_ef4b39ea3e218622` and round-8 `run_bd9ac0a089a2851b` retained as historical evidence); package retained at `.taketurn/runs/run_ea00fbbf020916fd` and docker-cp'd to host `spikes/out/run_ea00fbbf020916fd/`.
+- RUN_ID: `run_ea00fbbf020916fd` (fallback_frames fix fresh run; `run_ef4b39ea3e218622` and round-8 `run_bd9ac0a089a2851b` retained as historical evidence); package retained on the host at `.taketurn/runs/run_ea00fbbf020916fd` (the container-side package was not copied into `spikes/out/`; the evidence JSON records that host-resolvable path).
 - Client bounds: 700x800 physical pixels (`ClientBounds.matches_native = true`) after the round-7 `get_bounds` fix (client = raw XGetGeometry geometry; window = geometry expanded by `_NET_FRAME_EXTENTS`).
 - DPI scale: 1.0
 - BoardDelta: `changed = true`, `changed_pixels_ratio = 1.0`
 - Recording format: `frames` — timestamped-frames fallback (SP-E12); video recording unavailable in the container; `fallback_frames = true` in `spikes/out/s2_x11.json`.
 - TakeTurn version: 0.0.1
 - Evidence: `spikes/out/s2_x11.json` (`assert_result: "pass"`, platform `linux`) — direct harness output of the `--platform linux --evidence-name s2_x11.json` run above (run `run_ea00fbbf020916fd`, `board_changed: true`).
-- Visual still: `docs/img/s2-x11.png` (15573 bytes, ≤300 KB), analyze_image-verified: 5x5 grid with numbered tiles (2, 4, 4) in a post-move state plus HUD/score band (SCORE 8, BEST 8), exported by the harness from the fresh run's own after capture.
+- Visual still: `docs/img/s2-x11.png` (15573 bytes, ≤300 KB), analyze_image-verified: 5x5 grid with numbered tiles (4, 2, 8) in a post-move state plus HUD/score band (SCORE 16, BEST 16), exported by the harness from the fresh run's own after capture.
 
 ## §3 Input mapping (Sprint 2 placeholder)
 

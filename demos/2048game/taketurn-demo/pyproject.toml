@@ -22,8 +22,9 @@ markers = [
   "gui: interactive GUI spike runs (real desktop)",
   "linux: Linux/X11 spike runs (tt-x11 container)",
   "contract_live: live provider contract runs requiring external toolchains",
+  "provenance: hermetic evidence-provenance logic pins (no live workspace reads)",
 ]
-addopts = "--strict-markers"
+addopts = "--strict-markers -m \"not linux and not gui and not contract_live\""
 
 [tool.ruff]
 target-version = "py313"
