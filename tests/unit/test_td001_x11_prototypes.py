@@ -216,14 +216,16 @@ def test_enumerate_windows_uses_twelve_arg_property_call(monkeypatch: pytest.Mon
     fake.XGetGeometry.side_effect = _geom
     monkeypatch.setattr(mod, "_load_x11", lambda: fake)
     adapter = mod.LinuxX11Adapter()
-    monkeypatch.setattr(mod, "_read_window_property", mock.MagicMock(return_value=b"\x01" * 16))
+    monkeypatch.setattr(
+        mod, "_read_window_property_with_format", mock.MagicMock(return_value=(b"\x01" * 8, 32))
+    )
     # Act
     result = adapter.enumerate_windows()
     # Assert
     # Remediated enumerate_windows performs 1 _NET_CLIENT_LIST read plus, per
     # window, a title read and a pid read. With 2 windows and title present,
     # that is 1 + 2*2 = 5 property reads. DR-005 / TD-002.
-    assert mod._read_window_property.call_count == 5  # type: ignore[attr-defined]
+    assert mod._read_window_property_with_format.call_count == 5  # type: ignore[attr-defined]
     assert len(result) == 2
 
 
@@ -233,8 +235,11 @@ def test_get_bounds_decodes_frame_extents_and_geometry(monkeypatch: pytest.Monke
 
     monkeypatch.setattr("sys.platform", "linux")
     adapter = mod.LinuxX11Adapter()
-    monkeypatch.setattr(mod, "_read_window_property", mock.MagicMock(return_value=b"\x02" * 16))
+    extents = b"".join(int(2).to_bytes(4, "little") for _ in range(4))
+    monkeypatch.setattr(mod, "_read_window_property", mock.MagicMock(return_value=extents))
     fake = mock.MagicMock()
+    fake.get_client_rect = None
+    fake.get_frame_extents = None
 
     def _geom(*args: Any, **kwargs: Any) -> int:
         root, x, y, w, h, border, depth = args[2:9]
@@ -245,11 +250,19 @@ def test_get_bounds_decodes_frame_extents_and_geometry(monkeypatch: pytest.Monke
         return 1
 
     fake.XGetGeometry.side_effect = _geom
+    fake.XOpenDisplay.return_value = 1
+    fake.XInternAtom.return_value = 20
+    fake.XCloseDisplay.return_value = 1
     monkeypatch.setattr(mod, "_load_x11", lambda: fake)
     # Act
     pair = adapter.get_bounds("0x100")
     # Assert
-    assert pair.client.width == 800 - 2 - 2
+    assert pair.client.width == 800
+    assert pair.client.height == 600
+    assert pair.window.width == 804
+    assert pair.window.height == 604
+    assert pair.window.x == 100 - 2
+    assert pair.window.y == 100 - 2
 
 
 def test_select_adapter_returns_linux_x11_adapter_on_linux() -> None:
@@ -365,3 +378,34 @@ def test_select_adapter_win32_path_unchanged() -> None:
     result = select_adapter(platform_override="win32")
     # Assert
     assert result is WindowsAdapter
+
+
+def test_read_window_property_returns_full_long_expanded_payload_for_format32_nitems2() -> None:
+    # Arrange
+    import ctypes as _ctypes
+
+    from taketurn.window.adapters.linux_x11 import _read_window_property
+
+    item_size = _ctypes.sizeof(_ctypes.c_long)
+    xid_a = 0x1A00009
+    xid_b = 0x0C01234
+    raw = xid_a.to_bytes(item_size, "little") + xid_b.to_bytes(item_size, "little")
+    _payload = _ctypes.create_string_buffer(raw)
+
+    lib = _make_fake(X11_NAMES)
+
+    def _effect(*args: Any, **kwargs: Any) -> int:
+        actual_type, actual_format, nitems, _bytes_after, prop_data = args[7:12]
+        actual_type.value = 1
+        actual_format.value = 32
+        nitems.value = 2
+        prop_data.value = _ctypes.addressof(_payload)
+        return 0
+
+    lib.XGetWindowProperty.side_effect = _effect  # type: ignore[attr-defined]
+    # Act
+    result = _read_window_property(lib, 1, 2, 3)
+    # Assert
+    assert result is not None
+    assert len(result) == 2 * item_size, f"Expected {2 * item_size} bytes, got {len(result)}"
+    assert result == raw

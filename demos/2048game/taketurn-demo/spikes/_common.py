@@ -8,6 +8,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
@@ -82,6 +83,41 @@ def _default_probe(_timeout_s: float) -> bool:
     return False
 
 
+def _bounded_stderr_read(stream: Any, timeout: float = 2.0) -> str:
+    """Drain stderr without blocking: read1 fast-path, else daemon-thread join."""
+    try:
+        read1 = getattr(stream, "read1", None)
+        if callable(read1):
+            try:
+                chunk = read1(65536)
+                if isinstance(chunk, bytes):
+                    return chunk.decode("utf-8", errors="replace")
+                if isinstance(chunk, str):
+                    return chunk
+            except (OSError, ValueError):
+                pass
+    except Exception:
+        pass
+    box: dict[str, str] = {}
+
+    def _read() -> None:
+        try:
+            raw = stream.read()
+            if isinstance(raw, str):
+                box["text"] = raw
+            elif isinstance(raw, bytes):
+                box["text"] = raw.decode("utf-8", errors="replace")
+            else:
+                box["text"] = ""
+        except (OSError, ValueError):
+            box["text"] = ""
+
+    t = threading.Thread(target=_read, daemon=True)
+    t.start()
+    t.join(timeout=timeout)
+    return box.get("text", "")
+
+
 def _reap(proc: Any) -> None:
     """Reap a child: terminate, wait(5), kill, wait. Already-gone is success."""
     try:
@@ -141,6 +177,7 @@ class GameProcess:
             text=True,
         )
         self._proc = proc
+        print(f"phase: launch spike={self._spike_name!r}", flush=True)
         deadline = time.monotonic() + self._timeout_s
         ready = False
         while True:
@@ -151,24 +188,21 @@ class GameProcess:
                 break
             if time.monotonic() >= deadline:
                 break
+            elapsed = time.monotonic() - (deadline - self._timeout_s)
+            print(f"probe poll: elapsed={elapsed:.1f}s", flush=True)
             remaining = deadline - time.monotonic()
             time.sleep(min(0.1, max(0.0, remaining)))
         if ready:
+            elapsed = time.monotonic() - (deadline - self._timeout_s)
+            print(f"phase: ready elapsed={elapsed:.1f}s", flush=True)
             return self
-        text = ""
-        try:
-            stream = getattr(proc, "stderr", None)
-            if stream is not None:
-                raw = stream.read()
-                if isinstance(raw, str):
-                    text = raw
-                elif isinstance(raw, bytes):
-                    text = raw.decode("utf-8", errors="replace")
-        except OSError:
-            text = ""
+        print("readiness deadline reached; terminating child", flush=True)
+        _reap(proc)
+        stream = getattr(proc, "stderr", None)
+        text = _bounded_stderr_read(stream, timeout=2.0) if stream is not None else ""
         self._stderr_path.parent.mkdir(parents=True, exist_ok=True)
         self._stderr_path.write_text(text, encoding="utf-8", errors="replace")
-        _reap(proc)
+        print(f"phase: timeout stderr at {self._stderr_path}", flush=True)
         self._proc = None
         raise LaunchTimeoutError(
             f"spike {self._spike_name!r} not ready within "

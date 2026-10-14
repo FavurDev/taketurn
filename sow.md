@@ -162,11 +162,11 @@ Owns SUT lifecycle; fixtures build once, launch with/without instrumentation, pa
 
 ### taketurn-demo regression generation
 
-Produced by `turn.regression.generate_pytest` from recorded runs with explicitly selected assertions, committed to `taketurn-demo/tests/generated/`; light hand edits allowed and noted in manifest; never hand-written imitations.
+Regression tests are produced by `turn.regression.generate_pytest(...)` from recorded run packages, with assertions explicitly selected per test (e.g. `get_state` board/score equality, `move_count` monotonicity, achievement unlock flags). Generated files are committed to `taketurn-demo/tests/generated/` and import only the harness launch fixture plus the public `taketurn` API. Light hand edits (e.g. re-pointing at the harness launch fixture) are permitted and must be noted in `clips/MANIFEST.md` under the clip's entry. Generated tests must never be hand-written imitations: each test carries the source run ID and the assertion selection in its docstring.
 
 ### taketurn-demo deliberate regressions
 
-`regressions/` holds small patches applied to throwaway build copies only: double-merge slide, undo restoring board but not score, achievement never unlocking.
+`regressions/` holds small, realistic bug patches applied only to throwaway copies of the build, never to shipped source: (1) a slide that merges one tile twice in a single move (board.py merge loop), (2) an undo that restores the board grid but not the score (history.py snapshot pairing), (3) an achievement whose unlock condition never fires (achievements.py predicate). Each patch is a unified diff with a README line describing the bug it models. Sub-suite 6 requires each patch to make at least one generated test fail with a retained run package as failure evidence.
 
 ### taketurn-demo autoplayer
 

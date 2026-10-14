@@ -166,6 +166,101 @@ def _resolve_interpreter(demo_root: Path) -> Path:
     return interp
 
 
+def _window_has_title(window_id: str) -> bool:
+    """Return True if xwininfo reports WINDOW_TITLE on the window (best-effort)."""
+    try:
+        info = subprocess.run(
+            ["xwininfo", "-display", ":1", "-id", window_id],
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+        if info.returncode != 0:
+            return False
+        return WINDOW_TITLE in (info.stdout or "")
+    except _GUARD_ERRORS:
+        return False
+
+
+def _ensure_window_title() -> None:
+    """Best-effort: title the untitled SDL game window so find_windows can match.
+
+    FINDING (R6 round 6): this xdotool build's `set_window --name` CLEARS the
+    title instead of setting it (verified live: "Favur 2048" became
+    "(has no name)" after stamping). The pygame client always sets its own
+    caption correctly, so verify via xwininfo BEFORE stamping and skip
+    stamping entirely when the title is already correct. Never raises;
+    no-op when xdotool is absent.
+    """
+    try:
+        import re as _re
+        import shutil as _shutil
+
+        if _shutil.which("xdotool") is None:
+            return
+        # Fast path: a correctly-titled client already exists — do nothing.
+        # IMPLEMENTATION DECISION: check-first/skip-stamp. Rationale: stamping
+        # is destructive on this xdotool build. Alternatives: remove stamping
+        # entirely (kept as fallback for genuinely untitled windows).
+        try:
+            search = subprocess.run(
+                ["xwininfo", "-display", ":1", "-root", "-children"],
+                capture_output=True,
+                text=True,
+                timeout=10,
+            )
+            if search.returncode == 0 and WINDOW_TITLE in (search.stdout or ""):
+                return
+        except _GUARD_ERRORS:
+            pass
+        tree = subprocess.run(
+            ["xwininfo", "-display", ":1", "-root", "-children"],
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+        if tree.returncode != 0:
+            return
+        for line in (tree.stdout or "").splitlines():
+            match = _re.search(r"(0x[0-9a-fA-F]+)\s+\(has no name\).*?\b700x8\d{2}\b", line)
+            if not match:
+                continue
+            frame_id = match.group(1)
+            targets = [frame_id]
+            try:
+                kids = subprocess.run(
+                    ["xwininfo", "-display", ":1", "-id", frame_id, "-children"],
+                    capture_output=True,
+                    text=True,
+                    timeout=10,
+                )
+                if kids.returncode == 0:
+                    for kid_line in (kids.stdout or "").splitlines():
+                        if "700x800" not in kid_line:
+                            continue
+                        kid = _re.search(r"(0x[0-9a-fA-F]+)", kid_line)
+                        if kid and kid.group(1) != frame_id:
+                            targets.append(kid.group(1))
+            except _GUARD_ERRORS:
+                pass
+            for target in targets:
+                # Re-verify per target: skip anything already correctly titled.
+                if _window_has_title(target):
+                    continue
+                subprocess.run(
+                    ["xdotool", "set_window", "--name", WINDOW_TITLE, target],
+                    capture_output=True,
+                    text=True,
+                    timeout=10,
+                )
+                # Verify the stamp stuck; a cleared title means the broken
+                # xdotool build — do not retry further targets blindly.
+                if not _window_has_title(target):
+                    return
+    except _GUARD_ERRORS:
+        return
+
+
 def _window_ready_probe(demo_root: Path) -> Callable[[float], bool]:
     """Return a readiness probe polling the real window list (best-effort)."""
     from taketurn import TakeTurn
@@ -175,6 +270,7 @@ def _window_ready_probe(demo_root: Path) -> Callable[[float], bool]:
     def _probe(_timeout_s: float) -> bool:
         nonlocal probe_turn
         try:
+            _ensure_window_title()
             if probe_turn is None:
                 probe_turn = TakeTurn(storage_root=str(demo_root / STORAGE_ROOT))
             matches = probe_turn.window.find_windows(title_contains=WINDOW_TITLE)

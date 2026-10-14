@@ -563,17 +563,19 @@ def _install_td002_fake(
     monkeypatch.delenv("WAYLAND_DISPLAY", raising=False)
     monkeypatch.setattr(linux_x11_module, "_load_x11", lambda: fake)
 
-    def _fake_read_property(library: Any, display: Any, window: Any, atom: Any) -> bytes | None:
+    def _fake_read_property_with_format(
+        library: Any, display: Any, window: Any, atom: Any
+    ) -> tuple[bytes, int] | None:
         name = fake.atom_name(int(atom))
         if name == "_NET_CLIENT_LIST" and int(window) == 0x1000:
-            return b"".join(int(x).to_bytes(8, "little") for x in fake._xids)
+            return (b"".join(int(x).to_bytes(4, "little") for x in fake._xids), 32)
         props = fake._properties.get(int(window), {})
         payload = props.get(name)
         if payload is None or len(payload) == 0:
             return None
-        return payload
+        return (payload, 32)
 
-    monkeypatch.setattr(linux_x11_module, "_read_window_property", _fake_read_property)
+    monkeypatch.setattr(linux_x11_module, "_read_window_property_with_format", _fake_read_property_with_format)
     return fake
 
 
@@ -896,3 +898,378 @@ def test_td002_non_linux_headless_returns_empty_without_loading_x11(
     assert windows == []
     loader.assert_not_called()
     # MOCK BOUNDARY: loader patched; ctypes.CDLL never reached.
+
+
+# ---------------------------------------------------------------------------
+# Round 6 red-phase regression tests: _NET_CLIENT_LIST 32-bit XID parsing.
+#
+# Headless, deterministic, AAA-structured. libX11 never loaded; every test
+# either calls the pure helper directly or injects a fake library object.
+# These tests FAIL against the pre-fix 8-byte chunking (red phase first).
+# ---------------------------------------------------------------------------
+
+
+def test_parse_xid_list_decodes_two_32bit_xids() -> None:
+    # Arrange
+    raw = b"\x05\x00\xc0\x00\x09\x00\xa0\x01"
+    # Act
+    result = linux_x11_module._parse_xid_list(raw, 32)
+    # Assert
+    assert result == [0xC00005, 0x1A00009]
+
+
+def test_old_8byte_chunking_drops_second_xid() -> None:
+    # Arrange
+    raw = b"\x05\x00\xc0\x00\x09\x00\xa0\x01"
+    # Act
+    old_style = [int.from_bytes(raw[s : s + 8], "little") for s in range(0, len(raw) - len(raw) % 8, 8)]
+    # Assert
+    assert old_style == [0x01A0000900C00005]
+    assert 0x1A00009 not in old_style
+
+
+def test_parse_xid_list_honours_format_width() -> None:
+    # Arrange
+    raw = b"\x01\x00" * 3
+    # Act
+    result8 = linux_x11_module._parse_xid_list(raw, 8)
+    result16 = linux_x11_module._parse_xid_list(raw, 16)
+    # Assert
+    assert len(result8) == 6
+    assert len(result16) == 3
+
+
+def test_parse_xid_list_clamps_degenerate_format() -> None:
+    # Arrange
+    raw = b"\x07\x00\x00\x00"
+    # Act
+    result = linux_x11_module._parse_xid_list(raw, 0)
+    # Assert
+    assert result == [7, 0, 0, 0]
+
+
+def test_parse_xid_list_ignores_trailing_partial_item() -> None:
+    # Arrange
+    raw = b"\x05\x00\xc0\x00\x09\x00\xa0\x01\xff"
+    # Act
+    result = linux_x11_module._parse_xid_list(raw, 32)
+    # Assert
+    assert result == [0xC00005, 0x1A00009]
+
+
+def test_parse_xid_list_returns_empty_for_empty_payload() -> None:
+    # Arrange
+    raw = b""
+    # Act
+    result = linux_x11_module._parse_xid_list(raw, 32)
+    # Assert
+    assert result == []
+
+
+def test_read_window_property_with_format_reports_actual_format() -> None:
+    # Arrange
+    payload = b"\x05\x00\xc0\x00\x09\x00\xa0\x01"
+    buf = ctypes.create_string_buffer(payload)
+    addr = ctypes.addressof(buf)
+
+    class _OutULong:
+        def __init__(self) -> None:
+            self.value = 0
+
+    class _OutInt:
+        def __init__(self) -> None:
+            self.value = 0
+
+    class _OutPtr:
+        def __init__(self, v: int) -> None:
+            self.value = v
+
+    state: dict[str, Any] = {}
+
+    def _fake_get(prop: Any, display: Any, window: Any, atom: Any, *rest: Any) -> int:
+        _actual_type, actual_format, nitems, _bytes_after, prop_data = rest[3], rest[4], rest[5], rest[6], rest[7]
+        actual_format.value = 32
+        nitems.value = 2
+        prop_data.value = addr
+        state["buf"] = buf
+        return 0
+
+    fake_lib = mock.MagicMock()
+    fake_lib.XGetWindowProperty.side_effect = _fake_get
+    fake_lib.XFree.return_value = 1
+    # Act
+    result = linux_x11_module._read_window_property_with_format(fake_lib, 1, 2, 3)
+    # Assert
+    assert result is not None
+    assert result[1] == 32
+    assert len(result[0]) == 8
+
+
+def test_read_window_property_with_format_returns_none_on_absent_property() -> None:
+    # Arrange
+    fake_lib = mock.MagicMock()
+    fake_lib.XGetWindowProperty.return_value = 1
+    # Act
+    result = linux_x11_module._read_window_property_with_format(fake_lib, 1, 2, 3)
+    # Assert
+    assert result is None
+
+
+def _install_r6_fake(
+    monkeypatch: pytest.MonkeyPatch,
+    fake: _FakeX11RealPath,
+    client_payload: bytes | None,
+) -> _FakeX11RealPath:
+    # Arrange helper: force linux/x11 session; serve (payload, 32) pairs.
+    monkeypatch.setattr("sys.platform", "linux")
+    monkeypatch.setenv("DISPLAY", ":0")
+    monkeypatch.delenv("WAYLAND_DISPLAY", raising=False)
+    monkeypatch.setattr(linux_x11_module, "_load_x11", lambda: fake)
+
+    def _fake_read_property_with_format(
+        library: Any, display: Any, window: Any, atom: Any
+    ) -> tuple[bytes, int] | None:
+        name = fake.atom_name(int(atom))
+        if name == "_NET_CLIENT_LIST" and int(window) == 0x1000:
+            if client_payload is None:
+                return None
+            return (client_payload, 32)
+        props = fake._properties.get(int(window), {})
+        payload = props.get(name)
+        if payload is None or len(payload) == 0:
+            return None
+        return (payload, 32)
+
+    monkeypatch.setattr(
+        linux_x11_module, "_read_window_property_with_format", _fake_read_property_with_format
+    )
+    return fake
+
+
+def test_enumerate_windows_returns_both_windows_for_format32_client_list(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Arrange
+    fake = _FakeX11RealPath(
+        xids=[0xC00005, 0x1A00009],
+        properties={
+            0xC00005: {"_NET_WM_NAME": b"st", "_NET_WM_PID": _td002_pid_bytes(111)},
+            0x1A00009: {"_NET_WM_NAME": b"Favur 2048", "_NET_WM_PID": _td002_pid_bytes(222)},
+        },
+        width=700,
+        height=800,
+    )
+    _install_r6_fake(monkeypatch, fake, b"\x05\x00\xc0\x00\x09\x00\xa0\x01")
+    adapter = linux_x11_module.LinuxX11Adapter()
+    # Act
+    windows = adapter.enumerate_windows(None)
+    # Assert
+    assert len(windows) == 2
+    assert {w.handle for w in windows} == {"12582917", "27262985"}
+
+
+def test_enumerate_windows_with_title_selector_finds_game_window(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Arrange
+    from taketurn.window.models import WindowSelector
+
+    fake = _FakeX11RealPath(
+        xids=[0xC00005, 0x1A00009],
+        properties={
+            0xC00005: {"_NET_WM_NAME": b"st", "_NET_WM_PID": _td002_pid_bytes(111)},
+            0x1A00009: {"_NET_WM_NAME": b"Favur 2048", "_NET_WM_PID": _td002_pid_bytes(222)},
+        },
+        width=700,
+        height=800,
+    )
+    _install_r6_fake(monkeypatch, fake, b"\x05\x00\xc0\x00\x09\x00\xa0\x01")
+    adapter = linux_x11_module.LinuxX11Adapter()
+    # Act
+    windows = adapter.enumerate_windows(WindowSelector(title_contains="Favur 2048"))
+    # Assert
+    assert len(windows) == 1
+    assert windows[0].handle == str(0x1A00009)
+
+
+def test_enumerate_windows_skips_stale_zero_xid(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Arrange
+    fake = _FakeX11RealPath(
+        xids=[0xC00005, 0],
+        properties={
+            0xC00005: {"_NET_WM_NAME": b"st", "_NET_WM_PID": _td002_pid_bytes(111)},
+        },
+        width=700,
+        height=800,
+    )
+    _install_r6_fake(monkeypatch, fake, b"\x05\x00\xc0\x00\x00\x00\x00\x00")
+    seen: list[int] = []
+    original_build = linux_x11_module._build_window_info
+
+    def _recording_build(library: Any, display: Any, root: Any, xid: int) -> Any:
+        seen.append(int(xid))
+        return original_build(library, display, root, xid)
+
+    monkeypatch.setattr(linux_x11_module, "_build_window_info", _recording_build)
+    adapter = linux_x11_module.LinuxX11Adapter()
+    # Act
+    windows = adapter.enumerate_windows(None)
+    # Assert
+    assert len(windows) == 1
+    assert windows[0].handle == str(0xC00005)
+    assert 0 not in seen
+    # MOCK BOUNDARY: libX11 never loaded; all calls served by the fake.
+
+
+def test_enumerate_windows_returns_empty_when_client_list_absent(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Arrange
+    fake = _FakeX11RealPath(xids=[], properties={}, width=700, height=800)
+    _install_r6_fake(monkeypatch, fake, None)
+    adapter = linux_x11_module.LinuxX11Adapter()
+    # Act
+    windows = adapter.enumerate_windows(None)
+    # Assert
+    assert windows == []
+
+
+# ---------------------------------------------------------------------------
+# Round 7 red-phase regression: live-path get_bounds extents math.
+# Headless, AAA-structured, no display. Fake doubles are plain objects with
+# NO get_client_rect/get_frame_extents attributes so the live ctypes branch
+# executes (a MagicMock would auto-create those and take the fast path).
+# ---------------------------------------------------------------------------
+
+
+def _le_words(*values: int) -> bytes:
+    """Encode extent values as four-byte little-endian words."""
+    return b"".join(int(v).to_bytes(4, "little") for v in values)
+
+
+class _FakeX11LiveBounds:
+    """Plain-object fake serving the live get_bounds ctypes path."""
+
+    def __init__(self, gx: int, gy: int, gw: int, gh: int) -> None:
+        self._geom = (gx, gy, gw, gh)
+        self.geometry_calls = 0
+
+    def XOpenDisplay(self, _name: Any) -> int:
+        return 1
+
+    def XCloseDisplay(self, _display: Any) -> int:
+        return 1
+
+    def XInternAtom(self, _display: Any, _name: bytes, _only: Any) -> int:
+        return 77
+
+    def XGetGeometry(
+        self,
+        _display: Any,
+        _xid: Any,
+        root: Any,
+        x: Any,
+        y: Any,
+        width: Any,
+        height: Any,
+        border: Any,
+        depth: Any,
+    ) -> int:
+        self.geometry_calls += 1
+        gx, gy, gw, gh = self._geom
+        root.value = 0
+        x.value = gx
+        y.value = gy
+        width.value = gw
+        height.value = gh
+        border.value = 0
+        depth.value = 24
+        return 1
+
+
+def _install_live_bounds_fake(
+    monkeypatch: pytest.MonkeyPatch, fake: _FakeX11LiveBounds, extents: bytes | None
+) -> None:
+    # Arrange helper: force linux session, inject fake, serve extents payload.
+    monkeypatch.setattr("sys.platform", "linux")
+    monkeypatch.setenv("DISPLAY", ":0")
+    monkeypatch.delenv("WAYLAND_DISPLAY", raising=False)
+    monkeypatch.setattr(linux_x11_module, "_load_x11", lambda: fake)
+    monkeypatch.setattr(
+        linux_x11_module, "_read_window_property", lambda *a: extents
+    )
+
+
+def test_get_bounds_live_path_client_is_raw_geometry_and_window_is_expanded(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Arrange
+    from taketurn.window.models import CoordinateSpace
+
+    fake = _FakeX11LiveBounds(10, 20, 700, 800)
+    _install_live_bounds_fake(monkeypatch, fake, _le_words(1, 1, 10, 15))
+    adapter = linux_x11_module.LinuxX11Adapter()
+    # Act
+    pair = adapter.get_bounds("0x100")
+    # Assert
+    assert (pair.client.x, pair.client.y, pair.client.width, pair.client.height) == (10, 20, 700, 800)
+    assert pair.client.space == CoordinateSpace.CLIENT
+    assert (pair.window.x, pair.window.y, pair.window.width, pair.window.height) == (9, 10, 702, 825)
+    assert pair.window.space == CoordinateSpace.SCREEN
+    assert fake.geometry_calls == 1
+
+
+def test_get_bounds_live_path_zero_extents_window_equals_client(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Arrange
+    from taketurn.window.models import CoordinateSpace
+
+    fake = _FakeX11LiveBounds(0, 0, 640, 480)
+    _install_live_bounds_fake(monkeypatch, fake, bytes(16))
+    adapter = linux_x11_module.LinuxX11Adapter()
+    # Act
+    pair = adapter.get_bounds("0x100")
+    # Assert
+    assert (pair.client.x, pair.client.y, pair.client.width, pair.client.height) == (0, 0, 640, 480)
+    assert pair.client.space == CoordinateSpace.CLIENT
+    assert (pair.window.x, pair.window.y, pair.window.width, pair.window.height) == (0, 0, 640, 480)
+    assert pair.window.space == CoordinateSpace.SCREEN
+
+
+def test_get_bounds_live_path_absent_extents_degrades_to_zero(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Arrange
+    from taketurn.window.models import CoordinateSpace
+
+    fake = _FakeX11LiveBounds(5, 5, 300, 200)
+    _install_live_bounds_fake(monkeypatch, fake, None)
+    adapter = linux_x11_module.LinuxX11Adapter()
+    # Act
+    pair = adapter.get_bounds("0x100")
+    # Assert
+    assert (pair.client.x, pair.client.y, pair.client.width, pair.client.height) == (5, 5, 300, 200)
+    assert pair.client.space == CoordinateSpace.CLIENT
+    assert (pair.window.x, pair.window.y, pair.window.width, pair.window.height) == (5, 5, 300, 200)
+    assert pair.window.space == CoordinateSpace.SCREEN
+
+
+def test_get_bounds_live_path_multibyte_extents_not_truncated(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Arrange
+    from taketurn.window.models import CoordinateSpace
+
+    fake = _FakeX11LiveBounds(0, 0, 100, 100)
+    _install_live_bounds_fake(monkeypatch, fake, _le_words(0, 0, 300, 0))
+    adapter = linux_x11_module.LinuxX11Adapter()
+    # Act
+    pair = adapter.get_bounds("0x100")
+    # Assert
+    assert (pair.client.x, pair.client.y, pair.client.width, pair.client.height) == (0, 0, 100, 100)
+    assert pair.client.space == CoordinateSpace.CLIENT
+    assert (pair.window.x, pair.window.y, pair.window.width, pair.window.height) == (0, -300, 100, 400)
+    assert pair.window.space == CoordinateSpace.SCREEN

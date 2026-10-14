@@ -212,6 +212,22 @@ def _matches_selector(info: WindowInfo, selector: WindowSelector) -> bool:
 
 _XWINDOWATTRIBUTES_TYPE: Any = None
 
+_X_IS_VIEWABLE = 2
+
+
+def _plane_mask_for_depth(depth: int) -> int:
+    """Derive the XGetImage plane_mask (AllPlanes) for a drawable depth.
+
+    Args:
+        depth: Bits per pixel reported by XGetGeometry/XGetWindowAttributes.
+
+    Returns:
+        (1 << depth) - 1 for 1 <= depth < 32, else 0xFFFFFFFF.
+    """
+    if 1 <= depth < 32:
+        return (1 << depth) - 1
+    return 0xFFFFFFFF
+
 
 def _apply_x11_prototypes(library: Any) -> None:
     """Set argtypes/restype for every libX11 function the adapter calls.
@@ -413,8 +429,10 @@ def _xwindowattributes_type() -> Any:
     return XWindowAttributes
 
 
-def _read_window_property(library: Any, display: Any, window: Any, atom: Any) -> bytes | None:
-    """Read an X window property via the full XGetWindowProperty signature.
+def _read_window_property_with_format(
+    library: Any, display: Any, window: Any, atom: Any
+) -> tuple[bytes, int] | None:
+    """Read an X window property, returning (payload, actual_format).
 
     Args:
         library: Loaded libX11 handle carrying XGetWindowProperty/XFree.
@@ -423,7 +441,7 @@ def _read_window_property(library: Any, display: Any, window: Any, atom: Any) ->
         atom: Property atom XID.
 
     Returns:
-        Property payload as raw bytes, or None when the property is absent.
+        (payload, actual_format) pair, or None when the property is absent.
     """
     import ctypes
 
@@ -452,18 +470,83 @@ def _read_window_property(library: Any, display: Any, window: Any, atom: Any) ->
         return None
     if nitems.value == 0:
         return None
-    byte_count = nitems.value * (actual_format.value // 8)
-    if byte_count <= 0:
-        return None
-    try:
-        payload = bytes(ctypes.string_at(prop_data, byte_count))
-    except (OSError, ValueError):
-        return None
+    # IMPLEMENTATION DECISION: Xlib returns format-32 properties as an array
+    # of C longs (8 bytes each on LP64 Linux), not 4-byte words. Rationale:
+    # live probe in tt-x11 shows nitems=2 for _NET_CLIENT_LIST delivering a
+    # 16-byte buffer; reading nitems*4 bytes drops every second XID, so the
+    # game window is never enumerated. Normalize each long to its low 4 bytes
+    # (host byte order; XIDs fit 32 bits) so downstream parsing stays 4-byte.
+    # Alternatives: parsing 8-byte words downstream (would break the 4-byte
+    # payload contract and all headless fakes built on it).
+    if actual_format.value == 32:
+        long_size = ctypes.sizeof(ctypes.c_long)
+        byte_count = nitems.value * long_size
+        if byte_count <= 0:
+            return None
+        try:
+            raw_longs = bytes(ctypes.string_at(prop_data, byte_count))
+        except (OSError, ValueError):
+            return None
+        order = sys.byteorder
+        payload = b"".join(
+            int.from_bytes(raw_longs[i * long_size : (i + 1) * long_size], order).to_bytes(4, "little")
+            for i in range(nitems.value)
+        )
+    else:
+        item_bytes = actual_format.value // 8
+        if item_bytes <= 0:
+            return None
+        byte_count = nitems.value * item_bytes
+        if byte_count <= 0:
+            return None
+        try:
+            payload = bytes(ctypes.string_at(prop_data, byte_count))
+        except (OSError, ValueError):
+            return None
     try:
         library.XFree(prop_data)
     except OSError:
         pass
+    return (payload, int(actual_format.value))
+
+
+def _read_window_property(library: Any, display: Any, window: Any, atom: Any) -> bytes | None:
+    """Read an X window property via the full XGetWindowProperty signature.
+
+    Args:
+        library: Loaded libX11 handle carrying XGetWindowProperty/XFree.
+        display: X display pointer.
+        window: Target window XID.
+        atom: Property atom XID.
+
+    Returns:
+        Property payload as raw bytes, or None when the property is absent.
+    """
+    result = _read_window_property_with_format(library, display, window, atom)
+    if result is None:
+        return None
+    payload, _actual_format = result
     return payload
+
+
+def _parse_xid_list(raw: bytes, actual_format: int) -> list[int]:
+    """Decode a _NET_CLIENT_LIST payload into window XIDs.
+
+    Args:
+        raw: Raw property payload bytes.
+        actual_format: Server-reported item width in bits (8, 16 or 32).
+
+    Returns:
+        List of window XIDs decoded little-endian; [] for empty input.
+    """
+    if raw is None or len(raw) == 0:
+        return []
+    elem = max(1, actual_format // 8)
+    usable = len(raw) - (len(raw) % elem)
+    xids: list[int] = []
+    for start in range(0, usable, elem):
+        xids.append(int.from_bytes(raw[start : start + elem], "little"))
+    return xids
 
 
 def _read_window_title(library: Any, display: Any, xid: int) -> str | None:
@@ -764,16 +847,15 @@ class LinuxX11Adapter:
         try:
             root = x11.XDefaultRootWindow(display)
             atom_list = x11.XInternAtom(display, b"_NET_CLIENT_LIST", 0)
-            raw = _read_window_property(x11, display, root, atom_list)
-            if raw is None:
+            prop = _read_window_property_with_format(x11, display, root, atom_list)
+            if prop is None:
                 return []
-            # _NET_CLIENT_LIST is an array of Window XIDs at pointer width.
-            chunk = len(raw) - len(raw) % 8
-            xids = [
-                int.from_bytes(raw[start : start + 8], "little") for start in range(0, chunk, 8)
-            ]
+            raw, actual_format = prop
+            xids = _parse_xid_list(raw, actual_format)
             found: list[WindowInfo] = []
             for xid in xids:
+                if xid <= 0:
+                    continue
                 info = _build_window_info(x11, display, root, xid)
                 if info is None:
                     continue
@@ -858,23 +940,23 @@ class LinuxX11Adapter:
             extents_raw = _read_window_property(x11, display, win_id, atom_extents)
             ext_left, ext_right, ext_top, ext_bottom = 0, 0, 0, 0
             if extents_raw is not None and len(extents_raw) >= 16:
-                # Four 32-bit CARDINALs (left, right, top, bottom); values that
-                # fit a window frame live in each word's low byte.
+                # Four 32-bit CARDINALs (left, right, top, bottom) as
+                # 4-byte little-endian words.
                 ext_left, ext_right, ext_top, ext_bottom = (
-                    int(extents_raw[start]) for start in range(0, 16, 4)
+                    int.from_bytes(extents_raw[start : start + 4], "little") for start in range(0, 16, 4)
                 )
             client = Bounds(
-                x=int(gx.value) + ext_left,
-                y=int(gy.value) + ext_top,
-                width=int(gw.value) - ext_left - ext_right,
-                height=int(gh.value) - ext_top - ext_bottom,
-                space=CoordinateSpace.CLIENT,
-            )
-            window = Bounds(
                 x=int(gx.value),
                 y=int(gy.value),
                 width=int(gw.value),
                 height=int(gh.value),
+                space=CoordinateSpace.CLIENT,
+            )
+            window = Bounds(
+                x=int(gx.value) - ext_left,
+                y=int(gy.value) - ext_top,
+                width=int(gw.value) + ext_left + ext_right,
+                height=int(gh.value) + ext_top + ext_bottom,
                 space=CoordinateSpace.SCREEN,
             )
             return BoundsPair(client=client, window=window)
@@ -1132,6 +1214,10 @@ class LinuxX11Adapter:
     def capture_client_area(self, handle: str, region: Bounds | None = None) -> CapturedImage:
         """Capture client pixels via XGetImage; honest ENVIRONMENT_LIMITED otherwise.
 
+        The requested region is clamped to the visible client area reported
+        by XGetGeometry, since XGetImage raises BadMatch for rects extending
+        past the drawable edge (e.g. a window bottom clipped by the frame).
+
         Args:
             handle: Window handle string to capture.
             region: Optional client-space sub-region; None captures all.
@@ -1141,8 +1227,8 @@ class LinuxX11Adapter:
 
         Raises:
             ObservationError: Non-Linux/headless hosts (ENVIRONMENT_LIMITED
-                verdict), unopenable display, null XGetImage result, or
-                XGetImage pixel buffer read failure.
+                verdict), unopenable display, fully off-screen window,
+                null XGetImage result, or XGetImage pixel buffer read failure.
         """
         session = _detect_session(os.environ, sys.platform)
         if sys.platform != "linux" or session in ("headless",) or session.startswith("unsupported"):
@@ -1187,15 +1273,154 @@ class LinuxX11Adapter:
                 cap_x, cap_y, cap_w, cap_h = region.x, region.y, region.width, region.height
             else:
                 cap_x, cap_y, cap_w, cap_h = 0, 0, width, height
+            # IMPLEMENTATION DECISION: derive plane_mask from the XGetGeometry
+            # depth. Rationale: XGetImage raises BadMatch (opcode 73) when
+            # plane_mask exceeds AllPlanes for the drawable's depth (a 24-bit
+            # client window has AllPlanes 0xFFFFFF, so 0xFFFFFFFF is invalid).
+            # Alternatives: hardcoded 0xFFFFFFFF (the BadMatch bug); querying
+            # XGetWindowAttributes instead (equivalent, but geometry already
+            # provides depth here).
+            depth_bits = int(cap_depth.value) if geom_status != 0 else 0
+            plane_mask = _plane_mask_for_depth(depth_bits)
+            # IMPLEMENTATION DECISION: clamp the capture rect to the
+            # on-screen intersection. Rationale: live probe (tt-x11,
+            # XLibre, root 1024x768, game window 700x800 at (162,7))
+            # proves XGetImage raises BadMatch whenever the rect extends
+            # past the screen edge — client-full (0,0,700,800) FAILs while
+            # client-visible (0,0,700,761) succeeds. The clamp only applies
+            # when geometry values are real ints (live CDLL); headless
+            # doubles keep the unclamped rect.
+            # Alternatives: capturing the full rect and failing (loses the
+            # S2 attach whenever the window bottom runs off-screen).
+            try:
+                _root_id = int(root.value)
+                _placement = _read_window_geometry(x11, display, _root_id, win_id)
+                _rw = ctypes.c_uint(0)
+                _rh = ctypes.c_uint(0)
+                _rb = ctypes.c_uint(0)
+                _rd = ctypes.c_uint(0)
+                _rr = ctypes.c_ulong(0)
+                _rx = ctypes.c_int(0)
+                _ry = ctypes.c_int(0)
+                _root_status = x11.XGetGeometry(
+                    display, _root_id, _rr, _rx, _ry, _rw, _rh, _rb, _rd
+                )
+                if (
+                    _placement is not None
+                    and isinstance(_root_status, int)
+                    and _root_status != 0
+                    and isinstance(_rw.value, int)
+                    and isinstance(_rh.value, int)
+                    and int(_rw.value) > 0
+                    and int(_rh.value) > 0
+                ):
+                    _pw, _ph, _sx, _sy = _placement
+                    _root_w, _root_h = int(_rw.value), int(_rh.value)
+                    _vis_x0 = max(cap_x, -_sx)
+                    _vis_y0 = max(cap_y, -_sy)
+                    _vis_x1 = min(cap_x + cap_w, _root_w - _sx)
+                    _vis_y1 = min(cap_y + cap_h, _root_h - _sy)
+                    if _vis_x1 <= _vis_x0 or _vis_y1 <= _vis_y0:
+                        raise ObservationError(
+                            backend="x11_xgetimage",
+                            reason=(
+                                f"window 0x{win_id:x} fully off-screen "
+                                f"(screen=({_sx},{_sy}) root={_root_w}x{_root_h})"
+                            ),
+                            handle=handle,
+                        )
+                    cap_x, cap_y = _vis_x0, _vis_y0
+                    cap_w, cap_h = _vis_x1 - _vis_x0, _vis_y1 - _vis_y0
+            except ObservationError:
+                raise
+            except (OSError, ValueError, TypeError):
+                pass
+            # Refuse capture of unmapped windows: XGetImage on an unmapped
+            # drawable raises BadMatch. map_state _X_IS_VIEWABLE == IsViewable.
+            # The refusal only applies when the status is a real int (live
+            # CDLL returns int; headless doubles return mocks, and the local
+            # attributes struct would otherwise read back its zero defaults).
+            try:
+                attributes_type = _xwindowattributes_type()
+                attributes = attributes_type()
+                attr_status = x11.XGetWindowAttributes(display, win_id, attributes)
+                attr_ok = isinstance(attr_status, int) and attr_status != 0
+                if attr_ok:
+                    raw_map_state = attributes.map_state
+                    raw_attr_depth = attributes.depth
+                    if not isinstance(raw_map_state, int) or not isinstance(raw_attr_depth, int):
+                        map_state = -1
+                        attr_depth = 0
+                    else:
+                        map_state = int(raw_map_state)
+                        attr_depth = int(raw_attr_depth)
+                    if map_state >= 0:
+                        if map_state != _X_IS_VIEWABLE:
+                            raise ObservationError(
+                                backend="x11_xgetimage",
+                                reason=(
+                                    f"window 0x{win_id:x} not viewable " f"(map_state={map_state})"
+                                ),
+                                handle=handle,
+                            )
+                        if depth_bits <= 0 and 1 <= attr_depth < 32:
+                            depth_bits = attr_depth
+                            plane_mask = _plane_mask_for_depth(depth_bits)
+            except OSError:
+                pass
+            if cap_w <= 0 or cap_h <= 0:
+                raise ObservationError(
+                    backend="x11_xgetimage",
+                    reason=(
+                        f"XGetImage BadMatch drawable=0x{win_id:x} "
+                        f"depth={depth_bits} plane_mask=0x{plane_mask:x} "
+                        f"rect=({cap_x},{cap_y},{cap_w},{cap_h})"
+                    ),
+                    handle=handle,
+                )
             start = time.monotonic()
-            ximage = x11.XGetImage(display, win_id, cap_x, cap_y, cap_w, cap_h, 0xFFFFFFFF, 2)
+            try:
+                ximage = x11.XGetImage(display, win_id, cap_x, cap_y, cap_w, cap_h, plane_mask, 2)
+            except OSError as exc:
+                raise ObservationError(
+                    backend="x11_xgetimage",
+                    reason=(
+                        f"XGetImage BadMatch drawable=0x{win_id:x} "
+                        f"depth={depth_bits} plane_mask=0x{plane_mask:x} "
+                        f"rect=({cap_x},{cap_y},{cap_w},{cap_h})"
+                    ),
+                    handle=handle,
+                ) from exc
             if ximage is None or ximage == 0:
                 raise ObservationError(
-                    backend="x11_xgetimage", reason="XGetImage returned null", handle=handle
+                    backend="x11_xgetimage",
+                    reason=(
+                        f"XGetImage BadMatch drawable=0x{win_id:x} "
+                        f"depth={depth_bits} plane_mask=0x{plane_mask:x} "
+                        f"rect=({cap_x},{cap_y},{cap_w},{cap_h})"
+                    ),
+                    handle=handle,
                 )
             try:
+                # IMPLEMENTATION DECISION: read XImage.data via its LP64
+                # offset (four header ints: width/height/xoffset/format).
+                # Rationale: XGetImage returns an XImage* struct pointer, not
+                # a pixel buffer — string_at(ximage) would copy struct bytes.
+                # Alternatives: full XImage ctypes layout (fragile across
+                # ABIs; only the data offset is needed here).
+                _data_offset = ctypes.sizeof(ctypes.c_int) * 4
+                data_ptr_raw = bytes(ctypes.string_at(ximage + _data_offset, 8))
+                data_ptr = int.from_bytes(data_ptr_raw, "little", signed=False)
+                if not data_ptr:
+                    raise ObservationError(
+                        backend="x11_xgetimage",
+                        reason="XGetImage returned null pixel data",
+                        handle=handle,
+                    )
                 size = cap_w * cap_h * 4
-                pixels = bytes(ctypes.string_at(ximage, size))
+                pixels = bytes(ctypes.string_at(data_ptr, size))
+            except ObservationError:
+                raise
             except (OSError, ValueError, TypeError) as exc:
                 raise ObservationError(
                     backend="x11_xgetimage",

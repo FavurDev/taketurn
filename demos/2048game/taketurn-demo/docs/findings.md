@@ -1,7 +1,7 @@
 # Sprint 1 Findings — seeded by Task 8
 **Date**: 2026-10-11
 **Status**: Active
-**Note**: AC-3 (Linux X11 black-box attach) remains OPEN. No X11 run package exists.
+**Note**: AC-3 (Linux X11 black-box attach) is CLOSED as of round 8 (2026-10-14): exit-0 run run_bd9ac0a089a2851b with retained package and changed board (round-7 run_3622bad70a21a2a4 historical); see F-019 and discovery.md §2.
 
 Schema per entry: ID, Title, Platform, Run ID, Steps, Expected, Actual, Severity, Workaround.
 
@@ -152,8 +152,26 @@ Schema per entry: ID, Title, Platform, Run ID, Steps, Expected, Actual, Severity
 ## F-017 ― DR-007 second remediation attempt: container healthy, game window up, harness hangs with zero output (honest no-run, AC-3 deferred)
 - **Platform**: x11
 - **Run ID**: n/a (no package produced ― honest no-run)
-- **Steps**: Pre-flight `docker ps` showed tt-x11 Up 18min (image ghcr.io/linuxserver/baseimage-selkies:ubunturesolute present, 2.76GB); verified DISPLAY=:1 via xdpyinfo and viewer HTTP 200 on :3000 ― no pull/run needed. Repaired stale `.venv-spike/bin/python` symlink (pointed at prior-incarnation /tmp/gvenv; venv detection failed so site-packages was missing) by adding pyvenv.cfg + site-packages symlink; installed loguru/websockets/mcp into container venv. Single scripted `docker exec tt-x11 sh -c 'cd /workspace/demos/2048game/taketurn-demo && DISPLAY=:1 PYTHONPATH=/workspace/src .venv-spike/bin/python -m spikes.s2_blackbox_attach --platform linux --assert'`.
+- **Steps**: Pre-flight `docker ps` showed tt-x11 Up 18min; verified DISPLAY=:1 and viewer HTTP 200 on :3000. Repaired stale `.venv-spike/bin/python` symlink; installed game deps into container venv. Single scripted `docker exec tt-x11 sh -c 'cd /workspace/demos/2048game/taketurn-demo && DISPLAY=:1 PYTHONPATH=/workspace/src .venv-spike/bin/python -m spikes.s2_blackbox_attach --platform linux --assert'`.
 - **Expected**: Exit 0 with RUN_ID and retained run package showing changed board.
-- **Actual**: Game launched and `Favur 2048` window mapped (xdotool-verified, 22% CPU game loop active), but harness printed zero stdout/stderr for 300s and was killed (MAX_RUNTIME_EXCEEDED, exit 1). No s2_linux.json, no RUN_ID, no package. Hang is post-launch (attach/interact phase), consistent with F-015. Container itself healthy throughout.
-- **Severity**: blocker (AC-3 OPEN, carried to reserve sprint per DR-007 option B)
-- **Workaround**: Reserve sprint: diagnose post-launch hang (candidate: blocking X11/adapter call in attach path or blocking stderr read in GameProcess teardown) with a bounded --launch-timeout run plus live window polling; then re-run single scripted attach.
+- **Actual**: Game launched and `Favur 2048` window mapped, but harness printed zero stdout/stderr for 300s and was killed. No s2_linux.json, no RUN_ID, no package. RESOLVED in rounds 6-7: the hang was the XID-parsing defect (F-018) plus the bounds defect (F-019); the corrected final command is `docker exec -w /workspace/demos/2048game/taketurn-demo tt-x11 sh -c "cd /workspace/demos/2048game/taketurn-demo && DISPLAY=:1 SDL_VIDEODRIVER=x11 SDL_AUDIODRIVER=dummy PYTHONPATH=/workspace/src:/workspace/demos/2048game/taketurn-demo timeout 220 /lsiopy/bin/python -u -m spikes.s2_blackbox_attach --platform linux --assert"` which exits 0 (round-8 RUN_ID run_bd9ac0a089a2851b; round-7 run_3622bad70a21a2a4 historical).
+- **Severity**: blocker (RESOLVED round 8; AC-3 closed)
+- **Workaround**: none needed post-fix.
+
+## F-018 — _NET_CLIENT_LIST 32-bit XID parsing defect in LinuxX11Adapter (FIXED, round 6)
+- **Platform**: x11
+- **Run ID**: run_39108274f63e73f8 (round-6 run; superseded by run_3622bad70a21a2a4)
+- **Steps**: Enumerate windows on tt-x11 DISPLAY=:1 via LinuxX11Adapter.enumerate_windows.
+- **Expected**: The "Favur 2048" client window (0xa00009) appears in _NET_CLIENT_LIST enumeration.
+- **Actual**: Xlib returns format-32 properties as arrays of C longs (8 bytes on LP64); the adapter read nitems*4 bytes, dropping every second XID so the game window was never enumerated. Fixed in round 6 by normalizing each long to its low 4 bytes in _read_window_property_with_format plus _parse_xid_list; TDD, 73 adapter tests green, review PASS.
+- **Severity**: major
+- **Workaround**: none needed post-fix.
+
+## F-019 — LinuxX11Adapter.get_client_bounds subtracted _NET_FRAME_EXTENTS from client geometry (FIXED, round 7)
+- **Platform**: x11
+- **Run ID**: run_bd9ac0a089a2851b (round-8 post-fix exit-0 run; round-7 run_3622bad70a21a2a4 historical)
+- **Steps**: Read client bounds for the 700x800 "Favur 2048" window under openbox (frame extents left+right=2, top+bottom=25).
+- **Expected**: Client bounds 700x800 (xwininfo: 0xa00009 700x800+290+112).
+- **Actual**: The live ctypes path subtracted _NET_FRAME_EXTENTS from the XGetGeometry result, reporting 698x775 and failing SP-E03 (bounds_mismatch). Root cause: XGetGeometry on the client XID already returns the true client size; per EWMH, _NET_FRAME_EXTENTS describes the frame AROUND the client and must only expand the window (frame) bounds. Fixed in round 7 (DR-005-authorized, TD-004): client = raw geometry (space=CLIENT), window = geometry expanded by extents (space=SCREEN), extents decoded as 4-byte LE words. TDD regression test red at 698x775, green at 700x800; 73 adapter tests green; ruff/mypy clean; review PASS (registry://code-reviews/phase-1-sprint-1-task-6-round7-review.md).
+- **Severity**: major
+- **Workaround**: none needed post-fix.

@@ -96,9 +96,19 @@ Status: COMPLETE (run executed 2026-10-11, `--assert` exit 0).
 - Evidence: `spikes/out/s2_windows.json` (`assert_result: "pass"`)
 - Visual still: `docs/img/s2-windows.png` (16,891 bytes, ≤300 KB)
 
-### Linux X11 (Tasks 3/6)
+Status: COMPLETE (round 8, 2026-10-14). The round-6/round-7 deferral is resolved.
 
-Status: PENDING.
+- Reproducible container procedure: image `ghcr.io/linuxserver/baseimage-selkies:ubunturesolute` pinned by digest (container id 639b9eb9ea66 in the fourth-review run; current run cbd7260f140e), `PIXELFLUX_WAYLAND=false`, port 3000 (Selkies viewer), repo bind-mounted at `/workspace`, user `abc`, `DISPLAY=:1` with Xvfb resized to 1280x1024 via xrandr (default 1024x768 is too small for a 700x800 window plus frame), openbox running as the window manager (source of `_NET_FRAME_EXTENTS`). LF line endings required for any host-seeded scripts.
+- Run command (exact, final): `docker exec -w /workspace/demos/2048game/taketurn-demo tt-x11 sh -c "cd /workspace/demos/2048game/taketurn-demo && DISPLAY=:1 SDL_VIDEODRIVER=x11 SDL_AUDIODRIVER=dummy PYTHONPATH=/workspace/src:/workspace/demos/2048game/taketurn-demo timeout 220 /lsiopy/bin/python -u -m spikes.s2_blackbox_attach --platform linux --assert"` — note `--platform linux` (the harness accepts only `windows` or `linux`).
+- Adapter: `LinuxX11Adapter` (seeded into the container via `docker cp` of `src/taketurn/window/adapters/linux_x11.py`).
+- RUN_ID: `run_bd9ac0a089a2851b` (round 7 `run_3622bad70a21a2a4` retained as historical evidence); package retained at `.taketurn/runs/run_bd9ac0a089a2851b` and docker-cp'd to host `spikes/out/run_bd9ac0a089a2851b/` (frames/ with 6 frames + frames/index.json; observations dir empty).
+- Client bounds: 700x800 physical pixels (`ClientBounds.matches_native = true`) after the round-7 `get_bounds` fix (client = raw XGetGeometry geometry; window = geometry expanded by `_NET_FRAME_EXTENTS`).
+- DPI scale: 1.0
+- BoardDelta: `changed = true`, `changed_pixels_ratio = 1.0`
+- Recording format: `frames` — timestamped-frames fallback (SP-E12); video recording unavailable in the container; `fallback_frames = true` in `spikes/out/s2_x11.json`.
+- TakeTurn version: 0.0.1
+- Evidence: `spikes/out/s2_x11.json` (`assert_result: "pass"`, platform `linux`)
+- Visual still: `docs/img/s2-x11.png` (15,454 bytes, ≤300 KB), analyze_image-verified: 5x5 grid with numbered tiles (2, 2, 4, 4) in a post-move state plus HUD/score band (SCORE 8, BEST 8).
 
 ## §3 Input mapping (Sprint 2 placeholder)
 
@@ -121,5 +131,5 @@ Status: PLACEHOLDER — filled in Sprint 3.
 - `poetry check --lock` in `taketurn-demo/`: exit 0, lock consistent (only `[tool.poetry.*]` deprecation warnings).
 - `git check-ignore -v` transcript: `demos/2048game/taketurn-demo/.taketurn/out.json` → `.gitignore:2:.taketurn/`; `spikes/out/s2_windows.json` → `.gitignore:5:spikes/out/`; probe `out.webp` → `.gitignore:8:*.webp`; probe `out.mp4` → `.gitignore:9:*.mp4`; `git check-ignore -v demos/2048game/.venv-spike/Scripts/python.exe` → `.gitignore:239:**/.venv-spike/` (exit 0, real file inside the provisioned `.venv-spike/`).
 - Header test: `tests/spikes/test_spike_headers.py` — 2 passed (seeded missing-header case + real-tree case).
-- Stills: `docs/img/s2-windows.png` 16,891 bytes (≤300 KB); `docs/img/s2-x11.png` pending R1 X11 re-run.
+ - Stills: `docs/img/s2-windows.png` 16,891 bytes (≤300 KB); `docs/img/s2-x11.png` 15,454 bytes (≤300 KB, round-8 X11 run).
 - Strays removed (22 untracked throwaway probes, all self-declared throwaway): `taketurn-demo/tmp_probe.py`, `taketurn-demo/tmp_run_s2.py`, and 20 `scripts/ttx_*.py` helpers.
