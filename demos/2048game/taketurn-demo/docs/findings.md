@@ -139,3 +139,12 @@ Schema per entry: ID, Title, Platform, Run ID, Steps, Expected, Actual, Severity
 - **Actual**: 16-minute hang before package creation; killed and retried.
 - **Severity**: major
 - **Workaround**: Kill/retry with explicit timeout; record hang evidence for Sprint 2.
+
+## F-016 — DR-007 remediation: tt-x11 re-created healthy, X11 harness honest no-run SP-E01 (AC-3 deferred to reserve sprint)
+- **Platform**: x11
+- **Run ID**: n/a (no package produced — honest no-run)
+- **Steps**: Pre-flight `docker ps`/`docker images` (daemon empty); `docker pull` digest-pinned selkies image OK; `docker run -d --name tt-x11 -e PIXELFLUX_WAYLAND=false -p 3000:3000` OK; verified DISPLAY=:1 via xdpyinfo and viewer HTTP 200 on :3000; single scripted `docker exec sh -c` run of `spikes/s2_blackbox_attach.py --platform x11 --assert`.
+- **Expected**: Exit 0 with RUN_ID and retained run package showing changed board.
+- **Actual**: Harness exit 1 SP-E01 with no RUN_ID/package — game-side display init fails container-side (frozen game code, out of platform scope); harness timeout path hangs on blocking stderr read. Container itself healthy. Per DR-007 option B, AC-3 deferred to reserve sprint.
+- **Severity**: blocker (AC-3 OPEN, carried)
+- **Workaround**: Reserve sprint: fix game-side container display init + harness timeout hang, then re-run single scripted attach.

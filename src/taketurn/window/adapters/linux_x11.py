@@ -270,7 +270,11 @@ def _apply_x11_prototypes(library: Any) -> None:
             [ctypes.c_void_p, ctypes.c_ulong, ctypes.POINTER(attributes_type)],
             ctypes.c_int,
         ),
-        ("XSetInputFocus", [ctypes.c_void_p, ctypes.c_ulong, ctypes.c_int, ctypes.c_ulong], ctypes.c_int),
+        (
+            "XSetInputFocus",
+            [ctypes.c_void_p, ctypes.c_ulong, ctypes.c_int, ctypes.c_ulong],
+            ctypes.c_int,
+        ),
         (
             "XGetInputFocus",
             [ctypes.c_void_p, ctypes.POINTER(ctypes.c_ulong), ctypes.POINTER(ctypes.c_int)],
@@ -337,13 +341,21 @@ def _apply_xtst_prototypes(library: Any) -> None:
     import ctypes
 
     table: list[tuple[str, list[Any], Any]] = [
-        ("XTestFakeKeyEvent", [ctypes.c_void_p, ctypes.c_uint, ctypes.c_bool, ctypes.c_ulong], ctypes.c_int),
+        (
+            "XTestFakeKeyEvent",
+            [ctypes.c_void_p, ctypes.c_uint, ctypes.c_bool, ctypes.c_ulong],
+            ctypes.c_int,
+        ),
         (
             "XTestFakeMotionEvent",
             [ctypes.c_void_p, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_ulong],
             ctypes.c_int,
         ),
-        ("XTestFakeButtonEvent", [ctypes.c_void_p, ctypes.c_uint, ctypes.c_bool, ctypes.c_ulong], ctypes.c_int),
+        (
+            "XTestFakeButtonEvent",
+            [ctypes.c_void_p, ctypes.c_uint, ctypes.c_bool, ctypes.c_ulong],
+            ctypes.c_int,
+        ),
     ]
     for name, argtypes, restype in table:
         try:
@@ -757,7 +769,9 @@ class LinuxX11Adapter:
                 return []
             # _NET_CLIENT_LIST is an array of Window XIDs at pointer width.
             chunk = len(raw) - len(raw) % 8
-            xids = [int.from_bytes(raw[start : start + 8], "little") for start in range(0, chunk, 8)]
+            xids = [
+                int.from_bytes(raw[start : start + 8], "little") for start in range(0, chunk, 8)
+            ]
             found: list[WindowInfo] = []
             for xid in xids:
                 info = _build_window_info(x11, display, root, xid)

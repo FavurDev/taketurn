@@ -8,3 +8,7 @@
 - AC-3: OPEN. TD-001: stays OPEN.
 - Recommendation: develop remediation — implement real title/PID/geometry reads in linux_x11.py, then re-run Task 6.
 - Container quirks noted: viewer on :3000 (not :3011); /workspace seeded via docker cp (no bind mount); uv Python 3.13.16 (system 3.14.4); .venv-spike symlink resolves outside /workspace breaking docker cp seed.
+- Date: 2026-10-14 (DR-007 update)
+- Status: FALLBACK — container re-created healthy; harness honest no-run SP-E01; AC-3 deferred to reserve sprint per DR-007 option B.
+- DR-007 outcome: tt-x11 re-created per Task 3 (digest-pinned pull OK, run with PIXELFLUX_WAYLAND=false OK, DISPLAY=:1 verified, viewer :3000 HTTP 200). Single scripted exec of s2_blackbox_attach.py --platform x11 --assert exited 1 SP-E01, no RUN_ID, no package — game-side display init fails container-side (frozen code, out of platform scope); timeout path hangs on blocking stderr read.
+- AC-3: OPEN (carried to reserve sprint). TD-001/TD-002: remain OPEN (no s2-x11.png evidence).
