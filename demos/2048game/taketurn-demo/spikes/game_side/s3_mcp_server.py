@@ -118,8 +118,8 @@ def run_server(
         def _bound_port(self) -> int:
             return self.servers[0].sockets[0].getsockname()[1]
 
-        async def startup(self) -> None:
-            await super().startup()
+        async def startup(self, sockets: object = None) -> None:
+            await super().startup(sockets)  # type: ignore[arg-type]
             self._on_bound_cb(self._bound_port())
 
     config = uvicorn_mod.Config(
