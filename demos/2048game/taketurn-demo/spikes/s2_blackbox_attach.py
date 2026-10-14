@@ -148,13 +148,42 @@ def _policy() -> Any:
     return RECORDING_POLICY
 
 
+def evidence_filename(platform: str, evidence_name: str | None) -> str:
+    """Return the evidence JSON filename for a platform value.
+
+    Args:
+        platform: Platform value (e.g. "windows", "linux").
+        evidence_name: Explicit operator override, or None for the default.
+
+    Returns:
+        The override when non-empty, else "s2_<platform>.json".
+    """
+    if evidence_name is not None and evidence_name != "":
+        return evidence_name
+    return "s2_" + str(platform) + ".json"
+
+
 def parse_args(argv: list[str] | None) -> argparse.Namespace:
     """Parse spike CLI options."""
     parser = argparse.ArgumentParser(prog="s2_blackbox_attach")
     parser.add_argument("--platform", choices=("windows", "linux"), default=DEFAULT_PLATFORM)
     parser.add_argument("--assert", dest="assert_mode", action="store_true", default=False)
     parser.add_argument("--launch-timeout", type=float, default=float(LAUNCH_TIMEOUT_S))
-    return parser.parse_args(argv)
+    parser.add_argument(
+        "--evidence-name",
+        dest="evidence_name",
+        type=str,
+        default=None,
+        help="Override the evidence JSON filename (default s2_<platform>.json).",
+    )
+    args = parser.parse_args(argv)
+    value = getattr(args, "evidence_name", None)
+    if value is not None and value != "":
+        import os as _os
+
+        if _os.path.basename(value) != value or ".." in value:
+            parser.error("--evidence-name must be a plain filename without path separators")
+    return args
 
 
 def build_interpreter_popen(interpreter: Path) -> Callable[..., Any]:
@@ -574,8 +603,9 @@ def run_spike(
     turn_factory: Callable[..., Any],
     game_process_factory: Callable[..., Any],
     screenshot_loader: Callable[[Any], Any],
-    evidence_writer: Callable[[Any, Any], Any],
+    evidence_writer: Callable[[Any], Any],
     still_exporter: Callable[..., Any],
+    evidence_name: str | None = None,
 ) -> int:
     """Orchestrate the full spike run (steps 3-9); returns exit code."""
     seed = 0
@@ -713,8 +743,9 @@ def run_spike(
             )
             if last_reason == "SP-E12 frames_fallback":
                 record["recording_format"] = "frames"
+                record["fallback_frames"] = True
             try:
-                evidence_writer(str(demo_root / "spikes" / "out" / f"s2_{platform}.json"), record)
+                evidence_writer(str(demo_root / "spikes" / "out" / evidence_filename(platform, evidence_name)), record)
             except _GUARD_ERRORS as _exc:
                 _ = _exc  # writer doubles never fail; real writer errors surface via evidence
             if isinstance(getattr(turn, "evidence", None), dict):
@@ -768,6 +799,7 @@ def main(argv: list[str] | None = None) -> int:
         screenshot_loader=_real_screenshot_loader,
         evidence_writer=write_evidence,
         still_exporter=_real_still_exporter,
+        evidence_name=args.evidence_name,
     )
     if code != 0 and args.assert_mode:
         _emit_fail(
