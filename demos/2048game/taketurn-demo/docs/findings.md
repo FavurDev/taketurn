@@ -148,3 +148,12 @@ Schema per entry: ID, Title, Platform, Run ID, Steps, Expected, Actual, Severity
 - **Actual**: Harness exit 1 SP-E01 with no RUN_ID/package — game-side display init fails container-side (frozen game code, out of platform scope); harness timeout path hangs on blocking stderr read. Container itself healthy. Per DR-007 option B, AC-3 deferred to reserve sprint.
 - **Severity**: blocker (AC-3 OPEN, carried)
 - **Workaround**: Reserve sprint: fix game-side container display init + harness timeout hang, then re-run single scripted attach.
+
+## F-017 ― DR-007 second remediation attempt: container healthy, game window up, harness hangs with zero output (honest no-run, AC-3 deferred)
+- **Platform**: x11
+- **Run ID**: n/a (no package produced ― honest no-run)
+- **Steps**: Pre-flight `docker ps` showed tt-x11 Up 18min (image ghcr.io/linuxserver/baseimage-selkies:ubunturesolute present, 2.76GB); verified DISPLAY=:1 via xdpyinfo and viewer HTTP 200 on :3000 ― no pull/run needed. Repaired stale `.venv-spike/bin/python` symlink (pointed at prior-incarnation /tmp/gvenv; venv detection failed so site-packages was missing) by adding pyvenv.cfg + site-packages symlink; installed loguru/websockets/mcp into container venv. Single scripted `docker exec tt-x11 sh -c 'cd /workspace/demos/2048game/taketurn-demo && DISPLAY=:1 PYTHONPATH=/workspace/src .venv-spike/bin/python -m spikes.s2_blackbox_attach --platform linux --assert'`.
+- **Expected**: Exit 0 with RUN_ID and retained run package showing changed board.
+- **Actual**: Game launched and `Favur 2048` window mapped (xdotool-verified, 22% CPU game loop active), but harness printed zero stdout/stderr for 300s and was killed (MAX_RUNTIME_EXCEEDED, exit 1). No s2_linux.json, no RUN_ID, no package. Hang is post-launch (attach/interact phase), consistent with F-015. Container itself healthy throughout.
+- **Severity**: blocker (AC-3 OPEN, carried to reserve sprint per DR-007 option B)
+- **Workaround**: Reserve sprint: diagnose post-launch hang (candidate: blocking X11/adapter call in attach path or blocking stderr read in GameProcess teardown) with a bounded --launch-timeout run plus live window polling; then re-run single scripted attach.

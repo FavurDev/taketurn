@@ -12,3 +12,7 @@
 - Status: FALLBACK — container re-created healthy; harness honest no-run SP-E01; AC-3 deferred to reserve sprint per DR-007 option B.
 - DR-007 outcome: tt-x11 re-created per Task 3 (digest-pinned pull OK, run with PIXELFLUX_WAYLAND=false OK, DISPLAY=:1 verified, viewer :3000 HTTP 200). Single scripted exec of s2_blackbox_attach.py --platform x11 --assert exited 1 SP-E01, no RUN_ID, no package — game-side display init fails container-side (frozen code, out of platform scope); timeout path hangs on blocking stderr read.
 - AC-3: OPEN (carried to reserve sprint). TD-001/TD-002: remain OPEN (no s2-x11.png evidence).
+- Date: 2026-10-14 (DR-007 second attempt, platform session _agent_platform_workflow-865fb690)
+- Status: FALLBACK CONFIRMED ― container healthy, game window up, harness hangs with zero output; AC-3 deferred to reserve sprint per DR-007 option B.
+- DR-007 outcome: pre-flight tt-x11 Up 18min, DISPLAY=:1 verified (xdpyinfo), viewer :3000 HTTP 200 ― no pull/run needed. Repaired stale .venv-spike symlink (pyvenv.cfg + site-packages symlink), installed loguru/websockets/mcp. Single scripted exec of s2_blackbox_attach --platform linux --assert: game launched, 'Favur 2048' window mapped and game loop active, but harness emitted zero output for 300s and was killed (MAX_RUNTIME_EXCEEDED). No RUN_ID, no package, no s2_linux.json. Hang is post-launch (attach/interact), matching F-015 pattern. Findings F-017 added.
+- AC-3: OPEN (carried to reserve sprint). TD-001/TD-002: remain OPEN (no s2-x11.png evidence).
