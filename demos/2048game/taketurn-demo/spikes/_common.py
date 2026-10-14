@@ -5,12 +5,13 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
 import threading
 import time
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -118,6 +119,22 @@ def _bounded_stderr_read(stream: Any, timeout: float = 2.0) -> str:
     return box.get("text", "")
 
 
+def _mask(value: str) -> str:
+    """Mask a secret value keeping at most first and last char.
+
+    Args:
+        value: Raw secret string; empty stays empty.
+
+    Returns:
+        Masked string (first + "***" + last, or stars when short).
+    """
+    if not value:
+        return ""
+    if len(value) <= 2:
+        return "*" * len(value)
+    return f"{value[0]}***{value[-1]}"
+
+
 def _reap(proc: Any) -> None:
     """Reap a child: terminate, wait(5), kill, wait. Already-gone is success."""
     try:
@@ -145,16 +162,48 @@ class GameProcess:
         probe: Callable[[float], bool] | None = None,
         timeout_s: int = LAUNCH_TIMEOUT_S,
         out_dir: str | Path = "spikes/out",
+        interpreter: str | None = None,
+        argv: Sequence[str] | None = None,
+        extra_env: Mapping[str, str] | None = None,
+        ready: Callable[[], bool] | None = None,
     ) -> None:
+        """Capture the launch seam; defaults preserve Spike 2 behavior.
+
+        Args:
+            spike_name: Spike label used for the stderr file name.
+            cwd: Child working directory.
+            popen: Subprocess factory (injectable for hermetic tests).
+            probe: Readiness probe used when ready is None.
+            timeout_s: Launch readiness budget in seconds.
+            out_dir: Directory for captured stderr.
+            interpreter: Child python; defaults to sys.executable.
+            argv: Child argv; defaults to ["-m", "src.game.main"].
+            extra_env: Extra child env vars; HOME/USERPROFILE redirect wins.
+            ready: Zero-arg readiness callable; wins over probe when given.
+        """
         self._spike_name = spike_name
         self._cwd = str(cwd)
         self._popen = popen
         self._probe = probe if probe is not None else _default_probe
         self._timeout_s = timeout_s
         self._out_dir = Path(out_dir)
+        self._interpreter = sys.executable if interpreter is None else interpreter
+        self._resolved_argv = ["-m", "src.game.main"] if argv is None else list(argv)
+        self._extra_env: dict[str, str] = {} if extra_env is None else dict(extra_env)
+        self._ready = ready
         self._home = Path(tempfile.mkdtemp())
         self._stderr_path = self._out_dir / f"{spike_name}_stderr.txt"
         self._proc: Any | None = None
+
+    def __repr__(self) -> str:
+        """Return a debug string with extra_env values masked."""
+        masked = {k: _mask(v) for k, v in self._extra_env.items()}
+        return (
+            f"GameProcess(spike_name={self._spike_name!r}, cwd={self._cwd!r}, "
+            f"interpreter={self._interpreter!r}, argv={self._resolved_argv!r}, "
+            f"extra_env={masked!r}, timeout_s={self._timeout_s!r}, "
+            f"out_dir={str(self._out_dir)!r})"
+        )
 
     @property
     def stderr_path(self) -> Path:
@@ -162,10 +211,20 @@ class GameProcess:
         return self._stderr_path
 
     def start(self) -> GameProcess:
-        """Launch the child and wait until its window is discoverable."""
+        """Launch the child and wait until its window is discoverable.
+
+        When ready is supplied it wins over probe; otherwise probe is used.
+
+        Returns:
+            Self on readiness.
+
+        Raises:
+            LaunchTimeoutError: SP-E01 when the deadline passes or the child exits.
+        """
         self._out_dir.mkdir(parents=True, exist_ok=True)
-        argv = [sys.executable, "-m", "src.game.main"]
+        argv = [self._interpreter, *self._resolved_argv]
         env = os.environ.copy()
+        env.update(self._extra_env)
         env["HOME"] = str(self._home)
         env["USERPROFILE"] = str(self._home)
         proc = self._popen(
@@ -181,7 +240,8 @@ class GameProcess:
         deadline = time.monotonic() + self._timeout_s
         ready = False
         while True:
-            if self._probe(self._timeout_s):
+            is_ready = self._ready() if self._ready is not None else self._probe(self._timeout_s)
+            if is_ready:
                 ready = True
                 break
             if proc.poll() is not None:
@@ -209,6 +269,38 @@ class GameProcess:
             f"{self._timeout_s}s; stderr at {self._stderr_path}",
             tt_code=None,
         )
+
+    def stdout_line(self, pattern: str, timeout_s: float) -> str:
+        """Return the first child stdout line matching pattern via re.search.
+
+        Args:
+            pattern: Regular expression searched per line with re.search.
+            timeout_s: Budget in seconds before giving up.
+
+        Returns:
+            First matching line including its newline.
+
+        Raises:
+            LaunchTimeoutError: SP-E01 before start, without stdout, or on timeout (reaps child).
+        """
+        if self._proc is None:
+            raise LaunchTimeoutError("stdout_line called before start", tt_code=None)
+        stream = getattr(self._proc, "stdout", None)
+        if stream is None:
+            raise LaunchTimeoutError("child has no stdout stream", tt_code=None)
+        deadline = time.monotonic() + timeout_s
+        readline = getattr(stream, "readline", None)
+        while True:
+            line = readline() if callable(readline) else ""
+            if line and re.search(pattern, line):
+                return line
+            if time.monotonic() >= deadline:
+                _reap(self._proc)
+                self._proc = None
+                raise LaunchTimeoutError(
+                    f"pattern {pattern!r} not seen within {timeout_s}s",
+                    tt_code=None,
+                )
 
     def stop(self) -> None:
         """Reap the child; idempotent and a no-op before start."""

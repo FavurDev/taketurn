@@ -35,10 +35,23 @@ class _FakeStderr:
         return self._text
 
 
+class _FakeStdout:
+    def __init__(self, lines: list[str] | None = None) -> None:
+        self._lines: list[str] = list(lines) if lines else []
+
+    def readline(self) -> str:
+        if self._lines:
+            return self._lines.pop(0)
+        return ""
+
+
 class _FakeProc:
-    def __init__(self, stderr_text: str = "", fail_wait: bool = True) -> None:
+    def __init__(
+        self, stderr_text: str = "", fail_wait: bool = True, stdout_lines: list[str] | None = None
+    ) -> None:
         self.calls: list[str] = []
         self.stderr = _FakeStderr(stderr_text)
+        self.stdout = _FakeStdout(stdout_lines)
         self._fail_wait = fail_wait
 
     def poll(self) -> None | int:
@@ -58,18 +71,19 @@ class _FakeProc:
 
 
 class _FakePopenFactory:
-    def __init__(self, stderr_text: str = "boom") -> None:
+    def __init__(self, stderr_text: str = "boom", stdout_lines: list[str] | None = None) -> None:
         self.instances: list[_FakeProc] = []
         self.argv: list[str] | None = None
         self.kwargs: dict = {}
         self.stderr_text = stderr_text
+        self.stdout_lines = stdout_lines
         self.constructed = False
 
     def __call__(self, argv: list[str], **kwargs: object) -> _FakeProc:
         self.constructed = True
         self.argv = list(argv)
         self.kwargs = dict(kwargs)
-        proc = _FakeProc(stderr_text=self.stderr_text)
+        proc = _FakeProc(stderr_text=self.stderr_text, stdout_lines=self.stdout_lines)
         self.instances.append(proc)
         return proc  # type: ignore[return-value]
 
@@ -363,3 +377,162 @@ def test_no_forbidden_paths_modified() -> None:
     assert not any(
         "src/taketurn/" in ln and "src/taketurn/window/adapters/" not in ln for ln in lines
     )
+
+def test_gameprocess_default_argv_unchanged(tmp_path: Path) -> None:
+    # Arrange
+    factory = _FakePopenFactory()
+    gp = _make_gp(factory, True, out_dir=str(tmp_path))
+    # Act
+    gp.start()
+    # Assert
+    assert factory.argv == [sys.executable, "-m", "src.game.main"]
+    assert gp._extra_env == {}
+
+
+def test_gameprocess_default_env_redirect_unchanged(tmp_path: Path) -> None:
+    # Arrange
+    factory = _FakePopenFactory()
+    gp = _make_gp(factory, True, out_dir=str(tmp_path))
+    # Act
+    gp.start()
+    # Assert
+    env = factory.kwargs["env"]
+    assert env["HOME"] == env["USERPROFILE"] == str(gp._home)
+    assert env["HOME"] != os.environ.get("HOME")
+    assert gp._extra_env == {}
+
+
+def test_gameprocess_interpreter_and_argv_override(tmp_path: Path) -> None:
+    # Arrange
+    factory = _FakePopenFactory()
+    gp = _make_gp(
+        factory, True, interpreter="X", argv=["spikes/game_side/s3_mcp_server.py"], out_dir=str(tmp_path)
+    )
+    # Act
+    gp.start()
+    # Assert
+    assert factory.argv == ["X", "spikes/game_side/s3_mcp_server.py"]
+
+
+def test_gameprocess_extra_env_merged_into_child_env(tmp_path: Path) -> None:
+    # Arrange
+    factory = _FakePopenFactory()
+    gp = _make_gp(factory, True, extra_env={"TAKETURN_TTIC_TOKEN": "t0k"}, out_dir=str(tmp_path))
+    # Act
+    gp.start()
+    # Assert
+    env = factory.kwargs["env"]
+    assert env["TAKETURN_TTIC_TOKEN"] == "t0k"
+    assert env["HOME"] == str(gp._home)
+
+
+def test_gameprocess_extra_env_token_masked_in_repr(tmp_path: Path) -> None:
+    # Arrange
+    factory = _FakePopenFactory()
+    gp = _make_gp(factory, True, extra_env={"TAKETURN_TTIC_TOKEN": "t0k"}, out_dir=str(tmp_path))
+    gp.start()
+    # Act
+    r1 = repr(gp)
+    r2 = repr(factory.instances[0])
+    # Assert
+    assert "t0k" not in r1
+    assert "t0k" not in r2
+
+
+def test_gameprocess_extra_env_token_absent_from_stderr_dump(tmp_path: Path) -> None:
+    # Arrange
+    factory = _FakePopenFactory(stderr_text="child failed")
+    gp = _make_gp(factory, False, timeout_s=0, extra_env={"TAKETURN_TTIC_TOKEN": "t0k"}, out_dir=str(tmp_path))
+    # Act
+    with pytest.raises(LaunchTimeoutError):
+        gp.start()
+    # Assert
+    assert "t0k" not in gp.stderr_path.read_text(encoding="utf-8")
+
+
+def test_gameprocess_extra_env_home_cannot_override_redirect(tmp_path: Path) -> None:
+    # Arrange
+    factory = _FakePopenFactory()
+    gp = _make_gp(
+        factory, True, extra_env={"HOME": "/tmp/evil", "USERPROFILE": "/tmp/evil"}, out_dir=str(tmp_path)
+    )
+    # Act
+    gp.start()
+    # Assert
+    env = factory.kwargs["env"]
+    assert env["HOME"] == str(gp._home)
+    assert env["USERPROFILE"] == str(gp._home)
+    assert env["HOME"] != "/tmp/evil"
+
+
+def test_stdout_line_returns_matching_line(tmp_path: Path) -> None:
+    # Arrange
+    factory = _FakePopenFactory(stdout_lines=["noise\n", "MCP_PORT=51234\n"])
+    gp = _make_gp(factory, True, out_dir=str(tmp_path))
+    gp.start()
+    # Act
+    line = gp.stdout_line(r"^MCP_PORT=\d+$", timeout_s=0.1)
+    # Assert
+    assert line == "MCP_PORT=51234\n"
+    assert factory.instances[0].calls == []
+
+
+def test_stdout_line_timeout_raises_sp_e01_and_reaps(tmp_path: Path) -> None:
+    # Arrange
+    factory = _FakePopenFactory(stdout_lines=["noise\n"])
+    gp = _make_gp(factory, True, out_dir=str(tmp_path))
+    gp.start()
+    # Act
+    with pytest.raises(LaunchTimeoutError) as ei:
+        gp.stdout_line(r"^MCP_PORT=\d+$", timeout_s=0.1)
+    # Assert
+    assert ei.value.spike_code == "SP-E01"
+    assert factory.instances[0].calls == ["terminate", "wait", "kill", "wait"]
+
+
+def test_stdout_line_before_start_raises(tmp_path: Path) -> None:
+    # Arrange
+    factory = _FakePopenFactory()
+    gp = _make_gp(factory, True, out_dir=str(tmp_path))
+    # Act
+    with pytest.raises(LaunchTimeoutError) as ei:
+        gp.stdout_line(r"^MCP_PORT=\d+$", timeout_s=0.1)
+    # Assert
+    assert ei.value.spike_code == "SP-E01"
+    assert factory.instances == []
+
+
+def test_gameprocess_ready_callable_used_when_supplied(tmp_path: Path) -> None:
+    # Arrange
+    factory = _FakePopenFactory()
+    gp = _make_gp(factory, True, ready=lambda: True, out_dir=str(tmp_path))
+    # Act
+    result = gp.start()
+    # Assert
+    assert result is gp
+    assert factory.instances[0].calls == []
+
+
+def test_gameprocess_ready_none_uses_existing_probe(tmp_path: Path) -> None:
+    # Arrange
+    factory = _FakePopenFactory()
+    gp = _make_gp(factory, False, timeout_s=0, out_dir=str(tmp_path))
+    # Act
+    with pytest.raises(LaunchTimeoutError) as ei:
+        gp.start()
+    # Assert
+    assert ei.value.spike_code == "SP-E01"
+    assert factory.instances[0].calls == ["terminate", "wait", "kill", "wait"]
+    assert hasattr(gp, "stdout_line")
+
+
+def test_extended_suite_has_no_module_load_side_effects() -> None:
+    # Arrange
+    src = Path(__file__).read_text(encoding="utf-8")
+    # Act
+    lines = src.splitlines()
+    top = lines[:40]
+    bad = [ln for ln in top if "subprocess.Popen(" in ln or "subprocess.run(" in ln]
+    # Assert
+    assert bad == []
+    assert hasattr(common.GameProcess, "stdout_line")
