@@ -39,6 +39,23 @@ MAX_STILL_BYTES = 300 * 1024
 # Narrow guard for best-effort defensive handlers (never blanket Exception).
 _GUARD_ERRORS = (OSError, RuntimeError, AttributeError, TypeError, ValueError)
 
+_STILL_FILENAMES: dict[str, str] = {"windows": "s2-windows.png", "linux": "s2-x11.png"}
+
+
+def still_path(platform: str) -> str:
+    """Return the committed still filename for a platform value.
+
+    Args:
+        platform: Platform value (e.g. "windows", "linux").
+
+    Returns:
+        "s2-windows.png" for windows, "s2-x11.png" for linux,
+        "s2-<platform>.png" for any other value.
+    """
+    if platform in _STILL_FILENAMES:
+        return _STILL_FILENAMES[platform]
+    return "s2-" + str(platform) + ".png"
+
 # FINDING (verb name): kickoff names the interaction verb `key_press`; the
 # verified public builder exposes `.window.key(...)` (full press+release).
 # FINDING (DPI source): public Bounds carries no `dpi_scale` field, so the
@@ -632,7 +649,7 @@ def run_spike(
             try:
                 export_still(
                     after_img,
-                    demo_root / "docs" / "img" / "s2-windows.png",
+                    demo_root / "docs" / "img" / still_path(platform),
                     MAX_STILL_BYTES,
                     still_exporter,
                 )
