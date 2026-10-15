@@ -13,6 +13,7 @@ Schema per entry: ID, Title, Platform, Run ID, Steps, Expected, Actual, Severity
 - **Actual**: No `turn.mcp` surface; MCP attaches via `turn.instrument.attach_mcp`.
 - **Severity**: friction
 - **Workaround**: Use `turn.instrument.attach_mcp`; confirm at Spike 3/4 time.
+- **Sprint 2 status (RESOLVED)**: Confirmed live — `turn.sessions.create(McpProbeTarget())` plus a single `turn.instrument.attach_mcp(session_id, endpoint=HttpEndpoint(url="http://127.0.0.1:<port>/mcp"))`; negotiated revision `2026-07-28`, hello call ok, clean detach. See discovery.md §3 and F-023.
 
 ## F-002 — TTIC env-var names differ between SOW and reference fixture
 - **Platform**: n/a (naming)
@@ -22,6 +23,7 @@ Schema per entry: ID, Title, Platform, Run ID, Steps, Expected, Actual, Severity
 - **Actual**: Fixture uses `TAKETURN_TTIC_URL`, `TAKETURN_TTIC_SESSION`, `TAKETURN_TTIC_TOKEN`.
 - **Severity**: friction
 - **Workaround**: Escalated to Phase 3 (OQ-ARCH-01); confirm at Spike 4 time.
+- **Sprint 2 status (RESOLVED)**: Confirmed live — bridge reads ADR-008 primary names `TAKETURN_TTIC_URL`/`TAKETURN_TTIC_SESSION`/`TAKETURN_TTIC_TOKEN` first with SOW aliases `TAKETURN_WS_URL`/`TAKETURN_SESSION_ID`/`TAKETURN_TOKEN` as fallback; live probe passed the primary names. See discovery.md §4 and F-026.
 
 ## F-003 — Task 1: .venv-spike sibling directory not covered by harness .gitignore
 - **Platform**: windows
@@ -184,3 +186,66 @@ Schema per entry: ID, Title, Platform, Run ID, Steps, Expected, Actual, Severity
 - **Actual**: The live ctypes path subtracted _NET_FRAME_EXTENTS from the XGetGeometry result, reporting 698x775 and failing SP-E03 (bounds_mismatch). Root cause: XGetGeometry on the client XID already returns the true client size; per EWMH, _NET_FRAME_EXTENTS describes the frame AROUND the client and must only expand the window (frame) bounds. Fixed in round 7 (DR-005-authorized, TD-004): client = raw geometry (space=CLIENT), window = geometry expanded by extents (space=SCREEN), extents decoded as 4-byte LE words. TDD regression test red at 698x775, green at 700x800; 73 adapter tests green; ruff/mypy clean; review PASS (registry://code-reviews/phase-1-sprint-1-task-6-round7-review.md).
 - **Severity**: major
 - **Workaround**: none needed post-fix.
+
+## F-021 — Sprint 2 Task 1: game-side venv rebuild with mcp 2.2.0, no friction
+- **Platform**: windows (game-side `.venv-spike`)
+- **Run ID**: n/a (venv provisioning; versions recorded in `spikes/out/s3_env.json`)
+- **Steps**: Rebuild `.venv-spike` from `spikes/game_side/requirements-spike.txt` (`mcp==2.2.0` plus websockets alongside game requirements); record resolved versions via harness-side command.
+- **Expected**: `s3_env.json` records `mcp_version 2.2.0` with interpreter under `.venv-spike`; game interpreter still cannot import `taketurn`.
+- **Actual**: No friction observed — `mcp 2.2.0`, `pygame 2.6.1`, `websockets 13.1` coexist; separation intact.
+- **Severity**: friction (none observed)
+- **Workaround**: None needed.
+
+## F-022 — Sprint 2 Task 3: mcp 2.2.0 Streamable HTTP server API surface
+- **Platform**: windows (game-side `.venv-spike`)
+- **Run ID**: n/a (server unit tests; live run covered by Task 4 probe, port 50136)
+- **Steps**: Build `s3_mcp_server.py` with the official SDK high-level server API; register exactly one `hello` tool; validate loopback hosts; print one `MCP_PORT=<n>` line.
+- **Expected**: SDK exposes a Streamable HTTP server matching older examples; `tools/list` shows only `hello`.
+- **Actual**: Minor API-shape adaptation needed against the installed 2.2.0 SDK (resolved in the spike; `tools/list` shows exactly `hello`, non-loopback hosts refused with SP-E06).
+- **Severity**: minor
+- **Workaround**: Read the installed SDK source in `.venv-spike`; keep host validation and port-line formatting in pure testable functions.
+
+## F-023 — Sprint 2 Task 4: attach_mcp session-target shape resolved (closes F-001)
+- **Platform**: windows (harness probe, loopback `127.0.0.1:50136`)
+- **Run ID**: n/a (transcript `spikes/out/s3_transcript.json`, negotiated revision `2026-07-28`)
+- **Steps**: Inspect installed `turn.instrument` facade signature; adapt probe; attach, call `hello`, detach.
+- **Expected**: Architecture left the session-target shape open; probe adapts and records it.
+- **Actual**: Shape resolved — `turn.sessions.create(McpProbeTarget())` then a single `turn.instrument.attach_mcp(session_id, endpoint=HttpEndpoint(url="http://127.0.0.1:<port>/mcp"))`; revision asserted exactly `2026-07-28` with no fallback (SP-E08); live run exit 0.
+- **Severity**: friction (resolved; F-001 closed)
+- **Workaround**: None needed post-resolution; shape recorded in discovery.md §3.
+
+## F-024 — Sprint 2 Task 5: SpikeApp render_frame wrap without editing the game
+- **Platform**: windows (game-side bridge, `.venv-spike`)
+- **Run ID**: n/a (bridge unit tests; live run covered by Task 7 probe, run `run_b28c36fe5f32c580`)
+- **Steps**: Subclass/wrap unmodified game `App` so each frame drains `MainThreadQueue` (`max_items=32`) before delegating to the original `render_frame`.
+- **Expected**: `App` exposes a clean `render_frame` override point.
+- **Actual**: Minor integration friction — wrap achieved via subclass delegation inside the spike; no file under `src/game/` modified; stall gate, token-free logging, idempotent stop all landed.
+- **Severity**: minor
+- **Workaround**: Subclass/wrap `render_frame` in the spike; record the pattern in discovery.md §4.
+
+## F-025 — Sprint 2 Task 6: GameProcess interpreter/argv/env seam, defaults preserved
+- **Platform**: windows (harness seam; fake-Popen tests)
+- **Run ID**: n/a (seam tests, 34/34 pass)
+- **Steps**: Add keyword-only `interpreter`/`argv`/`extra_env`/`ready` overrides plus `stdout_line` helper; keep defaults byte-for-byte Sprint 1 behaviour; mask env values in repr/stderr.
+- **Expected**: Default construction reproduces `sys.executable -m src.game.main` with the same env redirect; Spike 2 callers unaffected.
+- **Actual**: No friction observed — defaults pinned by regression test; `extra_env` merges after HOME redirect and is masked; `stdout_line` timeout reaps the child.
+- **Severity**: friction (none observed)
+- **Workaround**: None needed.
+
+## F-026 — Sprint 2 Task 7: TTIC listener env-name adaptation and still export
+- **Platform**: windows (live desktop run, loopback `ws://127.0.0.1:49640/ttic/v1`)
+- **Run ID**: run_b28c36fe5f32c580 (post-detach board moved, ratio 1.0)
+- **Steps**: Start TTIC loopback listener via public facade; pass ADR-008 primary env names through `GameProcess` `extra_env`; await registration; call `whoami`/`stall`; detach; post-detach arrows; export still.
+- **Expected**: Facade listener helper names match the architecture; still exports at most 300 KB.
+- **Actual**: Minor adaptation — facade names inspected and adapted (recorded here, never patched); `whoami.is_main_thread true`, `stall -32001` in 1999.8 ms, clean detach, still `docs/img/s4-post-detach.png` exported at 14061 bytes.
+- **Severity**: minor
+- **Workaround**: Inspect the installed facade and adapt; pass primary env names (`TAKETURN_TTIC_URL`/`SESSION`/`TOKEN`); token stored only as `"<redacted>"`.
+
+## F-027 — Sprint 2 Task 7: stall -32001 timing margin under load (info)
+- **Platform**: windows (live desktop run)
+- **Run ID**: run_b28c36fe5f32c580
+- **Steps**: Set stall flag (3 s drain suspension); submit call with 2 s timeout; time the `-32001` return.
+- **Expected**: `-32001` within the 2 s window plus tolerance (acceptance bound 2.5 s).
+- **Actual**: Returned `-32001` in 1999.8 ms — inside the window with about 1 s of design margin (3 s stall vs 2 s timeout); no flake observed on the live run.
+- **Severity**: friction (info only)
+- **Workaround**: None needed; margin documented for Sprint 3 replay work (continues at F-028).

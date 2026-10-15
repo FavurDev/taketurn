@@ -110,13 +110,32 @@ Status: COMPLETE (round 8, 2026-10-14). The round-6/round-7 deferral is resolved
 - Evidence: `spikes/out/s2_x11.json` (`assert_result: "pass"`, platform `linux`) — direct harness output of the `--platform linux --evidence-name s2_x11.json` run above (run `run_ea00fbbf020916fd`, `board_changed: true`).
 - Visual still: `docs/img/s2-x11.png` (15573 bytes, ≤300 KB), analyze_image-verified: 5x5 grid with numbered tiles (4, 2, 8) in a post-move state plus HUD/score band (SCORE 16, BEST 16), exported by the harness from the fresh run's own after capture.
 
-## §3 Input mapping (Sprint 2 placeholder)
+## §3 Spike 3 MCP — loopback hello-world (Sprint 2, COMPLETE)
 
-Status: PLACEHOLDER — filled in Sprint 2.
+Status: COMPLETE (live probe exit 0; Task 4 review PASS).
 
-## §4 State deltas (Sprint 2 placeholder)
+- MCP SDK version: `2.2.0` (evidence: `spikes/out/s3_env.json` field `mcp_version`; game env also records `pygame 2.6.1`, `websockets 13.1`).
+- Server argv: `[<.venv-spike python>, spikes/game_side/s3_mcp_server.py]` launched through the `GameProcess` interpreter/argv seam; loopback host `127.0.0.1` (Streamable HTTP, ephemeral port; live run port `50136`). Evidence: `spikes/out/s3_transcript.json` fields `server_argv`, `port`.
+- Negotiated revision: `2026-07-28` exactly, no fallback (evidence: `s3_transcript.json` field `negotiated_revision`).
+- Tool list: exactly one tool, `hello` (evidence: `s3_transcript.json` field `tool_names`).
+- `hello` call result: request `{name: hello, arguments: {name: taketurn}}` returned `is_error: false` with 1 content block carrying the `hello, taketurn` greeting (evidence: `s3_transcript.json` fields `tools_call_request`, `tools_call_response`).
+- Detach outcome: clean detach, `detach_outcome: ok` (evidence: `s3_transcript.json` field `detach_outcome`).
+- Transcript path: `spikes/out/s3_transcript.json` (TakeTurn version `0.0.1` recorded in field `taketurn_version`).
+- `attach_mcp` session-target shape actually used (resolves the architecture open question): `session_id = turn.sessions.create(McpProbeTarget())`, then `turn.instrument.attach_mcp(session_id, endpoint=HttpEndpoint(url="http://127.0.0.1:<port>/mcp"))` — a single `attach_mcp` call per session (source: `spikes/s3_mcp_probe.py:122-124`). See findings F-001 (RESOLVED) and F-023.
 
-Status: PLACEHOLDER — filled in Sprint 2. Contract: IntegrationMap/BoardDelta per `registry://docs/phase-1-architecture.md`.
+## §4 Spike 4 TTIC — in-game bridge (Sprint 2, COMPLETE)
+
+Status: COMPLETE (live probe exit 0; post-detach board moved; still exported).
+
+- Env-var names actually consumed: ADR-008 primary names `TAKETURN_TTIC_URL`, `TAKETURN_TTIC_SESSION`, `TAKETURN_TTIC_TOKEN` read first, with SOW aliases `TAKETURN_WS_URL`, `TAKETURN_SESSION_ID`, `TAKETURN_TOKEN` as fallback (source: `spikes/game_side/s4_ttic_bridge.py` `PRIMARY_ENV`/`ALIAS_ENV`, `resolve_ttic_env`; live probe passed the primary names via `GameProcess` `extra_env`). See findings F-002 (RESOLVED).
+- Registration outcome: `registered` with protocol `ttic/1`, session `ses_2d3c4203287c4865837ca41413fc8e5b` (evidence: `s4_transcript.json` field `registration`; endpoint URL `ws://127.0.0.1:49640/ttic/v1`; token stored only as `"<redacted>"`).
+- `whoami` main-thread evidence: `is_main_thread: true` — `spike.whoami` was serviced on the pygame main thread via the `MainThreadQueue` drained from `render_frame` (evidence: `s4_transcript.json` field `whoami`).
+- `stall` error code and elapsed ms: error code `-32001`, elapsed `1999.7990999981994` ms — within the 2 s timeout window (evidence: `s4_transcript.json` field `stall`).
+- Detach outcome: clean detach, `detached: confirmed true` (evidence: `s4_transcript.json` field `detach`).
+- Post-detach run ID and BoardDelta ratio: run `run_b28c36fe5f32c580`, `board_delta_ratio: 1.0` — a post-detach arrow key still moved the board (evidence: `s4_transcript.json` field `post_detach`).
+- Transcript path: `spikes/out/s4_transcript.json` (spike `s4_ttic_probe`, phase 1, sprint 2, task 7).
+- Still: `docs/img/s4-post-detach.png`, `size_bytes: 14061`, `status: exported` (evidence: `s4_transcript.json` field `still`; Sprint 2 share of the Visual Verification Goal).
+- `secret_scan.json` verdict: `spikes/out/secret_scan.json` was NOT present at Task 9 time (Task 8's live scan run is consumed by Task 9 per the sprint plan, but no verdict file existed on disk). No verdict counts are recorded here rather than invented. The Task 8 headless suite (`tests/spikes/test_secret_scan.py`) proves seeded literal/bearer/assignment leaks are detected and the `"<redacted>"` placeholder produces zero hits; both transcripts store the token only as `"<redacted>"`, and no token value appears in this document.
 
 ## §5 Performance notes (Sprint 3 placeholder)
 
