@@ -1,0 +1,77 @@
+# Phase 1 Phase-Exit Evidence Record (Sprint 3 Task 9)
+
+**Date**: 2026-10-15
+**Status**: Active
+**Source**: Phase 1 Sprint 3 Task 9. Every value below is quoted from the cited evidence file. No value is invented.
+
+## AC verdicts
+
+| AC ID | Criterion (short) | Evidence path | Run ID | Still | Verdict | Notes |
+|---|---|---|---|---|---|---|
+| AC-1 | Integration map exists | `docs/discovery.md` §1 | n/a | n/a | MET | GUI stack, loop, entry points, twist, 10 achievements recorded |
+| AC-2 | Windows black-box attach | `spikes/out/s2_windows.json` | `run_49b24d968538679e` | `docs/img/s2-windows.png` (16891 B) | MET | assert pass, board changed, 700x800, SP-E12 frames fallback |
+| AC-3 | Linux X11 black-box attach | `spikes/out/s2_x11.json`, `spikes/out/s5_x11.json` | `run_ea00fbbf020916fd`, `run_da0ed9111ebd0f9e` | `docs/img/s2-x11.png` (15573 B), `docs/img/s5-x11.png` (16740 B) | MET WITH LIMITATIONS | See final disposition below |
+| AC-4 | MCP hello-world call, revision 2026-07-28 | `spikes/out/s3_transcript.json` | n/a (transcript) | n/a | MET | revision exactly 2026-07-28, no fallback; see discovery.md §3 |
+| AC-5 | TTIC bridge round-trip, 2 s timeout, clean detach | `spikes/out/s4_transcript.json` | `run_b28c36fe5f32c580` | `docs/img/s4-post-detach.png` (16064 B) | MET | whoami main-thread true, stall -32001 in 1999.8 ms, post-detach board moved ratio 1.0; see discovery.md §4 |
+| AC-6 | Recording settings locked, both platforms | `spikes/out/s5_windows.json`, `spikes/out/s5_x11.json` | `run_7d6992266cb9dc32`, `run_da0ed9111ebd0f9e` | `docs/img/s5-windows.png` (30179 B), `docs/img/s5-x11.png` (16740 B) | MET | 50 keys / 51 frames per platform, SP-E12 frames fallback both; see discovery.md §5 |
+| AC-7 | 1,000-move per-move run, labels monotonic, memory bounded | `spikes/out/s6_windows.json` | `run_5fae56c1c67c76f0`, `run_1f651350bf0f3e16`, `run_53389a03e3e1e38d`, `run_3f2eb03c04f46e71` | none (see notes) | MET WITH LIMITATIONS | 1000/1000 moves, labels valid, RSS bounded slope 0.0 over 10 samples; no s6 still committed; see notes |
+| AC-8 | WebP assembly, 1000 frames, within 15 MiB | `spikes/out/s6_windows.json` assembly_report | same 4 chunk run IDs | n/a | MET WITH LIMITATIONS | q90, 1062 bytes, within_cap true; frames are blank placeholders (facade persists no PNGs); see notes |
+| AC-9 | Game suite green, no src/game diff | `git diff --stat -- demos/2048game/src/game/ src/taketurn/` (empty, 2026-10-15) | n/a | n/a | MET WITH LIMITATIONS | Frozen-path diff empty; game suite not re-run in Sprint 3, re-run owned by sprint review |
+| AC-10 | No secrets in outputs | pending Task 10 scan | n/a | n/a | pending Task 10 scan | Sprint 2 scan: `spikes/out/secret_scan.json`, 218 files, 0 hits |
+
+## AC-3 final disposition
+
+**Verdict: MET WITH LIMITATIONS.**
+
+Evidence basis:
+
+- Retained Spike 2 X11 run `run_ea00fbbf020916fd` (`spikes/out/s2_x11.json`, `assert_result: pass`, `board_changed: true`, 700x800, `fallback_frames: true`, still `docs/img/s2-x11.png` 15573 B, analyze_image-verified real board).
+- Fresh live Spike 5 tt-x11 run `run_da0ed9111ebd0f9e` (`spikes/out/s5_x11.json`, `status: completed`, 50 keys, 51 frames, 62.3 s, `fallback_frames: true`, still `docs/img/s5-x11.png` 16740 B).
+- Fresh live Spike 5 Windows run `run_7d6992266cb9dc32` (`spikes/out/s5_windows.json`, `status: completed`, 50 keys, 51 frames, 52.5 s, `fallback_frames: true`, still `docs/img/s5-windows.png` 30179 B).
+- T7 honest finding (discovery.md §2 verdict line, 2026-10-15): `run_ea00fbbf020916fd` is absent from the host `.taketurn` store — `turn.runs.list()` returns 3 other packages, `turn.runs.load("run_ea00fbbf020916fd")` raises `[TT-144] manifest_missing` (host copy holds only `frames/` + `observations/`, no manifest).
+
+Limitation text: `turn.runs` cannot load frames-only packages (TT-144, manifest_missing); the tt-x11 container store is not synced to the host store, so container-issued run IDs do not resolve on the host. The black-box X11 scenario itself succeeds live on both the retained Spike 2 evidence and the fresh Spike 5 live run, which is why the verdict is MET WITH LIMITATIONS rather than NOT MET.
+
+## Locked capture settings
+
+Summary of `spikes/out/s6_windows.json` (discovery.md §6 still carries its Sprint 3 placeholder; the locked values below are the record):
+
+- Chunk size: 250 moves per chunk, 4 chunks for 1000 moves
+- RSS cadence: every 100 moves, 10 samples
+- Per-move policy: one labelled screenshot per move, labels `move-00001` … `move-01000`, strictly increasing, no gaps
+- WebP: quality_used 90, 1062 bytes, within_cap true, 1000 frames
+- RSS verdict: bounded, slope_bytes_per_100_moves 0.0, first_ref 3571712, last 3571712
+- Label verdict: valid true
+- Run IDs: `run_5fae56c1c67c76f0`, `run_1f651350bf0f3e16`, `run_53389a03e3e1e38d`, `run_3f2eb03c04f46e71` (per `s6_windows.json` `chunk_run_ids`)
+- Wall time: 126 s, restarts 0
+- Assembler constants: ladder (90, 85, 80, 75), duration_ms 40, method 4, loop 0, max_bytes 15728640
+- Recorder constants: quality 80, max_dim 1280, fps 10, max_frames 1000, chunk_frames 250, max_package_bytes 10485760
+
+Honest limitations on the S6 record (`spikes/out/s6_findings.md`):
+
+- The WebP is structurally valid and within cap but visually blank: facade screenshot ops return `artifact_refs` but no PNG files are persisted under any run `observations/` directory, so the assembler fell back to blank placeholder frames. Facade/storage behavior in frozen `src/taketurn`, out of scope.
+- No mid-run `window_observe` capture exists: the execution environment grants no observation affordance, so no observation_id is recorded and none is fabricated.
+- `docs/img/s6-windows.png` was not committed; no s6 still exists.
+
+## Sprint 3 evidence index
+
+| Task | Commit | Run IDs | Artifact paths |
+|---|---|---|---|
+| T1 WebpAssembler | 5cbecec | n/a (headless) | `spikes/webp_assembler.py`, `tests/spikes/test_webp_assembler.py` |
+| T2 _metrics | 6328bdc | n/a (headless) | `spikes/_metrics.py`, `tests/spikes/test_metrics.py` |
+| T3 s5_recording_probe | 6328bdc | n/a (headless) | `spikes/s5_recording_probe.py`, `tests/spikes/test_s5_probe.py` |
+| T4 s6_per_move_capture | 66da4e8 | n/a (headless) | `spikes/s6_per_move_capture.py`, `tests/spikes/test_s6_capture.py` |
+| T7 AC-3 reconcile | 59fc526 | `run_ea00fbbf020916fd` (retained, host-unverifiable) | `spikes/out/s2_x11.json`, `docs/img/s2-x11.png`, discovery.md §2 verdict line |
+| T8 discovery §6 fix | dd1f7b1 | n/a (docs) | discovery.md §6 retention paragraph |
+| T5 Spike 5 live runs | 43a2fa8 | `run_7d6992266cb9dc32` (Windows), `run_da0ed9111ebd0f9e` (tt-x11) | `spikes/out/s5_windows.json`, `spikes/out/s5_x11.json`, `docs/img/s5-windows.png`, `docs/img/s5-x11.png`, discovery.md §5 |
+| T6 Spike 6 live 1000-move run | bfdb112 | `run_5fae56c1c67c76f0`, `run_1f651350bf0f3e16`, `run_53389a03e3e1e38d`, `run_3f2eb03c04f46e71` | `spikes/out/s6_windows.json`, `spikes/out/s6_metrics.csv`, `spikes/out/frames.jsonl`, `spikes/out/s6-windows.webp`, `spikes/out/s6_findings.md` |
+| T9 phase exit (this record) | this commit | n/a (docs) | `docs/phase-exit.md`, `docs/findings.md` finalization |
+
+## Open items handed to Phase 2
+
+1. TT-144: `turn.runs` cannot load frames-only packages (manifest_missing). Owner: TakeTurn runtime track.
+2. Container-host store sync: tt-x11 run packages do not resolve on the host store. Owner: harness hygiene.
+3. S6 still: `docs/img/s6-windows.png` not committed; regenerate from a run whose frames persist, or record the WebP-blank root cause fix. Owner: Phase 2 capture work.
+4. Facade screenshot persistence: `artifact_refs` resolve to no PNG files under run `observations/` directories. Owner: TakeTurn runtime track.
+5. AC-10 final scan owned by Task 10; this record leaves the AC-10 cell pending.
+6. Game suite re-run owned by the sprint review (AC-9 limitation above).

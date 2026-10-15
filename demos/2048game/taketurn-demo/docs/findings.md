@@ -293,3 +293,44 @@ Schema per entry: ID, Title, Platform, Run ID, Steps, Expected, Actual, Severity
 - **Actual**: Three API-name differences: (1) turn construction is `TakeTurn(storage_root=...)`, not `sessions.create()`; (2) `interact` takes `(session_id, recording=...)` and returns a builder, not `(key_dict, screenshot_dict)`; (3) run IDs and frame paths live on the `SequenceResult` from `execute()`, not on an interact return. Recorded here per Risk 4 ("inspect the installed facade and adapt to it, recording each difference as a finding").
 - **Severity**: info (contract drift noted; s6 adapts, architecture doc unchanged — out of scope)
 - **Workaround**: s6 drives the real facade via the s5-proven builder+execute pattern; no `src/taketurn/` edits made.
+
+## Phase-exit finalization (Sprint 3 Task 9, 2026-10-15)
+
+Every F-NNN entry carries its final status below. Statuses: resolved (evidence cited), workaround (discovery section cited), open with owning phase.
+
+| ID | Final status |
+|---|---|
+| F-001 | resolved — Sprint 2 live MCP call, revision 2026-07-28; see F-023 |
+| F-002 | resolved — Sprint 2 live TTIC probe, primary env names; see F-026 |
+| F-003 | workaround — gap recorded in README for Task 7; see entry |
+| F-004 | workaround — exclude regenerable venv paths from gate scans; see entry |
+| F-005 | resolved — viewer on :3000 recorded in procedure |
+| F-006 | resolved — seed via docker cp recorded in procedure |
+| F-007 | resolved — uv-managed 3.13.16 interpreter recorded in procedure |
+| F-008 | resolved — DISPLAY=:1 recorded in procedure |
+| F-009 | resolved — clean Windows run, no action |
+| F-010 | resolved — crash fixed in commit 821124d |
+| F-011 | resolved — remediation landed, Task 6 re-run green |
+| F-012 | workaround — approved runner path recorded; see entry |
+| F-013 | workaround — avoid leading-dash args; see entry |
+| F-014 | workaround — copy through resolved path; recorded for container work |
+| F-015 | resolved — root causes fixed (F-018, F-019) |
+| F-016 | resolved — superseded by F-017 rounds 6-7 |
+| F-017 | resolved — hang root causes fixed, exit-0 run run_ea00fbbf020916fd |
+| F-018 | resolved — XID parsing fix, 73 adapter tests green |
+| F-019 | resolved — bounds fix, 73 adapter tests green |
+| F-020 | resolved — fixed in commit 17dcb51, still restored byte-exact |
+| F-021 | resolved — no friction, versions recorded |
+| F-022 | resolved — SDK surface adapted in spike |
+| F-023 | resolved — session-target shape recorded in discovery.md §3 |
+| F-024 | resolved — render_frame wrap landed without game edits |
+| F-025 | resolved — seam landed, defaults pinned by regression test |
+| F-026 | resolved — env adaptation landed, still exported 14061 B |
+| F-027 | resolved — info only, margin documented |
+| F-028 | resolved — probe launch-wiring fix landed; final run run_7d6992266cb9dc32 completed |
+| F-029 | resolved — container provisioned plus probe fix; final run run_da0ed9111ebd0f9e completed |
+| F-030 | resolved — TakeTurn-instance construction landed this round |
+| F-031 | resolved — chunk builder+execute adapter landed this round |
+| F-032 | workaround — architecture contract drift noted, s6 adapts; architecture doc unchanged (out of scope) |
+
+Open items handed forward (owned phases in `docs/phase-exit.md`): TT-144 frames-only load, container-host store sync, s6 still regeneration, facade screenshot persistence. F-NNN numbering preserved with no collisions.
