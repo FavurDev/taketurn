@@ -172,10 +172,10 @@ Status: ACTIVE — Locked capture settings recorded 2026-10-15.
 
 - Window size: 700x800 client pixels (WINDOW_WIDTH=700, WINDOW_HEIGHT=800).
 - Spike 5 recording: duration_s=20, key interval=400 ms, key count=50, RecordingPolicy requested=video, backend used=frames fallback (fallback_frames=true, policy_used=off).
-- Spike 6 per-move capture: move_count=1000, chunk_steps=250, chunk_count=4, label format=move-NNNNN, screenshot=one PNG per move, RSS sample every=100 moves (10 rows), restart key=R on game over.
-- WebP assembly: out=spikes/out/s6_windows.webp, quality ladder=(90, 85, 80, 75), duration_ms=40, method=4, loop=0, max_bytes=15728640 (15 MiB).
+- Spike 6 per-move capture: move_count=1000, chunk_steps=100, chunk_count=10 (100 moves x 10 chunks, TT-123 60 s limit), label format=move-NNNNN, screenshot=one PNG per move, RSS sample every=100 moves (10 rows), restart key=R on game over.
+- WebP assembly: out=spikes/out/s6-windows.webp, frames=1000, bytes=7182960, quality_used=90 (first rung of ladder (90, 85, 80, 75)), duration_ms=40, method=4, loop=0, max_bytes=15728640 (15 MiB), within_cap=true.
 - Size caps: stills under docs/img/ max_bytes=307200 (300 KB) each; full recordings, WebP outputs, frames.jsonl, s6_metrics.csv, .taketurn/ untracked.
-- Evidence refs: spikes/out/s5_windows.json run_7d6992266cb9dc32; spikes/out/s5_x11.json run_da0ed9111ebd0f9e; spikes/out/s6_windows.json 4 chunk run IDs; stills docs/img/s5-windows.png, docs/img/s5-x11.png, docs/img/s6-windows.png.
+- Evidence refs: spikes/out/s5_windows.json run_7d6992266cb9dc32; spikes/out/s5_x11.json run_da0ed9111ebd0f9e; spikes/out/s6_windows.json 10 chunk run IDs; stills docs/img/s5-windows.png, docs/img/s5-x11.png, docs/img/s6-windows.png.
 - Sprint 3 hygiene line: secret-scan verdict tracked in spikes/out/secret_scan.json; all other spikes/out/ outputs untracked by design.
 
 ## Sprint 1 hygiene (Task 7 — R2 repair, 2026-10-11)
