@@ -4,6 +4,8 @@
 from __future__ import annotations
 
 import argparse
+import subprocess
+import sys
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -13,6 +15,7 @@ import taketurn
 
 from spikes._common import (
     LAUNCH_TIMEOUT_S,
+    STORAGE_ROOT,
     WINDOW_TITLE,
     GameProcess,
     SpikeError,
@@ -83,8 +86,66 @@ def still_path(platform: str) -> str:
 
 
 def _max_frames() -> int:
+    """Return the frames-budget cap for the recording run."""
     derived = RECORD_DURATION_S * 1000 // KEY_INTERVAL_MS
     return min(derived, 600)
+
+
+def build_interpreter_popen(interpreter: Path) -> Callable[..., Any]:
+    """Return a popen wrapper substituting the .venv-spike interpreter.
+
+    Args:
+        interpreter: Resolved .venv-spike interpreter path to substitute
+            for sys.executable in spawned game-process argv.
+
+    Returns:
+        A Popen-compatible callable forwarding to subprocess.Popen
+        with the interpreter substituted.
+    """
+    def interpreter_popen(argv: Any, *args: Any, **kwargs: Any) -> Any:
+        new_argv = argv
+        try:
+            if argv and argv[0] == sys.executable:
+                new_argv = [str(interpreter)] + list(argv[1:])
+        except _GUARD_ERRORS:
+            new_argv = argv
+        return subprocess.Popen(new_argv, *args, **kwargs)
+
+    return interpreter_popen
+
+
+def _resolve_interpreter(demo_root: Path) -> Path | None:
+    """Resolve the .venv-spike interpreter; None when absent (use default)."""
+    if sys.platform == "win32":
+        cand = demo_root / ".." / ".venv-spike" / "Scripts" / "python.exe"
+    else:
+        cand = demo_root / ".." / ".venv-spike" / "bin" / "python"
+    try:
+        interp = cand.resolve()
+    except _GUARD_ERRORS:
+        return None
+    return interp if interp.exists() else None
+
+
+def _window_ready_probe(demo_root: Path) -> Callable[[float], bool]:
+    """Return a readiness probe polling the real window list (best-effort)."""
+    from taketurn import TakeTurn
+
+    probe_turn: Any = None
+
+    def _probe(_timeout_s: float) -> bool:
+        nonlocal probe_turn
+        try:
+            if probe_turn is None:
+                probe_turn = TakeTurn(storage_root=str(demo_root / STORAGE_ROOT))
+            matches = probe_turn.window.find_windows(title_contains=WINDOW_TITLE)
+            return bool(matches)
+        except _GUARD_ERRORS:
+            return False
+        except Exception:
+            return False
+
+    return _probe
 
 
 def build_video_policy() -> Any:
@@ -253,9 +314,23 @@ def run_spike(
 
         here = Path(__file__).resolve()
         demo_root = here.parent.parent
+        # IMPLEMENTATION DECISION: pass real readiness probe + interpreter popen
+        # (S2 launch_game pattern). Rationale: default probe always returns False
+        # so start() always raised SP-E01. Alternatives: ready=lambda (S4 bridge
+        # style) — rejected, real window polling is the honest readiness signal.
+        _probe = _window_ready_probe(demo_root)
+        _interp = _resolve_interpreter(demo_root)
+        _popen_kw: dict[str, Any] = {}
+        if _interp is not None:
+            _popen_kw["popen"] = build_interpreter_popen(_interp)
         try:
             game = game_process_factory(
-                spike_name="s5", cwd=str(demo_root.parent), timeout_s=args.launch_timeout, out_dir=str(demo_root / EVIDENCE_DIR)
+                spike_name="s5",
+                cwd=str(demo_root.parent),
+                probe=_probe,
+                timeout_s=args.launch_timeout,
+                out_dir=str(demo_root / EVIDENCE_DIR),
+                **_popen_kw,
             )
         except _GUARD_ERRORS:
             game = game_process_factory(spike_name="s5")

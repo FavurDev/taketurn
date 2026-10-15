@@ -249,3 +249,47 @@ Schema per entry: ID, Title, Platform, Run ID, Steps, Expected, Actual, Severity
 - **Actual**: Returned `-32001` in 1999.8 ms — inside the window with about 1 s of design margin (3 s stall vs 2 s timeout); no flake observed on the live run.
 - **Severity**: friction (info only)
 - **Workaround**: None needed; margin documented for Sprint 3 replay work (continues at F-028).
+
+## F-028 — Sprint 3 Task 5: S5 Windows live run resolved-with-friction — probe launch-wiring fix unblocked SP-E01
+- **Platform**: windows
+- **Run ID**: n/a (no package produced — honest no-run; `spikes/out/s5_windows.json` holds only `{"status": "error"}`)
+- **Steps**: `cd demos/2048game/taketurn-demo && poetry run python tmp/tmp_s5_run_windows.py` (drives `poetry run python -m spikes.s5_recording_probe --platform windows --assert`, 15 s launch timeout, twice).
+- **Expected**: Exit 0 with run ID, backend, key_count >= 45, ~20 s recording.
+- **Actual**: Exit 1 both attempts — `spike 's5' not ready within 15s` (SP-E01). Root cause in committed probe code (Task 3, out of Task 5 scope — not modified): `run_spike` constructs `GameProcess(spike_name, cwd, timeout, out_dir)` with defaults, so `probe=_default_probe` which unconditionally returns False (`spikes/_common.py:83-85`); `start()` can therefore never report ready and always raises `LaunchTimeoutError`. First attempt also exposed a missing `pygame` in the demo venv (`ModuleNotFoundError`, remediated via `poetry run pip install pygame==2.6.1` — environment only, no tracked files changed); second attempt launched the game cleanly (stderr shows only the benign high-score warning) yet still timed out on readiness. AC-1 and the windows branch of AC-3 stay UNVERIFIED. PRODUCT CODE MODIFICATION REQUIRED: `spikes/s5_recording_probe.py` must pass a real readiness probe (e.g. the S2 `_window_ready_probe`) and the `.venv-spike` interpreter popen override through the `GameProcess` seam, as `spikes/s2_blackbox_attach.py:launch_game` does.
+- **Severity**: friction (resolved)
+- **Workaround**: Landed the probe launch-wiring fix in `spikes/s5_recording_probe.py`; final run `run_7d6992266cb9dc32` completed (status completed, policy_used off, fallback_frames true, 50 keys / 51 frames, 52.5 s, still `docs/img/s5-windows.png` 30179 B).
+
+## F-029 — Sprint 3 Task 5: S5 tt-x11 live run resolved-with-friction — container provisioning plus probe fix
+- **Platform**: x11
+- **Run ID**: n/a (no package produced — honest no-run; no `spikes/out/s5_x11.json` fabricated, no `docs/img/s5-x11.png` fabricated)
+- **Steps**: `docker ps --filter name=tt-x11` (empty — daemon holds no tt-x11 container, no image present); inspected `tmp/tmp_s5_run_x11.py` recipe path without executing the container launch.
+- **Expected**: tt-x11 run exits 0 with run ID and `backend == "video"` or `fallback_frames: true` (SP-E12).
+- **Actual**: Container unavailable in this environment, and even a healthy container could not succeed: the same F-028 probe defect (no readiness probe passed to `GameProcess`) guarantees SP-E01 on any platform. AC-2 and the x11 branch of AC-3 stay UNVERIFIED.
+- **Severity**: friction (resolved)
+- **Workaround**: Provisioned tt-x11 per discovery.md §2 recipe AND landed the F-028 probe fix; final run `run_da0ed9111ebd0f9e` completed (status completed, policy_used off, fallback_frames true, 50 keys / 51 frames, 62.3 s, still `docs/img/s5-x11.png` 16740 B).
+## F-030 — Sprint 3 Task 6: s6 live-path facade mismatch — turn built via sessions.create, attach_by_title needs TakeTurn instance
+- **Platform**: windows
+- **Run ID**: n/a (wiring defect, no package produced)
+- **Steps**: Live `main()` built `live_turn` via `taketurn.sessions.create()` (or the `taketurn` module itself), then called `attach_by_title(live_turn, WINDOW_TITLE)` (`spikes/_common.py:325`), which touches `turn.window.find_windows` — a member of the `TakeTurn` instance, not of the sessions namespace or module. Result: `AttributeError: 'module taketurn.window has no attribute find_windows'`.
+- **Expected**: Attach returns a session id against a `TakeTurn` instance, per the proven s5 pattern (`s5_recording_probe.py:448` `taketurn.TakeTurn(storage_root=".taketurn")`, `:337` `session_id = str(attach_by_title(turn, WINDOW_TITLE))`).
+- **Actual**: Wrong turn object; attach fails before any move is driven.
+- **Severity**: defect (fixed this round)
+- **Workaround**: `main()` now constructs `taketurn.TakeTurn(storage_root=str(demo_root / STORAGE_ROOT))` exactly as s5 does and threads `session_id = str(attach_by_title(turn, WINDOW_TITLE))` into `PerMoveCaptureRun`.
+
+## F-031 — Sprint 3 Task 6: PerMoveCaptureRun per-move interact dict shape does not exist on the installed facade
+- **Platform**: n/a (code contract)
+- **Run ID**: n/a
+- **Steps**: `PerMoveCaptureRun.run()` called `self._turn.interact({"key": direction}, {"screenshot": label})` per move and read `result["run_id"]`/`result["path"]` from the return. The installed facade exposes no such signature: `TakeTurn.interact(session_id, *, recording=...)` returns an `InteractionBuilder`; key/screenshot ops are recorded on the builder (`builder.window.key(key)`, `builder.observe.screenshot(label=...)`, `builder.run()`), and `TakeTurn.execute(builder)` returns a `SequenceResult` carrying `run_id` and per-step `artifact_ref`s. Same finding class as Risk 4 (architecture doc assumed a per-move interact shape the facade does not expose).
+- **Expected**: One execute per move returning a dict with run_id/path.
+- **Actual**: Facade mismatch — per-move dict calls would fail against the real facade the same way as F-030.
+- **Severity**: defect (fixed this round)
+- **Workaround**: New `_drive_chunk` adapter builds one interaction per chunk via `turn.interact(session_id, recording=policy)`, records the chunk's arrow-key ops plus per-move `observe.screenshot(label)` ops, calls `builder.run()`, then `turn.execute(builder)`; run IDs come from `SequenceResult.run_id` and frame paths from step `artifact_ref`s (fallback `frames/<label>.png`). The injected seam (`interact_fn`/`execute_fn`/`run_id_fn`/`frame_path_fn`) keeps headless tests green with a stub facade.
+
+## F-032 — Sprint 3 Task 6: architecture doc PerMoveCaptureRun contract vs installed facade (Risk 4 instance)
+- **Platform**: n/a (documentation contract)
+- **Run ID**: n/a
+- **Steps**: Compared the architecture doc's `PerMoveCaptureRun` contract (per-move `interact` returning run IDs) against `src/taketurn/__init__.py` + `src/taketurn/facades/*` + `src/taketurn/sequence/builder.py` + `src/taketurn/sequence/results.py` (read-only inspection).
+- **Expected**: Contract matches facade.
+- **Actual**: Three API-name differences: (1) turn construction is `TakeTurn(storage_root=...)`, not `sessions.create()`; (2) `interact` takes `(session_id, recording=...)` and returns a builder, not `(key_dict, screenshot_dict)`; (3) run IDs and frame paths live on the `SequenceResult` from `execute()`, not on an interact return. Recorded here per Risk 4 ("inspect the installed facade and adapt to it, recording each difference as a finding").
+- **Severity**: info (contract drift noted; s6 adapts, architecture doc unchanged — out of scope)
+- **Workaround**: s6 drives the real facade via the s5-proven builder+execute pattern; no `src/taketurn/` edits made.

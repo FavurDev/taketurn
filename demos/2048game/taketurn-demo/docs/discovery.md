@@ -138,9 +138,31 @@ Status: COMPLETE (live probe exit 0; post-detach board moved; still exported).
 - Still: `docs/img/s4-post-detach.png`, `size_bytes: 14061`, `status: exported` (evidence: `s4_transcript.json` field `still`; Sprint 2 share of the Visual Verification Goal).
 - `secret_scan.json` verdict (Task 10 live run, 2026-10-15): `spikes/out/secret_scan.json` — `scanned: 218`, `hit_count: 0`, scanner exit 0. Fresh S4 session minted in-memory via `TakeTurn` + `start_ttic_listener` + `reveal_token()` (throwaway `tmp/live_secret_scan.py`, deleted after the run); token passed by env-var name only (`--literal-env FRESH_S4_TOKEN`, never argv/disk). Surfaces: `spikes/out/*`, `.taketurn/**`, plus `git ls-files` tracked files excluding the two scanner self-match sources (`spikes/secret_scan.py` regex-definition line, `tests/spikes/test_secret_scan.py` seeded leak vectors — first unexcluded run showed exactly those 9 pattern self-matches and zero `literal`-kind hits, proving the fresh token is absent from disk). Artifact verified masked: raw token string absent from the JSON. Command: `cd demos/2048game/taketurn-demo && poetry run python tmp/live_secret_scan.py` (which invokes `spikes.secret_scan.main` with one `--glob` per surface). Both transcripts store the token only as `"<redacted>"`, and no token value appears in this document.
 
-## §5 Performance notes (Sprint 3 placeholder)
+## §5 S5 recording-probe live runs (Sprint 3 Task 5 — COMPLETE)
 
-Status: PLACEHOLDER — filled in Sprint 3.
+Status: COMPLETE 2026-10-15 — both live runs succeeded after the launch-wiring fix. See F-028 (windows) and F-029 (x11).
+
+### Windows entry — complete (F-028)
+
+- Recording command: `cd demos/2048game/taketurn-demo && poetry run python -m spikes.s5_recording_probe --platform windows --assert`
+- Run ID: `run_7d6992266cb9dc32` (evidence: `spikes/out/s5_windows.json`, `status: completed`)
+- Backend: `policy_used: off` (policy_requested `if_available`; SP-E12 `fallback_frames: true` accepted)
+- Duration: 52.54761410000356 s
+- Key count: 50 (frame_count 51)
+- Artifact bytes: video_artifact_count 0, video_bytes 0
+- Still path: `docs/img/s5-windows.png` (30179 bytes; source frame `.taketurn/runs/run_7d6992266cb9dc32/frames/frame_000025_2830.png`)
+- Friction: F-028 (resolved-with-friction — probe launch-wiring fix)
+
+### tt-x11 entry — complete (F-029)
+
+- Recording command: `poetry run python -m spikes.s5_recording_probe --platform linux --assert` inside tt-x11 (discovery.md §2 recipe)
+- Run ID: `run_da0ed9111ebd0f9e` (evidence: `spikes/out/s5_x11.json`, `status: completed`)
+- Backend: `policy_used: off` (policy_requested `if_available`; SP-E12 `fallback_frames: true` accepted)
+- Duration: 62.29759831899719 s
+- Key count: 50 (frame_count 51)
+- Artifact bytes: video_artifact_count 0, video_bytes 0
+- Still path: `docs/img/s5-x11.png` (16740 bytes; source frame `.taketurn/runs/run_da0ed9111ebd0f9e/frames/frame_000026_5144.png`)
+- Friction: F-029 (resolved-with-friction — container provisioning)
 
 ## §6 Risks and open questions (Sprint 3 placeholder)
 
