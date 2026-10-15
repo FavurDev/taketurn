@@ -17,7 +17,7 @@
 | AC-7 | 1,000-move per-move run, labels monotonic, memory bounded | `spikes/out/s6_windows.json` | `run_5fae56c1c67c76f0`, `run_1f651350bf0f3e16`, `run_53389a03e3e1e38d`, `run_3f2eb03c04f46e71` | none (see notes) | MET WITH LIMITATIONS | 1000/1000 moves, labels valid, RSS bounded slope 0.0 over 10 samples; no s6 still committed; see notes |
 | AC-8 | WebP assembly, 1000 frames, within 15 MiB | `spikes/out/s6_windows.json` assembly_report | same 4 chunk run IDs | n/a | MET WITH LIMITATIONS | q90, 1062 bytes, within_cap true; frames are blank placeholders (facade persists no PNGs); see notes |
 | AC-9 | Game suite green, no src/game diff | `git diff --stat -- demos/2048game/src/game/ src/taketurn/` (empty, 2026-10-15) | n/a | n/a | MET WITH LIMITATIONS | Frozen-path diff empty; game suite not re-run in Sprint 3, re-run owned by sprint review |
-| AC-10 | No secrets in outputs | `spikes/out/secret_scan.json` | n/a | n/a | MET | Task 10 masked scan: 18 files, 0 hits, exit 0; header/isolation gates 10 passed; `docs/img/s6-windows.png` (80226 B) real board frame |
+| AC-10 | No secrets in outputs | `spikes/out/secret_scan.json` | n/a | n/a | MET | Task 10 rework masked scan: 469 files, 0 hits, exit 0 (proof run 471 files, 9 hits confined to scanner self-match sources `spikes/secret_scan.py:115` + `tests/spikes/test_secret_scan.py`, all masked previews); header/isolation gates 10 passed; full suite 291 passed + 1 skipped; `docs/img/s6-windows.png` (80226 B) real board frame |
 
 ## AC-3 final disposition
 
