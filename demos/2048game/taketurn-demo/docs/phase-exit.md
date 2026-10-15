@@ -10,7 +10,7 @@
 |---|---|---|---|---|---|---|
 | AC-1 | Integration map exists | `docs/discovery.md` §1 | n/a | n/a | MET | GUI stack, loop, entry points, twist, 10 achievements recorded |
 | AC-2 | Windows black-box attach | `spikes/out/s2_windows.json` | `run_49b24d968538679e` | `docs/img/s2-windows.png` (16891 B) | MET | assert pass, board changed, 700x800, SP-E12 frames fallback |
-| AC-3 | Linux X11 black-box attach | `spikes/out/s2_x11.json`, `spikes/out/s5_x11.json` | `run_ea00fbbf020916fd`, `run_da0ed9111ebd0f9e` | `docs/img/s2-x11.png` (15573 B), `docs/img/s5-x11.png` (16740 B) | MET WITH LIMITATIONS | See final disposition below |
+| AC-3 | Linux X11 black-box attach | `spikes/out/s2_x11.json`, `spikes/out/s5_x11.json` | `run_ea00fbbf020916fd`, `run_da0ed9111ebd0f9e` | `docs/img/s2-x11.png` (15573 B), `docs/img/s5-x11.png` (16740 B) | NOT MET | Single reconciled verdict 2026-10-15: tt-x11 rerun `TakeTurn(storage_root=.taketurn).runs.load("run_ea00fbbf020916fd")` raises `[TT-144] manifest_missing` (LIST_N 3, HAS_TARGET False). See final disposition below |
 | AC-4 | MCP hello-world call, revision 2026-07-28 | `spikes/out/s3_transcript.json` | n/a (transcript) | n/a | MET | revision exactly 2026-07-28, no fallback; see discovery.md §3 |
 | AC-5 | TTIC bridge round-trip, 2 s timeout, clean detach | `spikes/out/s4_transcript.json` | `run_b28c36fe5f32c580` | `docs/img/s4-post-detach.png` (16064 B) | MET | whoami main-thread true, stall -32001 in 1999.8 ms, post-detach board moved ratio 1.0; see discovery.md §4 |
 | AC-6 | Recording settings locked, both platforms | `spikes/out/s5_windows.json`, `spikes/out/s5_x11.json` | `run_7d6992266cb9dc32`, `run_da0ed9111ebd0f9e` | `docs/img/s5-windows.png` (30179 B), `docs/img/s5-x11.png` (16740 B) | MET | 50 keys / 51 frames per platform, SP-E12 frames fallback both; see discovery.md §5 |
@@ -21,16 +21,16 @@
 
 ## AC-3 final disposition
 
-**Verdict: MET WITH LIMITATIONS.**
+**Verdict: NOT MET.**
 
-Evidence basis:
+Evidence basis (single reconciled verdict, identical in discovery.md §2, 2026-10-15):
 
 - Retained Spike 2 X11 run `run_ea00fbbf020916fd` (`spikes/out/s2_x11.json`, `assert_result: pass`, `board_changed: true`, 700x800, `fallback_frames: true`, still `docs/img/s2-x11.png` 15573 B, analyze_image-verified real board).
 - Fresh live Spike 5 tt-x11 run `run_da0ed9111ebd0f9e` (`spikes/out/s5_x11.json`, `status: completed`, 50 keys, 51 frames, 62.3 s, `fallback_frames: true`, still `docs/img/s5-x11.png` 16740 B).
 - Fresh live Spike 5 Windows run `run_7d6992266cb9dc32` (`spikes/out/s5_windows.json`, `status: completed`, 50 keys, 51 frames, 52.5 s, `fallback_frames: true`, still `docs/img/s5-windows.png` 30179 B).
-- T7 honest finding (discovery.md §2 verdict line, 2026-10-15): `run_ea00fbbf020916fd` is absent from the host `.taketurn` store — `turn.runs.list()` returns 3 other packages, `turn.runs.load("run_ea00fbbf020916fd")` raises `[TT-144] manifest_missing` (host copy holds only `frames/` + `observations/`, no manifest).
+- tt-x11 fallback rerun 2026-10-15 (inside container tt-x11, `TakeTurn(storage_root=Path('.taketurn'))`): `runs.list()` returns 3 packages (`run_7e324403cac6c727`, `run_f707b11d74a84aab`, `run_ae4dfaf40d297f50`), `HAS_TARGET=False`, and `runs.load("run_ea00fbbf020916fd")` raises `taketurn.errors.RunPackageCorruptError: [TT-144] manifest_missing` (container package dir holds only `frames/` + `observations/`, no manifest). Load exit nonzero (exception raised).
 
-Limitation text: `turn.runs` cannot load frames-only packages (TT-144, manifest_missing); the tt-x11 container store is not synced to the host store, so container-issued run IDs do not resolve on the host. The black-box X11 scenario itself succeeds live on both the retained Spike 2 evidence and the fresh Spike 5 live run, which is why the verdict is MET WITH LIMITATIONS rather than NOT MET.
+Blocker text: `turn.runs` cannot load frames-only packages (TT-144, manifest_missing) — confirmed inside the tt-x11 container store itself, not just the host. The live X11 scenario succeeds (retained Spike 2 assert pass plus fresh Spike 5 live runs), but the persisted-run load criterion is not satisfied, so the verdict is honestly NOT MET.
 
 ## Locked capture settings
 
