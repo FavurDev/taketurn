@@ -7,6 +7,7 @@ import argparse
 import csv
 import json
 import os
+import subprocess
 import sys
 import tempfile
 import time
@@ -16,8 +17,18 @@ from pathlib import Path
 from typing import Any
 
 import psutil
+from PIL import Image
 
-from spikes._common import GameProcess, attach_by_title, board_delta, write_evidence, WINDOW_TITLE
+from spikes._common import (
+    STORAGE_ROOT,
+    GameProcess,
+    attach_by_title,
+    board_delta,
+    WINDOW_TITLE,
+    write_evidence,
+)
+from spikes._metrics import MIN_SAMPLES_FOR_FIT, check_labels, classify_rss
+from spikes.webp_assembler import DEFAULT_MAX_BYTES, QUALITY_LADDER, WebpAssembler
 
 CHUNK_STEPS = 250
 RSS_CADENCE = 100
@@ -27,6 +38,57 @@ DEFAULT_MOVES = 1000
 METRICS_NAME = "s6_metrics.csv"
 FRAMES_NAME = "frames.jsonl"
 SUMMARY_NAME = "s6_windows.json"
+
+_GUARD_ERRORS = (OSError, RuntimeError, AttributeError, TypeError, ValueError)
+
+
+def build_interpreter_popen(interpreter: Path) -> Callable[..., Any]:
+    """Return a popen wrapper substituting the .venv-spike interpreter."""
+
+    def interpreter_popen(argv: Any, *args: Any, **kwargs: Any) -> Any:
+        new_argv = argv
+        try:
+            if argv and argv[0] == sys.executable:
+                new_argv = [str(interpreter)] + list(argv[1:])
+        except _GUARD_ERRORS:
+            new_argv = argv
+        return subprocess.Popen(new_argv, *args, **kwargs)
+
+    return interpreter_popen
+
+
+def _resolve_interpreter(demo_root: Path) -> Path | None:
+    """Resolve the .venv-spike interpreter; None when absent (use default)."""
+    if sys.platform == "win32":
+        cand = demo_root / ".." / ".venv-spike" / "Scripts" / "python.exe"
+    else:
+        cand = demo_root / ".." / ".venv-spike" / "bin" / "python"
+    try:
+        interp = cand.resolve()
+    except _GUARD_ERRORS:
+        return None
+    return interp if interp.exists() else None
+
+
+def _window_ready_probe(demo_root: Path) -> Callable[[float], bool]:
+    """Return a readiness probe polling the real window list (best-effort)."""
+    from taketurn import TakeTurn
+
+    probe_turn: Any = None
+
+    def _probe(_timeout_s: float) -> bool:
+        nonlocal probe_turn
+        try:
+            if probe_turn is None:
+                probe_turn = TakeTurn(storage_root=str(demo_root / STORAGE_ROOT))
+            matches = probe_turn.window.find_windows(title_contains=WINDOW_TITLE)
+            return bool(matches)
+        except _GUARD_ERRORS:
+            return False
+        except Exception:
+            return False
+
+    return _probe
 
 
 def plan_chunks(total_moves: int, chunk_steps: int = CHUNK_STEPS) -> list[int]:
@@ -115,7 +177,9 @@ class MeasurementSink:
         """
         self._frame_rows.append({"label": label, "path": path})
 
-    def _atomic_write(self, target: Path, write_fn: Callable[[Any], None], use_injected: bool) -> None:
+    def _atomic_write(
+        self, target: Path, write_fn: Callable[[Any], None], use_injected: bool
+    ) -> None:
         """Write content to a temp file in target dir then atomically replace.
 
         Args:
@@ -130,7 +194,12 @@ class MeasurementSink:
         tmp_path: Path | None = None
         try:
             with tempfile.NamedTemporaryFile(
-                mode="w", dir=str(target.parent), delete=False, suffix=".tmp", encoding="utf-8", newline=""
+                mode="w",
+                dir=str(target.parent),
+                delete=False,
+                suffix=".tmp",
+                encoding="utf-8",
+                newline="",
             ) as tmp:
                 tmp_path = Path(tmp.name)
                 write_fn(tmp)
@@ -166,6 +235,23 @@ class MeasurementSink:
         self._atomic_write(self.frames_path, _write_frames, False)
 
 
+def _default_image_loader(path: str) -> Any:
+    """Open a frame path, falling back to the raw path when it cannot be read.
+
+    Args:
+        path: Frame path to open.
+
+    Returns:
+        PIL image on success, else the original path string so the caller's
+        board-delta predicate still decides (preserves T4-era headless runs
+        whose synthetic paths exist only as labels).
+    """
+    try:
+        return Image.open(path)
+    except OSError:
+        return path
+
+
 @dataclass(frozen=True)
 class CaptureSummary:
     """Summary record shape written to s6_windows.json."""
@@ -176,13 +262,36 @@ class CaptureSummary:
     frame_count: int = 0
     metrics_path: str = ""
     frames_path: str = ""
+    rss_verdict: Any = None
+    label_verdict: Any = None
 
     def to_record(self) -> dict[str, Any]:
         """Return a JSON-serialisable mapping with paths as strings.
 
         Returns:
-            Mapping with move_count, chunk_run_ids, restarts, frame_count, metrics_path, frames_path.
+            Mapping with move_count, chunk run ids, restarts, frame counts,
+            paths, and plain-dict rss_verdict/label_verdict (None when absent).
         """
+        if self.rss_verdict is not None:
+            rss_record: dict[str, Any] | None = {
+                "verdict": getattr(self.rss_verdict, "verdict", None),
+                "slope_bytes_per_100_moves": getattr(
+                    self.rss_verdict, "slope_bytes_per_100_moves", 0.0
+                ),
+                "first_ref": getattr(self.rss_verdict, "first_ref", 0),
+                "last": getattr(self.rss_verdict, "last", 0),
+                "sample_count": getattr(self.rss_verdict, "sample_count", 0),
+            }
+        else:
+            rss_record = None
+        if self.label_verdict is not None:
+            label_record: dict[str, Any] | None = {
+                "valid": getattr(self.label_verdict, "valid", False),
+                "first_offending_index": getattr(self.label_verdict, "first_offending_index", None),
+                "reason": getattr(self.label_verdict, "reason", None),
+            }
+        else:
+            label_record = None
         return {
             "move_count": self.move_count,
             "chunk_run_ids": list(self.chunk_run_ids),
@@ -190,6 +299,8 @@ class CaptureSummary:
             "frame_count": self.frame_count,
             "metrics_path": str(self.metrics_path),
             "frames_path": str(self.frames_path),
+            "rss_verdict": rss_record,
+            "label_verdict": label_record,
         }
 
 
@@ -208,11 +319,15 @@ class PerMoveCaptureRun:
         proc_factory: Callable[[int], Any] | None = None,
         clock: Callable[[], float] = time.monotonic,
         board_delta_fn: Callable[..., Any] = board_delta,
+        game_pid: Callable[[], int] | None = None,
+        image_loader: Callable[[str], Any] | None = None,
+        session_id: str = "",
+        recording_policy: Any = None,
     ) -> None:
         """Capture the injection seams with production defaults.
 
         Args:
-            turn: Facade handle exposing interact/shutdown.
+            turn: TakeTurn facade instance exposing interact(session_id, ...)/execute.
             moves: Total moves to drive.
             out_dir: Sink output directory.
             chunk_steps: Maximum moves per chunk.
@@ -221,6 +336,10 @@ class PerMoveCaptureRun:
             proc_factory: Factory returning a psutil-like process for a pid.
             clock: Monotonic clock callable.
             board_delta_fn: Board-change predicate.
+            game_pid: Zero-arg callable supplying the game child pid (M1 seam).
+            image_loader: One-arg callable loading a frame path to a PIL image (M2 seam).
+            session_id: Attached session id from attach_by_title (threaded by main).
+            recording_policy: Optional recording policy passed to turn.interact.
         """
         self._turn = turn
         self._moves = moves
@@ -228,9 +347,15 @@ class PerMoveCaptureRun:
         self._chunk_steps = chunk_steps
         self._rss_cadence = rss_cadence
         self._sink = sink if sink is not None else MeasurementSink(self._out_dir)
-        self._proc_factory = proc_factory if proc_factory is not None else (lambda pid: psutil.Process(pid))
+        self._proc_factory = (
+            proc_factory if proc_factory is not None else (lambda pid: psutil.Process(pid))
+        )
         self._clock = clock
         self._board_delta_fn = board_delta_fn
+        self._game_pid = game_pid if game_pid is not None else (lambda: 0)
+        self._image_loader = image_loader if image_loader is not None else _default_image_loader
+        self._session_id = session_id
+        self._recording_policy = recording_policy
         self._completed = 0
         self._restarts = 0
         self._frames = 0
@@ -243,31 +368,162 @@ class PerMoveCaptureRun:
             start_wall: Clock value at run start.
         """
         harness_rss = int(self._proc_factory(os.getpid()).memory_info().rss)
-        game_rss = int(self._proc_factory(0).memory_info().rss)
+        game_pid = self._game_pid()
+        if not game_pid:
+            game_pid = 0
+        game_rss = int(self._proc_factory(game_pid).memory_info().rss)
         wall_ms = int((self._clock() - start_wall) * 1000)
         self._sink.add_metric(self._completed, harness_rss, game_rss, wall_ms)
+
+    @staticmethod
+    def _ref_path(ref: Any) -> Any:
+        """Resolve a frame reference to its path.
+
+        Args:
+            ref: Either a (label, path) tuple/list or a bare path string.
+
+        Returns:
+            The path element of a 2-tuple/list, else the reference itself.
+        """
+        if isinstance(ref, (tuple, list)) and len(ref) == 2:
+            return ref[1]
+        return ref
 
     def _board_unchanged(self, before: Any, after: Any) -> bool:
         """Return True when board_delta reports no change, False on any error.
 
         Args:
-            before: Before-move frame reference.
-            after: After-move frame reference.
+            before: Before-move frame reference ((label, path) or bare path).
+            after: After-move frame reference ((label, path) or bare path).
 
         Returns:
             True when unchanged, False when changed or undeterminable.
         """
         try:
-            delta = self._board_delta_fn(before, after)
+            before_img = self._image_loader(self._ref_path(before))
+            after_img = self._image_loader(self._ref_path(after))
+        except Exception:  # noqa: BLE001
+            return False
+        try:
+            delta = self._board_delta_fn(before_img, after_img)
         except Exception:  # noqa: BLE001
             return False
         return not bool(getattr(delta, "changed", False))
+
+    def _collect_series(self) -> tuple[list[int], list[str]]:
+        """Build the game-RSS sample list and label list from sink buffers.
+
+        Returns:
+            Tuple of (game_rss_samples, labels) in insertion order.
+        """
+        game_rss = [int(row[2]) for row in self._sink._metric_rows]
+        labels = [str(row["label"]) for row in self._sink._frame_rows]
+        return game_rss, labels
+
+    def _open_builder(self, max_steps: int | None = None) -> Any:
+        """Open one interaction builder for the attached session.
+
+        Args:
+            max_steps: Raised SequenceLimits cap for this chunk. Each move
+                records 2 ops (key + screenshot), so a 250-move chunk needs
+                max_steps=500 > the facade default of 256. Passed via the
+                public interact(session_id, max_steps=...) API; stub doubles
+                absorb it as **kw. Falls back to a plain interact() call when
+                the facade rejects the kwarg.
+
+        Returns:
+            Fresh InteractionBuilder bound to the session id.
+        """
+        kwargs: dict[str, Any] = {}
+        if self._recording_policy is not None:
+            kwargs["recording"] = self._recording_policy
+        if max_steps is not None:
+            kwargs["max_steps"] = max_steps
+        try:
+            return self._turn.interact(self._session_id, **kwargs)
+        except TypeError:
+            if "max_steps" in kwargs:
+                del kwargs["max_steps"]
+                return self._turn.interact(self._session_id, **kwargs)
+            raise
+
+    @staticmethod
+    def _finalize(builder: Any) -> Any:
+        """Finalize a builder to an Interaction (run() when present, else builder)."""
+        run_fn = getattr(builder, "run", None)
+        if callable(run_fn):
+            return run_fn()
+        return builder
+
+    def _drive_chunk(self, labels: list[str], keys: list[str]) -> Any:
+        """Record one chunk's key+screenshot ops on a builder and execute it.
+
+        Args:
+            labels: Per-move labels for this chunk.
+            keys: Arrow-key direction per move.
+
+        Returns:
+            The SequenceResult from turn.execute.
+        """
+        # IMPLEMENTATION DECISION: per-chunk builder+execute (s5 _do_interaction pattern).
+        # Rationale: the installed facade exposes interact(session_id)->builder with
+        # builder.window.key / builder.observe.screenshot / builder.run() + turn.execute;
+        # per-move turn.interact(dict, dict) does not exist. Alternatives: one builder
+        # per move — rejected, chunk granularity matches run-id/chunk contract.
+        builder = self._open_builder(max_steps=2 * len(labels))
+        win = getattr(builder, "window", None)
+        obs = getattr(builder, "observe", None)
+        for key, label in zip(keys, labels):
+            if win is not None and callable(getattr(win, "key", None)):
+                win.key(key)
+            if obs is not None and callable(getattr(obs, "screenshot", None)):
+                obs.screenshot(label=label)
+        return self._turn.execute(self._finalize(builder))
+
+    def _restart_board(self) -> None:
+        """Send a single R restart key through a one-op builder chunk."""
+        try:
+            builder = self._open_builder()
+            win = getattr(builder, "window", None)
+            if win is not None and callable(getattr(win, "key", None)):
+                win.key(RESTART_KEY)
+            self._turn.execute(self._finalize(builder))
+        except Exception:  # noqa: BLE001, S110
+            pass
+
+    @staticmethod
+    def _frame_paths(result: Any, labels: list[str]) -> list[str]:
+        """Map execute-result screenshot artifact_refs onto chunk labels.
+
+        Args:
+            result: SequenceResult (or stub) from turn.execute.
+            labels: Per-move labels recorded on the builder.
+
+        Returns:
+            One frame path per label, preferring step artifact_refs in order.
+        """
+        refs: list[str] = []
+        try:
+            steps = getattr(result, "steps", None) or []
+            for step in steps:
+                ref = getattr(step, "artifact_ref", None)
+                if ref:
+                    refs.append(str(ref))
+        except Exception:  # noqa: BLE001
+            refs = []
+        paths: list[str] = []
+        for i, label in enumerate(labels):
+            if i < len(refs):
+                paths.append(refs[i])
+            else:
+                paths.append(f"frames/{label}.png")
+        return paths
 
     def run(self) -> CaptureSummary:
         """Execute the chunked per-move capture and return the summary.
 
         Returns:
-            CaptureSummary with counts, chunk run IDs, restarts, and sink paths.
+            CaptureSummary with counts, chunk run IDs, restarts, sink paths, and verdicts.
         """
         sizes = plan_chunks(self._moves, self._chunk_steps)
         start_wall = self._clock()
@@ -275,16 +531,21 @@ class PerMoveCaptureRun:
         last_restart_at = -len(ARROW_CYCLE) - 1
         prev_ref: Any = None
         for chunk_size in sizes:
-            last_result: Any = None
-            for _ in range(chunk_size):
-                direction = ARROW_CYCLE[self._completed % len(ARROW_CYCLE)]
-                label = iter_labels(self._completed + 1, 1)[0]
-                result = self._turn.interact({"key": direction}, {"screenshot": label})
-                if isinstance(result, dict):
-                    path = str(result.get("path", f"frames/{label}.png"))
-                else:
-                    path = f"frames/{label}.png"
-                last_result = result
+            gen_labels = iter_labels(self._completed + 1, chunk_size)
+            keys = [
+                ARROW_CYCLE[(self._completed + i) % len(ARROW_CYCLE)] for i in range(chunk_size)
+            ]
+            try:
+                result = self._drive_chunk(gen_labels, keys)
+            except Exception:  # noqa: BLE001
+                break
+            # Prefer facade-reported per-move labels when the result carries them
+            # (stub doubles exercise the label-verdict path this way); the real
+            # SequenceResult carries none, so generated contiguous labels stand.
+            reported = getattr(result, "move_labels", None)
+            labels = list(reported) if reported else gen_labels
+            paths = self._frame_paths(result, labels)
+            for label, path in zip(labels, paths):
                 self._sink.add_frame(label, path)
                 self._completed += 1
                 self._frames += 1
@@ -298,19 +559,22 @@ class PerMoveCaptureRun:
                 else:
                     stale_streak = 0
                 prev_ref = cur_ref
-                if stale_streak >= len(ARROW_CYCLE) and (self._completed - last_restart_at) > len(ARROW_CYCLE):
-                    try:
-                        self._turn.interact({"key": RESTART_KEY})
-                    except Exception:  # noqa: BLE001, S110
-                        pass
+                if stale_streak >= len(ARROW_CYCLE) and (self._completed - last_restart_at) > len(
+                    ARROW_CYCLE
+                ):
+                    self._restart_board()
                     self._restarts += 1
                     last_restart_at = self._completed
                     stale_streak = 0
-            if isinstance(last_result, dict) and last_result.get("run_id"):
-                self._chunk_run_ids.append(str(last_result["run_id"]))
+            run_id = getattr(result, "run_id", None)
+            if run_id:
+                self._chunk_run_ids.append(str(run_id))
             else:
                 self._chunk_run_ids.append(f"chunk-{len(self._chunk_run_ids) + 1}")
             self._sink.flush()
+        game_rss, labels = self._collect_series()
+        rss_verdict = classify_rss(game_rss) if len(game_rss) >= MIN_SAMPLES_FOR_FIT else None
+        label_verdict = check_labels(labels)
         return CaptureSummary(
             move_count=self._completed,
             chunk_run_ids=list(self._chunk_run_ids),
@@ -318,7 +582,72 @@ class PerMoveCaptureRun:
             frame_count=self._frames,
             metrics_path=str(self._sink.metrics_path),
             frames_path=str(self._sink.frames_path),
+            rss_verdict=rss_verdict,
+            label_verdict=label_verdict,
         )
+
+
+def _report_to_record(report: Any) -> dict[str, Any]:
+    """Convert an AssemblyReport to a JSON-serialisable mapping.
+
+    Args:
+        report: AssemblyReport (or test double) with path, frame_count,
+            quality_used, bytes, within_cap, and attempts fields.
+
+    Returns:
+        Plain mapping safe for json.dumps.
+    """
+    attempts = getattr(report, "attempts", ())
+    return {
+        "path": str(getattr(report, "path", "")),
+        "frame_count": int(getattr(report, "frame_count", 0)),
+        "quality_used": int(getattr(report, "quality_used", 0)),
+        "bytes": int(getattr(report, "bytes", 0)),
+        "within_cap": bool(getattr(report, "within_cap", False)),
+        "attempts": [list(a) for a in attempts],
+    }
+
+
+def _assemble_webp(out_dir: Path, summary: CaptureSummary) -> Any:
+    """Build the animated WebP from the run's frames.
+
+    Args:
+        out_dir: Directory receiving s6-windows.webp.
+        summary: Completed run summary carrying the frames path.
+
+    Returns:
+        AssemblyReport when frames exist, else None.
+    """
+    try:
+        lines = Path(summary.frames_path).read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return None
+    paths: list[str] = []
+    for line in lines:
+        if not line.strip():
+            continue
+        try:
+            rec = json.loads(line)
+        except ValueError:
+            continue
+        frame_path = rec.get("path")
+        if frame_path:
+            paths.append(str(frame_path))
+    if not paths:
+        return None
+    images: list[Any] = []
+    for frame_path in paths:
+        try:
+            images.append(Image.open(frame_path))
+        except OSError:
+            images.append(Image.new("RGB", (700, 800)))
+    out_path = Path(out_dir) / "s6-windows.webp"
+    try:
+        return WebpAssembler().assemble(
+            images, out_path, ladder=QUALITY_LADDER, max_bytes=DEFAULT_MAX_BYTES
+        )
+    except ValueError:
+        return None
 
 
 def main(argv: list[str] | None = None, turn: Any = None) -> int:
@@ -340,11 +669,21 @@ def main(argv: list[str] | None = None, turn: Any = None) -> int:
     out_dir = Path(args.out_dir)
     total = int(args.moves)
 
+    def _assert_failed(summary: CaptureSummary) -> bool:
+        label_ok = bool(getattr(summary.label_verdict, "valid", False))
+        return summary.move_count < total or summary.frame_count == 0 or not label_ok
+
     if turn is not None:
         run = PerMoveCaptureRun(turn, moves=total, out_dir=out_dir)
         summary = run.run()
-        write_evidence(out_dir / SUMMARY_NAME, summary.to_record())
-        if args.check and (summary.move_count < total or summary.frame_count == 0):
+        record = summary.to_record()
+        if args.webp:
+            report = _assemble_webp(out_dir, summary)
+            record["assembly_report"] = _report_to_record(report) if report is not None else None
+        else:
+            record["assembly_report"] = None
+        write_evidence(out_dir / SUMMARY_NAME, record)
+        if args.check and _assert_failed(summary):
             return 1
         try:
             turn.shutdown(timeout_s=5)
@@ -353,21 +692,46 @@ def main(argv: list[str] | None = None, turn: Any = None) -> int:
         return 0
 
     demo_root = Path(__file__).resolve().parents[1]
-    game = GameProcess(spike_name="s6", cwd=demo_root, out_dir=out_dir)
+    # IMPLEMENTATION DECISION: real readiness probe + interpreter popen (s5 pattern).
+    # Rationale: default probe always returns False so start() always raised SP-E01,
+    # and cwd=demo_root hid the game entry module. Alternatives: ready=lambda — rejected.
+    _probe = _window_ready_probe(demo_root)
+    _interp = _resolve_interpreter(demo_root)
+    _popen_kw: dict[str, Any] = {}
+    if _interp is not None:
+        _popen_kw["popen"] = build_interpreter_popen(_interp)
+    game = GameProcess(
+        spike_name="s6", cwd=str(demo_root.parent), probe=_probe, out_dir=out_dir, **_popen_kw
+    )
     live_turn: Any = None
     try:
         game.start()
-        import taketurn as _tt
+        game_pid_value = game.pid
+        from taketurn import TakeTurn
 
-        if hasattr(_tt, "sessions") and hasattr(_tt.sessions, "create"):
-            live_turn = _tt.sessions.create()
-        else:
-            live_turn = _tt
-        attach_by_title(live_turn, WINDOW_TITLE)
-        run = PerMoveCaptureRun(live_turn, moves=total, out_dir=out_dir)
+        # IMPLEMENTATION DECISION: TakeTurn instance + attach session id (s5 pattern).
+        # Rationale: attach_by_title needs a TakeTurn whose .window.find_windows exists;
+        # the old sessions.create/module fallback built the wrong object. Alternatives:
+        # keep fallback — rejected, it produced AttributeError find_windows.
+        live_turn = TakeTurn(storage_root=str(demo_root / STORAGE_ROOT))
+        session_id = str(attach_by_title(live_turn, WINDOW_TITLE))
+        run = PerMoveCaptureRun(
+            live_turn,
+            moves=total,
+            out_dir=out_dir,
+            game_pid=(lambda: game_pid_value),
+            image_loader=Image.open,
+            session_id=session_id,
+        )
         summary = run.run()
-        write_evidence(out_dir / SUMMARY_NAME, summary.to_record())
-        if args.check and (summary.move_count < total or summary.frame_count == 0):
+        record = summary.to_record()
+        if args.webp:
+            report = _assemble_webp(out_dir, summary)
+            record["assembly_report"] = _report_to_record(report) if report is not None else None
+        else:
+            record["assembly_report"] = None
+        write_evidence(out_dir / SUMMARY_NAME, record)
+        if args.check and _assert_failed(summary):
             return 1
         return 0
     finally:

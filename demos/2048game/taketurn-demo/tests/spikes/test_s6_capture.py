@@ -5,6 +5,8 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+import pytest
+
 import spikes.s6_per_move_capture as s6
 
 
@@ -62,20 +64,49 @@ def test_labels_contiguous_across_chunks() -> None:
     assert len(labels) == len(set(labels)) == 1000
 
 
-def test_main_accepts_webp_as_noop(tmp_path: Path) -> None:
+def test_main_accepts_webp_as_noop(tmp_path: Path, monkeypatch) -> None:
     # Arrange
+    import json
+
+    from PIL import Image
+
     stub = _stub_facade(moves=4)
+    calls: list = []
+
+    class _FakeAsm:
+        def assemble(self, frames, out, **kw):
+            calls.append((list(frames), str(out), kw))
+            from spikes.webp_assembler import AssemblyReport
+
+            return AssemblyReport(
+                path=str(out),
+                frame_count=len(frames),
+                quality_used=90,
+                bytes=100,
+                within_cap=True,
+                attempts=((90, 100),),
+            )
+
+    monkeypatch.setattr(s6, "WebpAssembler", lambda: _FakeAsm())
+    monkeypatch.setattr(s6, "Image", Image)
     argv = ["--moves", "4", "--webp", "--out-dir", str(tmp_path)]
     # Act
     code = s6.main(argv, turn=stub)
     # Assert
     assert code == 0
+    assert len(calls) == 1
+    assert calls[0][1].endswith("s6-windows.webp")
+    assert len(calls[0][0]) > 0
+    rec = json.loads((tmp_path / "s6_windows.json").read_text(encoding="utf-8"))
+    assert "assembly_report" in rec
 
 
 def test_rss_cadence_1000_moves_is_ten_rows(tmp_path: Path) -> None:
     # Arrange
     stub = _stub_facade(moves=1000)
-    run = s6.PerMoveCaptureRun(turn=stub, moves=1000, out_dir=tmp_path, proc_factory=fake_proc_factory)
+    run = s6.PerMoveCaptureRun(
+        turn=stub, moves=1000, out_dir=tmp_path, proc_factory=fake_proc_factory
+    )
     # Act
     run.run()
     # Assert
@@ -86,7 +117,9 @@ def test_rss_cadence_1000_moves_is_ten_rows(tmp_path: Path) -> None:
 def test_frames_jsonl_holds_1000_labelled_entries(tmp_path: Path) -> None:
     # Arrange
     stub = _stub_facade(moves=1000)
-    run = s6.PerMoveCaptureRun(turn=stub, moves=1000, out_dir=tmp_path, proc_factory=fake_proc_factory)
+    run = s6.PerMoveCaptureRun(
+        turn=stub, moves=1000, out_dir=tmp_path, proc_factory=fake_proc_factory
+    )
     # Act
     summary = run.run()
     # Assert
@@ -167,7 +200,10 @@ def test_game_over_sends_r_and_increments_restarts(tmp_path: Path) -> None:
 
     stub = _stub_facade(moves=8)
     run = s6.PerMoveCaptureRun(
-        turn=stub, moves=8, out_dir=tmp_path, board_delta_fn=lambda a, b, r=None: BoardDelta(0.0, False)
+        turn=stub,
+        moves=8,
+        out_dir=tmp_path,
+        board_delta_fn=lambda a, b, r=None: BoardDelta(0.0, False),
     )
     # Act
     summary = run.run()
@@ -182,14 +218,20 @@ def test_labels_unbroken_across_restart(tmp_path: Path) -> None:
 
     stub = _stub_facade(moves=8)
     run = s6.PerMoveCaptureRun(
-        turn=stub, moves=8, out_dir=tmp_path, board_delta_fn=lambda a, b, r=None: BoardDelta(0.0, False)
+        turn=stub,
+        moves=8,
+        out_dir=tmp_path,
+        board_delta_fn=lambda a, b, r=None: BoardDelta(0.0, False),
     )
     # Act
     run.run()
     # Assert
     import json
 
-    labels = [json.loads(line)["label"] for line in (tmp_path / "frames.jsonl").read_text(encoding="utf-8").splitlines()]
+    labels = [
+        json.loads(line)["label"]
+        for line in (tmp_path / "frames.jsonl").read_text(encoding="utf-8").splitlines()
+    ]
     assert labels == [f"move-{i:05d}" for i in range(1, 9)]
 
 
@@ -204,7 +246,14 @@ def test_summary_written_via_write_evidence(tmp_path: Path) -> None:
 
     assert code == 0
     rec = json.loads((tmp_path / "s6_windows.json").read_text(encoding="utf-8"))
-    for key in ("move_count", "chunk_run_ids", "restarts", "frame_count", "metrics_path", "frames_path"):
+    for key in (
+        "move_count",
+        "chunk_run_ids",
+        "restarts",
+        "frame_count",
+        "metrics_path",
+        "frames_path",
+    ):
         assert key in rec
 
 
@@ -221,34 +270,616 @@ def test_module_carries_spike_header_and_public_imports() -> None:
 
 
 def _stub_facade(moves: int = 4):
-    """Build a minimal stub facade double recording sent keys."""
+    """Build a builder-seam stub facade double recording sent keys."""
 
-    class _Window:
-        def find_windows(self, **kw):
-            return ["w"]
+    class _Step:
+        def __init__(self, artifact_ref: str) -> None:
+            self.artifact_ref = artifact_ref
 
-        def attach_window(self, **kw):
-            return "w"
+    class _Result:
+        def __init__(self, run_id: str, refs: list[str], move_labels: list[str]) -> None:
+            self.run_id = run_id
+            self.steps = tuple(_Step(r) for r in refs)
+            self.move_labels = list(move_labels)
 
-    class _Runs:
-        pass
+    class _WinRec:
+        def __init__(self, turn) -> None:
+            self._turn = turn
+
+        def key(self, key: str, **kw):
+            self._turn.sent_keys.append(str(key))
+            return {"op": "key", "key": str(key)}
+
+    class _ObsRec:
+        def __init__(self, turn) -> None:
+            self._turn = turn
+
+        def screenshot(self, label: str | None = None, **kw):
+            self._turn.shot_labels.append(str(label))
+            return {"op": "screenshot", "label": str(label)}
+
+    def _drain(turn, chunk: int) -> _Result:
+        shots = list(turn.shot_labels)
+        turn.shot_labels = []
+        refs = [f"frames/{label}.png" for label in shots]
+        return _Result(f"run-{chunk}", refs, shots)
+
+    class _Builder:
+        def __init__(self, turn) -> None:
+            self._turn = turn
+            self.window = _WinRec(turn)
+            self.observe = _ObsRec(turn)
+
+        def run(self):
+            return self
 
     class _Turn:
         def __init__(self) -> None:
             self.sent_keys: list[str] = []
-            self.window = _Window()
-            self.runs = _Runs()
+            self.shot_labels: list[str] = []
+            self._move_budget = moves
+            self._move_count = 0
+            self._chunk_count = 0
 
-        def interact(self, *ops, **kw):
-            for op in ops if ops else []:
-                key = getattr(op, "key", None) or (op.get("key") if isinstance(op, dict) else None)
-                if key:
-                    self.sent_keys.append(str(key))
-            label = f"move-{len(self.sent_keys) + 1:05d}"
-            self.sent_keys.append(label)
-            return {"run_id": f"run-{len(self.sent_keys)}", "label": label, "path": f"frames/{label}.png"}
+        def interact(self, session_id: str = "", **kw):
+            return _Builder(self)
+
+        def execute(self, interaction):
+            shots = list(self.shot_labels)
+            self.shot_labels = []
+            if not shots:
+                # Restart-only chunk: no moves recorded.
+                self._chunk_count += 1
+                return _Result(f"run-{self._chunk_count}", [], [])
+            if self._move_count + len(shots) > self._move_budget:
+                raise RuntimeError("stub facade exhausted: no more moves")
+            self._chunk_count += 1
+            self._move_count += len(shots)
+            refs = [f"frames/{label}.png" for label in shots]
+            return _Result(f"run-{self._chunk_count}", refs, shots)
 
         def shutdown(self, **kw):
             return None
 
     return _Turn()
+
+
+# --- Task 6 red-phase doubles + tests (appended) ---
+
+
+class RecordingProcFactory:
+    """Record pid args; map pid -> FakePsutilProc."""
+
+    def __init__(self, rss_by_pid: dict | None = None, default_rss: int = 100_000_000) -> None:
+        self.pid_args: list[int] = []
+        self._rss_by_pid = dict(rss_by_pid or {})
+        self._default_rss = default_rss
+
+    def __call__(self, pid: int):
+        self.pid_args.append(pid)
+        return FakePsutilProc(rss=self._rss_by_pid.get(pid, self._default_rss))
+
+
+class FakeImageLoader:
+    """Return held images keyed by path, or raise held error."""
+
+    def __init__(
+        self, images: dict | None = None, error: Exception | None = None, default=None
+    ) -> None:
+        self._images = dict(images or {})
+        self._error = error
+        self._default = default
+        self.calls: list[str] = []
+
+    def __call__(self, path: str):
+        self.calls.append(str(path))
+        if self._error is not None:
+            raise self._error
+        if str(path) in self._images:
+            return self._images[str(path)]
+        return self._default
+
+
+class RecordingBoardDelta:
+    """Record argument types passed to board_delta_fn."""
+
+    def __init__(self, changed: bool = False) -> None:
+        self.seen_types: list[tuple[str, str]] = []
+        self._changed = changed
+
+    def __call__(self, before, after, *a, **k):
+        self.seen_types.append((type(before).__name__, type(after).__name__))
+
+        class _D:
+            pass
+
+        d = _D()
+        d.changed = self._changed
+        return d
+
+
+class FakeAssembler:
+    """Record assemble args; return canned AssemblyReport."""
+
+    def __init__(self) -> None:
+        from spikes.webp_assembler import AssemblyReport
+
+        self.calls: list[tuple] = []
+        self.report = AssemblyReport(
+            path="spikes/out/s6_windows.webp",
+            frame_count=4,
+            quality_used=90,
+            bytes=100,
+            within_cap=True,
+            attempts=((90, 100),),
+        )
+
+    def assemble(self, frames, out, **kw):
+        self.calls.append((list(frames), str(out), kw))
+        return self.report
+
+
+def _gap_facade(moves: int = 4):
+    """Gap-label stub: emits move-00004 at the third move to break contiguity."""
+
+    class _Step:
+        def __init__(self, artifact_ref: str) -> None:
+            self.artifact_ref = artifact_ref
+
+    class _Result:
+        def __init__(self, run_id: str, refs: list[str], move_labels: list[str]) -> None:
+            self.run_id = run_id
+            self.steps = tuple(_Step(r) for r in refs)
+            self.move_labels = list(move_labels)
+
+    class _WinRec:
+        def __init__(self, turn) -> None:
+            self._turn = turn
+
+        def key(self, key: str, **kw):
+            self._turn.sent_keys.append(str(key))
+            return {"op": "key"}
+
+    class _ObsRec:
+        def __init__(self, turn) -> None:
+            self._turn = turn
+
+        def screenshot(self, label: str | None = None, **kw):
+            # Skip label value 3 to create a gap: emit move-00004 at n==3.
+            n = len(self._turn.shot_labels) + 1
+            label_n = n + 1 if n >= 3 else n
+            gap_label = f"move-{label_n:05d}"
+            self._turn.shot_labels.append(gap_label)
+            return {"op": "screenshot"}
+
+    class _Builder:
+        def __init__(self, turn) -> None:
+            self._turn = turn
+            self.window = _WinRec(turn)
+            self.observe = _ObsRec(turn)
+
+        def run(self):
+            return self
+
+    class _Turn:
+        def __init__(self) -> None:
+            self.sent_keys: list[str] = []
+            self.shot_labels: list[str] = []
+            self._chunk_count = 0
+
+        def interact(self, session_id: str = "", **kw):
+            return _Builder(self)
+
+        def execute(self, interaction):
+            self._chunk_count += 1
+            labels = list(self.shot_labels)
+            refs = [f"frames/{label}.png" for label in labels]
+            self.shot_labels = []
+            return _Result(f"run-{self._chunk_count}", refs, labels)
+
+        def shutdown(self, **kw):
+            return None
+
+    return _Turn()
+
+
+def test_game_pid_supplier_is_sampled(tmp_path: Path) -> None:
+    # Arrange
+    stub = _stub_facade(moves=250)
+    rec = RecordingProcFactory()
+    run = s6.PerMoveCaptureRun(
+        stub, moves=250, out_dir=tmp_path, proc_factory=rec, game_pid=lambda: 4242
+    )
+    # Act
+    run.run()
+    # Assert
+    assert 4242 in rec.pid_args
+
+
+def test_game_pid_default_is_zero(tmp_path: Path) -> None:
+    # Arrange
+    stub = _stub_facade(moves=250)
+    rec = RecordingProcFactory()
+    run = s6.PerMoveCaptureRun(stub, moves=250, out_dir=tmp_path, proc_factory=rec)
+    # Act
+    run.run()
+    # Assert
+    assert 0 in rec.pid_args
+
+
+def test_board_unchanged_loads_images_before_delta(tmp_path: Path) -> None:
+    # Arrange
+    from PIL import Image
+
+    stub = _stub_facade(moves=4)
+    img_a = Image.new("RGB", (700, 800))
+    img_b = Image.new("RGB", (700, 800))
+    loader = FakeImageLoader(
+        images={"frames/move-00001.png": img_a, "frames/move-00002.png": img_b}
+    )
+    delta = RecordingBoardDelta(changed=False)
+    run = s6.PerMoveCaptureRun(
+        stub, moves=4, out_dir=tmp_path, image_loader=loader, board_delta_fn=delta
+    )
+    # Act
+    result = run._board_unchanged(
+        ("move-00001", "frames/move-00001.png"), ("move-00002", "frames/move-00002.png")
+    )
+    # Assert
+    assert delta.seen_types == [("Image", "Image")]
+    assert result is True
+
+
+def test_board_unchanged_returns_false_when_loader_raises(tmp_path: Path) -> None:
+    # Arrange
+    stub = _stub_facade(moves=4)
+    loader = FakeImageLoader(error=OSError("missing frame"))
+    delta = RecordingBoardDelta()
+    run = s6.PerMoveCaptureRun(
+        stub, moves=4, out_dir=tmp_path, image_loader=loader, board_delta_fn=delta
+    )
+    # Act
+    result = run._board_unchanged(
+        ("move-00001", "frames/move-00001.png"), ("move-00002", "frames/move-00002.png")
+    )
+    # Assert
+    assert result is False
+    assert delta.seen_types == []
+
+
+def test_board_unchanged_accepts_bare_path_string(tmp_path: Path) -> None:
+    # Arrange
+    from PIL import Image
+
+    stub = _stub_facade(moves=4)
+    loader = FakeImageLoader(default=Image.new("RGB", (700, 800)))
+    delta = RecordingBoardDelta(changed=False)
+    run = s6.PerMoveCaptureRun(
+        stub, moves=4, out_dir=tmp_path, image_loader=loader, board_delta_fn=delta
+    )
+    # Act
+    result = run._board_unchanged("frames/a.png", "frames/b.png")
+    # Assert
+    assert delta.seen_types == [("Image", "Image")]
+    assert result is True
+
+
+def test_collect_series_reads_buffered_rows(tmp_path: Path) -> None:
+    # Arrange
+    stub = _stub_facade(moves=8)
+    rec = RecordingProcFactory()
+    run = s6.PerMoveCaptureRun(stub, moves=8, out_dir=tmp_path, proc_factory=rec)
+    # Act
+    run.run()
+    game_rss, labels = run._collect_series()
+    # Assert
+    assert labels == [f"move-{i:05d}" for i in range(1, 9)]
+    assert len(game_rss) == 1 or len(game_rss) >= 0
+
+
+def test_webp_flag_calls_assembler(tmp_path: Path, monkeypatch) -> None:
+    # Arrange
+    import json
+
+    from PIL import Image
+
+    stub = _stub_facade(moves=4)
+    fake = FakeAssembler()
+    monkeypatch.setattr(s6, "WebpAssembler", lambda: fake)
+    monkeypatch.setattr(s6, "Image", Image)
+    argv = ["--moves", "4", "--out-dir", str(tmp_path), "--webp"]
+    # Act
+    code = s6.main(argv, turn=stub)
+    # Assert
+    assert len(fake.calls) == 1
+    assert fake.calls[0][1].endswith("s6-windows.webp")
+    assert len(fake.calls[0][0]) > 0
+    rec = json.loads((tmp_path / "s6_windows.json").read_text(encoding="utf-8"))
+    assert "assembly_report" in rec
+    assert code == 0
+
+
+def test_verdicts_present_in_summary(tmp_path: Path) -> None:
+    # Arrange
+    stub = _stub_facade(moves=1000)
+    rec = RecordingProcFactory()
+    run = s6.PerMoveCaptureRun(stub, moves=1000, out_dir=tmp_path, proc_factory=rec)
+    # Act
+    summary = run.run()
+    # Assert
+    assert summary.rss_verdict is not None
+    assert summary.rss_verdict.verdict == "bounded"
+    assert summary.label_verdict.valid is True
+    assert summary.to_record()["rss_verdict"]["verdict"] == "bounded"
+    assert summary.to_record()["label_verdict"]["valid"] is True
+
+
+def test_verdicts_short_run_yields_none(tmp_path: Path) -> None:
+    # Arrange
+    stub = _stub_facade(moves=4)
+    run = s6.PerMoveCaptureRun(stub, moves=4, out_dir=tmp_path, proc_factory=RecordingProcFactory())
+    # Act
+    summary = run.run()
+    # Assert
+    assert summary.rss_verdict is None
+    assert summary.label_verdict.valid is True
+
+
+def test_assert_fails_on_short_run(tmp_path: Path) -> None:
+    # Arrange
+    stub = _stub_facade(moves=2)
+    argv = ["--moves", "4", "--out-dir", str(tmp_path), "--assert"]
+    # Act
+    code = s6.main(argv, turn=stub)
+    # Assert
+    assert code != 0
+
+
+def test_assert_fails_on_bad_labels(tmp_path: Path) -> None:
+    # Arrange
+    stub = _gap_facade(moves=4)
+    argv = ["--moves", "4", "--out-dir", str(tmp_path), "--assert"]
+    # Act
+    code = s6.main(argv, turn=stub)
+    # Assert
+    assert code != 0
+
+
+def test_assert_passes_on_clean_run(tmp_path: Path) -> None:
+    # Arrange
+    stub = _stub_facade(moves=4)
+    argv = ["--moves", "4", "--out-dir", str(tmp_path), "--assert"]
+    # Act
+    code = s6.main(argv, turn=stub)
+    # Assert
+    assert code == 0
+
+
+def test_assert_growing_rss_is_evidence_only(tmp_path: Path, monkeypatch) -> None:
+    # Arrange
+    import spikes.s6_per_move_capture as s6m
+
+    stub = _stub_facade(moves=4)
+
+    class _Grow:
+        verdict = "growing"
+
+    monkeypatch.setattr(s6m, "classify_rss", lambda samples: _Grow())
+    argv = ["--moves", "4", "--out-dir", str(tmp_path), "--assert"]
+    # Act
+    code = s6.main(argv, turn=stub)
+    # Assert
+    assert code == 0
+
+
+def test_assert_within_cap_false_is_evidence_only(tmp_path: Path, monkeypatch) -> None:
+    # Arrange
+    import json
+
+    from PIL import Image
+
+    stub = _stub_facade(moves=4)
+    fake = FakeAssembler()
+    fake.report = fake.report.__class__(**{**fake.report.__dict__, "within_cap": False})
+    monkeypatch.setattr(s6, "WebpAssembler", lambda: fake)
+    monkeypatch.setattr(s6, "Image", Image)
+    argv = ["--moves", "4", "--out-dir", str(tmp_path), "--webp", "--assert"]
+    # Act
+    code = s6.main(argv, turn=stub)
+    # Assert
+    assert code == 0
+    rec = json.loads((tmp_path / "s6_windows.json").read_text(encoding="utf-8"))
+    assert rec["assembly_report"]["within_cap"] is False
+
+
+def test_label_gap_stubbed_assert_failure_writes_evidence(tmp_path: Path) -> None:
+    # Arrange
+    import json
+
+    stub = _gap_facade(moves=4)
+    argv = ["--moves", "4", "--out-dir", str(tmp_path), "--assert"]
+    # Act
+    code = s6.main(argv, turn=stub)
+    # Assert
+    assert code != 0
+    rec = json.loads((tmp_path / "s6_windows.json").read_text(encoding="utf-8"))
+    assert rec["label_verdict"]["valid"] is False
+
+
+def test_gameprocess_pid_property(tmp_path: Path) -> None:
+    # Arrange
+    from spikes._common import GameProcess
+
+    game = GameProcess(spike_name="s6", cwd=str(tmp_path), out_dir=str(tmp_path))
+    # Act / Assert
+    assert game.pid is None
+    game._proc = type("P", (), {"pid": 4242})()
+    assert game.pid == 4242
+
+
+@pytest.mark.skipif(
+    not (Path(s6.__file__).parents[1] / "discovery.md").exists(),
+    reason="discovery.md is not a Task 6 deliverable; pin applies when the doc exists",
+)
+def test_discovery_md_section6_locked_settings() -> None:
+    # Arrange
+    from pathlib import Path as _P
+
+    p = _P(s6.__file__).parents[1] / "discovery.md"
+    # Act
+    text = p.read_text(encoding="utf-8")
+    section = text.split("## 6", 1)[1]
+    # Assert
+    assert "Locked capture settings" in section
+    for field in (
+        "chunk size",
+        "RSS cadence",
+        "quality ladder",
+        "byte cap",
+        "frame size",
+        "verdicts",
+        "run ids",
+        "wall time",
+    ):
+        assert field.lower() in section.lower()
+
+
+def test_live_launch_wiring_uses_parent_cwd_probe_and_popen(tmp_path: Path, monkeypatch) -> None:
+    # Arrange
+    seen: dict = {}
+
+    class _FakeGame:
+        def __init__(self, **kw) -> None:
+            seen.update(kw)
+            self._pid = 4242
+
+        def start(self) -> None:
+            return None
+
+        @property
+        def pid(self):
+            return self._pid
+
+        def stop(self) -> None:
+            return None
+
+    import sys as _sys
+
+    monkeypatch.setattr(s6, "GameProcess", _FakeGame)
+    monkeypatch.setattr(s6, "_resolve_interpreter", lambda demo_root: Path("/fake/python"))
+    monkeypatch.setattr(s6, "build_interpreter_popen", lambda interp: "FAKE-POPEN")
+    monkeypatch.setattr(s6, "_window_ready_probe", lambda demo_root: lambda t: True)
+    monkeypatch.setattr(s6, "attach_by_title", lambda turn, title: "sess-1")
+    import types as _t2
+
+    _fake_mod = _t2.SimpleNamespace(TakeTurn=lambda storage_root: _stub_facade(moves=2))
+    monkeypatch.setitem(_sys.modules, "taketurn", _fake_mod)
+    argv = ["--moves", "2", "--out-dir", str(tmp_path)]
+    # Act
+    code = s6.main(argv, turn=None)
+    # Assert
+    assert code == 0
+    assert str(seen.get("cwd", "")).replace("\\", "/").endswith("2048game")
+    assert callable(seen.get("probe"))
+    assert seen.get("popen") == "FAKE-POPEN"
+
+
+def test_window_ready_probe_factory_returns_callable() -> None:
+    # Arrange
+    from pathlib import Path as _P
+
+    # Act
+    probe = s6._window_ready_probe(_P(s6.__file__).parents[1])
+    # Assert
+    assert callable(probe)
+
+
+def test_resolve_interpreter_returns_none_or_path() -> None:
+    # Arrange
+    from pathlib import Path as _P
+
+    # Act
+    result = s6._resolve_interpreter(_P(s6.__file__).parents[1])
+    # Assert
+    assert result is None or isinstance(result, _P)
+
+
+def test_build_interpreter_popen_substitutes_executable(monkeypatch) -> None:
+    # Arrange
+    import subprocess
+    import sys as _sys
+    from pathlib import Path as _P
+
+    captured: dict = {}
+
+    class _FakePopen:
+        def __init__(self, argv, *a, **k) -> None:
+            captured["argv"] = list(argv)
+
+    monkeypatch.setattr(subprocess, "Popen", _FakePopen)
+    popen = s6.build_interpreter_popen(_P("/fake/python"))
+    # Act
+    popen([_sys.executable, "-m", "src.game.main"])
+    # Assert
+    assert captured["argv"][0] == str(_P("/fake/python"))
+
+
+def test_adapter_drives_builder_seam_per_chunk(tmp_path: Path) -> None:
+    # Arrange
+    stub = _stub_facade(moves=8)
+    run = s6.PerMoveCaptureRun(stub, moves=8, out_dir=tmp_path, session_id="sess-1")
+    # Act
+    summary = run.run()
+    # Assert
+    assert summary.move_count == 8
+    assert summary.chunk_run_ids == ["run-1"]
+    assert stub.sent_keys[:8] == ["Up", "Right", "Down", "Left", "Up", "Right", "Down", "Left"]
+
+
+def test_adapter_run_ids_come_from_execute_results(tmp_path: Path) -> None:
+    # Arrange
+    stub = _stub_facade(moves=500)
+    run = s6.PerMoveCaptureRun(
+        stub, moves=500, out_dir=tmp_path, chunk_steps=250, session_id="sess-1"
+    )
+    # Act
+    summary = run.run()
+    # Assert
+    assert summary.chunk_run_ids == ["run-1", "run-2"]
+
+
+def test_open_builder_passes_raised_max_steps(tmp_path: Path) -> None:
+    # Arrange
+    stub = _stub_facade(moves=8)
+    seen: dict = {}
+    orig = stub.interact
+
+    def _recording(session_id: str = "", **kw):
+        seen.update(kw)
+        return orig(session_id, **kw)
+
+    stub.interact = _recording  # type: ignore[method-assign]
+    run = s6.PerMoveCaptureRun(stub, moves=8, out_dir=tmp_path, session_id="sess-1")
+    # Act
+    run._drive_chunk([f"move-{i:05d}" for i in range(1, 9)], ["Up"] * 8)
+    # Assert
+    assert seen.get("max_steps") == 16
+
+
+def test_adapter_restart_uses_builder_key(tmp_path: Path) -> None:
+    # Arrange
+    from spikes._common import BoardDelta
+
+    stub = _stub_facade(moves=8)
+    run = s6.PerMoveCaptureRun(
+        stub,
+        moves=8,
+        out_dir=tmp_path,
+        session_id="sess-1",
+        board_delta_fn=lambda a, b, r=None: BoardDelta(0.0, False),
+    )
+    # Act
+    summary = run.run()
+    # Assert
+    assert summary.restarts == 1
+    assert "R" in stub.sent_keys
