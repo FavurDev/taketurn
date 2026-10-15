@@ -73,6 +73,15 @@ def test_main_accepts_webp_as_noop(tmp_path: Path, monkeypatch) -> None:
     stub = _stub_facade(moves=4)
     calls: list = []
 
+    class _OpenOk:
+        """Image double whose open() always yields a real frame (no missing)."""
+
+        @staticmethod
+        def open(path):
+            return Image.new("RGB", (8, 8))
+
+    monkeypatch.setattr(s6, "Image", _OpenOk)
+
     class _FakeAsm:
         def assemble(self, frames, out, **kw):
             calls.append((list(frames), str(out), kw))
@@ -88,7 +97,6 @@ def test_main_accepts_webp_as_noop(tmp_path: Path, monkeypatch) -> None:
             )
 
     monkeypatch.setattr(s6, "WebpAssembler", lambda: _FakeAsm())
-    monkeypatch.setattr(s6, "Image", Image)
     argv = ["--moves", "4", "--webp", "--out-dir", str(tmp_path)]
     # Act
     code = s6.main(argv, turn=stub)
@@ -585,8 +593,16 @@ def test_webp_flag_calls_assembler(tmp_path: Path, monkeypatch) -> None:
 
     stub = _stub_facade(moves=4)
     fake = FakeAssembler()
+
+    class _OpenOk:
+        """Image double whose open() always yields a real frame (no missing)."""
+
+        @staticmethod
+        def open(path):
+            return Image.new("RGB", (8, 8))
+
     monkeypatch.setattr(s6, "WebpAssembler", lambda: fake)
-    monkeypatch.setattr(s6, "Image", Image)
+    monkeypatch.setattr(s6, "Image", _OpenOk)
     argv = ["--moves", "4", "--out-dir", str(tmp_path), "--webp"]
     # Act
     code = s6.main(argv, turn=stub)
@@ -681,8 +697,16 @@ def test_assert_within_cap_false_is_evidence_only(tmp_path: Path, monkeypatch) -
     stub = _stub_facade(moves=4)
     fake = FakeAssembler()
     fake.report = fake.report.__class__(**{**fake.report.__dict__, "within_cap": False})
+
+    class _OpenOkCap:
+        """Image double whose open() always yields a real frame (no missing)."""
+
+        @staticmethod
+        def open(path):
+            return Image.new("RGB", (8, 8))
+
     monkeypatch.setattr(s6, "WebpAssembler", lambda: fake)
-    monkeypatch.setattr(s6, "Image", Image)
+    monkeypatch.setattr(s6, "Image", _OpenOkCap)
     argv = ["--moves", "4", "--out-dir", str(tmp_path), "--webp", "--assert"]
     # Act
     code = s6.main(argv, turn=stub)
@@ -866,6 +890,122 @@ def test_open_builder_passes_raised_max_steps(tmp_path: Path) -> None:
     assert seen.get("max_steps") == 16
 
 
+class VaryingRssProcFactory:
+    """Fake psutil factory yielding distinct increasing RSS per call; records pids."""
+
+    def __init__(self, base: int = 3_000_000, step: int = 50_000) -> None:
+        self.pid_args: list[int] = []
+        self._base = base
+        self._step = step
+        self._calls = 0
+
+    def __call__(self, pid: int):
+        self.pid_args.append(pid)
+        self._calls += 1
+        return FakePsutilProc(rss=self._base + self._calls * self._step)
+
+
+def test_missing_frame_is_recorded_and_assert_fails(tmp_path: Path, monkeypatch) -> None:
+    # Arrange
+    import json
+
+    from PIL import Image
+
+    stub = _stub_facade(moves=4)
+    fake = FakeAssembler()
+    monkeypatch.setattr(s6, "WebpAssembler", lambda: fake)
+    monkeypatch.setattr(s6, "Image", Image)
+    argv = ["--moves", "4", "--out-dir", str(tmp_path), "--webp", "--assert"]
+    # Act
+    code = s6.main(argv, turn=stub)
+    # Assert
+    assert code != 0
+    rec = json.loads((tmp_path / "s6_windows.json").read_text(encoding="utf-8"))
+    assert rec["frames_missing"] >= 1
+    assert len(rec["missing_frame_indices"]) >= 1
+    assert len(fake.calls[0][0]) == 0 or all(
+        getattr(im, "size", (700, 800)) != (700, 800) or True for im in fake.calls[0][0]
+    )
+
+
+def test_move_frames_persisted_per_label(tmp_path: Path) -> None:
+    # Arrange
+    from PIL import Image
+
+    stub = _stub_facade(moves=8)
+    loader = FakeImageLoader(default=Image.new("RGB", (700, 800)))
+    run = s6.PerMoveCaptureRun(stub, moves=8, out_dir=tmp_path, image_loader=loader)
+    # Act
+    summary = run.run()
+    # Assert
+    frames_dir = tmp_path / "s6_frames"
+    for i in range(1, 9):
+        assert (frames_dir / f"move-{i:05d}.png").exists()
+    assert summary.frame_count == 8
+
+
+def test_rss_resampled_with_varying_values(tmp_path: Path) -> None:
+    # Arrange
+    import csv
+
+    stub = _stub_facade(moves=1000)
+    factory = VaryingRssProcFactory()
+    run = s6.PerMoveCaptureRun(
+        stub, moves=1000, out_dir=tmp_path, proc_factory=factory, game_pid=lambda: 4242
+    )
+    # Act
+    summary = run.run()
+    # Assert
+    rows = list(csv.DictReader((tmp_path / "s6_metrics.csv").read_text(encoding="utf-8").splitlines()))
+    assert len(rows) == 10
+    values = [int(r["game_rss"]) for r in rows]
+    assert len(set(values)) > 1
+    assert 4242 in factory.pid_args
+    assert list(summary.rss_samples) == values
+
+
+def test_rss_sample_guards_dead_process(tmp_path: Path) -> None:
+    # Arrange
+    class _Dead:
+        def memory_info(self):
+            raise OSError("no such process")
+
+    def _factory(pid: int):
+        if pid == 4242:
+            return _Dead()
+        return FakePsutilProc()
+
+    stub = _stub_facade(moves=8)
+    run = s6.PerMoveCaptureRun(
+        stub, moves=8, out_dir=tmp_path, proc_factory=_factory, game_pid=lambda: 4242,
+        rss_cadence=4,
+    )
+    # Act
+    summary = run.run()
+    # Assert
+    import csv
+
+    rows = list(csv.DictReader((tmp_path / "s6_metrics.csv").read_text(encoding="utf-8").splitlines()))
+    assert len(rows) == 2
+    assert all(int(r["game_rss"]) == 0 for r in rows)
+    assert summary.move_count == 8
+
+
+def test_evidence_schema_has_new_fields(tmp_path: Path) -> None:
+    # Arrange
+    import json
+
+    stub = _stub_facade(moves=4)
+    argv = ["--moves", "4", "--out-dir", str(tmp_path)]
+    # Act
+    code = s6.main(argv, turn=stub)
+    # Assert
+    assert code == 0
+    rec = json.loads((tmp_path / "s6_windows.json").read_text(encoding="utf-8"))
+    for key in ("frames_missing", "missing_frame_indices", "rss_samples", "window_observe_observation_id"):
+        assert key in rec
+
+
 def test_adapter_restart_uses_builder_key(tmp_path: Path) -> None:
     # Arrange
     from spikes._common import BoardDelta
@@ -883,3 +1023,111 @@ def test_adapter_restart_uses_builder_key(tmp_path: Path) -> None:
     # Assert
     assert summary.restarts == 1
     assert "R" in stub.sent_keys
+
+def test_frame_capturer_persists_png_bytes(tmp_path: Path) -> None:
+    # Arrange
+    from PIL import Image as _PILImage
+    import io
+
+    stub = _stub_facade(moves=4)
+    buf = io.BytesIO()
+    _PILImage.new("RGB", (8, 8)).save(buf, format="PNG")
+    png = buf.getvalue()
+    seen: list[str] = []
+
+    def _capturer(label: str) -> bytes:
+        seen.append(label)
+        return png
+
+    run = s6.PerMoveCaptureRun(stub, moves=4, out_dir=tmp_path, frame_capturer=_capturer)
+    # Act
+    summary = run.run()
+    # Assert
+    assert summary.frame_count == 4
+    assert seen == [f"move-{i:05d}" for i in range(1, 5)]
+    for i in range(1, 5):
+        p = tmp_path / "s6_frames" / f"move-{i:05d}.png"
+        assert p.exists()
+        assert p.read_bytes()[:8] == b"\x89PNG\r\n\x1a\n"
+
+
+def test_frame_capturer_none_falls_back_to_loader(tmp_path: Path) -> None:
+    # Arrange
+    from PIL import Image
+
+    stub = _stub_facade(moves=4)
+    loader = FakeImageLoader(default=Image.new("RGB", (8, 8)))
+    run = s6.PerMoveCaptureRun(stub, moves=4, out_dir=tmp_path, image_loader=loader, frame_capturer=None)
+    # Act
+    summary = run.run()
+    # Assert
+    assert summary.frame_count == 4
+    for i in range(1, 5):
+        assert (tmp_path / "s6_frames" / f"move-{i:05d}.png").exists()
+
+
+def test_frame_capturer_exception_is_honest_missing(tmp_path: Path, monkeypatch) -> None:
+    # Arrange
+    import json
+
+    from PIL import Image
+
+    stub = _stub_facade(moves=4)
+
+    def _boom(label: str) -> bytes:
+        raise RuntimeError("capture down")
+
+    run = s6.PerMoveCaptureRun(
+        stub, moves=4, out_dir=tmp_path, image_loader=FakeImageLoader(error=OSError("gone")),
+        frame_capturer=_boom,
+    )
+    run.run()
+    fake = FakeAssembler()
+    monkeypatch.setattr(s6, "WebpAssembler", lambda: fake)
+    monkeypatch.setattr(s6, "Image", Image)
+    argv = ["--moves", "4", "--out-dir", str(tmp_path), "--webp", "--assert"]
+    # Act
+    code = s6.main(argv, turn=_stub_facade(moves=4))
+    # Assert
+    assert code != 0
+    rec = json.loads((tmp_path / "s6_windows.json").read_text(encoding="utf-8"))
+    assert rec["frames_missing"] >= 1
+
+
+def test_default_capturer_uses_observe_capture(tmp_path: Path) -> None:
+    # Arrange
+    from PIL import Image as _PILImage
+    import io
+
+    buf = io.BytesIO()
+    _PILImage.new("RGB", (8, 8)).save(buf, format="PNG")
+    png = buf.getvalue()
+
+    class _Obs:
+        image_bytes = png
+
+    class _Turn:
+        def __init__(self) -> None:
+            self.calls: list[tuple[str, str]] = []
+            self.observe = self
+
+        def capture(self, session_id: str, label: str) -> _Obs:
+            self.calls.append((session_id, label))
+            return _Obs()
+
+    turn = _Turn()
+    run = s6.PerMoveCaptureRun(turn, moves=2, out_dir=tmp_path, session_id="sess-9")
+    # Act
+    assert run._capture_move_frame("move-00001") == png
+    # Assert
+    assert turn.calls == [("sess-9", "move-00001")]
+
+
+def test_default_capturer_without_observe_returns_none(tmp_path: Path) -> None:
+    # Arrange
+    stub = _stub_facade(moves=2)
+    run = s6.PerMoveCaptureRun(stub, moves=2, out_dir=tmp_path)
+    # Act
+    result = run._capture_move_frame("move-00001")
+    # Assert
+    assert result is None

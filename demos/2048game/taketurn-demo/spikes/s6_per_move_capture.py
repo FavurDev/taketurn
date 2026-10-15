@@ -38,6 +38,8 @@ DEFAULT_MOVES = 1000
 METRICS_NAME = "s6_metrics.csv"
 FRAMES_NAME = "frames.jsonl"
 SUMMARY_NAME = "s6_windows.json"
+FRAMES_DIR_NAME = "s6_frames"
+MISSING_INDEX_CAP = 50
 
 _GUARD_ERRORS = (OSError, RuntimeError, AttributeError, TypeError, ValueError)
 
@@ -264,13 +266,19 @@ class CaptureSummary:
     frames_path: str = ""
     rss_verdict: Any = None
     label_verdict: Any = None
+    frames_missing: int = 0
+    missing_frame_indices: list[int] = field(default_factory=list)
+    rss_samples: list[int] = field(default_factory=list)
+    window_observe_observation_id: str = ""
 
     def to_record(self) -> dict[str, Any]:
         """Return a JSON-serialisable mapping with paths as strings.
 
         Returns:
             Mapping with move_count, chunk run ids, restarts, frame counts,
-            paths, and plain-dict rss_verdict/label_verdict (None when absent).
+            paths, plain-dict rss_verdict/label_verdict (None when absent),
+            plus frames_missing, missing_frame_indices, rss_samples, and
+            window_observe_observation_id.
         """
         if self.rss_verdict is not None:
             rss_record: dict[str, Any] | None = {
@@ -301,6 +309,10 @@ class CaptureSummary:
             "frames_path": str(self.frames_path),
             "rss_verdict": rss_record,
             "label_verdict": label_record,
+            "frames_missing": int(self.frames_missing),
+            "missing_frame_indices": list(self.missing_frame_indices),
+            "rss_samples": list(self.rss_samples),
+            "window_observe_observation_id": str(self.window_observe_observation_id),
         }
 
 
@@ -323,6 +335,7 @@ class PerMoveCaptureRun:
         image_loader: Callable[[str], Any] | None = None,
         session_id: str = "",
         recording_policy: Any = None,
+        frame_capturer: Callable[[str], bytes | None] | None = None,
     ) -> None:
         """Capture the injection seams with production defaults.
 
@@ -340,6 +353,10 @@ class PerMoveCaptureRun:
             image_loader: One-arg callable loading a frame path to a PIL image (M2 seam).
             session_id: Attached session id from attach_by_title (threaded by main).
             recording_policy: Optional recording policy passed to turn.interact.
+            frame_capturer: One-arg callable taking a move label and returning raw
+                PNG bytes for that move (or None when unavailable). None (default)
+                derives a capturer from turn.observe.capture at call time; stub
+                facades without .observe degrade to None (loader fallback path).
         """
         self._turn = turn
         self._moves = moves
@@ -354,12 +371,58 @@ class PerMoveCaptureRun:
         self._board_delta_fn = board_delta_fn
         self._game_pid = game_pid if game_pid is not None else (lambda: 0)
         self._image_loader = image_loader if image_loader is not None else _default_image_loader
+        self._frame_capturer = frame_capturer
         self._session_id = session_id
         self._recording_policy = recording_policy
         self._completed = 0
         self._restarts = 0
         self._frames = 0
         self._chunk_run_ids: list[str] = []
+
+    def _game_tree_rss(self, game_pid: int) -> int:
+        """Return the RSS of the game process tree rooted at game_pid.
+
+        The game entry process forks the real renderer as a child of the
+        directly spawned process, so sampling the root pid alone yields a
+        constant launcher RSS. Summing the root plus all recursive
+        descendants captures the live game. Doubles without a children()
+        method degrade to the root RSS.
+
+        Args:
+            game_pid: Pid of the directly spawned game child.
+
+        Returns:
+            Total tree RSS in bytes, or 0 when the process is gone.
+        """
+        try:
+            root = self._proc_factory(game_pid)
+        except _GUARD_ERRORS:
+            return 0
+        except Exception:  # noqa: BLE001
+            return 0
+        try:
+            total = int(root.memory_info().rss)
+        except _GUARD_ERRORS:
+            return 0
+        except Exception:  # noqa: BLE001
+            return 0
+        children_fn = getattr(root, "children", None)
+        if not callable(children_fn):
+            return total
+        try:
+            descendants = children_fn(recursive=True)
+        except _GUARD_ERRORS:
+            return total
+        except Exception:  # noqa: BLE001
+            return total
+        for child in descendants or []:
+            try:
+                total += int(child.memory_info().rss)
+            except _GUARD_ERRORS:
+                continue
+            except Exception:  # noqa: BLE001
+                continue
+        return total
 
     def _sample_rss(self, start_wall: float) -> None:
         """Sample harness and game RSS and record one metric row.
@@ -371,7 +434,7 @@ class PerMoveCaptureRun:
         game_pid = self._game_pid()
         if not game_pid:
             game_pid = 0
-        game_rss = int(self._proc_factory(game_pid).memory_info().rss)
+        game_rss = self._game_tree_rss(game_pid)
         wall_ms = int((self._clock() - start_wall) * 1000)
         self._sink.add_metric(self._completed, harness_rss, game_rss, wall_ms)
 
@@ -491,6 +554,48 @@ class PerMoveCaptureRun:
         except Exception:  # noqa: BLE001, S110
             pass
 
+    def _capture_move_frame(self, label: str) -> bytes | None:
+        """Capture one move's real frame PNG bytes via the public observe seam.
+
+        Args:
+            label: Move label (move-{i:05d}) passed to observe.capture.
+
+        Returns:
+            Raw PNG bytes on success, else None (honest missing — the caller
+            falls back to the image_loader path and _assemble_webp records it).
+        """
+        capturer = self._frame_capturer
+        if capturer is None:
+            observe = getattr(self._turn, "observe", None)
+            capture_fn = getattr(observe, "capture", None) if observe is not None else None
+            if not callable(capture_fn):
+                return None
+
+            def _default_capturer(move_label: str) -> bytes | None:
+                try:
+                    obs = capture_fn(self._session_id, move_label)
+                except _GUARD_ERRORS:
+                    return None
+                except Exception:  # noqa: BLE001
+                    return None
+                payload = getattr(obs, "image_bytes", None)
+                if payload is None and isinstance(obs, dict):
+                    payload = obs.get("image_bytes")
+                if isinstance(payload, (bytes, bytearray)) and len(payload) > 0:
+                    return bytes(payload)
+                return None
+
+            capturer = _default_capturer
+        try:
+            payload = capturer(label)
+        except _GUARD_ERRORS:
+            return None
+        except Exception:  # noqa: BLE001
+            return None
+        if isinstance(payload, (bytes, bytearray)) and len(payload) > 0:
+            return bytes(payload)
+        return None
+
     @staticmethod
     def _frame_paths(result: Any, labels: list[str]) -> list[str]:
         """Map execute-result screenshot artifact_refs onto chunk labels.
@@ -546,7 +651,24 @@ class PerMoveCaptureRun:
             labels = list(reported) if reported else gen_labels
             paths = self._frame_paths(result, labels)
             for label, path in zip(labels, paths):
-                self._sink.add_frame(label, path)
+                persisted_path = path
+                png_bytes = self._capture_move_frame(label)
+                if png_bytes is not None:
+                    try:
+                        persisted_path = _persist_move_frame_bytes(self._out_dir, label, png_bytes)
+                    except OSError:
+                        persisted_path = path
+                else:
+                    try:
+                        captured = self._image_loader(path)
+                    except Exception:  # noqa: BLE001
+                        captured = path
+                    if not isinstance(captured, str) and hasattr(captured, "save"):
+                        try:
+                            persisted_path = _persist_move_frame(self._out_dir, label, captured)
+                        except OSError:
+                            persisted_path = path
+                self._sink.add_frame(label, persisted_path)
                 self._completed += 1
                 self._frames += 1
                 if self._rss_cadence > 0 and self._completed % self._rss_cadence == 0:
@@ -584,7 +706,63 @@ class PerMoveCaptureRun:
             frames_path=str(self._sink.frames_path),
             rss_verdict=rss_verdict,
             label_verdict=label_verdict,
+            rss_samples=list(game_rss),
         )
+
+
+def _persist_move_frame_bytes(out_dir: str | Path, label: str, png_bytes: bytes | bytearray) -> str:
+    """Persist one move's raw captured PNG bytes under <out_dir>/s6_frames/.
+
+    Args:
+        out_dir: Run output directory.
+        label: Move label (move-{i:05d}).
+        png_bytes: Raw PNG bytes captured harness-side via observe.capture.
+
+    Returns:
+        Path string of the persisted PNG.
+    """
+    frame_dir = Path(out_dir) / FRAMES_DIR_NAME
+    frame_dir.mkdir(parents=True, exist_ok=True)
+    frame_path = frame_dir / (label + ".png")
+    frame_path.write_bytes(bytes(png_bytes))
+    return str(frame_path)
+
+
+def _persist_move_frame(out_dir: str | Path, label: str, image: Any) -> str:
+    """Persist one real captured frame PNG under <out_dir>/s6_frames/.
+
+    Args:
+        out_dir: Run output directory.
+        label: Move label (move-{i:05d}).
+        image: Real captured PIL image with a save method.
+
+    Returns:
+        Path string of the persisted PNG.
+    """
+    frame_dir = Path(out_dir) / FRAMES_DIR_NAME
+    frame_dir.mkdir(parents=True, exist_ok=True)
+    frame_path = frame_dir / (label + ".png")
+    image.save(frame_path)
+    return str(frame_path)
+
+
+def _record_missing_frame(state: dict[str, Any], index: int, path: str) -> None:
+    """Record one missing/unloadable frame in the assembly state.
+
+    Args:
+        state: Mutable assembly state with frames_missing/missing_frame_indices.
+        index: Frame index that could not be loaded.
+        path: Frame path that could not be loaded.
+    """
+    state["frames_missing"] = int(state.get("frames_missing", 0)) + 1
+    indices = state.setdefault("missing_frame_indices", [])
+    if len(indices) < MISSING_INDEX_CAP:
+        indices.append(index)
+
+
+def _empty_missing_state() -> dict[str, Any]:
+    """Return an empty missing-frame assembly state."""
+    return {"frames_missing": 0, "missing_frame_indices": []}
 
 
 def _report_to_record(report: Any) -> dict[str, Any]:
@@ -608,20 +786,23 @@ def _report_to_record(report: Any) -> dict[str, Any]:
     }
 
 
-def _assemble_webp(out_dir: Path, summary: CaptureSummary) -> Any:
-    """Build the animated WebP from the run's frames.
+def _assemble_webp(out_dir: Path, summary: CaptureSummary) -> tuple[Any, dict[str, Any]]:
+    """Build the animated WebP from real persisted frames only.
 
     Args:
         out_dir: Directory receiving s6-windows.webp.
         summary: Completed run summary carrying the frames path.
 
     Returns:
-        AssemblyReport when frames exist, else None.
+        Tuple of (AssemblyReport or None, missing-frame state).
     """
+    import logging as _logging
+
+    _log = _logging.getLogger(__name__)
     try:
         lines = Path(summary.frames_path).read_text(encoding="utf-8").splitlines()
     except OSError:
-        return None
+        return None, _empty_missing_state()
     paths: list[str] = []
     for line in lines:
         if not line.strip():
@@ -634,20 +815,23 @@ def _assemble_webp(out_dir: Path, summary: CaptureSummary) -> Any:
         if frame_path:
             paths.append(str(frame_path))
     if not paths:
-        return None
+        return None, _empty_missing_state()
+    state = _empty_missing_state()
     images: list[Any] = []
-    for frame_path in paths:
+    for index, frame_path in enumerate(paths):
         try:
             images.append(Image.open(frame_path))
         except OSError:
-            images.append(Image.new("RGB", (700, 800)))
+            _record_missing_frame(state, index, frame_path)
+            _log.error("s6 missing frame %d: %s", index, frame_path)
+            continue
     out_path = Path(out_dir) / "s6-windows.webp"
     try:
         return WebpAssembler().assemble(
             images, out_path, ladder=QUALITY_LADDER, max_bytes=DEFAULT_MAX_BYTES
-        )
+        ), state
     except ValueError:
-        return None
+        return None, state
 
 
 def main(argv: list[str] | None = None, turn: Any = None) -> int:
@@ -669,21 +853,28 @@ def main(argv: list[str] | None = None, turn: Any = None) -> int:
     out_dir = Path(args.out_dir)
     total = int(args.moves)
 
-    def _assert_failed(summary: CaptureSummary) -> bool:
+    def _assert_failed(summary: CaptureSummary, missing_state: dict[str, Any] | None = None) -> bool:
         label_ok = bool(getattr(summary.label_verdict, "valid", False))
-        return summary.move_count < total or summary.frame_count == 0 or not label_ok
+        missing = int((missing_state or {}).get("frames_missing", 0))
+        return summary.move_count < total or summary.frame_count == 0 or not label_ok or missing > 0
 
     if turn is not None:
         run = PerMoveCaptureRun(turn, moves=total, out_dir=out_dir)
         summary = run.run()
         record = summary.to_record()
         if args.webp:
-            report = _assemble_webp(out_dir, summary)
+            report, missing_state = _assemble_webp(out_dir, summary)
             record["assembly_report"] = _report_to_record(report) if report is not None else None
+            record["frames_missing"] = int(missing_state.get("frames_missing", 0))
+            record["missing_frame_indices"] = list(missing_state.get("missing_frame_indices", []))
         else:
+            missing_state = _empty_missing_state()
             record["assembly_report"] = None
+            record["frames_missing"] = 0
+            record["missing_frame_indices"] = []
+        record["window_observe_observation_id"] = ""
         write_evidence(out_dir / SUMMARY_NAME, record)
-        if args.check and _assert_failed(summary):
+        if args.check and _assert_failed(summary, missing_state):
             return 1
         try:
             turn.shutdown(timeout_s=5)
@@ -726,12 +917,18 @@ def main(argv: list[str] | None = None, turn: Any = None) -> int:
         summary = run.run()
         record = summary.to_record()
         if args.webp:
-            report = _assemble_webp(out_dir, summary)
+            report, missing_state = _assemble_webp(out_dir, summary)
             record["assembly_report"] = _report_to_record(report) if report is not None else None
+            record["frames_missing"] = int(missing_state.get("frames_missing", 0))
+            record["missing_frame_indices"] = list(missing_state.get("missing_frame_indices", []))
         else:
+            missing_state = _empty_missing_state()
             record["assembly_report"] = None
+            record["frames_missing"] = 0
+            record["missing_frame_indices"] = []
+        record["window_observe_observation_id"] = ""
         write_evidence(out_dir / SUMMARY_NAME, record)
-        if args.check and _assert_failed(summary):
+        if args.check and _assert_failed(summary, missing_state):
             return 1
         return 0
     finally:

@@ -3,36 +3,51 @@
     "attempts": [
       [
         90,
-        1062
+        42640
       ]
     ],
-    "bytes": 1062,
+    "bytes": 42640,
     "frame_count": 1000,
-    "path": "C:\\Projects\\taketurn\\demos\\2048game\\taketurn-demo\\spikes\\out\\s6-windows.webp",
+    "path": "spikes\\out\\s6-windows.webp",
     "quality_used": 90,
     "within_cap": true
   },
   "chunk_run_ids": [
-    "run_5fae56c1c67c76f0",
-    "run_1f651350bf0f3e16",
-    "run_53389a03e3e1e38d",
-    "run_3f2eb03c04f46e71"
+    "run_fe2bfaa38b32cf28",
+    "run_8cb730b41321b896",
+    "run_9fe29fdfba0e462f",
+    "run_7a5d49a31a33eeca"
   ],
   "frame_count": 1000,
-  "frames_path": "C:\\Projects\\taketurn\\demos\\2048game\\taketurn-demo\\spikes\\out\\frames.jsonl",
+  "frames_missing": 0,
+  "frames_path": "spikes\\out\\frames.jsonl",
   "label_verdict": {
     "first_offending_index": null,
     "reason": null,
     "valid": true
   },
-  "metrics_path": "C:\\Projects\\taketurn\\demos\\2048game\\taketurn-demo\\spikes\\out\\s6_metrics.csv",
+  "metrics_path": "spikes\\out\\s6_metrics.csv",
+  "missing_frame_indices": [],
   "move_count": 1000,
   "restarts": 0,
+  "rss_samples": [
+    42823680,
+    42762240,
+    43016192,
+    43016192,
+    43032576,
+    43208704,
+    43208704,
+    43491328,
+    43491328,
+    43675648
+  ],
   "rss_verdict": {
-    "first_ref": 3571712,
-    "last": 3571712,
+    "first_ref": 43016192,
+    "last": 43675648,
     "sample_count": 10,
-    "slope_bytes_per_100_moves": 0.0,
+    "slope_bytes_per_100_moves": 9962057.142857144,
     "verdict": "bounded"
-  }
+  },
+  "window_observe_observation_id": ""
 }
