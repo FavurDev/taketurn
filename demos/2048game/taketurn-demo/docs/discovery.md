@@ -167,3 +167,12 @@ Status: PLACEHOLDER — filled in Sprint 3.
 
 - Hygiene work is ≥10% of the 36 h sprint: Task 6 (2.5 h) + Task 10 (1.5 h) = 4.0 h / 36 h = 11.1%.
 - Task 10 hygiene evidence: `tests/spikes/test_spike_pins.py` (T1–T8 provenance pins), `tests/spikes/test_spike_isolation.py` dynamic-import extension (T9–T12), live masked `spikes/out/secret_scan.json` (0 hits), and this audit.
+
+## Sprint 2 changelog / verdict note (2026-10-15, append-only)
+
+- Sprint review re-review verdict: APPROVE (HEAD `2802d55`).
+- Changelog entry recorded in `CHANGELOG.md` under
+  `[Phase 1 Sprint 2 — Instrumentation Providers Proven (M2)]`.
+- LOW observation carried over: the §6 git-tracking audit line above stating
+  nothing under `spikes/out/` is tracked is stale — `spikes/out/secret_scan.json`
+  is intentionally tracked. No evidence lines above were altered.

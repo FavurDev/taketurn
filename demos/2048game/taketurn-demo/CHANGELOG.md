@@ -8,6 +8,36 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - None.
 
+## [Phase 1 Sprint 2 — Instrumentation Providers Proven (M2)] - 2026-10-15
+
+Sprint review re-review verdict: APPROVE (HEAD `2802d55`; Tasks 1-9 landed in
+`a0b1809`, `9ba4a69`, `7d5e9c5`, `b177cb8`; Task 10 repair in `2802d55`).
+Build (ruff + compileall) exit 0. Tests: 187 passed / 0 failed, exit 0.
+Hygiene share: 11.1% (4.0 h of 36 h).
+
+### Added
+
+- T1: game-side venv pinned to `mcp==2.2.0` (`spikes/game_side/requirements-spike.txt`).
+- T2: `MainThreadQueue` (`spikes/game_side/_mtq.py`).
+- T3: loopback hello-world MCP server (`spikes/game_side/s3_mcp_server.py`).
+- T4: harness MCP probe (`spikes/s3_mcp_probe.py`) with `s3_transcript.json`.
+- T5: TTIC bridge (`spikes/game_side/s4_ttic_bridge.py`).
+- T6: `GameProcess` interpreter/argv/env seam (`spikes/_common.py`).
+- T7: Demo Carrier TTIC probe (`spikes/s4_ttic_probe.py`) with
+  `s4_transcript.json` and still `docs/img/s4-post-detach.png`.
+- T8: masked secret scanner (`spikes/secret_scan.py`).
+- T9: `discovery.md` §3/§4 findings.
+- T10: hygiene gates — provenance pins (`tests/spikes/test_spike_pins.py`),
+  dynamic-import isolation (`tests/spikes/test_spike_isolation.py`),
+  Leave-It-Green audit, and live secret scan `spikes/out/secret_scan.json`
+  (218 scanned / 0 hits).
+
+### Fixed
+
+- LOW observation: the `discovery.md` §6 git-tracking audit line stating
+  nothing under `spikes/out/` is tracked is stale — `spikes/out/secret_scan.json`
+  is intentionally tracked.
+
 ## [Phase 1 Sprint 1 — Inventory and Black-Box Attach (M1)] - 2026-10-14
 
 Sprint review round 8 verdict: APPROVE. Code review round 8: PASS with
