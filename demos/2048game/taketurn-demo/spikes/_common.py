@@ -208,6 +208,13 @@ class GameProcess:
         )
 
     @property
+    def pid(self) -> int | None:
+        """Child pid when started, else None (additive read-only accessor)."""
+        if self._proc is None:
+            return None
+        return int(self._proc.pid)
+
+    @property
     def stderr_path(self) -> Path:
         """Path of the captured-stderr file written on launch timeout."""
         return self._stderr_path

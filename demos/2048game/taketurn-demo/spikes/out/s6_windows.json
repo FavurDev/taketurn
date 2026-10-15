@@ -3,20 +3,26 @@
     "attempts": [
       [
         90,
-        38682
+        7182960
       ]
     ],
-    "bytes": 38682,
+    "bytes": 7182960,
     "frame_count": 1000,
     "path": "spikes\\out\\s6-windows.webp",
     "quality_used": 90,
     "within_cap": true
   },
   "chunk_run_ids": [
-    "run_f0c47b38e1045232",
-    "run_00a451875779cd58",
-    "run_26aca208c5e6e205",
-    "run_4d2ec20f689b598f"
+    "run_14fb3047a9c74c5b",
+    "run_71538c74ee35a90d",
+    "run_1a74a464dfb22605",
+    "run_b3832ee477787a9c",
+    "run_8450e1c42c1218e5",
+    "run_4996cf43642ce133",
+    "run_5a85eaa33c126b1f",
+    "run_4aa3d32c33773b51",
+    "run_9da27abf95f825df",
+    "run_babd5027be5b412c"
   ],
   "frame_count": 1000,
   "frames_missing": 0,
@@ -31,24 +37,24 @@
   "move_count": 1000,
   "restarts": 0,
   "rss_samples": [
-    42745856,
-    42688512,
-    42950656,
-    42950656,
-    42950656,
-    43118592,
-    43118592,
-    43393024,
-    43393024,
-    43393024
+    42434560,
+    42573824,
+    42655744,
+    42778624,
+    42901504,
+    42999808,
+    43069440,
+    43139072,
+    43278336,
+    43565056
   ],
   "rss_verdict": {
-    "first_ref": 42950656,
-    "last": 43393024,
+    "first_ref": 42655744,
+    "last": 43565056,
     "sample_count": 10,
-    "slope_bytes_per_100_moves": 78994.28571428571,
+    "slope_bytes_per_100_moves": 114834.28571428571,
     "verdict": "bounded"
   },
-  "webp_frame_count": 4,
-  "window_observe_observation_id": "obs_000003"
+  "webp_frame_count": 1000,
+  "window_observe_observation_id": "obs_d6739a1e4a730d779cd8468f7866baea"
 }

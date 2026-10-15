@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import hashlib
 import json
 import os
 import subprocess
@@ -34,6 +35,11 @@ CHUNK_STEPS = 250
 RSS_CADENCE = 100
 ARROW_CYCLE: tuple[str, ...] = ("Up", "Right", "Down", "Left")
 RESTART_KEY = "R"
+# N1 settle: executor sleep (ms) after each key dispatch before the paired
+# screenshot op runs, so the game (forked grandchild renderer) processes the
+# key and paints before the screenshot op runs. 120ms bounds the settle while
+# keeping a 1000-move run tractable.
+_SETTLE_MS = 120
 DEFAULT_MOVES = 1000
 METRICS_NAME = "s6_metrics.csv"
 FRAMES_NAME = "frames.jsonl"
@@ -338,7 +344,8 @@ class PerMoveCaptureRun:
         session_id: str = "",
         recording_policy: Any = None,
         frame_capturer: Callable[[str], bytes | None] | None = None,
-    ) -> None:
+        storage_root: str | Path | None = None,
+     ) -> None:
         """Capture the injection seams with production defaults.
 
         Args:
@@ -374,8 +381,10 @@ class PerMoveCaptureRun:
         self._game_pid = game_pid if game_pid is not None else (lambda: 0)
         self._image_loader = image_loader if image_loader is not None else _default_image_loader
         self._frame_capturer = frame_capturer
+        self._storage_root = Path(storage_root) if storage_root is not None else None
         self._session_id = session_id
         self._recording_policy = recording_policy
+        self._chunk_frame_bytes: dict[str, bytes | None] = {}
         self._completed = 0
         self._restarts = 0
         self._frames = 0
@@ -501,7 +510,15 @@ class PerMoveCaptureRun:
         """
         kwargs: dict[str, Any] = {}
         if self._recording_policy is not None:
-            kwargs["recording"] = self._recording_policy
+            # N1 retention: an EvidencePolicy (has 'retention') must travel as
+            # the facade's evidence= kwarg; the default on_failure policy
+            # purges successful chunks' observation PNGs (frames_missing=1000).
+            # RecordingPolicy-like values keep the legacy recording= kwarg.
+            # Stub doubles absorb either as **kw.
+            if hasattr(self._recording_policy, "retention"):
+                kwargs["evidence"] = self._recording_policy
+            else:
+                kwargs["recording"] = self._recording_policy
         if max_steps is not None:
             kwargs["max_steps"] = max_steps
         try:
@@ -540,9 +557,28 @@ class PerMoveCaptureRun:
         obs = getattr(builder, "observe", None)
         for key, label in zip(keys, labels):
             if win is not None and callable(getattr(win, "key", None)):
-                win.key(key)
+                # N1 settle: after_ms makes the executor sleep after key
+                # dispatch (timing.apply wait-execute-wait) so the game
+                # processes the key and renders before the screenshot op
+                # runs. No extra op is recorded, so max_steps stays 2/move.
+                # Stub recorders without the kwarg fall back to a plain key.
+                try:
+                    win.key(key, after_ms=_SETTLE_MS)
+                except TypeError:
+                    win.key(key)
             if obs is not None and callable(getattr(obs, "screenshot", None)):
                 obs.screenshot(label=label)
+            # N1 interleaving: capture this move's frame immediately after its
+            # key press so bytes reflect this move's board state, not a later
+            # post-chunk state. Cached for run() to persist; never recaptured.
+            # Seam-gated: only the injected frame_capturer (headless ordering
+            # path) may capture here. The live default capturer calls
+            # turn.observe.capture BEFORE turn.execute dispatches anything, so
+            # it would snapshot the pre-chunk board 250x per chunk (the
+            # webp_frame_count=13 collapse). Live frames resolve post-execute
+            # from per-op screenshot artifacts in run().
+            if self._frame_capturer is not None:
+                self._chunk_frame_bytes[label] = self._capture_move_frame(label)
         return self._turn.execute(self._finalize(builder))
 
     def _restart_board(self) -> None:
@@ -597,6 +633,27 @@ class PerMoveCaptureRun:
         if isinstance(payload, (bytes, bytearray)) and len(payload) > 0:
             return bytes(payload)
         return None
+
+    def _resolve_artifact_path(self, path: str) -> str:
+        """Resolve a screenshot artifact_ref to a loadable filesystem path.
+
+        Args:
+            path: Artifact ref from the execute result (may be relative to
+                the TakeTurn storage root).
+
+        Returns:
+            First existing candidate, else the original path unchanged.
+        """
+        candidates = [Path(path)]
+        if self._storage_root is not None and not Path(path).is_absolute():
+            candidates.append(self._storage_root / path)
+        for cand in candidates:
+            try:
+                if cand.exists():
+                    return str(cand)
+            except OSError:
+                continue
+        return path
 
     @staticmethod
     def _frame_paths(result: Any, labels: list[str]) -> list[str]:
@@ -654,15 +711,22 @@ class PerMoveCaptureRun:
             paths = self._frame_paths(result, labels)
             for label, path in zip(labels, paths):
                 persisted_path = path
-                png_bytes = self._capture_move_frame(label)
+                # N1: use bytes captured interleaved during _drive_chunk; a
+                # missing entry is recorded honestly, never recaptured live.
+                png_bytes = self._chunk_frame_bytes.pop(label, None)
                 if png_bytes is not None:
                     try:
                         persisted_path = _persist_move_frame_bytes(self._out_dir, label, png_bytes)
                     except OSError:
                         persisted_path = path
                 else:
+                    # Live path: screenshot-op artifact_refs are storage-root
+                    # relative (runs/<run_id>/observations/<op>.png); resolve
+                    # against storage_root with fallback candidates so the
+                    # post-render artifact bytes are persisted per move.
+                    resolved = self._resolve_artifact_path(path)
                     try:
-                        captured = self._image_loader(path)
+                        captured = self._image_loader(resolved)
                     except Exception:  # noqa: BLE001
                         captured = path
                     if not isinstance(captured, str) and hasattr(captured, "save"):
@@ -670,6 +734,8 @@ class PerMoveCaptureRun:
                             persisted_path = _persist_move_frame(self._out_dir, label, captured)
                         except OSError:
                             persisted_path = path
+                    else:
+                        persisted_path = resolved if resolved != path else path
                 self._sink.add_frame(label, persisted_path)
                 self._completed += 1
                 self._frames += 1
@@ -822,6 +888,66 @@ def _webp_count_for_record(report: Any) -> int:
     return webp_frame_count(getattr(report, "path", None))
 
 
+@dataclass
+class AssertResult:
+    """Result of the distinct-frame-hash gate over persisted per-move PNGs.
+
+    Attributes:
+        passed: True when distinct_hash_count meets min_distinct.
+        total_frames: Number of per-move PNGs hashed.
+        distinct_hash_count: Number of distinct SHA-256 digests observed.
+        min_distinct: Minimum distinct hashes required to pass.
+        duplicate_label_groups: Sorted label groups sharing one digest.
+        report: Human-readable PASS/FAIL summary line.
+    """
+
+    passed: bool
+    total_frames: int
+    distinct_hash_count: int
+    min_distinct: int
+    duplicate_label_groups: list[list[str]] = field(default_factory=list)
+    report: str = ""
+
+
+def assert_distinct_frame_hashes(frames_dir: str | Path, min_distinct: int) -> AssertResult:
+    """Hash every persisted per-move PNG and gate on distinct-hash count.
+
+    Args:
+        frames_dir: Directory holding persisted per-move PNGs.
+        min_distinct: Minimum distinct hashes required to pass.
+
+    Returns:
+        AssertResult with passed flag, counts, duplicate groups, and report.
+    """
+    frames_path = Path(frames_dir)
+    try:
+        pngs = sorted(frames_path.glob("*.png"))
+    except OSError as exc:
+        return AssertResult(False, 0, 0, int(min_distinct), [], f"unreadable frames dir {frames_path}: {exc}")
+    if not pngs:
+        return AssertResult(False, 0, 0, int(min_distinct), [], "no per-move frames found")
+    hash_to_labels: dict[str, list[str]] = {}
+    for png in pngs:
+        try:
+            digest = hashlib.sha256(png.read_bytes()).hexdigest()
+        except OSError:
+            return AssertResult(False, len(pngs), 0, int(min_distinct), [], f"unreadable frame file {png}")
+        hash_to_labels.setdefault(digest, []).append(png.stem)
+    distinct = len(hash_to_labels)
+    dupes = [sorted(v) for v in hash_to_labels.values() if len(v) > 1]
+    if distinct < int(min_distinct):
+        note = "may be a genuine no-op run (board did not change) or an ordering defect"
+        if distinct == 1:
+            note = "genuine no-op run suspected (all frames identical): " + note
+        report = (
+            f"distinct-frame-hash FAILED: {distinct} < {min_distinct} "
+            f"({len(pngs)} frames; {note})"
+        )
+        return AssertResult(False, len(pngs), distinct, int(min_distinct), dupes, report)
+    report = f"distinct-frame-hash PASSED: {distinct} >= {min_distinct} ({len(pngs)} frames)"
+    return AssertResult(True, len(pngs), distinct, int(min_distinct), dupes, report)
+
+
 def _assemble_webp(out_dir: Path, summary: CaptureSummary) -> tuple[Any, dict[str, Any]]:
     """Build the animated WebP from real persisted frames only.
 
@@ -914,6 +1040,18 @@ def main(argv: list[str] | None = None, turn: Any = None) -> int:
         write_evidence(out_dir / SUMMARY_NAME, record)
         if args.check and _assert_failed(summary, missing_state):
             return 1
+        if args.check:
+            _frames_dir = out_dir / FRAMES_DIR_NAME
+            try:
+                _has_pngs = any(_frames_dir.glob("*.png"))
+            except OSError:
+                _has_pngs = False
+            if _has_pngs and total >= 100:
+                _gate = assert_distinct_frame_hashes(_frames_dir, min_distinct=max(1, total // 2))
+                record["distinct_frame_hashes"] = int(_gate.distinct_hash_count)
+                if not _gate.passed:
+                    print(_gate.report)
+                    return 1
         try:
             turn.shutdown(timeout_s=5)
         except Exception:  # noqa: BLE001, S110
@@ -944,13 +1082,38 @@ def main(argv: list[str] | None = None, turn: Any = None) -> int:
         # keep fallback — rejected, it produced AttributeError find_windows.
         live_turn = TakeTurn(storage_root=str(demo_root / STORAGE_ROOT))
         session_id = str(attach_by_title(live_turn, WINDOW_TITLE))
+        # N1: probe one real window_observe observation so s6_windows.json
+        # records a genuine observation id (mutates the args field; the H2
+        # wiring lines below are untouched and pick it up naturally).
+        if not args.window_observe_observation_id:
+            try:
+                _probe_obs = live_turn.observe.capture(session_id, "s6-obs-probe")
+                _probe_id = getattr(_probe_obs, "observation_id", None)
+                if isinstance(_probe_id, str) and _probe_id:
+                    args.window_observe_observation_id = _probe_id
+            except Exception:  # noqa: BLE001, S110
+                pass
+        # N1: live chunks capped at 100 moves (200 ops) so each execute stays
+        # well under the facade 60s runtime limit with the 120ms settle
+        # (a 250-move chunk trips TT-123 at ~op_0482). Tests use the default
+        # CHUNK_STEPS and are unaffected.
+        # N1 retention: keep per-chunk observation PNGs. The facade default
+        # EvidencePolicy is retention='on_failure', which purges successful
+        # chunks' runs/<run_id>/observations/ artifacts (the frames_missing
+        # =1000 collapse); 'always' keeps them so run() can persist per-move
+        # frames from the post-execute screenshot artifacts.
+        from taketurn.sequence.model import EvidencePolicy
+
         run = PerMoveCaptureRun(
             live_turn,
             moves=total,
             out_dir=out_dir,
+            chunk_steps=100,
             game_pid=(lambda: game_pid_value),
             image_loader=Image.open,
             session_id=session_id,
+            storage_root=str(demo_root / STORAGE_ROOT),
+            recording_policy=EvidencePolicy(retention="always"),
         )
         summary = run.run()
         record = summary.to_record()
@@ -969,6 +1132,18 @@ def main(argv: list[str] | None = None, turn: Any = None) -> int:
         write_evidence(out_dir / SUMMARY_NAME, record)
         if args.check and _assert_failed(summary, missing_state):
             return 1
+        if args.check:
+            _frames_dir = out_dir / FRAMES_DIR_NAME
+            try:
+                _has_pngs = any(_frames_dir.glob("*.png"))
+            except OSError:
+                _has_pngs = False
+            if _has_pngs and total >= 100:
+                _gate = assert_distinct_frame_hashes(_frames_dir, min_distinct=max(1, total // 2))
+                record["distinct_frame_hashes"] = int(_gate.distinct_hash_count)
+                if not _gate.passed:
+                    print(_gate.report)
+                    return 1
         return 0
     finally:
         if live_turn is not None:
