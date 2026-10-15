@@ -135,7 +135,7 @@ Status: COMPLETE (live probe exit 0; post-detach board moved; still exported).
 - Post-detach run ID and BoardDelta ratio: run `run_b28c36fe5f32c580`, `board_delta_ratio: 1.0` — a post-detach arrow key still moved the board (evidence: `s4_transcript.json` field `post_detach`).
 - Transcript path: `spikes/out/s4_transcript.json` (spike `s4_ttic_probe`, phase 1, sprint 2, task 7).
 - Still: `docs/img/s4-post-detach.png`, `size_bytes: 14061`, `status: exported` (evidence: `s4_transcript.json` field `still`; Sprint 2 share of the Visual Verification Goal).
-- `secret_scan.json` verdict: `spikes/out/secret_scan.json` was NOT present at Task 9 time (Task 8's live scan run is consumed by Task 9 per the sprint plan, but no verdict file existed on disk). No verdict counts are recorded here rather than invented. The Task 8 headless suite (`tests/spikes/test_secret_scan.py`) proves seeded literal/bearer/assignment leaks are detected and the `"<redacted>"` placeholder produces zero hits; both transcripts store the token only as `"<redacted>"`, and no token value appears in this document.
+- `secret_scan.json` verdict (Task 10 live run, 2026-10-15): `spikes/out/secret_scan.json` — `scanned: 218`, `hit_count: 0`, scanner exit 0. Fresh S4 session minted in-memory via `TakeTurn` + `start_ttic_listener` + `reveal_token()` (throwaway `tmp/live_secret_scan.py`, deleted after the run); token passed by env-var name only (`--literal-env FRESH_S4_TOKEN`, never argv/disk). Surfaces: `spikes/out/*`, `.taketurn/**`, plus `git ls-files` tracked files excluding the two scanner self-match sources (`spikes/secret_scan.py` regex-definition line, `tests/spikes/test_secret_scan.py` seeded leak vectors — first unexcluded run showed exactly those 9 pattern self-matches and zero `literal`-kind hits, proving the fresh token is absent from disk). Artifact verified masked: raw token string absent from the JSON. Command: `cd demos/2048game/taketurn-demo && poetry run python tmp/live_secret_scan.py` (which invokes `spikes.secret_scan.main` with one `--glob` per surface). Both transcripts store the token only as `"<redacted>"`, and no token value appears in this document.
 
 ## §5 Performance notes (Sprint 3 placeholder)
 
@@ -152,3 +152,18 @@ Status: PLACEHOLDER — filled in Sprint 3.
 - Header test: `tests/spikes/test_spike_headers.py` — 2 passed (seeded missing-header case + real-tree case).
  - Stills: `docs/img/s2-windows.png` 16891 bytes (≤300 KB); `docs/img/s2-x11.png` 15573 bytes (≤300 KB, fallback_frames fix fresh run run_ea00fbbf020916fd).
 - Strays removed (22 untracked throwaway probes, all self-declared throwaway): `taketurn-demo/tmp_probe.py`, `taketurn-demo/tmp_run_s2.py`, and 20 `scripts/ttx_*.py` helpers.
+
+## Sprint 2 hygiene (Task 10 — Leave-It-Green audit, 2026-10-15)
+
+### §4 Leave-It-Green audit
+
+- Default suite (NO `-m` flag, R3): `cd demos/2048game/taketurn-demo && poetry run pytest tests/ -q --tb=short` → `187 passed, 5 deselected`, exit 0.
+- Provenance tier: `poetry run pytest tests/ -m provenance -q --tb=short` → `22 passed, 170 deselected`, exit 0 (covers T1–T12 pins + isolation extension).
+- Ruff: `poetry run ruff check spikes tests` → `All checks passed!`, exit 0.
+- Secret scan: `spikes/out/secret_scan.json` — 218 files scanned, 0 hits, exit 0 (see §4 verdict line above).
+- Git-tracking audit transcript (audit only, NOT a pytest gate — `git ls-files demos/2048game/taketurn-demo/spikes/out/` returns empty; `git ls-files demos/2048game/taketurn-demo/` lists only source/test/docs, no `.venv-spike/` and no `spikes/out/` entries): nothing under `.venv-spike/` or `spikes/out/` is git-tracked — the whole evidence dir is ignored, so the new `spikes/out/secret_scan.json` lives on disk masked and untracked. Task 10 adds no tracked paths outside source/test/docs.
+
+### §6 Hygiene share of the M2 Definition-of-Done
+
+- Hygiene work is ≥10% of the 36 h sprint: Task 6 (2.5 h) + Task 10 (1.5 h) = 4.0 h / 36 h = 11.1%.
+- Task 10 hygiene evidence: `tests/spikes/test_spike_pins.py` (T1–T8 provenance pins), `tests/spikes/test_spike_isolation.py` dynamic-import extension (T9–T12), live masked `spikes/out/secret_scan.json` (0 hits), and this audit.

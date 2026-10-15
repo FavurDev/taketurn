@@ -5,6 +5,8 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
+import pytest
+
 GAME_SIDE_DIR = Path("spikes/game_side")
 
 
@@ -95,6 +97,65 @@ def test_real_game_side_tree_is_clean() -> None:
     result = _scan_directory(root)
     # Assert
     assert result == {}
+
+
+@pytest.mark.provenance
+def test_seeded_dynamic_import_module_is_violation(tmp_path: Path) -> None:
+    # Arrange
+    from spikes._common import find_dynamic_taketurn_imports
+
+    seeded = tmp_path / "seeded_game_side.py"
+    seeded.write_text('import importlib\nimportlib.import_module("taketurn")\n', encoding="utf-8")
+    text = seeded.read_text(encoding="utf-8")
+    # Act
+    violations = find_dynamic_taketurn_imports(text)
+    # Assert
+    assert len(violations) == 1
+
+
+@pytest.mark.provenance
+def test_seeded_dunder_import_is_violation(tmp_path: Path) -> None:
+    # Arrange
+    from spikes._common import find_dynamic_taketurn_imports
+
+    seeded = tmp_path / "seeded_game_side.py"
+    seeded.write_text('__import__("taketurn")\n', encoding="utf-8")
+    text = seeded.read_text(encoding="utf-8")
+    # Act
+    violations = find_dynamic_taketurn_imports(text)
+    # Assert
+    assert len(violations) == 1
+
+
+@pytest.mark.provenance
+def test_seeded_dynamic_import_unrelated_is_clean(tmp_path: Path) -> None:
+    # Arrange
+    from spikes._common import find_dynamic_taketurn_imports
+
+    seeded = tmp_path / "seeded_game_side.py"
+    seeded.write_text('import importlib\nimportlib.import_module("websockets")\n', encoding="utf-8")
+    text = seeded.read_text(encoding="utf-8")
+    # Act
+    violations = find_dynamic_taketurn_imports(text)
+    # Assert
+    assert violations == []
+
+
+@pytest.mark.provenance
+def test_real_game_side_tree_has_zero_dynamic_violations() -> None:
+    # Arrange
+    from spikes._common import find_dynamic_taketurn_imports
+
+    root = GAME_SIDE_DIR
+    base = Path(__file__).resolve().parents[3] / "spikes" / "game_side"
+    target = base if base.exists() else root
+    # Act
+    violations: list = []
+    if target.exists():
+        for path in sorted(target.rglob("*.py")):
+            violations.extend(find_dynamic_taketurn_imports(path.read_text(encoding="utf-8")))
+    # Assert
+    assert violations == []
 
 
 def test_scanner_ignores_text_mentions(tmp_path: Path) -> None:

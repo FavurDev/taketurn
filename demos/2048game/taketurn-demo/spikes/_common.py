@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import ast
 import json
 import os
 import re
@@ -97,6 +98,7 @@ def _bounded_stderr_read(stream: Any, timeout: float = 2.0) -> str:
                     return chunk
             except (OSError, ValueError):
                 pass
+    # Intentional swallow: fast-path probe must never raise; daemon-thread join below handles reads.
     except Exception:
         pass
     box: dict[str, str] = {}
@@ -388,6 +390,99 @@ def board_delta(
     changed_count = total - diff.histogram()[0]
     ratio = changed_count / total
     return BoardDelta(changed_pixels_ratio=ratio, changed=ratio > 0)
+
+
+def parse_requirements_pin(text: str, name: str) -> str:
+    """Return the pinned specifier token for a named requirement line.
+
+    Args:
+        text: Full requirements file text.
+        name: Requirement name to look up (e.g. "mcp").
+
+    Returns:
+        The full "name<operator><version>" token, the bare token when no
+        operator is present, or "MISSING" when no matching line exists.
+    """
+    for raw_line in text.splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#"):
+            continue
+        token = line.split("#", 1)[0].strip().split()[0] if line.split("#", 1)[0].strip() else ""
+        if not token:
+            continue
+        if token == name or token.startswith(
+            (name + "==", name + ">=", name + "<=", name + "~=", name + "!=", name + ">", name + "<")
+        ):
+            return token
+    return "MISSING"
+
+
+def load_json_evidence(path: str | Path) -> dict[str, Any]:
+    """Read a JSON evidence file and return the parsed mapping.
+
+    Args:
+        path: Path to the JSON evidence file.
+
+    Returns:
+        Parsed JSON mapping.
+
+    Raises:
+        AssertionError: If the file contains malformed JSON.
+    """
+    text = Path(path).read_text(encoding="utf-8")
+    try:
+        data = json.loads(text)
+    except json.JSONDecodeError as exc:
+        raise AssertionError(f"malformed JSON in {path}: {exc}") from exc
+    return data
+
+
+def find_dynamic_taketurn_imports(source_text: str) -> list[int]:
+    """Detect dynamic imports of taketurn in a source string via AST.
+
+    Matches importlib.import_module("taketurn") and __import__("taketurn")
+    where the first argument is the string literal "taketurn" (or a dotted
+    submodule beneath it). Aliased module objects and non-literal
+    arguments are known limitations (not flagged).
+
+    Args:
+        source_text: Python source text to scan.
+
+    Returns:
+        List of line numbers with dynamic taketurn imports (empty when clean).
+
+    Raises:
+        AssertionError: If the source has a syntax error.
+    """
+    try:
+        tree = ast.parse(source_text)
+    except SyntaxError as exc:
+        raise AssertionError(f"syntax error in scanned source: {exc}") from exc
+    violations: list[int] = []
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call):
+            continue
+        func = node.func
+        is_dynamic = False
+        if isinstance(func, ast.Attribute):
+            if (
+                func.attr == "import_module"
+                and isinstance(func.value, ast.Name)
+                and func.value.id == "importlib"
+            ):
+                is_dynamic = True
+        elif isinstance(func, ast.Name) and func.id == "__import__":
+            is_dynamic = True
+        if not is_dynamic or not node.args:
+            continue
+        first = node.args[0]
+        if (
+            isinstance(first, ast.Constant)
+            and isinstance(first.value, str)
+            and (first.value == "taketurn" or first.value.startswith("taketurn" + "."))
+        ):
+            violations.append(node.lineno)
+    return violations
 
 
 def write_evidence(path: str | Path, record: Mapping[str, Any]) -> Path:
