@@ -161,7 +161,8 @@ Status: PLACEHOLDER — filled in Sprint 3.
 - Provenance tier: `poetry run pytest tests/ -m provenance -q --tb=short` → `22 passed, 170 deselected`, exit 0 (covers T1–T12 pins + isolation extension).
 - Ruff: `poetry run ruff check spikes tests` → `All checks passed!`, exit 0.
 - Secret scan: `spikes/out/secret_scan.json` — 218 files scanned, 0 hits, exit 0 (see §4 verdict line above).
-- Git-tracking audit transcript (audit only, NOT a pytest gate — `git ls-files demos/2048game/taketurn-demo/spikes/out/` returns empty; `git ls-files demos/2048game/taketurn-demo/` lists only source/test/docs, no `.venv-spike/` and no `spikes/out/` entries): nothing under `.venv-spike/` or `spikes/out/` is git-tracked — the whole evidence dir is ignored, so the new `spikes/out/secret_scan.json` lives on disk masked and untracked. Task 10 adds no tracked paths outside source/test/docs.
+- Git-tracking audit transcript (audit only, NOT a pytest gate — `git ls-files demos/2048game/taketurn-demo/spikes/out/` returns `demos/2048game/taketurn-demo/spikes/out/secret_scan.json`; `git ls-files demos/2048game/taketurn-demo/` lists only source/test/docs plus that one file, no `.venv-spike/` and no other `spikes/out/` entries): only `spikes/out/secret_scan.json` is git-tracked (intentionally force-added in Sprint 2 Task 10 as the allowed-evidence exception); every other `spikes/out/` output is untracked by design via `.gitignore`. Task 10 adds no tracked paths outside source/test/docs plus that exception.
+- Evidence retention (Phase 1 Sprint 3 Task 8): stills of at most 300 KB under `docs/img/` are committed; full recordings, WebP outputs, `frames.jsonl`, `s6_metrics.csv` and `.taketurn/` are untracked and never committed; secret-scan verdicts in `spikes/out/secret_scan.json` are tracked as the single allowed-evidence exception.
 
 ### §6 Hygiene share of the M2 Definition-of-Done
 
