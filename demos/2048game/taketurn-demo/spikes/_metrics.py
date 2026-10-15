@@ -3,8 +3,9 @@
 
 Indexing convention (pinned): "sample 1" = samples[0]; "sample 2" =
 samples[1]; "sample 3" = samples[2] (warm-up boundary / first_ref);
-"sample N" = samples[-1]. RSS is sampled every 100 moves, so a per-sample
-slope is multiplied by 100 to express bytes per 100 moves.
+"sample N" = samples[-1]. RSS is sampled every 100 moves, so the
+per-sample OLS slope is already expressed in bytes per 100 moves and is
+reported directly without further scaling.
 """
 
 from __future__ import annotations
@@ -46,10 +47,12 @@ def classify_rss(samples: Sequence[int]) -> RssVerdict:
     """Classify a sampled RSS series as 'bounded' or 'growing'.
 
     Fit window is samples 3..N (zero-based indexes 2..n-1); the first two
-    warm-up samples are excluded. 'growing' iff the OLS slope scaled to bytes
-    per 100 moves exceeds GROWTH_THRESHOLD_BYTES_PER_100_MOVES AND the last
-    sample exceeds RATIO_THRESHOLD * samples[2]. Raises ValueError when fewer
-    than MIN_SAMPLES_FOR_FIT samples are supplied.
+    warm-up samples are excluded. RSS is sampled every 100 moves, so the
+    per-sample OLS slope is already in bytes per 100 moves and is compared
+    directly against GROWTH_THRESHOLD_BYTES_PER_100_MOVES. 'growing' iff the
+    slope exceeds GROWTH_THRESHOLD_BYTES_PER_100_MOVES AND the last sample
+    exceeds RATIO_THRESHOLD * samples[2]. Raises ValueError when fewer than
+    MIN_SAMPLES_FOR_FIT samples are supplied.
     """
     n = len(samples)
     if n < MIN_SAMPLES_FOR_FIT:
@@ -66,7 +69,7 @@ def classify_rss(samples: Sequence[int]) -> RssVerdict:
     numerator = sum((x - x_mean) * (y - y_mean) for x, y in zip(fit_indexes, fit_values))
     denominator = sum((x - x_mean) ** 2 for x in fit_indexes)
     slope_per_sample = numerator / denominator
-    slope_bytes_per_100_moves = slope_per_sample * 100
+    slope_bytes_per_100_moves = slope_per_sample
     first_ref = samples[WARMUP_SAMPLES]
     last = samples[n - 1]
     slope_exceeds = slope_bytes_per_100_moves > GROWTH_THRESHOLD_BYTES_PER_100_MOVES

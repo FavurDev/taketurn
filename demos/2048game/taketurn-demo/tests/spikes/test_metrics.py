@@ -17,6 +17,29 @@ def test_classify_rss_flat_series_is_bounded() -> None:
     assert abs(result.slope_bytes_per_100_moves) < 1_000_000
 
 
+def test_classify_rss_slope_is_bytes_per_100_moves_without_multiplier() -> None:
+    # Arrange
+    base = 50_000_000
+    per_sample_delta = 996
+    samples = [
+        base,
+        base,
+        base + per_sample_delta * 1,
+        base + per_sample_delta * 2,
+        base + per_sample_delta * 3,
+        base + per_sample_delta * 4,
+    ]
+    # Act
+    result = classify_rss(samples)
+    # Assert
+    assert result.slope_bytes_per_100_moves == pytest.approx(996, rel=1e-9)
+    assert result.verdict == "bounded"
+    assert result.slope_bytes_per_100_moves < 1_000
+    assert result.first_ref == samples[2]
+    assert result.last == samples[-1]
+    assert result.sample_count == len(samples)
+
+
 def test_classify_rss_linear_growth_is_growing() -> None:
     # Arrange
     base = 10_000_000
