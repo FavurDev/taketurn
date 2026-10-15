@@ -14,6 +14,22 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from urllib.parse import urlsplit
 
+# IMPLEMENTATION DECISION: sys.path bootstrap so the bridge works when launched
+# as a bare script file (probe argv=[bridge_script]). Rationale: as a script,
+# sys.path[0] is game_side/, so `spikes.*` and `src.game.*` are unimportable
+# and the child dies before registering (TT-137 with no visible cause).
+# Alternatives: launch via `-m` (rejected — probe argv shape is test-pinned
+# by usage, and script-mode robustness is strictly safer).
+try:
+    _HERE = os.path.abspath(__file__)
+    _DEMO_DIR = os.path.dirname(os.path.dirname(os.path.dirname(_HERE)))
+    _GAME_DIR = os.path.dirname(_DEMO_DIR)  # demos/2048game/ (holds src/)
+    for _p in (_DEMO_DIR, _GAME_DIR):
+        if _p not in sys.path:
+            sys.path.insert(0, _p)
+except Exception:  # noqa: BLE001, S110
+    pass
+
 from spikes.game_side._mtq import DRAIN_MAX_ITEMS, MainThreadQueue
 
 try:
@@ -61,6 +77,7 @@ class _FallbackApp:
 
 App = _App if _App is not None else _FallbackApp  # type: ignore[assignment]
 
+logging.basicConfig(stream=sys.stderr, level=logging.DEBUG, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 logger = logging.getLogger("s4_ttic_bridge")
 
 SPIKE_HEADER: str = "# SPIKE — Phase 1, throwaway; remove in Phase 9 cleanup"
@@ -277,8 +294,8 @@ class TticBridge:
         asyncio.set_event_loop(self._loop)
         try:
             self._loop.run_until_complete(self._serve())
-        except Exception as exc:  # noqa: BLE001
-            logger.info("bridge stopped: %s", type(exc).__name__)
+        except Exception as exc:
+            logger.exception("bridge stopped: %s", type(exc).__name__)
         finally:
             try:
                 self._loop.close()
@@ -310,8 +327,8 @@ class TticBridge:
                     if not isinstance(parsed, dict):
                         continue
                     await self._dispatch(ws, parsed)
-        except Exception as exc:  # noqa: BLE001
-            logger.info("connect failed: %s", type(exc).__name__)
+        except Exception as exc:
+            logger.exception("connect failed: %s", type(exc).__name__)
 
     async def _dispatch(self, ws: object, frame: Mapping[str, object]) -> None:
         """Route one incoming frame to tools/list, tools/call, or an error."""
