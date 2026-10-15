@@ -3,20 +3,20 @@
     "attempts": [
       [
         90,
-        42640
+        38682
       ]
     ],
-    "bytes": 42640,
+    "bytes": 38682,
     "frame_count": 1000,
     "path": "spikes\\out\\s6-windows.webp",
     "quality_used": 90,
     "within_cap": true
   },
   "chunk_run_ids": [
-    "run_fe2bfaa38b32cf28",
-    "run_8cb730b41321b896",
-    "run_9fe29fdfba0e462f",
-    "run_7a5d49a31a33eeca"
+    "run_f0c47b38e1045232",
+    "run_00a451875779cd58",
+    "run_26aca208c5e6e205",
+    "run_4d2ec20f689b598f"
   ],
   "frame_count": 1000,
   "frames_missing": 0,
@@ -31,23 +31,24 @@
   "move_count": 1000,
   "restarts": 0,
   "rss_samples": [
-    42823680,
-    42762240,
-    43016192,
-    43016192,
-    43032576,
-    43208704,
-    43208704,
-    43491328,
-    43491328,
-    43675648
+    42745856,
+    42688512,
+    42950656,
+    42950656,
+    42950656,
+    43118592,
+    43118592,
+    43393024,
+    43393024,
+    43393024
   ],
   "rss_verdict": {
-    "first_ref": 43016192,
-    "last": 43675648,
+    "first_ref": 42950656,
+    "last": 43393024,
     "sample_count": 10,
-    "slope_bytes_per_100_moves": 9962057.142857144,
+    "slope_bytes_per_100_moves": 78994.28571428571,
     "verdict": "bounded"
   },
-  "window_observe_observation_id": ""
+  "webp_frame_count": 4,
+  "window_observe_observation_id": "obs_000003"
 }

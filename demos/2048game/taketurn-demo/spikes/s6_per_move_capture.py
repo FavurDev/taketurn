@@ -270,6 +270,7 @@ class CaptureSummary:
     missing_frame_indices: list[int] = field(default_factory=list)
     rss_samples: list[int] = field(default_factory=list)
     window_observe_observation_id: str = ""
+    webp_frame_count: int = 0
 
     def to_record(self) -> dict[str, Any]:
         """Return a JSON-serialisable mapping with paths as strings.
@@ -277,8 +278,8 @@ class CaptureSummary:
         Returns:
             Mapping with move_count, chunk run ids, restarts, frame counts,
             paths, plain-dict rss_verdict/label_verdict (None when absent),
-            plus frames_missing, missing_frame_indices, rss_samples, and
-            window_observe_observation_id.
+            plus frames_missing, missing_frame_indices, rss_samples,
+            window_observe_observation_id, and webp_frame_count.
         """
         if self.rss_verdict is not None:
             rss_record: dict[str, Any] | None = {
@@ -313,6 +314,7 @@ class CaptureSummary:
             "missing_frame_indices": list(self.missing_frame_indices),
             "rss_samples": list(self.rss_samples),
             "window_observe_observation_id": str(self.window_observe_observation_id),
+            "webp_frame_count": int(self.webp_frame_count),
         }
 
 
@@ -786,6 +788,40 @@ def _report_to_record(report: Any) -> dict[str, Any]:
     }
 
 
+def webp_frame_count(webp_path: str | Path | None) -> int:
+    """Return PIL n_frames for a WebP file, or 0 on any failure.
+
+    Args:
+        webp_path: Path to the assembled .webp file.
+
+    Returns:
+        Frame count reported by PIL, or 0 when missing/corrupt.
+    """
+    if not webp_path:
+        return 0
+    try:
+        path = Path(webp_path)
+    except (OSError, TypeError, ValueError):
+        return 0
+    if not path.exists():
+        return 0
+    try:
+        with Image.open(str(path)) as img:
+            n_frames = getattr(img, "n_frames", 0)
+            if isinstance(n_frames, bool) or not isinstance(n_frames, int):
+                return 0
+            return int(n_frames)
+    except Exception:  # noqa: BLE001 - any PIL failure degrades to 0
+        return 0
+
+
+def _webp_count_for_record(report: Any) -> int:
+    """Return PIL frame count for an assembly report, or 0 when no file."""
+    if report is None:
+        return 0
+    return webp_frame_count(getattr(report, "path", None))
+
+
 def _assemble_webp(out_dir: Path, summary: CaptureSummary) -> tuple[Any, dict[str, Any]]:
     """Build the animated WebP from real persisted frames only.
 
@@ -849,6 +885,7 @@ def main(argv: list[str] | None = None, turn: Any = None) -> int:
     parser.add_argument("--out-dir", default="spikes/out")
     parser.add_argument("--assert", dest="check", action="store_true")
     parser.add_argument("--webp", action="store_true")
+    parser.add_argument("--window-observe-observation-id", dest="window_observe_observation_id", type=str, default="")
     args = parser.parse_args(argv if argv is not None else sys.argv[1:])
     out_dir = Path(args.out_dir)
     total = int(args.moves)
@@ -872,7 +909,8 @@ def main(argv: list[str] | None = None, turn: Any = None) -> int:
             record["assembly_report"] = None
             record["frames_missing"] = 0
             record["missing_frame_indices"] = []
-        record["window_observe_observation_id"] = ""
+        record["window_observe_observation_id"] = str(args.window_observe_observation_id or "")
+        record["webp_frame_count"] = _webp_count_for_record(report if args.webp else None)
         write_evidence(out_dir / SUMMARY_NAME, record)
         if args.check and _assert_failed(summary, missing_state):
             return 1
@@ -926,7 +964,8 @@ def main(argv: list[str] | None = None, turn: Any = None) -> int:
             record["assembly_report"] = None
             record["frames_missing"] = 0
             record["missing_frame_indices"] = []
-        record["window_observe_observation_id"] = ""
+        record["window_observe_observation_id"] = str(args.window_observe_observation_id or "")
+        record["webp_frame_count"] = _webp_count_for_record(report if args.webp else None)
         write_evidence(out_dir / SUMMARY_NAME, record)
         if args.check and _assert_failed(summary, missing_state):
             return 1

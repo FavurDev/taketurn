@@ -1131,3 +1131,190 @@ def test_default_capturer_without_observe_returns_none(tmp_path: Path) -> None:
     result = run._capture_move_frame("move-00001")
     # Assert
     assert result is None
+
+
+# --- Sprint 3 Task 6 round-2 repair red-phase tests (appended) ---
+
+
+def _make_animated_webp(path: Path, n_frames: int = 3):
+    """Build a deterministic synthetic animated WebP fixture."""
+    from PIL import Image
+
+    colors = [(255, 0, 0), (0, 255, 0), (0, 0, 255)][:n_frames]
+    frames = [Image.new("RGB", (32, 32), c) for c in colors]
+    frames[0].save(str(path), format="WEBP", save_all=True, append_images=frames[1:], duration=100, loop=0)
+    return path
+
+
+def test_observation_id_from_arg_persisted_to_json(tmp_path: Path) -> None:
+    # Arrange
+    import json
+
+    stub = _stub_facade(moves=2)
+    argv = ["--moves", "2", "--out-dir", str(tmp_path), "--window-observe-observation-id", "test_obs_id_123"]
+    # Act
+    code = s6.main(argv, turn=stub)
+    # Assert
+    assert code == 0
+    rec = json.loads((tmp_path / "s6_windows.json").read_text(encoding="utf-8"))
+    assert rec["window_observe_observation_id"] == "test_obs_id_123"
+
+
+def test_observation_id_defaults_empty_when_omitted(tmp_path: Path) -> None:
+    # Arrange
+    import json
+
+    stub = _stub_facade(moves=2)
+    argv = ["--moves", "2", "--out-dir", str(tmp_path)]
+    # Act
+    code = s6.main(argv, turn=stub)
+    # Assert
+    assert code == 0
+    rec = json.loads((tmp_path / "s6_windows.json").read_text(encoding="utf-8"))
+    assert rec["window_observe_observation_id"] == ""
+
+
+def test_no_hardcoded_empty_observation_id_remains() -> None:
+    # Arrange
+    path = Path(s6.__file__).parent / "s6_per_move_capture.py"
+    # Act
+    text = path.read_text(encoding="utf-8")
+    # Assert
+    assert text.count('window_observe_observation_id"] = ""') == 0
+
+
+def test_observation_id_persisted_in_live_launch_branch(tmp_path: Path, monkeypatch) -> None:
+    # Arrange
+    import json
+    import sys as _sys
+    import types as _t2
+
+    seen: dict = {}
+
+    class _FakeGame:
+        def __init__(self, **kw) -> None:
+            seen.update(kw)
+            self._pid = 4242
+
+        def start(self) -> None:
+            return None
+
+        @property
+        def pid(self):
+            return self._pid
+
+        def stop(self) -> None:
+            return None
+
+    monkeypatch.setattr(s6, "GameProcess", _FakeGame)
+    monkeypatch.setattr(s6, "_resolve_interpreter", lambda demo_root: Path("/fake/python"))
+    monkeypatch.setattr(s6, "build_interpreter_popen", lambda interp: "FAKE-POPEN")
+    monkeypatch.setattr(s6, "_window_ready_probe", lambda demo_root: lambda t: True)
+    monkeypatch.setattr(s6, "attach_by_title", lambda turn, title: "sess-1")
+    _fake_mod = _t2.SimpleNamespace(TakeTurn=lambda storage_root: _stub_facade(moves=2))
+    monkeypatch.setitem(_sys.modules, "taketurn", _fake_mod)
+    argv = ["--moves", "2", "--out-dir", str(tmp_path), "--window-observe-observation-id", "test_obs_id_456"]
+    # Act
+    code = s6.main(argv, turn=None)
+    # Assert
+    assert code == 0
+    rec = json.loads((tmp_path / "s6_windows.json").read_text(encoding="utf-8"))
+    assert rec["window_observe_observation_id"] == "test_obs_id_456"
+
+
+def test_webp_frame_count_matches_pil_n_frames(tmp_path: Path, monkeypatch) -> None:
+    # Arrange
+    import json
+
+    from PIL import Image
+
+    stub = _stub_facade(moves=2)
+    fixture = _make_animated_webp(tmp_path / "fixture.webp", 3)
+    expected = Image.open(str(fixture)).n_frames
+
+    class _Asm:
+        def assemble(self, frames, out, **kw):
+            from spikes.webp_assembler import AssemblyReport
+
+            return AssemblyReport(path=str(fixture), frame_count=1, quality_used=90,
+                                  bytes=100, within_cap=True, attempts=((90, 100),))
+
+    monkeypatch.setattr(s6, "WebpAssembler", lambda: _Asm())
+    monkeypatch.setattr(s6, "Image", Image)
+    argv = ["--moves", "2", "--webp", "--out-dir", str(tmp_path)]
+    # Act
+    code = s6.main(argv, turn=stub)
+    # Assert
+    assert code == 0
+    rec = json.loads((tmp_path / "s6_windows.json").read_text(encoding="utf-8"))
+    assert rec["webp_frame_count"] == expected
+    assert rec["webp_frame_count"] > 1
+
+
+def test_webp_frame_count_zero_when_no_webp(tmp_path: Path) -> None:
+    # Arrange
+    import json
+
+    stub = _stub_facade(moves=2)
+    argv = ["--moves", "2", "--out-dir", str(tmp_path)]
+    # Act
+    code = s6.main(argv, turn=stub)
+    # Assert
+    assert code == 0
+    rec = json.loads((tmp_path / "s6_windows.json").read_text(encoding="utf-8"))
+    assert rec.get("webp_frame_count", 0) == 0
+
+
+def test_webp_frame_count_zero_when_assembly_fails(tmp_path: Path, monkeypatch) -> None:
+    # Arrange
+    import json
+
+    from PIL import Image
+
+    stub = _stub_facade(moves=2)
+
+    class _FailAsm:
+        def assemble(self, frames, out, **kw):
+            return None
+
+    monkeypatch.setattr(s6, "WebpAssembler", lambda: _FailAsm())
+    monkeypatch.setattr(s6, "Image", Image)
+    argv = ["--moves", "2", "--webp", "--out-dir", str(tmp_path)]
+    # Act
+    code = s6.main(argv, turn=stub)
+    # Assert
+    assert code == 0
+    rec = json.loads((tmp_path / "s6_windows.json").read_text(encoding="utf-8"))
+    assert rec.get("webp_frame_count", 0) == 0
+
+
+def test_webp_frame_count_helper_missing_file_returns_zero(tmp_path: Path) -> None:
+    # Arrange
+    missing = tmp_path / "does_not_exist.webp"
+    # Act
+    result = s6.webp_frame_count(str(missing))
+    # Assert
+    assert result == 0
+
+
+def test_webp_frame_count_helper_corrupt_file_returns_zero(tmp_path: Path) -> None:
+    # Arrange
+    corrupt = tmp_path / "corrupt.webp"
+    corrupt.write_bytes(b"not a webp")
+    # Act
+    result = s6.webp_frame_count(str(corrupt))
+    # Assert
+    assert result == 0
+
+
+def test_to_record_emits_webp_frame_count_key() -> None:
+    # Arrange
+    default = s6.CaptureSummary(move_count=2)
+    explicit = s6.CaptureSummary(move_count=2, webp_frame_count=3)
+    # Act
+    d_default = default.to_record()
+    d_set = explicit.to_record()
+    # Assert
+    assert d_default["webp_frame_count"] == 0
+    assert d_set["webp_frame_count"] == 3
+    assert isinstance(d_set["webp_frame_count"], int)
