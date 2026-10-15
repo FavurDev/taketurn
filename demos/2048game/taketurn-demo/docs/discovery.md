@@ -109,6 +109,7 @@ Status: COMPLETE (round 8, 2026-10-14). The round-6/round-7 deferral is resolved
 - TakeTurn version: 0.0.1
 - Evidence: `spikes/out/s2_x11.json` (`assert_result: "pass"`, platform `linux`) — direct harness output of the `--platform linux --evidence-name s2_x11.json` run above (run `run_ea00fbbf020916fd`, `board_changed: true`).
 - Visual still: `docs/img/s2-x11.png` (15573 bytes, ≤300 KB), analyze_image-verified: 5x5 grid with numbered tiles (4, 2, 8) in a post-move state plus HUD/score band (SCORE 16, BEST 16), exported by the harness from the fresh run's own after capture.
+- AC-3 verdict (Sprint 3, 2026-10-15): run `run_ea00fbbf020916fd` NOT verifiable via `turn.runs` on this host — `turn.runs.list()` returns 3 packages (`run_7e324403cac6c727`, `run_f707b11d74a84aab`, `run_ae4dfaf40d297f50`), `HAS_TARGET=False`, and `turn.runs.load("run_ea00fbbf020916fd")` raises `[TT-144] manifest_missing` (host copy holds only `frames/` + `observations/`, no manifest; container store not synced; `docker ps` empty, no tt-x11 image present so the live-rerun fallback is BLOCKED in this environment) — AC-3 stays NOT MET pending a tt-x11 rerun of `poetry run python -m spikes.s2_blackbox_attach --platform linux --assert`; retained evidence unchanged (`spikes/out/s2_x11.json` assert pass, `fallback_frames: true`, still `docs/img/s2-x11.png` 15573 B ≤300 KB, analyze_image real board); TD-001 fix 821124d / TD-002 fix 8a6eae0, pins re-run green (73 passed, exit 0).
 
 ## §3 Spike 3 MCP — loopback hello-world (Sprint 2, COMPLETE)
 
