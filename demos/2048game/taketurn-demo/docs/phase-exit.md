@@ -14,8 +14,8 @@
 | AC-4 | MCP hello-world call, revision 2026-07-28 | `spikes/out/s3_transcript.json` | n/a (transcript) | n/a | MET | revision exactly 2026-07-28, no fallback; see discovery.md §3 |
 | AC-5 | TTIC bridge round-trip, 2 s timeout, clean detach | `spikes/out/s4_transcript.json` | `run_b28c36fe5f32c580` | `docs/img/s4-post-detach.png` (16064 B) | MET | whoami main-thread true, stall -32001 in 1999.8 ms, post-detach board moved ratio 1.0; see discovery.md §4 |
 | AC-6 | Recording settings locked, both platforms | `spikes/out/s5_windows.json`, `spikes/out/s5_x11.json` | `run_7d6992266cb9dc32`, `run_da0ed9111ebd0f9e` | `docs/img/s5-windows.png` (30179 B), `docs/img/s5-x11.png` (16740 B) | MET | 50 keys / 51 frames per platform, SP-E12 frames fallback both; see discovery.md §5 |
-| AC-7 | 1,000-move per-move run, labels monotonic, memory bounded | `spikes/out/s6_windows.json` | `run_5fae56c1c67c76f0`, `run_1f651350bf0f3e16`, `run_53389a03e3e1e38d`, `run_3f2eb03c04f46e71` | none (see notes) | MET WITH LIMITATIONS | 1000/1000 moves, labels valid, RSS bounded slope 0.0 over 10 samples; no s6 still committed; see notes |
-| AC-8 | WebP assembly, 1000 frames, within 15 MiB | `spikes/out/s6_windows.json` assembly_report | same 4 chunk run IDs | n/a | MET WITH LIMITATIONS | q90, 1062 bytes, within_cap true; frames are blank placeholders (facade persists no PNGs); see notes |
+| AC-7 | 1,000-move per-move run, labels monotonic, memory bounded | `spikes/out/s6_windows.json` (commit d04bc7d) | `run_14fb3047a9c74c5b`, `run_71538c74ee35a90d`, `run_1a74a464dfb22605`, `run_b3832ee477787a9c`, `run_8450e1c42c1218e5`, `run_4996cf43642ce133`, `run_5a85eaa33c126b1f`, `run_4aa3d32c33773b51`, `run_9da27abf95f825df`, `run_babd5027be5b412c` | `docs/img/s6-windows.png` (real board frame) | MET | 1000/1000 moves, frame_count 1000, frames_missing 0, labels valid, RSS bounded slope 114834.28571428571 bytes per 100 moves over 10 samples, obs `obs_d6739a1e4a730d779cd8468f7866baea`, MAC-1 composite frames 0/250/500/750/999 score 0→20912 |
+| AC-8 | WebP assembly, 1000 frames, within 15 MiB | `spikes/out/s6_windows.json` assembly_report (commit d04bc7d) | same 10 chunk run IDs | n/a | MET | q90, 7182960 bytes, frame_count 1000, webp_frame_count 1000, within_cap true (15 MiB cap); decodes to 1000 frames |
 | AC-9 | Game suite green, no src/game diff | `git diff --stat -- demos/2048game/src/game/ src/taketurn/` (empty, 2026-10-15) | n/a | n/a | MET WITH LIMITATIONS | Frozen-path diff empty; game suite not re-run in Sprint 3, re-run owned by sprint review |
 | AC-10 | No secrets in outputs | `spikes/out/secret_scan.json` | n/a | n/a | MET | Task 10 rework masked scan: 469 files, 0 hits, exit 0 (proof run 471 files, 9 hits confined to scanner self-match sources `spikes/secret_scan.py:115` + `tests/spikes/test_secret_scan.py`, all masked previews); header/isolation gates 10 passed; full suite 291 passed + 1 skipped; `docs/img/s6-windows.png` (80226 B) real board frame |
 
@@ -36,22 +36,23 @@ Blocker text: `turn.runs` cannot load frames-only packages (TT-144, manifest_mis
 
 Summary of `spikes/out/s6_windows.json` (discovery.md §6 still carries its Sprint 3 placeholder; the locked values below are the record):
 
-- Chunk size: 250 moves per chunk, 4 chunks for 1000 moves
+- Chunk size: 100 moves per chunk, 10 chunks for 1000 moves (commit d04bc7d)
 - RSS cadence: every 100 moves, 10 samples
 - Per-move policy: one labelled screenshot per move, labels `move-00001` … `move-01000`, strictly increasing, no gaps
-- WebP: quality_used 90, 1062 bytes, within_cap true, 1000 frames
-- RSS verdict: bounded, slope_bytes_per_100_moves 0.0, first_ref 3571712, last 3571712
+- WebP: quality_used 90, 7182960 bytes, within_cap true, frame_count 1000, webp_frame_count 1000
+- RSS verdict: bounded, slope_bytes_per_100_moves 114834.28571428571, first_ref 42655744, last 43565056
 - Label verdict: valid true
-- Run IDs: `run_5fae56c1c67c76f0`, `run_1f651350bf0f3e16`, `run_53389a03e3e1e38d`, `run_3f2eb03c04f46e71` (per `s6_windows.json` `chunk_run_ids`)
-- Wall time: 126 s, restarts 0
+- Run IDs: `run_14fb3047a9c74c5b`, `run_71538c74ee35a90d`, `run_1a74a464dfb22605`, `run_b3832ee477787a9c`, `run_8450e1c42c1218e5`, `run_4996cf43642ce133`, `run_5a85eaa33c126b1f`, `run_4aa3d32c33773b51`, `run_9da27abf95f825df`, `run_babd5027be5b412c` (per `s6_windows.json` `chunk_run_ids`)
+- Frames: frame_count 1000, frames_missing 0, obs `obs_d6739a1e4a730d779cd8468f7866baea`
+- Wall time: per run record, restarts 0
 - Assembler constants: ladder (90, 85, 80, 75), duration_ms 40, method 4, loop 0, max_bytes 15728640
 - Recorder constants: quality 80, max_dim 1280, fps 10, max_frames 1000, chunk_frames 250, max_package_bytes 10485760
 
 Honest limitations on the S6 record (`spikes/out/s6_findings.md`):
 
-- The WebP is structurally valid and within cap but visually blank: facade screenshot ops return `artifact_refs` but no PNG files are persisted under any run `observations/` directory, so the assembler fell back to blank placeholder frames. Facade/storage behavior in frozen `src/taketurn`, out of scope.
-- No mid-run `window_observe` capture exists: the execution environment grants no observation affordance, so no observation_id is recorded and none is fabricated.
-- `docs/img/s6-windows.png` was not committed; no s6 still exists.
+- The S6 WebP (commit d04bc7d) decodes to 1000 frames at 7182960 B q90 within cap; MAC-1 composite of frames 0/250/500/750/999 shows score 0→20912 (real board progression).
+- Live observation recorded: `window_observe_observation_id` `obs_d6739a1e4a730d779cd8468f7866baea`; frames_missing 0.
+- `docs/img/s6-windows.png` is the committed real board frame for this run.
 
 ## Sprint 3 evidence index
 
@@ -64,14 +65,14 @@ Honest limitations on the S6 record (`spikes/out/s6_findings.md`):
 | T7 AC-3 reconcile | 59fc526 | `run_ea00fbbf020916fd` (retained, host-unverifiable) | `spikes/out/s2_x11.json`, `docs/img/s2-x11.png`, discovery.md §2 verdict line |
 | T8 discovery §6 fix | dd1f7b1 | n/a (docs) | discovery.md §6 retention paragraph |
 | T5 Spike 5 live runs | 43a2fa8 | `run_7d6992266cb9dc32` (Windows), `run_da0ed9111ebd0f9e` (tt-x11) | `spikes/out/s5_windows.json`, `spikes/out/s5_x11.json`, `docs/img/s5-windows.png`, `docs/img/s5-x11.png`, discovery.md §5 |
-| T6 Spike 6 live 1000-move run | bfdb112 | `run_5fae56c1c67c76f0`, `run_1f651350bf0f3e16`, `run_53389a03e3e1e38d`, `run_3f2eb03c04f46e71` | `spikes/out/s6_windows.json`, `spikes/out/s6_metrics.csv`, `spikes/out/frames.jsonl`, `spikes/out/s6-windows.webp`, `spikes/out/s6_findings.md` |
+| T6 Spike 6 live 1000-move run | d04bc7d | `run_14fb3047a9c74c5b`, `run_71538c74ee35a90d`, `run_1a74a464dfb22605`, `run_b3832ee477787a9c`, `run_8450e1c42c1218e5`, `run_4996cf43642ce133`, `run_5a85eaa33c126b1f`, `run_4aa3d32c33773b51`, `run_9da27abf95f825df`, `run_babd5027be5b412c` | `spikes/out/s6_windows.json`, `spikes/out/s6_metrics.csv`, `spikes/out/frames.jsonl`, `spikes/out/s6-windows.webp`, `spikes/out/s6_findings.md` |
 | T9 phase exit (this record) | this commit | n/a (docs) | `docs/phase-exit.md`, `docs/findings.md` finalization |
 
 ## Open items handed to Phase 2
 
 1. TT-144: `turn.runs` cannot load frames-only packages (manifest_missing). Owner: TakeTurn runtime track.
 2. Container-host store sync: tt-x11 run packages do not resolve on the host store. Owner: harness hygiene.
-3. S6 still: `docs/img/s6-windows.png` not committed; regenerate from a run whose frames persist, or record the WebP-blank root cause fix. Owner: Phase 2 capture work.
-4. Facade screenshot persistence: `artifact_refs` resolve to no PNG files under run `observations/` directories. Owner: TakeTurn runtime track.
+3. S6 still: `docs/img/s6-windows.png` committed as the real board frame for the d04bc7d run. Owner: closed.
+4. Facade screenshot persistence: d04bc7d run persists 1000 frames (frames_missing 0); no open persistence gap on this run. Owner: closed.
 5. AC-10 final scan owned by Task 10; this record leaves the AC-10 cell pending.
 6. Game suite re-run owned by the sprint review (AC-9 limitation above).
