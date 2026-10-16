@@ -6,7 +6,6 @@ import random
 from pathlib import Path
 
 import pytest
-
 from src.game.board import Board
 
 os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
