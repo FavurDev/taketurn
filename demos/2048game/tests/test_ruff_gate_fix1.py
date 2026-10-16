@@ -48,3 +48,37 @@ def test_forbidden_files_unchanged_shape():
     text = (GAME_ROOT.parent.parent / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
     # Assert: lint step still runs bare whole-tree check.
     assert "ruff check ." in text
+
+
+def test_ruff_e402_check_tests_tree_exits_zero():
+    # Arrange: tests tree target resolved test-file-relative (CWD-independent).
+    tests_target = GAME_ROOT / "tests"
+    # Act: run the E402 check over the real tests tree.
+    result = subprocess.run(
+        [sys.executable, "-m", "ruff", "check", "--select", "E402", str(tests_target)],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=120,
+    )
+    # Assert: exit 0 with no E402 finding.
+    assert result.returncode == 0, f"ruff check failed:\n{result.stdout}\n{result.stderr}"
+    assert "E402" not in result.stdout, f"E402 finding:\n{result.stdout}\n{result.stderr}"
+    assert "Found" not in result.stdout, f"findings reported:\n{result.stdout}\n{result.stderr}"
+
+
+def test_ruff_e402_seeded_violation_is_caught(tmp_path):
+    # Arrange: seed a violating file under tmp_path only.
+    seeded_path = tmp_path / "seeded_e402.py"
+    seeded_path.write_text("x = 1\nimport os\n", encoding="utf-8")
+    # Act: run the same E402 check on the seeded file.
+    result = subprocess.run(
+        [sys.executable, "-m", "ruff", "check", "--select", "E402", str(seeded_path)],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=120,
+    )
+    # Assert: non-zero exit with E402 reported.
+    assert result.returncode != 0, f"seeded violation not caught:\n{result.stdout}\n{result.stderr}"
+    assert "E402" in (result.stdout + result.stderr), f"E402 missing:\n{result.stdout}\n{result.stderr}"
