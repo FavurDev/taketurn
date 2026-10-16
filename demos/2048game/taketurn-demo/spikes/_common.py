@@ -422,7 +422,15 @@ def parse_requirements_pin(text: str, name: str) -> str:
         if not token:
             continue
         if token == name or token.startswith(
-            (name + "==", name + ">=", name + "<=", name + "~=", name + "!=", name + ">", name + "<")
+            (
+                name + "==",
+                name + ">=",
+                name + "<=",
+                name + "~=",
+                name + "!=",
+                name + ">",
+                name + "<",
+            )
         ):
             return token
     return "MISSING"

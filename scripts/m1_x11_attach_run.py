@@ -1,5 +1,6 @@
 # Phase 1 Sprint 4 one-shot X11 driver; not a product utility (throwaway-helper header).
 """M1 X11 attach one-shot driver (host-side, stdlib only)."""
+
 from __future__ import annotations
 
 import datetime
@@ -41,7 +42,9 @@ def build_exec_script() -> str:
         "/lsiopy/bin/python -V",
         "test -f spikes/s2_blackbox_attach.py || { echo NO_HARNESS; exit 3; }",
         "set +e",
-        "timeout 220 /lsiopy/bin/python " + HARNESS + " >/tmp/s2_x11_stdout.log 2>/tmp/s2_x11_stderr.log",
+        "timeout 220 /lsiopy/bin/python "
+        + HARNESS
+        + " >/tmp/s2_x11_stdout.log 2>/tmp/s2_x11_stderr.log",
         "EC=$?",
         "set -u",
         "echo EXIT=$EC",
@@ -59,9 +62,24 @@ def build_plan(container=CONTAINER, run_id="<RUN_ID>"):
     copy_in += [["docker", "cp", sub, f"{container}:/workspace/{sub}"] for sub in COPY_IN_SUBTREES]
     return copy_in + [
         ["docker", "exec", container, "sh", "-c", script],
-        ["docker", "cp", f"{container}:/workspace/demos/2048game/taketurn-demo/.taketurn/runs/{run_id}", f"demos/2048game/taketurn-demo/.taketurn/runs/{run_id}"],
-        ["docker", "cp", f"{container}:/workspace/demos/2048game/taketurn-demo/spikes/out/s2_x11.json", "demos/2048game/taketurn-demo/spikes/out/s2_x11.json"],
-        ["docker", "cp", f"{container}:/workspace/demos/2048game/taketurn-demo/docs/img/s2-x11.png", "demos/2048game/taketurn-demo/docs/img/s2-x11.png"],
+        [
+            "docker",
+            "cp",
+            f"{container}:/workspace/demos/2048game/taketurn-demo/.taketurn/runs/{run_id}",
+            f"demos/2048game/taketurn-demo/.taketurn/runs/{run_id}",
+        ],
+        [
+            "docker",
+            "cp",
+            f"{container}:/workspace/demos/2048game/taketurn-demo/spikes/out/s2_x11.json",
+            "demos/2048game/taketurn-demo/spikes/out/s2_x11.json",
+        ],
+        [
+            "docker",
+            "cp",
+            f"{container}:/workspace/demos/2048game/taketurn-demo/docs/img/s2-x11.png",
+            "demos/2048game/taketurn-demo/docs/img/s2-x11.png",
+        ],
         ["docker", "inspect", "--format", "{{.Image}}", container],
         ["docker", "image", "inspect", "--format", "{{json .RepoDigests}}", container],
     ]
@@ -74,7 +92,7 @@ def parse_run_id(text):
 
 def main(runner=None):
     run = runner or subprocess.run
-    start = datetime.datetime.now(datetime.timezone.utc).isoformat()
+    start = datetime.datetime.now(datetime.UTC).isoformat()
     plan = build_plan()
     exec_idx = next(i for i, a in enumerate(plan) if len(a) > 1 and a[1] == "exec")
     # copy-in (scoped subtrees only; never the whole demos/2048game tree)
@@ -88,17 +106,26 @@ def main(runner=None):
     if rc == 0 and run_id:
         _full = build_plan(run_id=run_id)
         _ex = next(i for i, a in enumerate(_full) if len(a) > 1 and a[1] == "exec")
-        for argv in _full[_ex + 1:_ex + 4]:
+        for argv in _full[_ex + 1 : _ex + 4]:
             r = run(argv, capture_output=True, text=True, timeout=120)
             copied.append({"argv": argv, "rc": r.returncode})
     insp = run(plan[exec_idx + 4], capture_output=True, text=True, timeout=30)
     dig = run(plan[exec_idx + 5], capture_output=True, text=True, timeout=30)
-    summary = {"container": CONTAINER, "exec_argv": exec_argv, "exec_exit": rc,
-               "run_id": run_id, "image": (insp.stdout or "").strip(),
-               "digests": (dig.stdout or "").strip(), "copied": copied,
-               "start": start, "end": datetime.datetime.now(datetime.timezone.utc).isoformat()}
+    summary = {
+        "container": CONTAINER,
+        "exec_argv": exec_argv,
+        "exec_exit": rc,
+        "run_id": run_id,
+        "image": (insp.stdout or "").strip(),
+        "digests": (dig.stdout or "").strip(),
+        "copied": copied,
+        "start": start,
+        "end": datetime.datetime.now(datetime.UTC).isoformat(),
+    }
     Path("tmp").mkdir(exist_ok=True)
-    Path("tmp/m1_x11_driver_summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
+    Path("tmp/m1_x11_driver_summary.json").write_text(
+        json.dumps(summary, indent=2), encoding="utf-8"
+    )
     print(f"RUN_ID={run_id}" if run_id else "RUN_ID=")
     return 0 if (rc == 0 and run_id) else 1
 

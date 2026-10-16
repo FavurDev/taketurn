@@ -1,10 +1,13 @@
 """Headless tests for scripts/m1_x11_attach_run.py (fake runner, no docker)."""
+
 import importlib.util
 import json
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-_SPEC = importlib.util.spec_from_file_location("m1_x11_attach_run", str(ROOT / "scripts" / "m1_x11_attach_run.py"))
+_SPEC = importlib.util.spec_from_file_location(
+    "m1_x11_attach_run", str(ROOT / "scripts" / "m1_x11_attach_run.py")
+)
 assert _SPEC is not None and _SPEC.loader is not None
 drv = importlib.util.module_from_spec(_SPEC)
 _SPEC.loader.exec_module(drv)
@@ -24,7 +27,7 @@ def test_single_noninteractive_exec_ordering():
     assert "-i" not in execs[0] and "-t" not in execs[0] and "-it" not in execs[0]
     idx = plan.index(execs[0])
     assert all(a[1] == "cp" for a in plan[:idx][:2])
-    assert all(a[1] in ("cp", "inspect", "image") for a in plan[idx + 1:])
+    assert all(a[1] in ("cp", "inspect", "image") for a in plan[idx + 1 :])
 
 
 def test_script_lf_and_flags():
@@ -89,6 +92,7 @@ def test_missing_run_id_no_copyout(monkeypatch):
     assert drv.main(runner=fake) != 0
     assert not [a for a in calls if a[1] == "cp" and ".taketurn/runs" in " ".join(a)]
 
+
 def test_copyin_excludes_venv_spike_and_cache_noise():
     plan = drv.build_plan()
     exec_idx = next(i for i, a in enumerate(plan) if len(a) > 1 and a[1] == "exec")
@@ -101,9 +105,7 @@ def test_copyin_excludes_venv_spike_and_cache_noise():
         assert "__pycache__" not in src
         assert "/.git" not in src and not src.endswith(".git")
         assert src in allowed, f"unexpected copy-in source: {src}"
-    assert not any(
-        len(a) > 2 and a[1] == "cp" and a[2] == "demos/2048game" for a in plan
-    )
+    assert not any(len(a) > 2 and a[1] == "cp" and a[2] == "demos/2048game" for a in plan)
     assert not any(
         len(a) > 2 and a[1] == "cp" and a[2] == "demos/2048game/taketurn-demo" for a in plan
     )
