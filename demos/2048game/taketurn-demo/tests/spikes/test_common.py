@@ -150,8 +150,8 @@ def test_constants_exact_values() -> None:
     assert common.STORAGE_ROOT == ".taketurn"
     assert common.LAUNCH_TIMEOUT_S == 15
     assert common.MIN_ARROW_KEYS == 4
-    # 4x4 board (operator directive 220a546): 4*120 + 5*15 = 555 at origin (87, 120).
-    assert common.BOARD_REGION == (87, 120, 555, 555)
+    # Panel-inclusive board region per discovery.md s1.6: (87-15, 120-15, 4*120+5*15, same).
+    assert common.BOARD_REGION == (72, 105, 555, 555)
     assert common.HUD_BAND == (0, 0, 700, 120)
 
 
@@ -537,3 +537,43 @@ def test_extended_suite_has_no_module_load_side_effects() -> None:
     # Assert
     assert bad == []
     assert hasattr(common.GameProcess, "stdout_line")
+
+def test_board_region_derivation_consistency() -> None:
+    # Arrange
+    grid_origin_x = 87
+    grid_origin_y = 120
+    tile_size = 120
+    gutter = 15
+    expected = (
+        grid_origin_x - gutter,
+        grid_origin_y - gutter,
+        4 * tile_size + 5 * gutter,
+        4 * tile_size + 5 * gutter,
+    )
+    # Act
+    actual = common.BOARD_REGION
+    # Assert
+    assert expected == (72, 105, 555, 555)
+    assert actual == expected
+
+
+def test_gutter_change_detection(blank_image: Image.Image) -> None:
+    # Arrange
+    after = blank_image.copy()
+    after.putpixel((75, 108), (255, 0, 0))
+    # Act
+    d = board_delta(blank_image, after)
+    # Assert
+    assert d.changed is True
+    assert d.changed_pixels_ratio > 0.0
+
+
+def test_hud_exclusion_no_change(blank_image: Image.Image) -> None:
+    # Arrange
+    after = blank_image.copy()
+    after.putpixel((10, 10), (255, 0, 0))
+    # Act
+    d = board_delta(blank_image, after)
+    # Assert
+    assert d.changed is False
+    assert d.changed_pixels_ratio == 0.0
