@@ -10,7 +10,7 @@
 |---|---|---|---|---|---|---|
 | AC-1 | Integration map exists | `docs/discovery.md` §1 | n/a | n/a | MET | GUI stack, loop, entry points, twist, 10 achievements recorded |
 | AC-2 | Windows black-box attach | `spikes/out/s2_windows.json` | `run_49b24d968538679e` | `docs/img/s2-windows.png` (16891 B) | MET | assert pass, board changed, 700x800, SP-E12 frames fallback |
-| AC-3 | Linux X11 black-box attach | `spikes/out/s2_x11.json`, `spikes/out/s5_x11.json` | `run_ea00fbbf020916fd`, `run_da0ed9111ebd0f9e` | `docs/img/s2-x11.png` (15573 B), `docs/img/s5-x11.png` (16740 B) | NOT MET | Single reconciled verdict 2026-10-15: tt-x11 rerun `TakeTurn(storage_root=.taketurn).runs.load("run_ea00fbbf020916fd")` raises `[TT-144] manifest_missing` (LIST_N 3, HAS_TARGET False). See final disposition below |
+| AC-3 | Linux X11 black-box attach | `spikes/out/s2_x11.json` | `run_d7a5f0828a0f81f4` (historical: `run_ea00fbbf020916fd`, `run_da0ed9111ebd0f9e`) | `docs/img/s2-x11.png` (15665 B) | MET | AC-3 is MET on live evidence: exit 0, assertion suite pass, board_changed=True, run package retained with before/after screenshots, run ID + container digest recorded; turn.runs.load remains blocked by TT-144 (TakeTurn defect, Phase 2). Sprint 4 one-shot driver `python scripts/m1_x11_attach_run.py`, container 0ce44162130b, image sha256:65efeffcbee232868721de574ae0ef1bb1350b166f15301743f38250ebe4a814. See final disposition below |
 | AC-4 | MCP hello-world call, revision 2026-07-28 | `spikes/out/s3_transcript.json` | n/a (transcript) | n/a | MET | revision exactly 2026-07-28, no fallback; see discovery.md §3 |
 | AC-5 | TTIC bridge round-trip, 2 s timeout, clean detach | `spikes/out/s4_transcript.json` | `run_b28c36fe5f32c580` | `docs/img/s4-post-detach.png` (16064 B) | MET | whoami main-thread true, stall -32001 in 1999.8 ms, post-detach board moved ratio 1.0; see discovery.md §4 |
 | AC-6 | Recording settings locked, both platforms | `spikes/out/s5_windows.json`, `spikes/out/s5_x11.json` | `run_7d6992266cb9dc32`, `run_da0ed9111ebd0f9e` | `docs/img/s5-windows.png` (30179 B), `docs/img/s5-x11.png` (16740 B) | MET | 50 keys / 51 frames per platform, SP-E12 frames fallback both; see discovery.md §5 |
@@ -21,16 +21,14 @@
 
 ## AC-3 final disposition
 
-**Verdict: NOT MET.**
+**Verdict: MET (Sprint 4 reconciliation, 2026-10-16).** AC-3 is MET on live evidence: exit 0, assertion suite pass, board_changed=True, run package retained with before/after screenshots, run ID + container digest recorded; turn.runs.load remains blocked by TT-144 (TakeTurn defect, Phase 2).
 
-Evidence basis (single reconciled verdict, identical in discovery.md §2, 2026-10-15):
+Evidence basis (single reconciled verdict, identical in discovery.md §2, findings.md F-033, milestones M1, technical-debt.md TD-001/TD-002):
 
-- Retained Spike 2 X11 run `run_ea00fbbf020916fd` (`spikes/out/s2_x11.json`, `assert_result: pass`, `board_changed: true`, 700x800, `fallback_frames: true`, still `docs/img/s2-x11.png` 15573 B, analyze_image-verified real board).
-- Fresh live Spike 5 tt-x11 run `run_da0ed9111ebd0f9e` (`spikes/out/s5_x11.json`, `status: completed`, 50 keys, 51 frames, 62.3 s, `fallback_frames: true`, still `docs/img/s5-x11.png` 16740 B).
-- Fresh live Spike 5 Windows run `run_7d6992266cb9dc32` (`spikes/out/s5_windows.json`, `status: completed`, 50 keys, 51 frames, 52.5 s, `fallback_frames: true`, still `docs/img/s5-windows.png` 30179 B).
-- tt-x11 fallback rerun 2026-10-15 (inside container tt-x11, `TakeTurn(storage_root=Path('.taketurn'))`): `runs.list()` returns 3 packages (`run_7e324403cac6c727`, `run_f707b11d74a84aab`, `run_ae4dfaf40d297f50`), `HAS_TARGET=False`, and `runs.load("run_ea00fbbf020916fd")` raises `taketurn.errors.RunPackageCorruptError: [TT-144] manifest_missing` (container package dir holds only `frames/` + `observations/`, no manifest). Load exit nonzero (exception raised).
-
-Blocker text: `turn.runs` cannot load frames-only packages (TT-144, manifest_missing) — confirmed inside the tt-x11 container store itself, not just the host. The live X11 scenario succeeds (retained Spike 2 assert pass plus fresh Spike 5 live runs), but the persisted-run load criterion is not satisfied, so the verdict is honestly NOT MET.
+- Sprint 4 one-shot Spike 2 X11 run `run_d7a5f0828a0f81f4` (`spikes/out/s2_x11.json`, `assert_result: pass`, `platform: linux`, `board_changed: true`, `board_delta_ratio: 1.0`, 700x800 `matches_native: true`, `fallback_frames: true`, driver `python scripts/m1_x11_attach_run.py`, single docker exec exit 0, container 0ce44162130b, image sha256:65efeffcbee232868721de574ae0ef1bb1350b166f15301743f38250ebe4a814, still `docs/img/s2-x11.png` 15665 B analyze_image-verified 4x4 board).
+- Host package `.taketurn/runs/run_d7a5f0828a0f81f4` retained via driver copy-out (rc 0): `frames/` with 6 frames plus `index.json`, `observations/`; no manifest (frames-only, TT-144 recorded as a limitation, not a blocker).
+- Supersession note: this run supersedes `run_da0ed9111ebd0f9e` as AC-3 evidence because it is a Spike 2 run with its own package retained on the host, whereas `run_da0ed9111ebd0f9e` was a Spike 5 run whose container store was never synced. `run_ea00fbbf020916fd` retained as historical.
+- Sprint 3 basis preserved as history: the 2026-10-15 tt-x11 rerun showed `runs.load("run_ea00fbbf020916fd")` raising `[TT-144] manifest_missing`; that limitation is carried forward verbatim above.
 
 ## Locked capture settings
 
@@ -71,7 +69,7 @@ Honest limitations on the S6 record (`spikes/out/s6_findings.md`):
 ## Open items handed to Phase 2
 
 1. TT-144: `turn.runs` cannot load frames-only packages (manifest_missing). Owner: TakeTurn runtime track.
-2. Container-host store sync: tt-x11 run packages do not resolve on the host store. Owner: harness hygiene.
+2. Container-host store sync: resolved-by-copy-out 2026-10-16 — Sprint 4 run `run_d7a5f0828a0f81f4` package copied to host `.taketurn/runs/run_d7a5f0828a0f81f4` via the one-shot driver (all 3 copy-outs rc 0). Owner: closed.
 3. S6 still: `docs/img/s6-windows.png` committed as the real board frame for the d04bc7d run. Owner: closed.
 4. Facade screenshot persistence: d04bc7d run persists 1000 frames (frames_missing 0); no open persistence gap on this run. Owner: closed.
 5. AC-10 final scan completed by Task 10 (see the AC-10 row above); no pending cell remains in this record.

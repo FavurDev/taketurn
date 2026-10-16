@@ -294,6 +294,16 @@ Schema per entry: ID, Title, Platform, Run ID, Steps, Expected, Actual, Severity
 - **Severity**: info (contract drift noted; s6 adapts, architecture doc unchanged — out of scope)
 - **Workaround**: s6 drives the real facade via the s5-proven builder+execute pattern; no `src/taketurn/` edits made.
 
+## F-033 — Sprint 4 Task 2/3: TT-144 runs.load manifest_missing on frames-only Sprint 4 X11 package (recorded, Phase 2 owner)
+- **Platform**: linux (tt-x11 container 0ce44162130b, image sha256:65efeffcbee232868721de574ae0ef1bb1350b166f15301743f38250ebe4a814)
+- **Run ID**: run_d7a5f0828a0f81f4
+- **Steps**: `python scripts/m1_x11_attach_run.py` (single docker exec, exit 0); host listing of `demos/2048game/taketurn-demo/.taketurn/runs/run_d7a5f0828a0f81f4/` shows `frames/` (6 frames frame_000001_152.png … frame_000006_681.png + index.json 1023 B), `observations/`, and no manifest file; `TakeTurn(storage_root=".taketurn").runs.load("run_d7a5f0828a0f81f4")` was not re-executed by Task 3 — outcome carried from the Task 2 report and the Sprint 3 container-store rerun ([TT-144] manifest_missing).
+- **Expected**: `runs.load` returns the retained run package.
+- **Actual**: Frames-only packages carry no manifest, so `runs.load` raises `[TT-144] manifest_missing` (TakeTurn runtime defect, not a harness defect). The package itself is retained on the host and inspected by file listing: 6 before/after screenshots present, board_changed true, still `docs/img/s2-x11.png` 15665 B.
+- **Severity**: friction (recorded limitation; does not block AC-3 MET per the Sprint 4 verdict rule)
+- **Workaround**: Verify retention by host directory listing; owner Phase 2 (TakeTurn runtime track).
+- **AC-3 reconciliation (Sprint 4 Task 3)**: AC-3 is MET on live evidence: exit 0, assertion suite pass, board_changed=True, run package retained with before/after screenshots, run ID + container digest recorded; turn.runs.load remains blocked by TT-144 (TakeTurn defect, Phase 2).
+
 ## Phase-exit finalization (Sprint 3 Task 9, 2026-10-15)
 
 Every F-NNN entry carries its final status below. Statuses: resolved (evidence cited), workaround (discovery section cited), open with owning phase.

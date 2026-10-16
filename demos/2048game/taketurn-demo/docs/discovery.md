@@ -107,9 +107,10 @@ Status: COMPLETE (round 8, 2026-10-14). The round-6/round-7 deferral is resolved
 - BoardDelta: `changed = true`, `changed_pixels_ratio = 1.0`
 - Recording format: `frames` — timestamped-frames fallback (SP-E12); video recording unavailable in the container; `fallback_frames = true` in `spikes/out/s2_x11.json`.
 - TakeTurn version: 0.0.1
-- Evidence: `spikes/out/s2_x11.json` (`assert_result: "pass"`, platform `linux`) — direct harness output of the `--platform linux --evidence-name s2_x11.json` run above (run `run_ea00fbbf020916fd`, `board_changed: true`).
+- Evidence: `spikes/out/s2_x11.json` (`assert_result: "pass"`, platform `linux`) — direct harness output of the `--platform linux --evidence-name s2_x11.json` run above (run `run_d7a5f0828a0f81f4`, `board_changed: true`).
 - Visual still: `docs/img/s2-x11.png` (15665 bytes, ≤300 KB), analyze_image-verified 2026-10-16: 4x4 board of numbered tiles, no contamination, right edge NEXT box slightly clipped (not fully visible); exported by the harness from run `run_d7a5f0828a0f81f4` after capture.
 - AC-3 verdict (Sprint 3, 2026-10-15): NOT MET — superseded. AC-3 verdict (Sprint 4 Task 2, 2026-10-16): live one-shot run exit 0, RUN_ID `run_d7a5f0828a0f81f4`, `s2_x11.json` assert_result pass / platform linux / board_changed true / 700x800 matches_native true / fallback_frames true; host package `.taketurn/runs/run_d7a5f0828a0f81f4` retained with 6 frames + index.json; still `docs/img/s2-x11.png` 15665 B ≤300 KB, analyze_image 4x4 no-contamination (right-edge clip noted); image sha256:65efeffcbee232868721de574ae0ef1bb1350b166f15301743f38250ebe4a814; TT-144 load outcome recorded in Task 2 report; TD-001/TD-002 closure per registry://technical-debt.md.
+- AC-3 reconciliation (Sprint 4 Task 3): AC-3 is MET on live evidence: exit 0, assertion suite pass, board_changed=True, run package retained with before/after screenshots, run ID + container digest recorded; turn.runs.load remains blocked by TT-144 (TakeTurn defect, Phase 2). Cross-refs: findings.md F-033, phase-exit.md AC-3 row, milestones M1, technical-debt.md TD-001/TD-002.
 
 ## §3 Spike 3 MCP — loopback hello-world (Sprint 2, COMPLETE)
 
