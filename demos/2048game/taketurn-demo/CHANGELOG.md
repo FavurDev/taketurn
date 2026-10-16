@@ -6,7 +6,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
-- None.
+### Phase 1 Sprint 3 — round-7 APPROVE
+
+- Sprint review round 7 verdict: APPROVE. Both repair code reviews: PASS.
+- Spike 5/6 capture settings locked (50 keys / 51 frames per platform;
+  1000-move per-move run, labels monotonic, WebP within 15 MiB cap).
+- Operator 4x4 refactor landed at `220a546` (recorded here; implemented
+  outside this doc-only change).
+- Round-6 repairs: `5fa6fbe` (test paths made test-file-relative, obsolete
+  pins retired, ruff gate re-scoped); `2f1d588` (discovery.md 1.6 4x4
+  geometry, RuntimeError purity guard in rules.py).
+- Game suite zero-failure re-run: 407 passed / 0 failed / 0 skipped from
+  demos/2048game; 405 passed / 0 failed / 2 skipped from the repo root.
+  Spike suite: 319 passed / 0 failed / 1 skipped. Build: compileall exit 0
+  on both trees; spike ruff exit 0.
 
 ## [Phase 1 Sprint 2 — Instrumentation Providers Proven (M2)] - 2026-10-15
 
