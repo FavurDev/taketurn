@@ -56,29 +56,43 @@ def build_exec_script() -> str:
     return "\n".join(lines) + "\n"
 
 
+def _cp_dest_parent(sub):
+    """Return the parent directory of a copy source (trailing-slash safe)."""
+    norm = sub.replace("\\", "/").rstrip("/")
+    parent = norm.rsplit("/", 1)[0] if "/" in norm else "."
+    return parent
+
+
 def build_plan(container=CONTAINER, run_id="<RUN_ID>"):
     script = build_exec_script()
-    copy_in = [["docker", "cp", "src/taketurn", f"{container}:/workspace/src/taketurn"]]
-    copy_in += [["docker", "cp", sub, f"{container}:/workspace/{sub}"] for sub in COPY_IN_SUBTREES]
+    # IMPLEMENTATION DECISION: every docker cp destination uses the parent +
+    # "/." form. Rationale: docker cp copies a source directory INTO an
+    # existing destination directory, so leaf-form destinations nest on re-run.
+    # Alternatives: pre-copy cleanup exec (forbidden by single-exec invariant).
+    copy_in = [["docker", "cp", "src/taketurn", f"{container}:/workspace/src/."]]
+    copy_in += [
+        ["docker", "cp", sub, f"{container}:/workspace/{_cp_dest_parent(sub)}/."]
+        for sub in COPY_IN_SUBTREES
+    ]
     return copy_in + [
         ["docker", "exec", container, "sh", "-c", script],
         [
             "docker",
             "cp",
             f"{container}:/workspace/demos/2048game/taketurn-demo/.taketurn/runs/{run_id}",
-            f"demos/2048game/taketurn-demo/.taketurn/runs/{run_id}",
+            "demos/2048game/taketurn-demo/.taketurn/runs/.",
         ],
         [
             "docker",
             "cp",
             f"{container}:/workspace/demos/2048game/taketurn-demo/spikes/out/s2_x11.json",
-            "demos/2048game/taketurn-demo/spikes/out/s2_x11.json",
+            "demos/2048game/taketurn-demo/spikes/out/.",
         ],
         [
             "docker",
             "cp",
             f"{container}:/workspace/demos/2048game/taketurn-demo/docs/img/s2-x11.png",
-            "demos/2048game/taketurn-demo/docs/img/s2-x11.png",
+            "demos/2048game/taketurn-demo/docs/img/.",
         ],
         ["docker", "inspect", "--format", "{{.Image}}", container],
         ["docker", "image", "inspect", "--format", "{{json .RepoDigests}}", container],
@@ -104,6 +118,9 @@ def main(runner=None):
     run_id = parse_run_id(getattr(proc, "stdout", ""))
     copied = []
     if rc == 0 and run_id:
+        # docker cp does not create missing parents; ensure the run-package
+        # destination parent exists so the "/." form works on clean checkouts.
+        Path("demos/2048game/taketurn-demo/.taketurn/runs").mkdir(parents=True, exist_ok=True)
         _full = build_plan(run_id=run_id)
         _ex = next(i for i, a in enumerate(_full) if len(a) > 1 and a[1] == "exec")
         for argv in _full[_ex + 1 : _ex + 4]:
