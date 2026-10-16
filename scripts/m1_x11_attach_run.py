@@ -24,17 +24,28 @@ HARNESS = "-m spikes.s2_blackbox_attach --platform linux --assert --evidence-nam
 RUN_ID_RE = re.compile(r"^RUN_ID=(\S+)", re.MULTILINE)
 
 
+DEMO = "/workspace/demos/2048game/taketurn-demo"
+
+
 def build_exec_script() -> str:
     lines = [
-        "set -e",
+        "set -u",
         "if ! pgrep -x Xvfb >/dev/null 2>&1; then Xvfb :1 -screen 0 1280x1024x24 & sleep 2; fi",
         "if ! pgrep -x openbox >/dev/null 2>&1; then DISPLAY=:1 openbox & sleep 1; fi",
         "xrandr --display :1 -s 1280x1024 || true",
-        "export DISPLAY=:1 SDL_VIDEODRIVER=x11 SDL_AUDIODRIVER=dummy PYTHONPATH=/workspace",
-        "cd /workspace",
-        "timeout 220 /lsiopy/bin/python " + HARNESS,
+        "export DISPLAY=:1 SDL_VIDEODRIVER=x11 SDL_AUDIODRIVER=dummy",
+        "export PYTHONPATH=" + DEMO + ":/workspace/src",
+        "cd " + DEMO,
+        "/lsiopy/bin/python -V",
+        "test -f spikes/s2_blackbox_attach.py || { echo NO_HARNESS; exit 3; }",
+        "set +e",
+        "timeout 220 /lsiopy/bin/python " + HARNESS + " >/tmp/s2_x11_stdout.log 2>/tmp/s2_x11_stderr.log",
         "EC=$?",
+        "set -u",
         "echo EXIT=$EC",
+        "tail -c 4000 /tmp/s2_x11_stderr.log",
+        "tail -c 2000 /tmp/s2_x11_stdout.log",
+        "echo RUN_ID=$(ls -t .taketurn/runs 2>/dev/null | head -1)",
         "exit $EC",
     ]
     return "\n".join(lines) + "\n"
@@ -46,9 +57,9 @@ def build_plan(container=CONTAINER, run_id="<RUN_ID>"):
     copy_in += [["docker", "cp", sub, f"{container}:/workspace/{sub}"] for sub in COPY_IN_SUBTREES]
     return copy_in + [
         ["docker", "exec", container, "sh", "-c", script],
-        ["docker", "cp", f"{container}:/workspace/.taketurn/runs/{run_id}", f"demos/2048game/taketurn-demo/.taketurn/runs/{run_id}"],
-        ["docker", "cp", f"{container}:/workspace/spikes/out/s2_x11.json", "demos/2048game/taketurn-demo/spikes/out/s2_x11.json"],
-        ["docker", "cp", f"{container}:/workspace/docs/img/s2-x11.png", "demos/2048game/taketurn-demo/docs/img/s2-x11.png"],
+        ["docker", "cp", f"{container}:/workspace/demos/2048game/taketurn-demo/.taketurn/runs/{run_id}", f"demos/2048game/taketurn-demo/.taketurn/runs/{run_id}"],
+        ["docker", "cp", f"{container}:/workspace/demos/2048game/taketurn-demo/spikes/out/s2_x11.json", "demos/2048game/taketurn-demo/spikes/out/s2_x11.json"],
+        ["docker", "cp", f"{container}:/workspace/demos/2048game/taketurn-demo/docs/img/s2-x11.png", "demos/2048game/taketurn-demo/docs/img/s2-x11.png"],
         ["docker", "inspect", "--format", "{{.Image}}", container],
         ["docker", "image", "inspect", "--format", "{{json .RepoDigests}}", container],
     ]
