@@ -68,15 +68,15 @@ Source: `ACHIEVEMENTS` tuple in `src/game/achievements.py:30-43` (names/descript
 
 ### 1.6 Capture rectangles (700x800 client pixels, derived from palette.py)
 
-Constants used (`src/game/palette.py`): `WINDOW_WIDTH=700`, `WINDOW_HEIGHT=800`, `GRID_ORIGIN_X=20`, `GRID_ORIGIN_Y=120`, `TILE_SIZE=120`, `GUTTER=15`, `GRID_COLS=5`, `GRID_ROWS=5`.
+Constants used (`src/game/palette.py`): `WINDOW_WIDTH=700`, `WINDOW_HEIGHT=800`, `GRID_ORIGIN_X=87`, `GRID_ORIGIN_Y=120`, `TILE_SIZE=120`, `GUTTER=15`, `GRID_COLS=4`, `GRID_ROWS=4`.
 
 Derivation chain:
 
 - Cell pitch = TILE_SIZE + GUTTER = 120 + 15 = 135.
-- Inner cell area: x=GRID_ORIGIN_X=20, y=GRID_ORIGIN_Y=120, w=5*120+4*15=660, h=660 → (20, 120, 660, 660).
-- Panel rect (`Renderer.draw_frame`): (GRID_ORIGIN_X − GUTTER, GRID_ORIGIN_Y − GUTTER, 660 + 2*GUTTER, 660 + 2*GUTTER) = (5, 105, 690, 690).
-- BOARD_REGION (x, y, w, h) = (5, 105, 690, 690) — panel-inclusive; inner cell area (20, 120, 660, 660) noted for Task 4.
-- HUD_BAND (x, y, w, h) = (0, 0, 700, 120) — full window width, top strip above GRID_ORIGIN_Y=120; contains button rects (y=8, h=44), Score/Best cards + preview swatch slot (y=58, h=54, slot at x=460 w=200), toast band Rect(20, 82, 660, 32).
+- Inner cell area: x=GRID_ORIGIN_X=87, y=GRID_ORIGIN_Y=120, w=4*120+3*15=525, h=525 → (87, 120, 525, 525).
+- Panel rect (`Renderer.draw_frame`): (GRID_ORIGIN_X − GUTTER, GRID_ORIGIN_Y − GUTTER, 525 + 2*GUTTER, 525 + 2*GUTTER) = (72, 105, 555, 555).
+- BOARD_REGION (x, y, w, h) = (72, 105, 555, 555) — panel-inclusive; inner cell area (87, 120, 525, 525) noted for Task 4.
+- HUD_BAND (x, y, w, h) = (0, 0, 700, 120) — full window width, top strip above GRID_ORIGIN_Y=120; contains button rects (y=8, h=44), Score/Best cards + preview swatch slot (y=58, h=54, slot at x=460 w=200), toast band per Renderer.get_toast_rect.
 - Spawn-preview marker: `Renderer.draw_ghost(peek)` paints the outline + value hint on the peek board cell — inside the board region (inside inner cell area). YES, the marker sits inside BOARD_REGION. The next-tile preview swatch slot sits in the HUD band (slot rect (460, 58, 200, 54)).
 - Task 4 records these as BOARD_REGION and HUD_BAND in `spikes/_common.py` — copy the (x, y, w, h) values exactly.
 

@@ -20,6 +20,7 @@ def is_legal_move(board: Board, direction: str) -> bool:
 
     Raises:
         ValueError: If direction is unknown.
+        RuntimeError: If the legality probe mutates the caller board.
     """
     if direction not in DIRECTIONS:
         raise ValueError(f"Unknown direction {direction!r}; valid set: {', '.join(DIRECTIONS)}")
@@ -27,7 +28,8 @@ def is_legal_move(board: Board, direction: str) -> bool:
     probe_board = Board(grid=[list(row) for row in before_grid])
     _, _, changed = probe_board.slide(direction)
     after_grid = [list(row) for row in board._grid]
-    assert after_grid == before_grid, "purity violation: caller board mutated"
+    if after_grid != before_grid:
+        raise RuntimeError(f"purity violation: caller board mutated during legality probe (direction={direction!r})")
     return bool(changed)
 
 
