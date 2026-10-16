@@ -17,11 +17,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- None.
+- Phase 1 Sprint 4 (taketurn, APPROVE round 3): T1 one-shot X11 attach driver `scripts/m1_x11_attach_run.py` with headless driver tests.
+- Phase 1 Sprint 4: T2 live M1 AC-3 X11 run `run_d7a5f0828a0f81f4` in container `0ce44162130b` with host-retained run package, evidence JSON, and still.
+- Phase 1 Sprint 4: T6 infra E402 ruff gate extension in `demos/2048game/tests` so the scoped gate and whole-tree `ruff check .` agree.
 
 ### Changed
 
-- None.
+- Phase 1 Sprint 4: T3 five-record AC-3 reconciliation (`discovery.md`, `findings.md`, `phase-exit.md`) with TD-001/TD-002 closures.
 
 ### Deprecated
 
@@ -33,7 +35,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- None.
+- Phase 1 Sprint 4: T4 R7-L1, 44 E402 import-order findings fixed in `demos/2048game/tests`.
+- Phase 1 Sprint 4: T5 R7-L2, `BOARD_REGION` corrected to panel-inclusive `(72, 105, 555, 555)`.
+- Phase 1 Sprint 4 repair commits: `e5178e7` (driver fix 1), `5ce3209` (reconciliation fix), `c3cf448` (docker cp destinations de-nested), `ee75ed4` (driver summaries to pytest tmp_path), `8a6eae0` (TD-002 closure citation).
 
 ### Security
 
