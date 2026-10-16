@@ -82,7 +82,7 @@ Honest limitations on the S6 record (`spikes/out/s6_findings.md`):
 
 - Milestones: M1 COMPLETE, M2 COMPLETE, M3 COMPLETE (registry://docs/phase-1-milestones.md rev 01a14576).
 - DoD reconciliation tallies (rev 01a14576): M1 DoD VERIFIED 5, OPEN 1; M2 DoD VERIFIED 7, OPEN 0; M3 DoD VERIFIED 5, SUPERSEDED 1 (authorized 4x4 refactor 220a546), OPEN 1; top-level AC VERIFIED 11, OPEN 0; per-case unit-test boxes OPEN 28 (suite totals only, recorded evidence gap).
-- Delivery-gate artifacts present as clearly-marked later-phase placeholders (commit 801b3e5): `clips/MANIFEST.md` (Phase 6), `docs/integration-guide.md` (Phase 7), `autoplayer/replays/.gitkeep` (Phase 5B). Each carries a PLACEHOLDER banner tracked by TD-004 and contains no real deliverable content; real content is deferred to Phases 5B, 6, and 7.
+- Delivery-gate artifacts present as clearly-marked later-phase placeholders (commit 801b3e5): `clips/MANIFEST.md` (Phase 6), `docs/integration-guide.md` (Phase 7), `autoplayer/replays/` placeholder (Phase 5B: `.gitkeep` for directory tracking plus `README.md` carrying the PLACEHOLDER banner; the `.gitkeep` itself carries no banner). The two file placeholders each carry a STUB NOTICE banner tracked by TD-004 and all three contain no real deliverable content; real content is deferred to Phases 5B, 6, and 7.
 - Sprint 4 round-3 review: APPROVE. Fresh build compileall exit 0, E402 0 findings. Fresh tests 1,155 passed / 3 skipped / 0 failed.
 - AC-3 live evidence: run_d7a5f0828a0f81f4 retained with before/after screenshots.
 - Limitation: the fresh verify_target_delivery record is minted by the orchestrator at the phase completion gate; this tool is orchestrator-side. This section records readiness from Wave 1 evidence and invents no gate PASS values.
