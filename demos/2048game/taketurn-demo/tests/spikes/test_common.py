@@ -150,7 +150,8 @@ def test_constants_exact_values() -> None:
     assert common.STORAGE_ROOT == ".taketurn"
     assert common.LAUNCH_TIMEOUT_S == 15
     assert common.MIN_ARROW_KEYS == 4
-    assert common.BOARD_REGION == (5, 105, 690, 690)
+    # 4x4 board (operator directive 220a546): 4*120 + 5*15 = 555 at origin (87, 120).
+    assert common.BOARD_REGION == (87, 120, 555, 555)
     assert common.HUD_BAND == (0, 0, 700, 120)
 
 

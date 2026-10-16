@@ -34,7 +34,7 @@ Blocker text: `turn.runs` cannot load frames-only packages (TT-144, manifest_mis
 
 ## Locked capture settings
 
-Summary of `spikes/out/s6_windows.json` (discovery.md §6 still carries its Sprint 3 placeholder; the locked values below are the record):
+Summary of `spikes/out/s6_windows.json` (the locked values below are the record):
 
 - Chunk size: 100 moves per chunk, 10 chunks for 1000 moves (commit d04bc7d)
 - RSS cadence: every 100 moves, 10 samples
@@ -74,5 +74,5 @@ Honest limitations on the S6 record (`spikes/out/s6_findings.md`):
 2. Container-host store sync: tt-x11 run packages do not resolve on the host store. Owner: harness hygiene.
 3. S6 still: `docs/img/s6-windows.png` committed as the real board frame for the d04bc7d run. Owner: closed.
 4. Facade screenshot persistence: d04bc7d run persists 1000 frames (frames_missing 0); no open persistence gap on this run. Owner: closed.
-5. AC-10 final scan owned by Task 10; this record leaves the AC-10 cell pending.
+5. AC-10 final scan completed by Task 10 (see the AC-10 row above); no pending cell remains in this record.
 6. Game suite re-run owned by the sprint review (AC-9 limitation above).

@@ -2,7 +2,7 @@
 .taketurn/
 
 # Bulk spike output: screenshots, recordings, WebPs, transcripts
-spikes/out/
+spikes/out/*
 # Sprint 3 T10 retention rule (R1): only s6_windows.json stays tracked;
 # explicit patterns so forbidden binaries stay untracked even if force-added
 spikes/out/*.webp

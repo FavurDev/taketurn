@@ -31,13 +31,15 @@ target-version = "py313"
 line-length = 100
 extend-exclude = ["**/.venv-spike/**", "**/.venv/**", "**/.taketurn/**", "spikes/out/**"]
 
-# Sprint 3 T10 (F4): Phase 1 throwaway spike evidence tooling (removed in
-# Phase 9 cleanup). Best-effort probe/cleanup patterns (blind except,
-# try-except-pass/continue, unchecked subprocess.run, import order, FLY002,
-# SIM114, RUF059) are accepted here; tracked as tech debt. No behavior change.
+# Sprint 3 T10 (F4, round-5 repair): Phase 1 throwaway spike evidence tooling
+# (removed in Phase 9 cleanup). Best-effort probe/cleanup patterns (blind
+# except, try-except-pass/continue, unchecked subprocess.run, import order,
+# FLY002, SIM114) are accepted here; tracked as tech debt (TD-004).
+# NOTE: RUF059 was removed — unknown to the pinned ruff ^0.6 (0.6.9);
+# naming it aborts `ruff check` at config parse with exit 1. No behavior change.
 [tool.ruff.lint.per-file-ignores]
-"spikes/**" = ["BLE001", "S110", "S112", "PLW1510", "I001", "FLY002", "SIM114", "RUF059", "RUF100"]
-"tests/spikes/**" = ["BLE001", "S110", "S112", "PLW1510", "I001", "FLY002", "SIM114", "RUF059", "RUF100"]
+"spikes/**" = ["BLE001", "S110", "S112", "PLW1510", "I001", "FLY002", "SIM114", "RUF100"]
+"tests/spikes/**" = ["BLE001", "S110", "S112", "PLW1510", "I001", "FLY002", "SIM114", "RUF100"]
 
 [tool.mypy]
 python_version = "3.13"

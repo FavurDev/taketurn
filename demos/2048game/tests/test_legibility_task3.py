@@ -117,8 +117,9 @@ def test_flash_numerals_high_contrast_ink(rp):
 
     def _lum(c):
         r, g, b = (v / 255.0 for v in c[:3])
-        f = lambda v: v / 12.92 if v <= 0.03928 else ((v + 0.055) / 1.055) ** 2.4
-        return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b)
+        def _gamma(v):
+            return v / 12.92 if v <= 0.03928 else ((v + 0.055) / 1.055) ** 2.4
+        return 0.2126 * _gamma(r) + 0.7152 * _gamma(g) + 0.0722 * _gamma(b)
 
     hi = tuple(int(b + (w - b) * 1.0) for b, w in zip(_pal.TILE_2048, (255, 255, 255)))
     assert abs(_lum(hi) - _lum(_pal.TEXT_DARK)) > abs(_lum(hi) - _lum(_pal.TEXT_LIGHT))

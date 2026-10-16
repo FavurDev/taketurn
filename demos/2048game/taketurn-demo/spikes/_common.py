@@ -25,7 +25,10 @@ CLIENT_SIZE = (700, 800)
 STORAGE_ROOT = ".taketurn"
 LAUNCH_TIMEOUT_S = 15
 MIN_ARROW_KEYS = 4
-BOARD_REGION = (5, 105, 690, 690)
+# 4x4 board region derived from src/game/palette.py (operator directive 220a546):
+# GRID_ORIGIN_X=87, GRID_ORIGIN_Y=120, TILE_SIZE=120, GUTTER=15, 4x4 ->
+# side = 4*120 + 5*15 = 555.
+BOARD_REGION = (87, 120, 555, 555)
 HUD_BAND = (0, 0, 700, 120)
 
 
