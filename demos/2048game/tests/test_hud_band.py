@@ -24,9 +24,12 @@ Tests:
 """
 
 import os
+import pathlib
 
 os.environ["SDL_VIDEODRIVER"] = "dummy"
 os.environ["SDL_AUDIODRIVER"] = "dummy"
+
+GAME_ROOT = pathlib.Path(__file__).resolve().parents[1]
 
 import pygame
 import pytest
@@ -176,8 +179,6 @@ def test_no_image_or_font_file_loads_during_draws(seeded_app, renderer_pair, mon
 
 def test_no_wallclock_reads_in_fx_suites():
     # Arrange
-    import pathlib
-
     dot = chr(46)
     banned = [
         "time" + dot + "time",
@@ -192,7 +193,7 @@ def test_no_wallclock_reads_in_fx_suites():
     # Act
     hits = []
     for name in ("tests/test_feedback_fx.py", "tests/test_hud_band.py", "tests/test_toast_overlay.py"):
-        text = pathlib.Path(name).read_text(encoding="utf-8")
+        text = (GAME_ROOT / name).read_text(encoding="utf-8")
         for token in banned:
             if token in text:
                 hits.append((name, token))

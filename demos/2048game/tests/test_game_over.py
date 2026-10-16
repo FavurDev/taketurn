@@ -5,10 +5,13 @@ import os
 os.environ["SDL_VIDEODRIVER"] = "dummy"
 os.environ["SDL_AUDIODRIVER"] = "dummy"
 
+import pathlib
 import random
 
 import pygame
 import pytest
+
+GAME_ROOT = pathlib.Path(__file__).resolve().parents[1]
 
 from src.game import palette
 from src.game import rules as rules_mod
@@ -305,9 +308,7 @@ def test_pipeline_order_and_tick60_intact(tmp_path):
 
 def test_zero_asset_loads_in_rendering():
     # Arrange
-    from pathlib import Path
-
-    text = Path("src/game/rendering.py").read_text(encoding="utf-8")
+    text = (GAME_ROOT / "src" / "game" / "rendering.py").read_text(encoding="utf-8")
     # Act
     hits = [t for t in ("load(", "image.load", "font.Font(", "open(") if t in text]
     # Assert

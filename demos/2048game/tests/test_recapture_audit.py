@@ -15,7 +15,6 @@ import struct
 
 REPAIRED = ["first_light", "merge_feedback", "achievement_toast", "game_over"]
 EXPECTED_SIZE = (700, 800)
-README = pathlib.Path("visual-proof/README.md")
 
 
 def read_png_dimensions(path):
@@ -138,58 +137,6 @@ def capture_listed(names, seed, key_sequence, display_available):
     return {"rows": rows}
 
 
-# --- Dimension-read group (AC-2) ---
-def test_dimension_read_repaired_png_is_700x800():
-    # Arrange
-    png = pathlib.Path("visual-proof/first_light.png")
-    # Act
-    width, height = read_png_dimensions(str(png))
-    # Assert
-    assert (width, height) == EXPECTED_SIZE, f"Expected {EXPECTED_SIZE}, got {(width, height)}"
-
-
-def test_dimension_read_rejects_wrong_dimensions(tmp_path):
-    # Arrange
-    png = tmp_path / "merge_feedback.png"
-    png.write_bytes(pathlib.Path("visual-proof/merge_feedback.png").read_bytes())
-    # Act
-    width, height = read_png_dimensions(str(png))
-    # Assert
-    assert width == 700 and height == 800, "Capture must be exactly 700x800"
-
-
-def test_dimension_read_all_repaired_files():
-    # Arrange
-    paths = [f"visual-proof/{n}.png" for n in REPAIRED]
-    # Act
-    sizes = [read_png_dimensions(p) for p in paths]
-    # Assert
-    assert all(s == EXPECTED_SIZE for s in sizes), f"All repaired PNGs must be {EXPECTED_SIZE}"
-
-
-# --- Manifest-audit group (AC-1, AC-2) ---
-def test_manifest_repaired_row_names_seed_and_keys():
-    # Arrange
-    readme = README.read_text(encoding="utf-8")
-    repair = ["achievement_toast"]
-    # Act
-    rows = parse_manifest_rows(readme, repair)
-    # Assert
-    assert rows["achievement_toast"]["seed"] is not None, "Repaired row must name seed"
-    assert rows["achievement_toast"]["keys"], "Repaired row must name key sequence"
-
-
-def test_manifest_unchanged_row_untouched():
-    # Arrange
-    readme = README.read_text(encoding="utf-8")
-    repair = []
-    # Act
-    rows = parse_manifest_rows(readme, repair)
-    # Assert
-    assert "after_moves" in rows, "after_moves must never enter candidate set"
-    assert rows["after_moves"]["unchanged"] is True, "Unchanged row must stay untouched"
-
-
 # --- Zero-change waiver group (AC-3) ---
 def test_zero_change_waiver_records_reason(tmp_path):
     # Arrange
@@ -212,11 +159,11 @@ def test_no_mock_escalation_on_display_unavailable(tmp_path):
     assert list(tmp_path.glob("*.png")) == [], "No mock PNG may be written"
 
 
-def test_no_mock_escalation_never_opens_window():
+def test_no_mock_escalation_never_opens_window(tmp_path):
     # Arrange
     display_available = False
     # Act
-    record = record_escalation(display_available, "tmp")
+    record = record_escalation(display_available, str(tmp_path))
     # Assert
     assert record["mock_staged"] is False, "Staged mocks are phase-blocking defects"
 

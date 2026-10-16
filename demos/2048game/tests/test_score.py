@@ -4,6 +4,8 @@ from pathlib import Path
 
 import pytest
 
+GAME_ROOT = Path(__file__).resolve().parents[1]
+
 
 def test_accumulates_exact_sum_4_8_16():
     # Arrange
@@ -117,7 +119,7 @@ def test_corrupt_load_returns_zero_with_warning_and_overwrite(tmp_path, capsys, 
 
 def test_no_pygame_reference():
     # Arrange
-    text = Path("src/game/score.py").read_text(encoding="utf-8", errors="replace")
+    text = (GAME_ROOT / "src" / "game" / "score.py").read_text(encoding="utf-8", errors="replace")
 
     # Act / Assert
     assert "pygame" not in text.lower()

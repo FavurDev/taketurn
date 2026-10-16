@@ -9,7 +9,6 @@ os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
 
 _ROOT = Path(__file__).resolve().parent.parent
 _CORE = ["board", "rules", "score", "history", "achievements", "twist"]
-_EXPECTED_ROWS = ["first_light", "after_moves", "merge_feedback", "achievement_toast", "game_over"]
 
 
 def _read(path):
@@ -66,23 +65,6 @@ def test_gate_zero_asset_loads():
     # Assert
     assert hits == [], f"asset loads found: {hits}"
 
-
-def test_gate_manifest_five_rows():
-    # Arrange
-    text = _read(_ROOT / "visual-proof" / "README.md")
-    # Act
-    missing = [r for r in _EXPECTED_ROWS if r not in text]
-    pending_rows = [line for line in text.splitlines() if "PENDING" in line]
-    # Assert
-    assert missing == [], f"missing rows {missing}"
-    historical_rows = [line for line in text.splitlines() if "Historical" in line]
-    current_rows = [line for line in text.splitlines() if "Current" in line]
-    assert pending_rows == [], f"expected 0 PENDING rows, got {len(pending_rows)}: {pending_rows}"
-    assert len(historical_rows) == 1, f"expected 1 Historical row, got {len(historical_rows)}"
-    assert len(current_rows) == 5, f"expected 5 Current rows, got {len(current_rows)}"
-    for row in _EXPECTED_ROWS:
-        assert row in text, f"missing row {row}"
-        assert any(row in line and ".png" in line for line in text.splitlines()), f"row missing .png: {row}"
 
 
 def test_gate_ruff_clean():

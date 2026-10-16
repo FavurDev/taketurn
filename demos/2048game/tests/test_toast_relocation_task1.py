@@ -1,10 +1,13 @@
 """Toast relocation TDD red-phase tests (Phase 5 Sprint 1 Task 1)."""
 
 import os
+import pathlib
 import random
 
 os.environ["SDL_VIDEODRIVER"] = "dummy"
 os.environ["SDL_AUDIODRIVER"] = "dummy"
+
+GAME_ROOT = pathlib.Path(__file__).resolve().parents[1]
 
 import pygame
 import pytest
@@ -181,10 +184,8 @@ def test_unlock_to_toast_integration_seeded(tmp_path):
 
 def test_asset_scan_zero_loads():
     # Arrange
-    import pathlib
-
     # Act
-    text = pathlib.Path("src/game/rendering.py").read_text(encoding="utf-8")
+    text = (GAME_ROOT / "src" / "game" / "rendering.py").read_text(encoding="utf-8")
     # Assert
     assert "pygame.image.load" not in text
     assert "pygame.font.Font(" not in text

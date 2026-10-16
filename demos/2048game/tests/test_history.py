@@ -3,6 +3,8 @@
 import copy
 import pathlib
 
+GAME_ROOT = pathlib.Path(__file__).resolve().parents[1]
+
 from src.game.board import Board
 
 
@@ -112,7 +114,7 @@ def test_depth_decrements_on_undo():
 
 def test_purity_no_pygame_import():
     # Arrange
-    path = pathlib.Path("src/game/history.py")
+    path = GAME_ROOT / "src" / "game" / "history.py"
     # Act
     text = path.read_text(encoding="utf-8")
     # Assert

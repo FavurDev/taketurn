@@ -1,9 +1,12 @@
 """Dummy-driver legibility suite (Task 3 TDD red phase)."""
 import os
+import pathlib
 
 os.environ["SDL_VIDEODRIVER"] = "dummy"
 os.environ["SDL_AUDIODRIVER"] = "dummy"
 import inspect
+
+GAME_ROOT = pathlib.Path(__file__).resolve().parents[1]
 
 import pygame
 import pytest
@@ -65,7 +68,6 @@ def test_hover_and_pressed_branches_preserved(rp):
 
 def test_empty_peek_renders_label_never_dash(rp):
     # Arrange
-    import pathlib
     r, s = rp
     # Act: paint empty slot for each malformed peek, sample slot-center pixels
     slot = pygame.Rect(r._origin_x + 440, 58, 200, 54)
@@ -80,7 +82,7 @@ def test_empty_peek_renders_label_never_dash(rp):
             for y in range(slot.y, slot.y + slot.height, 4)
         )
         assert changed, peek
-        src = pathlib.Path("src/game/rendering.py").read_text()
+        src = (GAME_ROOT / "src" / "game" / "rendering.py").read_text()
         assert 'render("-", ' not in src and "render('-', " not in src, peek
 
 
@@ -98,7 +100,6 @@ def test_valid_peek_shows_numeral_swatch(rp):
 
 def test_flash_numerals_high_contrast_ink(rp):
     # Arrange
-    import pathlib
     r, s = rp
     snap = [[0] * 4 for _ in range(4)]
     snap[0][0] = 8
@@ -109,7 +110,7 @@ def test_flash_numerals_high_contrast_ink(rp):
     cy = r._origin_y + 0 * (r._tile_size + r._gutter) + r._tile_size // 2
     # Assert: flash paints highlight AND numeral ink is high-contrast TEXT_DARK
     assert s.get_at((cx, cy)) != before.get_at((cx, cy))
-    src = pathlib.Path("src/game/rendering.py").read_text()
+    src = (GAME_ROOT / "src" / "game" / "rendering.py").read_text()
     flash_body = src.split("def draw_flash")[1].split("def draw_particles")[0]
     assert "TEXT_DARK" in flash_body
     assert "TEXT_LIGHT" not in flash_body
@@ -154,8 +155,7 @@ def test_signatures_unchanged():
 
 def test_zero_asset_loads_scan():
     # Arrange
-    import pathlib
-    src = pathlib.Path("src/game/rendering.py").read_text()
+    src = (GAME_ROOT / "src" / "game" / "rendering.py").read_text()
     # Act / Assert
     assert "image.load" not in src
     assert "pygame.font.Font(" not in src and "font.Font(" not in src
@@ -163,7 +163,6 @@ def test_zero_asset_loads_scan():
 
 def test_popup_enlarged_and_nudge_thickened(rp):
     # Arrange
-    import pathlib
     r, s = rp
     # Act: popup paints pixels; ghost paints outline
     before = s.copy()
@@ -180,7 +179,7 @@ def test_popup_enlarged_and_nudge_thickened(rp):
     )
     # Assert
     assert popup_changed and ghost_changed
-    src = pathlib.Path("src/game/rendering.py").read_text()
+    src = (GAME_ROOT / "src" / "game" / "rendering.py").read_text()
     ghost_body = src.split("def draw_ghost")[1].split("def run_static_window")[0]
     widths = [int(w) for w in __import__("re").findall(r"rect\(self\._screen,.*?,\s*(\d+)\)", ghost_body)]
     assert widths and max(widths) > 4

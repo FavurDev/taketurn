@@ -9,6 +9,7 @@ python = ">=3.13,<3.14"
 taketurn = { path = "../../..", develop = true }
 pillow = ">=12.0,<13"
 psutil = ">=7.0,<8"
+pygame = "^2.6"
 
 [tool.poetry.group.dev.dependencies]
 pytest = "^8.3"

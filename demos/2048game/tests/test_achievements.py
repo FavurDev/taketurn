@@ -2,6 +2,8 @@
 
 import pathlib
 
+GAME_ROOT = pathlib.Path(__file__).resolve().parents[1]
+
 from src.game.board import Board
 
 
@@ -216,7 +218,7 @@ def test_fresh_run_first_merge():
 
 def test_no_pygame_import():
     # Arrange
-    path = pathlib.Path("src/game/achievements.py")
+    path = GAME_ROOT / "src" / "game" / "achievements.py"
     # Act
     text = path.read_text(encoding="utf-8")
     # Assert

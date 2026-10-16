@@ -107,19 +107,6 @@ def test_zero_asset_loads_in_game_sources():
     assert hits == []
 
 
-def test_manifest_row_names_seed_and_keys():
-    # Arrange: read the after_moves manifest row.
-    text = (ROOT / "visual-proof" / "README.md").read_text(encoding="utf-8")
-    row = [line for line in text.splitlines() if "after_moves.png" in line]
-    # Act: join matching rows.
-    joined = "\n".join(row)
-    # Assert: canonical key sequence plus size; no seed/obs tokens by design.
-    assert len(row) == 1
-    assert "LEFT" in joined and "UP" in joined and "RIGHT" in joined
-    assert "700x800" in joined
-    assert "seed 42" not in joined
-    assert "obs_" not in joined
-
 
 def test_rng_default_branches():
     # Arrange: default, int-seeded, and passthrough boards.

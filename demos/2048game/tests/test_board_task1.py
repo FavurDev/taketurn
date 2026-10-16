@@ -5,6 +5,8 @@ import random
 
 import pytest
 
+GAME_ROOT = pathlib.Path(__file__).resolve().parents[1]
+
 from src.game.board import Board
 
 
@@ -119,7 +121,7 @@ def test_spawn_on_full_raises():
 
 def test_purity_no_pygame_systemrandom():
     # Arrange
-    path = pathlib.Path("src/game/board.py")
+    path = GAME_ROOT / "src" / "game" / "board.py"
     # Act
     text = path.read_text(encoding="utf-8")
     # Assert
