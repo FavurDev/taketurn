@@ -47,7 +47,7 @@ Committed twist identity string: `spawn preview` (`Twist.describe()` returns exa
 
 Twist Playable Rules (README § Twist Playable Rules, verbatim):
 
-> The committed twist identity is `spawn preview`: a single next-spawn value-plus-position preview advanced after every board-changing move. Viewing the preview via peek never mutates the queue; undo rewinds preview plus board one step in lockstep; a full board or a non-changing move generates no preview and changes nothing. The twist preserves the 5x5 shape and one-merge-per-tile invariant.
+> The committed twist identity is `spawn preview`: a single next-spawn value-plus-position preview advanced after every board-changing move. Viewing the preview via peek never mutates the queue; undo rewinds preview plus board one step in lockstep; a full board or a non-changing move generates no preview and changes nothing. The twist preserves the 4x4 shape and one-merge-per-tile invariant.
 
 ### 1.5 Achievements (verbatim from README.md — all 10)
 
@@ -176,7 +176,7 @@ Status: ACTIVE — Locked capture settings recorded 2026-10-15.
 - WebP assembly: out=spikes/out/s6-windows.webp, frames=1000, bytes=7182960, quality_used=90 (first rung of ladder (90, 85, 80, 75)), duration_ms=40, method=4, loop=0, max_bytes=15728640 (15 MiB), within_cap=true.
 - Size caps: stills under docs/img/ max_bytes=307200 (300 KB) each; full recordings, WebP outputs, frames.jsonl, s6_metrics.csv, .taketurn/ untracked.
 - Evidence refs: spikes/out/s5_windows.json run_7d6992266cb9dc32; spikes/out/s5_x11.json run_da0ed9111ebd0f9e; spikes/out/s6_windows.json 10 chunk run IDs; stills docs/img/s5-windows.png, docs/img/s5-x11.png, docs/img/s6-windows.png.
-- Sprint 3 hygiene line: secret-scan verdict tracked in spikes/out/secret_scan.json; all other spikes/out/ outputs untracked by design.
+- Sprint 3 hygiene line: git-tracked spikes/out/ evidence files (5): spikes/out/secret_scan.json, spikes/out/s6_windows.json, spikes/out/s6_findings.md, spikes/out/s6_midrun_capture.png, spikes/out/s6_transcript.txt; all other spikes/out/ outputs untracked by design.
 
 ## Sprint 1 hygiene (Task 7 — R2 repair, 2026-10-11)
 
@@ -194,8 +194,8 @@ Status: ACTIVE — Locked capture settings recorded 2026-10-15.
 - Provenance tier: `poetry run pytest tests/ -m provenance -q --tb=short` → `22 passed, 170 deselected`, exit 0 (covers T1–T12 pins + isolation extension).
 - Ruff: `poetry run ruff check spikes tests` → `All checks passed!`, exit 0.
 - Secret scan: `spikes/out/secret_scan.json` — 218 files scanned, 0 hits, exit 0 (see §4 verdict line above).
-- Git-tracking audit transcript (audit only, NOT a pytest gate — `git ls-files demos/2048game/taketurn-demo/spikes/out/` returns `demos/2048game/taketurn-demo/spikes/out/secret_scan.json`; `git ls-files demos/2048game/taketurn-demo/` lists only source/test/docs plus that one file, no `.venv-spike/` and no other `spikes/out/` entries): only `spikes/out/secret_scan.json` is git-tracked (intentionally force-added in Sprint 2 Task 10 as the allowed-evidence exception); every other `spikes/out/` output is untracked by design via `.gitignore`. Task 10 adds no tracked paths outside source/test/docs plus that exception.
-- Evidence retention (Phase 1 Sprint 3 Task 8): stills of at most 300 KB under `docs/img/` are committed; full recordings, WebP outputs, `frames.jsonl`, `s6_metrics.csv` and `.taketurn/` are untracked and never committed; secret-scan verdicts in `spikes/out/secret_scan.json` are tracked as the single allowed-evidence exception.
+- Git-tracking audit transcript (audit only, NOT a pytest gate — `git ls-files demos/2048game/taketurn-demo/spikes/out/` returns 5 files: `demos/2048game/taketurn-demo/spikes/out/secret_scan.json`, `demos/2048game/taketurn-demo/spikes/out/s6_windows.json`, `demos/2048game/taketurn-demo/spikes/out/s6_findings.md`, `demos/2048game/taketurn-demo/spikes/out/s6_midrun_capture.png`, `demos/2048game/taketurn-demo/spikes/out/s6_transcript.txt`; `git ls-files demos/2048game/taketurn-demo/` lists only source/test/docs plus those 5 files, no `.venv-spike/` and no other `spikes/out/` entries): only those 5 `spikes/out/` files are git-tracked (secret_scan.json intentionally force-added in Sprint 2 Task 10 as the allowed-evidence exception; the 4 s6_* files tracked as Sprint 3 evidence); every other `spikes/out/` output is untracked by design via `.gitignore`. Task 10 adds no tracked paths outside source/test/docs plus those exceptions.
+- Evidence retention (Phase 1 Sprint 3 Task 8): stills of at most 300 KB under `docs/img/` are committed; full recordings, WebP outputs, `frames.jsonl`, `s6_metrics.csv` and `.taketurn/` are untracked and never committed; tracked spikes/out/ exceptions (5): `spikes/out/secret_scan.json`, `spikes/out/s6_windows.json`, `spikes/out/s6_findings.md`, `spikes/out/s6_midrun_capture.png`, `spikes/out/s6_transcript.txt`.
 
 ### §6 Hygiene share of the M2 Definition-of-Done
 
