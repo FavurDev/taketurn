@@ -3,6 +3,16 @@
 
 # Bulk spike output: screenshots, recordings, WebPs, transcripts
 spikes/out/
+# Sprint 3 T10 retention rule (R1): only s6_windows.json stays tracked;
+# explicit patterns so forbidden binaries stay untracked even if force-added
+spikes/out/*.webp
+spikes/out/s6_metrics.csv
+spikes/out/frames.jsonl
+spikes/out/frames/
+spikes/out/chunks/
+spikes/out-diag/
+spikes/out-short/
+!spikes/out/s6_windows.json
 
 # Bulk media anywhere in the harness
 *.webp
