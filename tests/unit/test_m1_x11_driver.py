@@ -88,3 +88,21 @@ def test_missing_run_id_no_copyout(monkeypatch):
 
     assert drv.main(runner=fake) != 0
     assert not [a for a in calls if ".taketurn/runs" in " ".join(a)]
+
+def test_copyin_excludes_venv_spike_and_cache_noise():
+    plan = drv.build_plan()
+    exec_idx = next(i for i, a in enumerate(plan) if len(a) > 1 and a[1] == "exec")
+    copy_ins = [a for a in plan[:exec_idx] if len(a) > 1 and a[1] == "cp"]
+    assert len(copy_ins) >= 2
+    allowed = {"src/taketurn"} | set(drv.COPY_IN_SUBTREES)
+    for argv in copy_ins:
+        src = argv[2]
+        assert ".venv-spike" not in src
+        assert "__pycache__" not in src
+        assert "/.git" not in src and not src.endswith(".git")
+        assert src in allowed, f"unexpected copy-in source: {src}"
+    assert not any(
+        len(a) > 2 and a[1] == "cp" and a[2] == "demos/2048game" for a in plan
+    )
+    assert drv.COPY_IN_TIMEOUT_S == 300
+    assert drv.RUN_TIMEOUT_S == 220

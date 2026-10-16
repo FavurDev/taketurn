@@ -11,6 +11,15 @@ from pathlib import Path
 CONTAINER = "tt-x11"
 WORKDIR = "/workspace"
 RUN_TIMEOUT_S = 220
+COPY_IN_TIMEOUT_S = 300
+# Scoped copy-in subtrees of demos/2048game: excludes bulk .venv-spike tree
+# plus __pycache__/.git-style cache noise by never copying the whole tree.
+COPY_IN_SUBTREES = [
+    "demos/2048game/src",
+    "demos/2048game/tests",
+    "demos/2048game/conftest.py",
+    "demos/2048game/taketurn-demo",
+]
 HARNESS = "-m spikes.s2_blackbox_attach --platform linux --assert --evidence-name s2_x11.json"
 RUN_ID_RE = re.compile(r"^RUN_ID=(\S+)", re.MULTILINE)
 
@@ -33,9 +42,9 @@ def build_exec_script() -> str:
 
 def build_plan(container=CONTAINER, run_id="<RUN_ID>"):
     script = build_exec_script()
-    return [
-        ["docker", "cp", "src/taketurn", f"{container}:/workspace/src/taketurn"],
-        ["docker", "cp", "demos/2048game", f"{container}:/workspace/demos/2048game"],
+    copy_in = [["docker", "cp", "src/taketurn", f"{container}:/workspace/src/taketurn"]]
+    copy_in += [["docker", "cp", sub, f"{container}:/workspace/{sub}"] for sub in COPY_IN_SUBTREES]
+    return copy_in + [
         ["docker", "exec", container, "sh", "-c", script],
         ["docker", "cp", f"{container}:/workspace/.taketurn/runs/{run_id}", f"demos/2048game/taketurn-demo/.taketurn/runs/{run_id}"],
         ["docker", "cp", f"{container}:/workspace/spikes/out/s2_x11.json", "demos/2048game/taketurn-demo/spikes/out/s2_x11.json"],
@@ -54,20 +63,23 @@ def main(runner=None):
     run = runner or subprocess.run
     start = datetime.datetime.now(datetime.timezone.utc).isoformat()
     plan = build_plan()
-    # copy-in
-    for argv in plan[:2]:
-        run(argv, capture_output=True, text=True, timeout=120)
-    exec_argv = plan[2]
+    exec_idx = next(i for i, a in enumerate(plan) if len(a) > 1 and a[1] == "exec")
+    # copy-in (scoped subtrees only; never the whole demos/2048game tree)
+    for argv in plan[:exec_idx]:
+        run(argv, capture_output=True, text=True, timeout=COPY_IN_TIMEOUT_S)
+    exec_argv = plan[exec_idx]
     proc = run(exec_argv, capture_output=True, text=True, timeout=RUN_TIMEOUT_S + 60)
     rc = proc.returncode
     run_id = parse_run_id(getattr(proc, "stdout", ""))
     copied = []
     if rc == 0 and run_id:
-        for argv in build_plan(run_id=run_id)[3:6]:
+        _full = build_plan(run_id=run_id)
+        _ex = next(i for i, a in enumerate(_full) if len(a) > 1 and a[1] == "exec")
+        for argv in _full[_ex + 1:_ex + 4]:
             r = run(argv, capture_output=True, text=True, timeout=120)
             copied.append({"argv": argv, "rc": r.returncode})
-    insp = run(plan[6], capture_output=True, text=True, timeout=30)
-    dig = run(plan[7], capture_output=True, text=True, timeout=30)
+    insp = run(plan[exec_idx + 4], capture_output=True, text=True, timeout=30)
+    dig = run(plan[exec_idx + 5], capture_output=True, text=True, timeout=30)
     summary = {"container": CONTAINER, "exec_argv": exec_argv, "exec_exit": rc,
                "run_id": run_id, "image": (insp.stdout or "").strip(),
                "digests": (dig.stdout or "").strip(), "copied": copied,
