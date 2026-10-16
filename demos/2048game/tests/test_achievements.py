@@ -2,9 +2,9 @@
 
 import pathlib
 
-GAME_ROOT = pathlib.Path(__file__).resolve().parents[1]
-
 from src.game.board import Board
+
+GAME_ROOT = pathlib.Path(__file__).resolve().parents[1]
 
 
 def _empty_grid():

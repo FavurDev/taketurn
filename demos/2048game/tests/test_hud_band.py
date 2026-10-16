@@ -26,11 +26,6 @@ Tests:
 import os
 import pathlib
 
-os.environ["SDL_VIDEODRIVER"] = "dummy"
-os.environ["SDL_AUDIODRIVER"] = "dummy"
-
-GAME_ROOT = pathlib.Path(__file__).resolve().parents[1]
-
 import pygame
 import pytest
 
@@ -40,6 +35,11 @@ from src.game.app import App
 from src.game.board import Board
 from src.game.rendering import Renderer
 from src.game.twist import Twist
+
+os.environ["SDL_VIDEODRIVER"] = "dummy"
+os.environ["SDL_AUDIODRIVER"] = "dummy"
+
+GAME_ROOT = pathlib.Path(__file__).resolve().parents[1]
 
 
 def _make_renderer():

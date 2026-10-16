@@ -1,17 +1,11 @@
 """Game-over overlay plus restart suite (dummy drivers)."""
 
 import os
-
-os.environ["SDL_VIDEODRIVER"] = "dummy"
-os.environ["SDL_AUDIODRIVER"] = "dummy"
-
 import pathlib
 import random
 
 import pygame
 import pytest
-
-GAME_ROOT = pathlib.Path(__file__).resolve().parents[1]
 
 from src.game import palette
 from src.game import rules as rules_mod
@@ -20,6 +14,11 @@ from src.game.app import App
 from src.game.board import Board
 from src.game.rendering import Renderer
 from src.game.twist import Twist
+
+os.environ["SDL_VIDEODRIVER"] = "dummy"
+os.environ["SDL_AUDIODRIVER"] = "dummy"
+
+GAME_ROOT = pathlib.Path(__file__).resolve().parents[1]
 
 
 def _make_renderer():

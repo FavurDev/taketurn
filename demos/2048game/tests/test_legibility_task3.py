@@ -1,18 +1,18 @@
 """Dummy-driver legibility suite (Task 3 TDD red phase)."""
+import inspect
 import os
 import pathlib
-
-os.environ["SDL_VIDEODRIVER"] = "dummy"
-os.environ["SDL_AUDIODRIVER"] = "dummy"
-import inspect
-
-GAME_ROOT = pathlib.Path(__file__).resolve().parents[1]
 
 import pygame
 import pytest
 
 from src.game import palette
 from src.game.rendering import Renderer
+
+os.environ["SDL_VIDEODRIVER"] = "dummy"
+os.environ["SDL_AUDIODRIVER"] = "dummy"
+
+GAME_ROOT = pathlib.Path(__file__).resolve().parents[1]
 
 
 def _mk():

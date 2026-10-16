@@ -4,16 +4,16 @@ import os
 import pathlib
 import random
 
-os.environ["SDL_VIDEODRIVER"] = "dummy"
-os.environ["SDL_AUDIODRIVER"] = "dummy"
-
-GAME_ROOT = pathlib.Path(__file__).resolve().parents[1]
-
 import pygame
 import pytest
 
 from src.game import palette
 from src.game.rendering import Renderer
+
+os.environ["SDL_VIDEODRIVER"] = "dummy"
+os.environ["SDL_AUDIODRIVER"] = "dummy"
+
+GAME_ROOT = pathlib.Path(__file__).resolve().parents[1]
 
 EXPECTED_ANCHOR = (20, 82, 660, 32)
 
