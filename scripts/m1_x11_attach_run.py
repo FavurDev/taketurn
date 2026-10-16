@@ -18,7 +18,9 @@ COPY_IN_SUBTREES = [
     "demos/2048game/src",
     "demos/2048game/tests",
     "demos/2048game/conftest.py",
-    "demos/2048game/taketurn-demo",
+    "demos/2048game/taketurn-demo/spikes",
+    "demos/2048game/taketurn-demo/tests",
+    "demos/2048game/taketurn-demo/pyproject.toml",
 ]
 HARNESS = "-m spikes.s2_blackbox_attach --platform linux --assert --evidence-name s2_x11.json"
 RUN_ID_RE = re.compile(r"^RUN_ID=(\S+)", re.MULTILINE)

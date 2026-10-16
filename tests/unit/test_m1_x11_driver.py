@@ -68,7 +68,7 @@ def test_failure_no_copyout_no_retry(tmp_path, monkeypatch):
         return FakeProc(0, "")
 
     assert drv.main(runner=fake) != 0
-    assert not [a for a in calls if ".taketurn/runs" in " ".join(a)]
+    assert not [a for a in calls if a[1] == "cp" and ".taketurn/runs" in " ".join(a)]
     assert [a for a in calls if a[1] == "exec"].__len__() == 1
     summary = json.loads((ROOT / "tmp/m1_x11_driver_summary.json").read_text())
     assert summary["run_id"] is None and summary["exec_exit"] == 1
@@ -87,7 +87,7 @@ def test_missing_run_id_no_copyout(monkeypatch):
         return FakeProc(0, "")
 
     assert drv.main(runner=fake) != 0
-    assert not [a for a in calls if ".taketurn/runs" in " ".join(a)]
+    assert not [a for a in calls if a[1] == "cp" and ".taketurn/runs" in " ".join(a)]
 
 def test_copyin_excludes_venv_spike_and_cache_noise():
     plan = drv.build_plan()
@@ -103,6 +103,9 @@ def test_copyin_excludes_venv_spike_and_cache_noise():
         assert src in allowed, f"unexpected copy-in source: {src}"
     assert not any(
         len(a) > 2 and a[1] == "cp" and a[2] == "demos/2048game" for a in plan
+    )
+    assert not any(
+        len(a) > 2 and a[1] == "cp" and a[2] == "demos/2048game/taketurn-demo" for a in plan
     )
     assert drv.COPY_IN_TIMEOUT_S == 300
     assert drv.RUN_TIMEOUT_S == 220
