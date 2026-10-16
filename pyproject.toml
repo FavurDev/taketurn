@@ -24,7 +24,6 @@ requires-python = ">=3.13"
 
 dependencies = [
     "loguru>=0.7,<0.8",
-    "pygame (>=2.6,<3.0)",
 ]
 
 [project.urls]
@@ -70,6 +69,9 @@ quote-style = "double"
 indent-style = "space"
 
 [tool.poetry.group.dev.dependencies]
+pygame = ">=2.6,<3.0"
+pillow = ">=12,<13"
+psutil = ">=7,<8"
 websockets = "^13.0"
 jsonschema = "^4.23"
 pytest = "^8.3"

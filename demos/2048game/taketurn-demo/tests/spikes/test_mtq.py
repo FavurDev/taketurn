@@ -126,9 +126,8 @@ def test_drain_cap_processes_32_then_leftovers() -> None:
 
 def test_mtq_module_hygiene_stdlib_only_and_spike_header() -> None:
     # Arrange
-    path = Path("spikes") / "game_side" / "_mtq.py"
-    if not path.exists():
-        path = Path(__file__).resolve().parents[3] / "spikes" / "game_side" / "_mtq.py"
+    demo_root = Path(__file__).resolve().parents[2]
+    path = demo_root / "spikes" / "game_side" / "_mtq.py"
     source = path.read_text(encoding="utf-8")
     parsed = ast.parse(source)
     # Act

@@ -93,8 +93,9 @@ def test_changelog_unreleased_has_no_duplicates() -> None:
     # Act
     unrel = content.split("## [Unreleased]")[1].split("## [0.0.1]")[0]
     added = unrel.split("### Added")[1].split("###")[0] if "### Added" in unrel else ""
-    # Assert: Unreleased Added must be just None (no duplicated 0.0.1 items)
-    assert "- None." in added
+    # Assert: Unreleased must not duplicate 0.0.1 items. (Sprint 4 added
+    # legitimate Unreleased/Added entries, so the old "- None." expectation
+    # no longer holds; the duplicate guard below is the live intent.)
     assert "Window input runtime" not in added, "Unreleased must not duplicate 0.0.1 items"
 
 
