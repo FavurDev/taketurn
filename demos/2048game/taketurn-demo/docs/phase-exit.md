@@ -74,3 +74,20 @@ Honest limitations on the S6 record (`spikes/out/s6_findings.md`):
 4. Facade screenshot persistence: d04bc7d run persists 1000 frames (frames_missing 0); no open persistence gap on this run. Owner: closed.
 5. AC-10 final scan completed by Task 10 (see the AC-10 row above); no pending cell remains in this record.
 6. Game suite re-run owned by the sprint review (AC-9 limitation above).
+
+## Phase 1 completion readiness (Sprint 5 Wave 2)
+
+**Date**: 2026-10-16
+**Status**: Ready for phase completion gate
+
+- Milestones: M1 COMPLETE, M2 COMPLETE, M3 COMPLETE (registry://docs/phase-1-milestones.md rev 01a14576).
+- DoD reconciliation tallies (rev 01a14576): M1 DoD VERIFIED 5, OPEN 1; M2 DoD VERIFIED 7, OPEN 0; M3 DoD VERIFIED 5, SUPERSEDED 1 (authorized 4x4 refactor 220a546), OPEN 1; top-level AC VERIFIED 11, OPEN 0; per-case unit-test boxes OPEN 28 (suite totals only, recorded evidence gap).
+- Delivery-gate artifacts present as clearly-marked later-phase placeholders (commit 801b3e5): `clips/MANIFEST.md` (Phase 6), `docs/integration-guide.md` (Phase 7), `autoplayer/replays/.gitkeep` (Phase 5B). Each carries a PLACEHOLDER banner tracked by TD-004 and contains no real deliverable content; real content is deferred to Phases 5B, 6, and 7.
+- Sprint 4 round-3 review: APPROVE. Fresh build compileall exit 0, E402 0 findings. Fresh tests 1,155 passed / 3 skipped / 0 failed.
+- AC-3 live evidence: run_d7a5f0828a0f81f4 retained with before/after screenshots.
+- Limitation: the fresh verify_target_delivery record is minted by the orchestrator at the phase completion gate; this tool is orchestrator-side. This section records readiness from Wave 1 evidence and invents no gate PASS values.
+- Existing AC-1..AC-10 rows and evidence index above are unchanged.
+
+## Open items handed to Phase 2 (addition)
+
+7. Later-phase artifact content (clip manifest Phase 6, integration guide Phase 7, autoplayer replays Phase 5B) — placeholders only; TD-004.
