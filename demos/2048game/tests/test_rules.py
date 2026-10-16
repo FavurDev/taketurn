@@ -9,7 +9,7 @@ from src.game.rules import is_game_over, is_legal_move, legal_directions
 
 def _canonical_grid():
     grid = [[0] * SIZE for _ in range(SIZE)]
-    grid[0] = [2, 2, 4, 0, 0]
+    grid[0] = [2, 2, 4, 0]
     return grid
 
 

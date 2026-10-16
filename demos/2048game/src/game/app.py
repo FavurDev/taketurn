@@ -21,7 +21,7 @@ from src.game.twist import Twist
 
 
 def _snapshot(grid: list[list[int]]) -> list[list[int]]:
-    """Return a row-by-row deep copy of a 5x5 grid."""
+    """Return a row-by-row deep copy of a 4x4 grid."""
     return [list(row) for row in grid]
 
 
@@ -41,8 +41,8 @@ def _derive_merged_cells(
     if score_delta <= 0:
         return []
     result: list[tuple[int, int]] = []
-    for r in range(5):
-        for c in range(5):
+    for r in range(palette.GRID_ROWS):
+        for c in range(palette.GRID_COLS):
             pre_value = pre_grid[r][c]
             post_value = post_grid[r][c]
             if pre_value > 0 and post_value > 0 and post_value == 2 * pre_value:
@@ -464,7 +464,7 @@ class App:
                 palette.GRID_ORIGIN_X - width - 6,
                 palette.GRID_ORIGIN_Y,
                 width,
-                5 * palette.TILE_SIZE + 4 * palette.GUTTER,
+                palette.GRID_ROWS * palette.TILE_SIZE + (palette.GRID_ROWS - 1) * palette.GUTTER,
             )
             self.surface.fill(palette.TILE_2048, bar)
         except (AttributeError, TypeError, ValueError) as exc:

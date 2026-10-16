@@ -93,11 +93,11 @@ def test_core_has_no_pygame_imports():
     assert import_hits == [], f"pygame import found: {import_hits}"
     # Assert: behavior probe confirms shipped unit under test
     rng = random.Random(12345)
-    grid = [[0] * 5 for _ in range(5)]
+    grid = [[0] * 4 for _ in range(4)]
     grid[0][0] = 2
     board = Board(grid=grid, rng=rng)
     resolved, _, _ = board.slide("left")
-    assert len(resolved) == 5 and all(len(r) == 5 for r in resolved)
+    assert len(resolved) == 4 and all(len(r) == 4 for r in resolved)
 
 
 def test_core_has_no_global_random_or_system_random():
@@ -153,13 +153,13 @@ def test_core_imports_and_twist_identity():
     from src.game import achievements, history, rules, score
 
     assert all(m is not None for m in (board_mod, rules, score, history, achievements, twist_mod))
-    # Assert: Board slide probe 5x5
+    # Assert: Board slide probe 4x4
     rng = random.Random(12345)
-    grid = [[0] * 5 for _ in range(5)]
+    grid = [[0] * 4 for _ in range(4)]
     grid[0][0] = 2
     board = Board(grid=grid, rng=rng)
     resolved, _, _ = board.slide("left")
-    assert len(resolved) == 5 and all(len(r) == 5 and all(isinstance(v, int) for v in r) for r in resolved)
+    assert len(resolved) == 4 and all(len(r) == 4 and all(isinstance(v, int) for v in r) for r in resolved)
     # Assert: Twist identity
     twist = Twist(rng=random.Random(12345))
     assert twist.describe() == "spawn preview"

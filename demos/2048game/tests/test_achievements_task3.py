@@ -12,7 +12,7 @@ from src.game.board import Board
 
 
 def _empty_grid():
-    return [[0] * 5 for _ in range(5)]
+    return [[0] * 4 for _ in range(4)]
 
 
 def _grid_with(value, r=0, c=0):
@@ -22,7 +22,7 @@ def _grid_with(value, r=0, c=0):
 
 
 def _dead_grid():
-    return [[2 if (r + c) % 2 == 0 else 4 for c in range(5)] for r in range(5)]
+    return [[2 if (r + c) % 2 == 0 else 4 for c in range(4)] for r in range(4)]
 
 
 def _full_live_grid():

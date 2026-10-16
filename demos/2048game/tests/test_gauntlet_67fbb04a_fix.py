@@ -31,14 +31,14 @@ def _pixels_equal(a, b):
 
 
 def _merging_grid():
-    grid = [[0] * 5 for _ in range(5)]
+    grid = [[0] * 4 for _ in range(4)]
     grid[0][0] = 2
     grid[0][1] = 2
     return grid
 
 
 def _dead_grid():
-    return [[2 if (r + c) % 2 == 0 else 4 for c in range(5)] for r in range(5)]
+    return [[2 if (r + c) % 2 == 0 else 4 for c in range(4)] for r in range(4)]
 
 
 @pytest.fixture()

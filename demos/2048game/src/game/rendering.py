@@ -178,7 +178,7 @@ class Renderer:
         via the shared HUD paint helper.
 
         Args:
-            board_snapshot: 5-by-5 list of ints treated as read-only (0 means empty).
+            board_snapshot: 4-by-4 list of ints treated as read-only (0 means empty).
             score_value: Live session score rendered in the Score card.
             high_score: Persisted best score rendered in the Best card.
 
@@ -186,10 +186,10 @@ class Renderer:
         """
         import pygame
 
-        if not isinstance(board_snapshot, list) or len(board_snapshot) != 5:
+        if not isinstance(board_snapshot, list) or len(board_snapshot) != palette.GRID_ROWS:
             return
         for row in board_snapshot:
-            if not isinstance(row, list) or len(row) != 5:
+            if not isinstance(row, list) or len(row) != palette.GRID_COLS:
                 return
         self._screen.fill(palette.BACKGROUND)
         width = self._cols * self._tile_size + (self._cols - 1) * self._gutter
@@ -201,8 +201,8 @@ class Renderer:
             height + self._gutter * 2,
         )
         self._screen.fill(palette.GRID_BACKGROUND, panel)
-        for r in range(5):
-            for c in range(5):
+        for r in range(palette.GRID_ROWS):
+            for c in range(palette.GRID_COLS):
                 x = self._origin_x + c * (self._tile_size + self._gutter)
                 y = self._origin_y + r * (self._tile_size + self._gutter)
                 rect = pygame.Rect(x, y, self._tile_size, self._tile_size)
@@ -277,8 +277,8 @@ class Renderer:
                 and not isinstance(col, bool)
                 and isinstance(row, int)
                 and isinstance(col, int)
-                and 0 <= row <= 4
-                and 0 <= col <= 4
+                and 0 <= row < palette.GRID_ROWS
+                and 0 <= col < palette.GRID_COLS
                 and not isinstance(value, bool)
                 and isinstance(value, int)
             ):
@@ -307,9 +307,9 @@ class Renderer:
         """Paint a fading highlight rect over each merged cell, numeral kept legible.
 
         Args:
-            merged_cells: List of (row, col) pairs in 0..4.
+            merged_cells: List of (row, col) pairs in 0..3.
             age_s: Elapsed seconds since merge; fresh is brightest.
-            board_snapshot: Optional 5-by-5 grid; when supplied, each merged
+            board_snapshot: Optional 4-by-4 grid; when supplied, each merged
                 numeral is re-rendered centered on top of the flash overlay.
         """
         import pygame
@@ -335,7 +335,7 @@ class Renderer:
                 continue
             if not isinstance(row, int) or not isinstance(col, int):
                 continue
-            if not 0 <= row <= 4 or not 0 <= col <= 4:
+            if not 0 <= row < palette.GRID_ROWS or not 0 <= col < palette.GRID_COLS:
                 continue
             x = self._origin_x + col * (self._tile_size + self._gutter)
             y = self._origin_y + row * (self._tile_size + self._gutter)
@@ -344,9 +344,9 @@ class Renderer:
             try:
                 if (
                     isinstance(board_snapshot, list)
-                    and len(board_snapshot) == 5
+                    and len(board_snapshot) == palette.GRID_ROWS
                     and isinstance(board_snapshot[row], list)
-                    and len(board_snapshot[row]) == 5
+                    and len(board_snapshot[row]) == palette.GRID_COLS
                 ):
                     cell_value = board_snapshot[row][col]
                     if (
@@ -365,7 +365,7 @@ class Renderer:
         """Paint a deterministic stateless rect burst per merged cell.
 
         Args:
-            merged_cells: List of (row, col) pairs in 0..4.
+            merged_cells: List of (row, col) pairs in 0..3.
             age_s: Elapsed seconds since merge; burst shrinks with age.
         """
         import pygame
@@ -389,7 +389,7 @@ class Renderer:
                 continue
             if not isinstance(row, int) or not isinstance(col, int):
                 continue
-            if not 0 <= row <= 4 or not 0 <= col <= 4:
+            if not 0 <= row < palette.GRID_ROWS or not 0 <= col < palette.GRID_COLS:
                 continue
             x = self._origin_x + col * (self._tile_size + self._gutter)
             y = self._origin_y + row * (self._tile_size + self._gutter)
@@ -494,8 +494,8 @@ class Renderer:
         """Interpolate sliding tiles from pre toward post cells by age.
 
         Args:
-            pre_grid: 5-by-5 snapshot taken before the move.
-            post_grid: 5-by-5 snapshot taken after the move.
+            pre_grid: 4-by-4 snapshot taken before the move.
+            post_grid: 4-by-4 snapshot taken after the move.
             direction: Slide direction (up, down, left, or right).
             age_s: Elapsed seconds since the move; paints nothing past 0.12s.
         """
@@ -513,8 +513,8 @@ class Renderer:
         t = float(age_s) / duration
         step = self._tile_size + self._gutter
         vec = {"left": (0, -1), "right": (0, 1), "up": (-1, 0), "down": (1, 0)}.get(direction, (0, 0))
-        for r in range(5):
-            for c in range(5):
+        for r in range(palette.GRID_ROWS):
+            for c in range(palette.GRID_COLS):
                 try:
                     v = pre_grid[r][c]
                 except (AttributeError, IndexError, KeyError, TypeError) as exc:
@@ -534,9 +534,9 @@ class Renderer:
         """Scale merged rects with a pop curve; repaint numerals legibly.
 
         Args:
-            merged_cells: List of (row, col) pairs in 0..4.
+            merged_cells: List of (row, col) pairs in 0..3.
             age_s: Elapsed seconds since merge; paints nothing past 0.5s.
-            board_snapshot: Optional 5-by-5 grid for numeral repaint.
+            board_snapshot: Optional 4-by-4 grid for numeral repaint.
         """
         import pygame
 
@@ -555,7 +555,7 @@ class Renderer:
                 continue
             if not isinstance(row, int) or not isinstance(col, int):
                 continue
-            if not 0 <= row <= 4 or not 0 <= col <= 4:
+            if not 0 <= row < palette.GRID_ROWS or not 0 <= col < palette.GRID_COLS:
                 continue
             x = self._origin_x + col * (self._tile_size + self._gutter)
             y = self._origin_y + row * (self._tile_size + self._gutter)
@@ -564,7 +564,7 @@ class Renderer:
             rect = pygame.Rect(cx - w // 2, cy - w // 2, w, w)
             pygame.draw.rect(self._screen, palette.TILE_2048, rect)
             try:
-                if isinstance(board_snapshot, list) and len(board_snapshot) == 5:
+                if isinstance(board_snapshot, list) and len(board_snapshot) == palette.GRID_ROWS:
                     cell = board_snapshot[row][col]
                     if isinstance(cell, int) and not isinstance(cell, bool) and cell != 0:
                         numeral = self._tile_font.render(str(cell), True, palette.TEXT_DARK)
@@ -596,7 +596,7 @@ class Renderer:
             return
         if not isinstance(row, int) or not isinstance(col, int):
             return
-        if not 0 <= row <= 4 or not 0 <= col <= 4:
+        if not 0 <= row < palette.GRID_ROWS or not 0 <= col < palette.GRID_COLS:
             return
         import pygame
 
@@ -627,7 +627,7 @@ class Renderer:
             return
         if not isinstance(row, int) or not isinstance(col, int):
             return
-        if not 0 <= row <= 4 or not 0 <= col <= 4:
+        if not 0 <= row < palette.GRID_ROWS or not 0 <= col < palette.GRID_COLS:
             return
         if isinstance(value, bool) or not isinstance(value, int):
             return
@@ -709,7 +709,7 @@ class Renderer:
             return
         if not isinstance(row, int) or not isinstance(col, int):
             return
-        if not 0 <= row <= 4 or not 0 <= col <= 4:
+        if not 0 <= row < palette.GRID_ROWS or not 0 <= col < palette.GRID_COLS:
             return
         x = self._origin_x + col * (self._tile_size + self._gutter)
         y = self._origin_y + row * (self._tile_size + self._gutter)

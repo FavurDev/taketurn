@@ -16,7 +16,7 @@ def test_1000_spawn_distribution(seeded_rng):
     fours = 0
     # Act
     for i in range(1000):
-        empties = [(r, c) for r in range(5) for c in range(5) if (r + c + i) % 3 != 0] or [(0, 0)]
+        empties = [(r, c) for r in range(4) for c in range(4) if (r + c + i) % 3 != 0] or [(0, 0)]
         _, _, value = spawn_tile(rng, empties)
         if value == 2:
             twos += 1
@@ -29,7 +29,7 @@ def test_1000_spawn_distribution(seeded_rng):
 
 def test_spawn_lands_on_empty_cell(seeded_rng):
     # Arrange
-    empties = [(0, 0), (2, 3), (4, 4)]
+    empties = [(0, 0), (2, 3), (3, 3)]
     # Act
     row, col, value = spawn_tile(seeded_rng, empties)
     # Assert
@@ -40,7 +40,7 @@ def test_spawn_lands_on_empty_cell(seeded_rng):
 def test_getstate_setstate_200_replay():
     # Arrange
     rng = random.Random(12345)
-    empties = [(r, c) for r in range(5) for c in range(5)]
+    empties = [(r, c) for r in range(4) for c in range(4)]
     for _ in range(50):
         spawn_tile(rng, empties)
     saved = rng.getstate()

@@ -28,7 +28,7 @@ def seeded_board():
 
 def _snapshot(board):
     # Arrange helper: defensive row-copy snapshot.
-    grid = [[board._grid[r][c] for c in range(5)] for r in range(5)]
+    grid = [[board._grid[r][c] for c in range(4)] for r in range(4)]
     return [list(row) for row in grid]
 
 
@@ -118,7 +118,7 @@ def test_zero_asset_scan(seeded_board, monkeypatch):
     screen = pygame.display.set_mode(palette.WINDOW_SIZE)
     renderer = Renderer(screen)
     values = [0, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1024, 2048]
-    grid = [[values[(r * 5 + c) % len(values)] for c in range(5)] for r in range(5)]
+    grid = [[values[(r * 4 + c) % len(values)] for c in range(4)] for r in range(4)]
     # Act
     renderer.draw_frame(grid, 0, 0)
     # Assert
@@ -144,7 +144,7 @@ def test_cache_once_sysfont_count_is_two(monkeypatch):
     screen = pygame.display.set_mode(palette.WINDOW_SIZE)
     # Act
     renderer = Renderer(screen)
-    grid = [[0] * 5 for _ in range(5)]
+    grid = [[0] * 4 for _ in range(4)]
     for _ in range(3):
         renderer.draw_frame(grid, 0, 0)
     # Assert

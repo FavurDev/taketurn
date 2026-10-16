@@ -11,38 +11,38 @@ resolve_row_left = _spike.resolve_row_left
 
 
 def _row_grid(row):
-    g = [[0] * 5 for _ in range(5)]
+    g = [[0] * 4 for _ in range(4)]
     g[2] = list(row)
     return g
 
 
 def test_canonical_row_merges_once():
     # Arrange
-    row = [2, 2, 4, 0, 0]
+    row = [2, 2, 4, 0]
     # Act
     got, delta = resolve_row_left(list(row))
     # Assert
-    assert got == [4, 4, 0, 0, 0]
+    assert got == [4, 4, 0, 0]
     assert delta == 4
 
 
 def test_double_pair_one_merge_per_tile():
     # Arrange
-    row = [4, 4, 8, 8, 0]
+    row = [4, 4, 8, 8]
     # Act
     got, delta = resolve_row_left(list(row))
     # Assert
-    assert got == [8, 16, 0, 0, 0]
+    assert got == [8, 16, 0, 0]
     assert delta == 24
 
 
 def test_triple_row_single_merge():
     # Arrange
-    row = [4, 4, 4, 0, 0]
+    row = [4, 4, 4, 0]
     # Act
     got, delta = resolve_row_left(list(row))
     # Assert
-    assert got == [8, 4, 0, 0, 0]
+    assert got == [8, 4, 0, 0]
     assert delta == 8
 
 
@@ -60,7 +60,7 @@ def test_slide_canonical_all_directions(canonical_rows):
 
 def test_edge_blocked_noop_all_dirs():
     # Arrange
-    noop = [[2 if (i + j) % 2 == 0 else 4 for j in range(5)] for i in range(5)]
+    noop = [[2 if (i + j) % 2 == 0 else 4 for j in range(4)] for i in range(4)]
     # Act + Assert
     for direction in ("left", "right", "up", "down"):
         got, delta, changed = slide(copy.deepcopy(noop), direction)
@@ -72,7 +72,7 @@ def test_edge_blocked_noop_all_dirs():
 def test_seed_replay_identical(seeded_rng):
     # Arrange
     seeded_rng.random()
-    grid = _row_grid([2, 2, 4, 0, 0])
+    grid = _row_grid([2, 2, 4, 0])
     # Act
     first = slide(copy.deepcopy(grid), "left")
     second = slide(copy.deepcopy(grid), "left")
@@ -82,7 +82,7 @@ def test_seed_replay_identical(seeded_rng):
 
 def test_bad_direction_raises():
     # Arrange
-    grid = [[0] * 5 for _ in range(5)]
+    grid = [[0] * 4 for _ in range(4)]
     # Act + Assert
     with pytest.raises(ValueError):
         slide(grid, "diagonal")
@@ -90,7 +90,7 @@ def test_bad_direction_raises():
 
 def test_bad_shape_raises():
     # Arrange
-    grid = [[0] * 4 for _ in range(4)]
+    grid = [[0] * 3 for _ in range(3)]
     # Act + Assert
     with pytest.raises(ValueError):
         slide(grid, "left")
@@ -98,7 +98,7 @@ def test_bad_shape_raises():
 
 def test_non_int_cell_raises():
     # Arrange
-    grid = [[0] * 5 for _ in range(5)]
+    grid = [[0] * 4 for _ in range(4)]
     grid[0][0] = 2.5
     # Act + Assert
     with pytest.raises(ValueError):

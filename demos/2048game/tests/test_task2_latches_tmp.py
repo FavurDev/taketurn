@@ -28,7 +28,7 @@ def _make_app(tmp_path, grid=None, seed=7):
 
 
 def _mergeable_grid():
-    grid = [[0] * 5 for _ in range(5)]
+    grid = [[0] * 4 for _ in range(4)]
     grid[0][0] = 2
     grid[0][1] = 2
     return grid
@@ -100,7 +100,7 @@ def test_dead_board_latches_game_over(tmp_path):
 
 def test_newest_only_no_rereport(tmp_path):
     # Arrange
-    grid = [[0] * 5 for _ in range(5)]
+    grid = [[0] * 4 for _ in range(4)]
     grid[0][0] = 2
     grid[0][1] = 2
     grid[1][0] = 4
@@ -188,7 +188,7 @@ def test_seven_step_order_with_tick(tmp_path):
 def test_illegal_move_short_circuits(tmp_path):
     # Arrange
     app = _make_app(tmp_path)
-    app.board._grid = [[2 ** (r * 5 + c + 1) for c in range(5)] for r in range(5)]
+    app.board._grid = [[2 ** (r * 4 + c + 1) for c in range(4)] for r in range(4)]
     before_grid = copy.deepcopy(app.board._grid)
     before_toast = list(getattr(app, "toast_names", []))
     before_flag = app.game_over

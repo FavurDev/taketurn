@@ -74,14 +74,14 @@ def test_per_value_tiles_carry_distinct_fills(monkeypatch):
     screen = display_surface()
     renderer = Renderer(screen)
     values = [0, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1024, 2048]
-    grid = [[values[(r * 5 + c) % len(values)] for c in range(5)] for r in range(5)]
+    grid = [[values[(r * 4 + c) % len(values)] for c in range(4)] for r in range(4)]
     # Act
     renderer.draw_frame(grid, 0, 0)
     # Assert
     seen = {}
     inset = palette.TILE_SIZE // 2 - 6
-    for r in range(5):
-        for c in range(5):
+    for r in range(4):
+        for c in range(4):
             expected_fill, _ = resolve_tile_style(grid[r][c])
             cx, cy = tile_center(r, c)
             sampled = tuple(screen.get_at((cx - inset, cy - inset))[:3])
@@ -106,8 +106,8 @@ def test_numerals_centered_on_occupied_and_absent_on_empty(seeded_board):
     # Act
     renderer.draw_frame(snapshot, 0, 0)
     # Assert
-    for r in range(5):
-        for c in range(5):
+    for r in range(4):
+        for c in range(4):
             fill, _ = resolve_tile_style(snapshot[r][c])
             cx, cy = tile_center(r, c)
             half = palette.TILE_SIZE // 2 - 4
@@ -167,8 +167,8 @@ def test_zero_image_and_font_file_loads(monkeypatch):
     screen = display_surface()
     renderer = Renderer(screen)
     values = [0, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1024, 2048]
-    coverage = [[values[(r * 5 + c) % len(values)] for c in range(5)] for r in range(5)]
-    empty = [[0] * 5 for _ in range(5)]
+    coverage = [[values[(r * 4 + c) % len(values)] for c in range(4)] for r in range(4)]
+    empty = [[0] * 4 for _ in range(4)]
     # Act
     renderer.draw_frame(coverage, 10, 20)
     renderer.draw_frame(empty, 0, 0)

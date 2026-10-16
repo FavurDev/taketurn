@@ -86,7 +86,7 @@ def test_achievement_toast_names_unlock_at_700x800(tmp_path):
     from src.game.twist import Twist
 
     png = pathlib.Path("visual-proof/achievement_toast.png")
-    grid = [[0] * 5 for _ in range(5)]
+    grid = [[0] * 4 for _ in range(4)]
     grid[0][0] = 2
     grid[0][1] = 2
     path = tmp_path / "highscore.txt"
@@ -114,7 +114,7 @@ def test_game_over_veil_with_prompt_and_r_restart_at_700x800(tmp_path):
     from src.game.twist import Twist
 
     png = pathlib.Path("visual-proof/game_over.png")
-    grid = [[0] * 5 for _ in range(5)]
+    grid = [[0] * 4 for _ in range(4)]
     grid[0][0] = 2
     grid[0][1] = 2
     path = tmp_path / "highscore.txt"

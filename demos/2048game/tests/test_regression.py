@@ -30,13 +30,13 @@ def isolated_rng() -> random.Random:
 
 
 def _zeros() -> list[list[int]]:
-    """Return an empty 5x5 grid."""
-    return [[0] * 5 for _ in range(5)]
+    """Return an empty 4x4 grid."""
+    return [[0] * 4 for _ in range(4)]
 
 
 def _dead_grid() -> list[list[int]]:
-    """Return a full 5x5 checkerboard grid with zero merges."""
-    return [[2 if (r + c) % 2 == 0 else 4 for c in range(5)] for r in range(5)]
+    """Return a full 4x4 checkerboard grid with zero merges."""
+    return [[2 if (r + c) % 2 == 0 else 4 for c in range(4)] for r in range(4)]
 
 
 def _make_app(tmp_path, rng: random.Random) -> App:
@@ -52,32 +52,32 @@ def test_slide_one_merge_no_double_merge(isolated_rng: random.Random) -> None:
     """TD-P5S2-2a slide one-merge fix: a double-merge impl would yield [8,0,0,0,0] and fail."""
     # Arrange
     grid_a = _zeros()
-    grid_a[0] = [2, 2, 4, 0, 0]
+    grid_a[0] = [2, 2, 4, 0]
     board_a = Board(grid=grid_a, rng=isolated_rng)
     # Act
     grid_res_a, delta_a, changed_a = board_a.slide("left")
     # Assert
-    assert grid_res_a[0] == [4, 4, 0, 0, 0]
+    assert grid_res_a[0] == [4, 4, 0, 0]
     assert delta_a == 4
     assert changed_a is True
     # Arrange
     grid_b = _zeros()
-    grid_b[0] = [4, 4, 8, 8, 0]
+    grid_b[0] = [4, 4, 8, 8]
     board_b = Board(grid=grid_b, rng=isolated_rng)
     # Act
     grid_res_b, delta_b, changed_b = board_b.slide("left")
     # Assert
-    assert grid_res_b[0] == [8, 16, 0, 0, 0]
+    assert grid_res_b[0] == [8, 16, 0, 0]
     assert delta_b == 24
     assert changed_b is True
     # Arrange
     grid_c = _zeros()
-    grid_c[0] = [2, 2, 4, 0, 0]
+    grid_c[0] = [2, 2, 4, 0]
     board_c = Board(grid=grid_c, rng=isolated_rng)
     # Act
     grid_res_c, _, _ = board_c.slide("right")
     # Assert
-    assert grid_res_c[0] == [0, 0, 0, 4, 4]
+    assert grid_res_c[0] == [0, 0, 4, 4]
 
 
 def test_spawn_determinism_seeded() -> None:
@@ -86,7 +86,7 @@ def test_spawn_determinism_seeded() -> None:
     grid = _zeros()
     grid[0][0] = 2
     grid[0][1] = 2
-    empties_before = {(r, c) for r in range(5) for c in range(5)} - {(0, 0), (0, 1)}
+    empties_before = {(r, c) for r in range(4) for c in range(4)} - {(0, 0), (0, 1)}
     board_one = Board(grid=[list(r) for r in grid], rng=random.Random(7))
     board_two = Board(grid=[list(r) for r in grid], rng=random.Random(7))
     # Act
@@ -100,7 +100,7 @@ def test_spawn_determinism_seeded() -> None:
 def test_noop_slide_spawns_nothing(isolated_rng: random.Random) -> None:
     """TD-P5S2-2c no-op gating: a non-changing slide spawns nothing and changes no state."""
     # Arrange
-    blocked = [[2, 4, 8, 16, 32]] + [[0] * 5 for _ in range(4)]
+    blocked = [[2, 4, 8, 16]] + [[0] * 4 for _ in range(3)]
     blocked_board = Board(grid=blocked, rng=isolated_rng)
     count_before = len(blocked_board.empty_cells())
     # Act
@@ -243,8 +243,8 @@ def test_td_gp4_1_toast_clear_of_board(isolated_rng: random.Random) -> None:
         tile, gutter = palette.TILE_SIZE, palette.GUTTER
         cells = [
             pygame.Rect(origin_x + c * (tile + gutter), origin_y + r * (tile + gutter), tile, tile)
-            for r in range(5)
-            for c in range(5)
+            for r in range(4)
+            for c in range(4)
         ]
         # Act: query toast rect.
         toast = renderer.get_toast_rect()
@@ -264,15 +264,15 @@ def test_td_gp4_1_toast_clear_of_board(isolated_rng: random.Random) -> None:
 
 def test_td_gp4_2_matrix_and_rng_hardening(isolated_rng: random.Random) -> None:
     """TD-GP4-2 matrix plus RNG hardening: chain non-tautological assert plus seeded rerun identity."""
-    # Arrange: chain repro board with seed 12345 (old double-merge impl yields [8,0,0,0,0]).
+    # Arrange: chain repro board with seed 12345 (old double-merge impl yields [8,0,0,0]).
     grid = _zeros()
-    grid[0] = [2, 2, 2, 0, 0]
+    grid[0] = [2, 2, 2, 0]
     board = Board(grid=grid, rng=random.Random(12345))
     # Act: slide left.
     resolved, delta, changed = board.slide("left")
     # Assert: non-tautological exact row plus delta (fails on double-merge impl).
-    assert resolved[0] == [4, 2, 0, 0, 0]
-    assert resolved[0] != [8, 0, 0, 0, 0]
+    assert resolved[0] == [4, 2, 0, 0]
+    assert resolved[0] != [8, 0, 0, 0]
     assert delta == 4
     assert changed is True
     # Arrange: two boards with seed 12345.
@@ -338,7 +338,7 @@ def test_r_restart_dead_board_fresh_run(tmp_path, isolated_rng: random.Random) -
     assert app.game_over is False
     assert app.move_count == 0
     assert app.toast_names == []
-    non_empty = sum(1 for r in range(5) for c in range(5) if app.board._grid[r][c] != 0)
+    non_empty = sum(1 for r in range(4) for c in range(4) if app.board._grid[r][c] != 0)
     assert non_empty == 2
     assert id(app.board) != pre_board_id
     assert id(app.score) != pre_score_id

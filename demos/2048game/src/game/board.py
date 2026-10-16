@@ -1,22 +1,23 @@
-"""Board module: 5x5 sliding-tile grid with slide/merge and seeded spawn."""
+"""Board module: 4x4 sliding-tile grid with slide/merge and seeded spawn."""
 
 # CHANGELOG:
 # - Sprint 1: Created Board with 5x5 grid, slide/merge and seeded spawn.
+# - Phase 1 Sprint 3: Refactored grid from 5x5 to 4x4 per operator directive.
 
 from __future__ import annotations
 
 import random
 
-SIZE = 5
+SIZE = 4
 EMPTY = 0
 DIRECTIONS = ("up", "down", "left", "right")
 
 
 class Board:
-    """Own the 5x5 grid and injected RNG stream.
+    """Own the 4x4 grid and injected RNG stream.
 
     Args:
-        grid: Optional 5x5 list of ints (0 means empty); deep-copied.
+        grid: Optional 4x4 list of ints (0 means empty); deep-copied.
         rng: None (fresh unseeded), int (seed), or random.Random instance.
     """
 
@@ -37,7 +38,7 @@ class Board:
         """Resolve one row leftwards with one-merge-per-tile.
 
         Args:
-            row: List of 5 ints.
+            row: List of 4 ints.
 
         Returns:
             Tuple of resolved row and row score delta.
@@ -142,7 +143,7 @@ class Board:
         """Return True only when every cell is 0.
 
         Returns:
-            True when all 25 cells are 0, False otherwise.
+            True when all 16 cells are 0, False otherwise.
         """
         return len(self.empty_cells()) == SIZE * SIZE
 

@@ -32,9 +32,9 @@ def seeded_rng():
 
 @pytest.fixture
 def empty_grid():
-    """Factory returning a fresh 5x5 zero grid."""
+    """Factory returning a fresh 4x4 zero grid."""
     def _make():
-        return [[0] * 5 for _ in range(5)]
+        return [[0] * 4 for _ in range(4)]
     return _make
 
 
@@ -42,25 +42,26 @@ def empty_grid():
 def canonical_rows():
     """Hand-worked row pairs (input -> expected output, delta)."""
     return [
-        ([2, 2, 4, 0, 0], [4, 4, 0, 0, 0], 4),
-        ([4, 4, 8, 8, 0], [8, 16, 0, 0, 0], 24),
-        ([4, 4, 4, 0, 0], [8, 4, 0, 0, 0], 8),
+        ([2, 2, 4, 0], [4, 4, 0, 0], 4),
+        ([4, 4, 8, 8], [8, 16, 0, 0], 24),
+        ([4, 4, 4, 0], [8, 4, 0, 0], 8),
+        ([2, 2, 2, 2], [4, 4, 0, 0], 8),
     ]
 
 
 @pytest.fixture
 def empty_board():
-    """Function-scope fresh 5x5 zero Board with injected Random(12345)."""
-    return Board(grid=[[0] * 5 for _ in range(5)], rng=random.Random(12345))
+    """Function-scope fresh 4x4 zero Board with injected Random(12345)."""
+    return Board(grid=[[0] * 4 for _ in range(4)], rng=random.Random(12345))
 
 
 def embed_row_along_axis(input_row, direction):
-    """Embed input row into a 5x5 grid along the slide axis."""
-    grid = [[0] * 5 for _ in range(5)]
+    """Embed input row into a 4x4 grid along the slide axis."""
+    grid = [[0] * 4 for _ in range(4)]
     if direction == "left" or direction == "right":
         grid[0] = list(input_row)
     elif direction == "up" or direction == "down":
-        for r in range(5):
+        for r in range(4):
             grid[r][0] = input_row[r]
     else:
         raise ValueError(f"Unknown direction {direction!r}")
@@ -68,29 +69,29 @@ def embed_row_along_axis(input_row, direction):
 
 
 def extract_row_along_axis(grid, direction):
-    """Extract resolved row from a 5x5 grid along the slide axis."""
+    """Extract resolved row from a 4x4 grid along the slide axis."""
     if direction == "left":
         return list(grid[0])
     if direction == "right":
         return list(grid[0])
     if direction == "up":
-        return [grid[r][0] for r in range(5)]
+        return [grid[r][0] for r in range(4)]
     if direction == "down":
-        return [grid[r][0] for r in range(5)]
+        return [grid[r][0] for r in range(4)]
     raise ValueError(f"Unknown direction {direction!r}")
 
 
 @pytest.fixture
 def full_dead_board():
-    """Full 5x5 checkerboard 2/4 board with zero merges."""
-    grid = [[2 if (r + c) % 2 == 0 else 4 for c in range(5)] for r in range(5)]
+    """Full 4x4 checkerboard 2/4 board with zero merges."""
+    grid = [[2 if (r + c) % 2 == 0 else 4 for c in range(4)] for r in range(4)]
     return Board(grid=grid, rng=random.Random(12345))
 
 
 @pytest.fixture
 def full_pair_board():
-    """Full 5x5 board with exactly one equal adjacent pair."""
-    grid = [[2 if (r + c) % 2 == 0 else 4 for c in range(5)] for r in range(5)]
+    """Full 4x4 board with exactly one equal adjacent pair."""
+    grid = [[2 if (r + c) % 2 == 0 else 4 for c in range(4)] for r in range(4)]
     grid[0][0] = 2
     grid[0][1] = 2
     return Board(grid=grid, rng=random.Random(12345))

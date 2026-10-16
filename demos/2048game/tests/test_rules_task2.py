@@ -13,8 +13,8 @@ from src.game.board import DIRECTIONS, Board
 
 
 def _dead_grid():
-    # Arrange helper: full 5x5 checkerboard of 2/4 with zero merges.
-    return [[2 if (r + c) % 2 == 0 else 4 for c in range(5)] for r in range(5)]
+    # Arrange helper: full 4x4 checkerboard of 2/4 with zero merges.
+    return [[2 if (r + c) % 2 == 0 else 4 for c in range(4)] for r in range(4)]
 
 
 def _live_grid():

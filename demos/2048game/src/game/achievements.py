@@ -8,7 +8,7 @@ from __future__ import annotations
 import dataclasses
 import sys
 
-from src.game.board import Board
+from src.game.board import SIZE, Board
 from src.game.rules import is_game_over
 
 
@@ -105,10 +105,10 @@ class Achievements:
             grid = board._grid  # type: ignore[union-attr]
         except AttributeError:
             return None
-        if not isinstance(grid, list) or len(grid) != 5:
+        if not isinstance(grid, list) or len(grid) != SIZE:
             return None
         for row in grid:
-            if not isinstance(row, list) or len(row) != 5:
+            if not isinstance(row, list) or len(row) != SIZE:
                 return None
             for cell in row:
                 if isinstance(cell, bool) or not isinstance(cell, int):

@@ -62,14 +62,14 @@ def _pixels_equal(a, b):
 
 
 def _merging_grid():
-    grid = [[0] * 5 for _ in range(5)]
+    grid = [[0] * 4 for _ in range(4)]
     grid[0][0] = 2
     grid[0][1] = 2
     return grid
 
 
 def _full_no_merge_grid():
-    return [[2 if (r + c) % 2 == 0 else 4 for c in range(5)] for r in range(5)]
+    return [[2 if (r + c) % 2 == 0 else 4 for c in range(4)] for r in range(4)]
 
 
 @pytest.fixture()
@@ -105,7 +105,7 @@ def test_seeded_merge_paints_flash_plus_burst_over_derived_cells(seeded_app, ren
     # Assert
     for row, col in derived:
         assert surface.get_at(_tile_center(row, col)) != before.get_at(_tile_center(row, col))
-    assert surface.get_at(_tile_center(4, 4)) == before.get_at(_tile_center(4, 4))
+    assert surface.get_at(_tile_center(3, 3)) == before.get_at(_tile_center(3, 3))
     # Arrange
     mid = _snapshot(surface)
     # Act

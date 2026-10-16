@@ -9,7 +9,7 @@ from src.game.board import Board
 
 
 def _grid_with_row(row):
-    grid = [[0] * 5 for _ in range(5)]
+    grid = [[0] * 4 for _ in range(4)]
     grid[0] = list(row)
     return grid
 
@@ -17,7 +17,7 @@ def _grid_with_row(row):
 def _grid_for_direction(direction, row):
     # Arrange tiles on the pushing edge so the merge resolves toward it:
     # rows for left/right, columns for up/down (per BoardSlide column semantics).
-    grid = [[0] * 5 for _ in range(5)]
+    grid = [[0] * 4 for _ in range(4)]
     if direction in ("left", "right"):
         grid[0] = list(row)
     else:
@@ -29,7 +29,7 @@ def _grid_for_direction(direction, row):
 @pytest.mark.parametrize("direction", ["left", "right", "up", "down"])
 def test_canonical_row_all_directions(direction):
     # Arrange
-    board = Board(grid=_grid_for_direction(direction, [2, 2, 4, 0, 0]), rng=random.Random(12345))
+    board = Board(grid=_grid_for_direction(direction, [2, 2, 4, 0]), rng=random.Random(12345))
     # Act
     grid, delta, changed = board.slide(direction)
     # Assert
@@ -42,7 +42,7 @@ def test_canonical_row_all_directions(direction):
 @pytest.mark.parametrize("direction", ["left", "right", "up", "down"])
 def test_double_merge_guard_all_directions(direction):
     # Arrange
-    board = Board(grid=_grid_for_direction(direction, [4, 4, 8, 8, 0]), rng=random.Random(12345))
+    board = Board(grid=_grid_for_direction(direction, [4, 4, 8, 8]), rng=random.Random(12345))
     # Act
     grid, delta, changed = board.slide(direction)
     # Assert
@@ -54,18 +54,18 @@ def test_double_merge_guard_all_directions(direction):
 
 def test_one_merge_per_tile():
     # Arrange
-    board = Board(grid=_grid_with_row([2, 2, 2, 0, 0]), rng=random.Random(12345))
+    board = Board(grid=_grid_with_row([2, 2, 2, 0]), rng=random.Random(12345))
     # Act
     grid, delta, changed = board.slide("left")
     # Assert
-    assert grid[0] == [4, 2, 0, 0, 0]
+    assert grid[0] == [4, 2, 0, 0]
     assert delta == 4
     assert changed is True
 
 
 def test_noop_contract():
     # Arrange
-    settled = [[4, 8, 16, 32, 64]] + [[0] * 5 for _ in range(4)]
+    settled = [[4, 8, 16, 32]] + [[0] * 4 for _ in range(3)]
     board = Board(grid=settled, rng=random.Random(12345))
     # Act
     grid, delta, changed = board.slide("left")
@@ -83,8 +83,8 @@ def test_seeded_spawn_tolerance():
     # Act
     for _ in range(1000):
         board = Board(rng=rng)
-        for r in range(5):
-            for c in range(5):
+        for r in range(4):
+            for c in range(4):
                 if (r, c) != (0, 0):
                     board._grid[r][c] = 2
         _, _, value = board.spawn_tile()
@@ -109,7 +109,7 @@ def test_bad_direction_raises():
 
 def test_spawn_on_full_raises():
     # Arrange
-    full = [[2] * 5 for _ in range(5)]
+    full = [[2] * 4 for _ in range(4)]
     board = Board(grid=full, rng=random.Random(12345))
     # Act / Assert
     with pytest.raises(ValueError):

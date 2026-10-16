@@ -26,7 +26,7 @@ def rp():
 
 
 def _grid():
-    g = [[0] * 5 for _ in range(5)]
+    g = [[0] * 4 for _ in range(4)]
     g[0][0] = 2
     return g
 
@@ -100,7 +100,7 @@ def test_flash_numerals_high_contrast_ink(rp):
     # Arrange
     import pathlib
     r, s = rp
-    snap = [[0] * 5 for _ in range(5)]
+    snap = [[0] * 4 for _ in range(4)]
     snap[0][0] = 8
     # Act
     before = s.copy()

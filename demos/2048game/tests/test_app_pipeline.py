@@ -19,19 +19,17 @@ from src.game.app import App
 SEED = 1234
 
 MERGE_GRID = [
-    [2, 2, 0, 0, 0],
-    [0, 0, 0, 0, 0],
-    [0, 0, 0, 0, 0],
-    [0, 0, 0, 0, 0],
-    [0, 0, 0, 0, 0],
+    [2, 2, 0, 0],
+    [0, 0, 0, 0],
+    [0, 0, 0, 0],
+    [0, 0, 0, 0],
 ]
 
 WEDGED_GRID = [
-    [2, 4, 2, 4, 2],
-    [4, 2, 4, 2, 4],
-    [2, 4, 2, 4, 2],
-    [4, 2, 4, 2, 4],
-    [2, 4, 2, 4, 8],
+    [2, 4, 2, 4],
+    [4, 2, 4, 2],
+    [2, 4, 2, 4],
+    [4, 2, 4, 8],
 ]
 
 
@@ -88,7 +86,7 @@ def test_unit1_exactly_one_spawn_on_changing_move(tmp_path):
     # Assert
     live = app.board.grid if hasattr(app.board, "grid") else app.board._grid
     before = board_mod.Board(grid=copy.deepcopy(MERGE_GRID), rng=SEED).slide("left")[0]
-    diffs = sum(1 for r in range(5) for c in range(5) if live[r][c] != before[r][c])
+    diffs = sum(1 for r in range(4) for c in range(4) if live[r][c] != before[r][c])
     assert diffs == 1
 
 
@@ -262,8 +260,8 @@ def test_two_move_oracle_app_matches_core_only(tmp_path):
     undone = oracle_hist.undo()
     assert undone is not None
     prior_grid, prior_score = undone
-    for r in range(5):
-        for c in range(5):
+    for r in range(4):
+        for c in range(4):
             oracle_board._grid[r][c] = prior_grid[r][c]
     oracle_score.value = int(prior_score)
     oracle_twist.undo()

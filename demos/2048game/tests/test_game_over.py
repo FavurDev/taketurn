@@ -34,7 +34,7 @@ def _make_app(tmp_path, grid=None):
     if grid is not None:
         board._grid = [list(row) for row in grid]
     else:
-        board._grid = [[0] * 5 for _ in range(5)]
+        board._grid = [[0] * 4 for _ in range(4)]
         board._grid[0][0] = 2
         board._grid[0][1] = 2
     twist = Twist(rng=random.Random(42))

@@ -17,7 +17,7 @@ DOCUMENTED_DEFAULT_SEED = 12345
 
 
 def embed_row_along_axis(input_row, direction):
-    """Embed input row into a 5x5 grid along the slide axis."""
+    """Embed input row into a 4x4 grid along the slide axis."""
     grid = [[0] * SIZE for _ in range(SIZE)]
     if direction in ("left", "right"):
         grid[0] = list(input_row)
@@ -30,7 +30,7 @@ def embed_row_along_axis(input_row, direction):
 
 
 def extract_row_along_axis(grid, direction):
-    """Extract resolved row from a 5x5 grid along the slide axis."""
+    """Extract resolved row from a 4x4 grid along the slide axis."""
     if direction in ("left", "right"):
         return list(grid[0])
     if direction in ("up", "down"):
@@ -42,15 +42,15 @@ def blocked_grid_for(direction):
     """Build the delta-0 orthogonal-pair-break grid for direction."""
     grid = [[0] * SIZE for _ in range(SIZE)]
     if direction in ("left", "right"):
-        grid[0] = [0, 0, 2, 0, 0]
-        grid[1] = [4, 0, 2, 0, 0] if direction == "left" else [0, 0, 2, 0, 4]
+        grid[0] = [0, 0, 2, 0]
+        grid[1] = [4, 0, 2, 0] if direction == "left" else [0, 0, 2, 4]
     elif direction in ("up", "down"):
         if direction == "up":
-            grid[0] = [4, 0, 0, 0, 0]
-            grid[2] = [2, 2, 0, 0, 0]
+            grid[0] = [4, 0, 0, 0]
+            grid[2] = [2, 2, 0, 0]
         else:
-            grid[2] = [2, 2, 0, 0, 0]
-            grid[4] = [4, 0, 0, 0, 0]
+            grid[1] = [2, 2, 0, 0]
+            grid[3] = [4, 0, 0, 0]
     else:
         raise ValueError(f"Unknown direction {direction!r}")
     return grid
@@ -60,28 +60,28 @@ def expected_blocked_grid_for(direction):
     """Expected resolved grid after sliding the blocked grid."""
     grid = [[0] * SIZE for _ in range(SIZE)]
     if direction == "left":
-        grid[0] = [2, 0, 0, 0, 0]
-        grid[1] = [4, 2, 0, 0, 0]
+        grid[0] = [2, 0, 0, 0]
+        grid[1] = [4, 2, 0, 0]
     elif direction == "right":
-        grid[0] = [0, 0, 0, 0, 2]
-        grid[1] = [0, 0, 0, 2, 4]
+        grid[0] = [0, 0, 0, 2]
+        grid[1] = [0, 0, 2, 4]
     elif direction == "up":
-        grid[0] = [4, 2, 0, 0, 0]
-        grid[1] = [2, 0, 0, 0, 0]
+        grid[0] = [4, 2, 0, 0]
+        grid[1] = [2, 0, 0, 0]
     elif direction == "down":
-        grid[3] = [2, 0, 0, 0, 0]
-        grid[4] = [4, 2, 0, 0, 0]
+        grid[2] = [2, 0, 0, 0]
+        grid[3] = [4, 2, 0, 0]
     else:
         raise ValueError(f"Unknown direction {direction!r}")
     return grid
 
 
 CANONICAL_CASES = [
-    ([2, 2, 4, 0, 0], [4, 4, 0, 0, 0], 4),
-    ([4, 4, 8, 8, 0], [8, 16, 0, 0, 0], 24),
-    ([4, 4, 4, 0, 0], [8, 4, 0, 0, 0], 8),
-    ([2, 2, 2, 0, 0], [4, 2, 0, 0, 0], 4),
-    ([8, 8, 16, 16, 0], [16, 32, 0, 0, 0], 48),
+    ([2, 2, 4, 0], [4, 4, 0, 0], 4),
+    ([4, 4, 8, 8], [8, 16, 0, 0], 24),
+    ([4, 4, 4, 0], [8, 4, 0, 0], 8),
+    ([2, 2, 2, 0], [4, 2, 0, 0], 4),
+    ([2, 2, 2, 2], [4, 4, 0, 0], 8),
 ]
 
 DIRECTIONS = ["left", "right", "up", "down"]
@@ -98,11 +98,10 @@ def test_canonical_rows_parametrized(direction, input_row, expected_row, expecte
     # Assert: exact row, exact delta, changed True.
     if direction in ("right", "down"):
         mirror = {
-            (4, 4, 0, 0, 0): [0, 0, 0, 4, 4],
-            (8, 16, 0, 0, 0): [0, 0, 0, 8, 16],
-            (8, 4, 0, 0, 0): [0, 0, 0, 4, 8],
-            (4, 2, 0, 0, 0): [0, 0, 0, 2, 4],
-            (16, 32, 0, 0, 0): [0, 0, 0, 16, 32],
+            (4, 4, 0, 0): [0, 0, 4, 4],
+            (8, 16, 0, 0): [0, 0, 8, 16],
+            (8, 4, 0, 0): [0, 0, 4, 8],
+            (4, 2, 0, 0): [0, 0, 2, 4],
         }
         expected = mirror[tuple(expected_row)]
     else:

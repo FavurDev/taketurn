@@ -2,6 +2,7 @@
 
 # CHANGELOG:
 # - Sprint 1: Created palette plus layout constants module (window, tile colors, 5x5 grid metrics).
+# - Phase 1 Sprint 3: Re-centered 4x4 grid in 700x800 window per operator directive.
 
 WINDOW_TITLE: str = "Favur 2048"
 WINDOW_WIDTH: int = 700
@@ -25,12 +26,12 @@ TILE_2048: tuple = (237, 194, 46)
 TEXT_DARK: tuple = (119, 110, 101)
 TEXT_LIGHT: tuple = (249, 246, 242)
 
-GRID_ORIGIN_X: int = 20
+GRID_ORIGIN_X: int = 87
 GRID_ORIGIN_Y: int = 120
 TILE_SIZE: int = 120
 GUTTER: int = 15
-GRID_COLS: int = 5
-GRID_ROWS: int = 5
+GRID_COLS: int = 4
+GRID_ROWS: int = 4
 MARGIN_X: int = 20
 MARGIN_TOP: int = 120
 MARGIN_BOTTOM: int = 20

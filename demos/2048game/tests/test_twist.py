@@ -17,9 +17,9 @@ def _is_pow2(v: int) -> bool:
 
 
 def _check_shape(grid: list[list[int]]) -> None:
-    assert len(grid) == 5
+    assert len(grid) == 4
     for row in grid:
-        assert len(row) == 5
+        assert len(row) == 4
         for v in row:
             assert isinstance(v, int)
             assert v == 0 or _is_pow2(v)
@@ -76,7 +76,7 @@ def test_200_move_shape_and_merge_invariants():
             continue
         v, r, c = p
         assert v in (2, 4)
-        assert 0 <= r <= 4 and 0 <= c <= 4
+        assert 0 <= r <= 3 and 0 <= c <= 3
 
 
 def test_describe_returns_spawn_preview_verbatim():
@@ -119,7 +119,7 @@ def test_peek_without_mutation():
 
 def test_apply_on_full_board_is_silent_noop():
     # Arrange
-    grid = [[2 if (r + c) % 2 == 0 else 4 for c in range(5)] for r in range(5)]
+    grid = [[2 if (r + c) % 2 == 0 else 4 for c in range(4)] for r in range(4)]
     board = Board(grid=grid, rng=random.Random(12345))
     twist = Twist(random.Random(12345))
     seed_board = Board(rng=random.Random(99))
