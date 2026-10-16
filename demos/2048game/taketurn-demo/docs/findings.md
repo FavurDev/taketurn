@@ -302,7 +302,7 @@ Schema per entry: ID, Title, Platform, Run ID, Steps, Expected, Actual, Severity
 - **Actual**: Frames-only packages carry no manifest, so `runs.load` raises `[TT-144] manifest_missing` (TakeTurn runtime defect, not a harness defect). The package itself is retained on the host and inspected by file listing: 6 before/after screenshots present, board_changed true, still `docs/img/s2-x11.png` 15665 B.
 - **Severity**: friction (recorded limitation; does not block AC-3 MET per the Sprint 4 verdict rule)
 - **Workaround**: Verify retention by host directory listing; owner Phase 2 (TakeTurn runtime track).
-- **AC-3 reconciliation (Sprint 4 Task 3)**: AC-3 is MET on live evidence: exit 0, assertion suite pass, board_changed=True, run package retained with before/after screenshots, run ID + container digest recorded; turn.runs.load remains blocked by TT-144 (TakeTurn defect, Phase 2).
+- **AC-3 reconciliation (Sprint 4 Task 3)**: AC-3 is MET on live evidence: exit 0, assertion suite pass, board_changed=True, run package retained with before/after screenshots, run ID + container digest recorded; turn.runs.load remains blocked by TT-144 (TakeTurn defect, Phase 2). Final driver fix commit 477ce9f; live-run evidence commit 2deae07.
 
 ## Phase-exit finalization (Sprint 3 Task 9, 2026-10-15)
 
