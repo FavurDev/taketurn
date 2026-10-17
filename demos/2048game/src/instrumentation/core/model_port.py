@@ -1,12 +1,20 @@
-"""ModelPort: read-only adapter over the live frozen App. Stdlib only."""
+"""ModelPort: adapter over the live frozen App with setup write methods. Stdlib only."""
 
 from __future__ import annotations
 
 import copy
+import os
+import random
+
+from src.game import rules
+from src.game.board import Board
+from src.game.history import History
+from src.game.score import Score, load_high_score
+from src.game.twist import Twist
 
 
 class ModelPort:
-    """Read-only adapter over a live frozen App. No write methods."""
+    """Adapter over a live frozen App: read accessors plus setup write methods."""
 
     def __init__(self, app: object) -> None:
         """Bind the port to a live App.
@@ -111,3 +119,51 @@ class ModelPort:
             Value of app.high_score_path.
         """
         return self._app.high_score_path
+
+    def install_run(self, seed: int | None, grid: list[list[int]] | None, score: int | None) -> None:
+        """Replace the live run: reset latches, install seeded Board/Twist, grid, score.
+
+        Args:
+            seed: Run seed, or None for an unseeded run.
+            grid: Cells to install, or None to spawn two starting tiles.
+            score: Score to install, or None to keep 0.
+        """
+        app = self._app
+        app.reset_run()
+        if seed is None:
+            rng = random.Random()
+        else:
+            rng = random.Random(seed)
+        if grid is None:
+            board = Board(rng=rng)
+            board.spawn_tile()
+            board.spawn_tile()
+        else:
+            board = Board(grid=grid, rng=rng)
+        twist = Twist(rng=rng)
+        twist.apply(board)
+        app.board = board
+        app.twist = twist
+        if score is None:
+            app.score = Score(0)
+        else:
+            app.score = Score(score)
+        app.move_count = 0
+        app.history = History()
+        if grid is None:
+            app.game_over = False
+        else:
+            app.game_over = rules.is_game_over(board)
+
+    def set_high_score(self, path: str, best: int) -> None:
+        """Set high-score path and best in memory only; never writes disk.
+
+        Args:
+            path: High-score file path to adopt.
+            best: High-score value to install in memory.
+        """
+        app = self._app
+        app.high_score_path = path
+        app.best = best
+        if os.path.isfile(path):
+            load_high_score(path)

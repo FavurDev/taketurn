@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 
 from src.game.achievements import ACHIEVEMENTS
+from src.game.score import HighScoreError, load_high_score
 
 STATE_SCHEMA_ID: str = "favur2048.state/1"
 
@@ -167,6 +168,27 @@ def validate_path(value: object) -> bool:
         if os.path.exists(value) and os.path.isdir(value):
             return False
         parent = os.path.dirname(value)
-        return os.path.exists(parent)
+        if not os.path.exists(parent):
+            return False
+        if os.path.isfile(value):
+            try:
+                load_high_score(value)
+            except HighScoreError:
+                return False
+            except OSError:
+                return False
+        return True
     except OSError:
         return False
+
+
+def build_high_score_info(port: object) -> dict:
+    """Build the HighScoreInfo payload from a ModelPort.
+
+    Args:
+        port: ModelPort bound to a live App.
+
+    Returns:
+        Dict with keys "high_score_path" and "high_score" in that order.
+    """
+    return {"high_score_path": port.high_score_path(), "high_score": port.best()}
