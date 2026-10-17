@@ -1032,6 +1032,21 @@ def _assemble_webp(out_dir: Path, summary: CaptureSummary) -> tuple[Any, dict[st
         return None, state
 
 
+def build_parser() -> argparse.ArgumentParser:
+    """Build the s6_per_move_capture argument parser.
+
+    Returns:
+        Configured parser with prog "s6_per_move_capture".
+    """
+    parser = argparse.ArgumentParser(prog="s6_per_move_capture")
+    parser.add_argument("--moves", type=int, default=DEFAULT_MOVES)
+    parser.add_argument("--out-dir", default="spikes/out")
+    parser.add_argument("--assert", dest="check", action="store_true")
+    parser.add_argument("--webp", action="store_true")
+    parser.add_argument("--window-observe-observation-id", dest="window_observe_observation_id", type=str, default="")
+    return parser
+
+
 def main(argv: list[str] | None = None, turn: Any = None) -> int:
     """CLI composition root: parse args, launch, run, write summary.
 
@@ -1042,13 +1057,7 @@ def main(argv: list[str] | None = None, turn: Any = None) -> int:
     Returns:
         Process exit code (0 on success).
     """
-    parser = argparse.ArgumentParser(prog="s6_per_move_capture")
-    parser.add_argument("--moves", type=int, default=DEFAULT_MOVES)
-    parser.add_argument("--out-dir", default="spikes/out")
-    parser.add_argument("--assert", dest="check", action="store_true")
-    parser.add_argument("--webp", action="store_true")
-    parser.add_argument("--window-observe-observation-id", dest="window_observe_observation_id", type=str, default="")
-    args = parser.parse_args(argv if argv is not None else sys.argv[1:])
+    args = build_parser().parse_args(argv if argv is not None else sys.argv[1:])
     out_dir = Path(args.out_dir)
     total = int(args.moves)
 

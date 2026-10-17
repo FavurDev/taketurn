@@ -171,11 +171,20 @@ def run_spike(*, demo_root: Path, assert_mode: bool, turn_factory: Any = None,
                 pass
 
 
-def main(argv: list[str] | None = None) -> int:
+def build_parser() -> argparse.ArgumentParser:
+    """Build the s3_mcp_probe argument parser.
+
+    Returns:
+        Configured parser with prog "s3_mcp_probe".
+    """
     parser = argparse.ArgumentParser(prog="s3_mcp_probe")
     parser.add_argument("--assert", dest="assert_mode", action="store_true",
                         help="exit non-zero on revision mismatch, call error, or detach failure")
-    args = parser.parse_args(argv)
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
     demo_root = Path(__file__).resolve().parent.parent
     return run_spike(demo_root=demo_root, assert_mode=args.assert_mode)
 
