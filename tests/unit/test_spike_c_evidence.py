@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 import json
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -228,6 +229,10 @@ def test_spike_c_zero_src_diff_invariant() -> None:
         "src/taketurn/connections.py",
     ]
     # Act
+    if shutil.which("git") is None or not Path(__file__).resolve().parents[2].joinpath(".git").is_dir():
+        pytest.skip(
+            "ENVIRONMENT_LIMITED:toolchain - git repository metadata not available; boundary check requires a git checkout"
+        )
     proc = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
     # Assert
     assert proc.returncode == 0, proc.stderr[-1000:]

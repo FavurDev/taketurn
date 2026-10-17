@@ -6,9 +6,12 @@
 from __future__ import annotations
 
 import re
+import shutil
 import subprocess
 import tomllib
 from pathlib import Path
+
+import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
 PYPROJECT = ROOT / "pyproject.toml"
@@ -174,6 +177,10 @@ def test_env4_clean_import_and_runtime_version():
 
 def test_env5_conventional_commit():
     # Arrange
+    if shutil.which("git") is None or not (ROOT / ".git").is_dir():
+        pytest.skip(
+            "ENVIRONMENT_LIMITED:toolchain - git repository metadata not available; boundary check requires a git checkout"
+        )
     PIN_COMMIT = "3b0b55d"
     msg_result = _run(["git", "log", "-1", "--format=%s", PIN_COMMIT])
     # Act
@@ -214,6 +221,10 @@ def test_env6_no_library_code_boundary():
         "packaging.py",
         "release_integrity.py",
     }
+    if shutil.which("git") is None or not (ROOT / ".git").is_dir():
+        pytest.skip(
+            "ENVIRONMENT_LIMITED:toolchain - git repository metadata not available; boundary check requires a git checkout"
+        )
     result = _run(["git", "status", "--porcelain", "src/taketurn/"])
     # Act
     output = result.stdout.strip()

@@ -103,12 +103,15 @@ def test_td003_dependency_declarations() -> None:
     assert "jsonschema" in dev
 
 
-def test_wheel_build_contains_py_typed_and_metadata() -> None:
+def test_wheel_build_contains_py_typed_and_metadata(tmp_path: Path) -> None:
     # Arrange
-    wheels = sorted((_REPO_ROOT / "dist").glob("taketurn-*.whl"))
-    assert wheels, "wheel must exist in dist/"
+    from tests.packaging.test_packaging_behaviour import build_isolated_wheel
+
+    wheel_dir = tmp_path / "wheel"
+    wheel_dir.mkdir(parents=True, exist_ok=True)
+    target_wheel = build_isolated_wheel(target_dir=wheel_dir)
     # Act
-    with zipfile.ZipFile(wheels[-1]) as zf:
+    with zipfile.ZipFile(target_wheel) as zf:
         namelist = zf.namelist()
         metas = [n for n in namelist if n.endswith("/METADATA")]
         content = zf.read(metas[0]).decode("utf-8") if metas else ""

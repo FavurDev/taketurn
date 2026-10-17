@@ -9,8 +9,11 @@ Filesystem/git read-only; no GUI, no probe execution.
 
 from __future__ import annotations
 
+import shutil
 import subprocess
 from pathlib import Path
+
+import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
 DOC_PATH = ROOT / "docs" / "discovery" / "windows-platform.md"
@@ -277,6 +280,10 @@ def test_doc_13_hardware_accelerated_fixture_named():
 
 def test_doc_09_boundary_hygiene_no_src_changes():
     # Arrange
+    if shutil.which("git") is None or not (ROOT / ".git").is_dir():
+        pytest.skip(
+            "ENVIRONMENT_LIMITED:toolchain - git repository metadata not available; boundary check requires a git checkout"
+        )
     # Act
     proc = subprocess.run(
         ["git", "status", "--porcelain", "src/taketurn"],
