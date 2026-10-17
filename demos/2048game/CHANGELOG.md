@@ -74,3 +74,20 @@
 - Debt: TD-GP1-1 and TD-GP1-2 closed.
 - Known Issues (pre-existing, NOT caused by this sprint): 13 HighScoreError failures in the game suite; TypeError in test_s3_probe.py::test_missing_port_reaps_child plus a hang after that test.
 - Scope guarantee: ONLY CHANGELOG.md modified in this step; no .py, tests, build, config, or asset changes; integration-guide.md untouched; no git add/commit.
+
+## Phase 2 Sprint 2 — Instrumentation write path + dispatcher + hook carrier (APPROVE, 2026-10-17)
+
+### Added
+- T5-T6: ModelPort writes and setup tools, plus the invalid-input and invariant suites.
+- T7-T9: dispatcher constants, emit_line, MainThreadDispatcher and the dispatcher suites.
+- T10 ef97390: hook.install/HookHandle Demo Carrier, with the catch-all exception isolation restored.
+
+### Fixed
+- T1 b4210d0: s3_mcp_probe None-line TypeError and hang fix, with bounded waits.
+- T2-T4: triage and remediation of TD-P2S1-2, TD-GP1-6 and TD-003 (E731).
+- T11: Ruff drift cleanup for TD-P2S1-3.
+
+### Changed
+- Verdict: APPROVE (re-review cycle 2). tests/instrumentation 170 passed / 0 failed; demos/2048game/taketurn-demo/tests/spikes/test_s3_probe.py 40 passed, self-exits headless; Ruff check and format --check zero findings; code review 0 CRITICAL and 0 HIGH findings.
+- Debt resolved: TD-003, TD-GP1-6, TD-P2S1-1, TD-P2S1-3. New debt: TD-P2S2-1 (Low, spike-only literal timeout).
+- Scope guarantee: ONLY CHANGELOG.md modified in this step; no .py, tests, build, config, or asset changes; no git add/commit.
