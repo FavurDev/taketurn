@@ -1,4 +1,7 @@
-"""AST skip-reason scan regression suite (Phase 10 Sprint 1 Task 4, red phase)."""
+"""AST skip-reason scan regression suite (Phase 10 Sprint 1 Task 4, red phase).
+
+Extended in Phase 1 Sprint 9 Task 2 to guard the Sprint 9 reclassified modules.
+"""
 
 from __future__ import annotations
 
@@ -16,6 +19,11 @@ TARGET_FILES = [
     REPO_ROOT / "tests" / "gui" / "test_demo_window_responsiveness.py",
     REPO_ROOT / "tests" / "gui" / "test_phase6_visual_proof.py",
     REPO_ROOT / "tests" / "gui" / "_require_desktop.py",
+    REPO_ROOT / "tests" / "contract" / "test_ttic_matrix_rust.py",
+    REPO_ROOT / "tests" / "test_linux_platform_report.py",
+    REPO_ROOT / "tests" / "test_windows_platform_report.py",
+    REPO_ROOT / "tests" / "test_mcp_pin.py",
+    REPO_ROOT / "tests" / "unit" / "test_spike_c_evidence.py",
 ]
 MARK_EXPR = "not gui and not linux and not interactive and not contract_live"
 WIRE_E14 = "ENVIRONMENT_LIMITED:display - interactive desktop event loop required for demo window lifecycle"
@@ -131,7 +139,7 @@ def test_reclassified_files_have_valid_skip_reasons() -> None:
         for _lineno, reason in reasons:
             parsed = validate_skip_reason(reason)
             assert parsed.category == "ENVIRONMENT_LIMITED"
-            assert parsed.qualifier in {"display", "platform"}
+            assert parsed.qualifier in ENVIRONMENT_LIMITED_QUALIFIERS
 
 
 def test_default_run_marker_expression_excludes_environment_tests() -> None:
@@ -236,3 +244,49 @@ def test_no_nested_pytest_invocations() -> None:
                 bad += 1
     # Assert
     assert bad == 0, "nested pytest/subprocess invocation found"
+
+
+ENVIRONMENT_LIMITED_QUALIFIERS = {"platform", "display", "toolchain", "publish"}
+
+SPRINT_9_MODULES = [
+    REPO_ROOT / "tests" / "contract" / "test_ttic_matrix_rust.py",
+    REPO_ROOT / "tests" / "test_linux_platform_report.py",
+    REPO_ROOT / "tests" / "test_windows_platform_report.py",
+    REPO_ROOT / "tests" / "test_mcp_pin.py",
+    REPO_ROOT / "tests" / "unit" / "test_spike_c_evidence.py",
+]
+
+BAD_REASON_FIXTURE_SOURCE = 'import pytest\n\n\ndef test_planted() -> None:\n    pytest.skip("rust missing")\n'
+
+
+def test_reclassified_files_list_covers_sprint_9_modules() -> None:
+    # Arrange
+    # Act + Assert
+    for expected in SPRINT_9_MODULES:
+        assert expected in TARGET_FILES, f"missing reclassified module {expected}"
+
+
+def test_sprint_9_modules_skip_reasons_validate_full_qualifiers() -> None:
+    # Arrange
+    # Act + Assert
+    for path in SPRINT_9_MODULES:
+        assert path.is_file(), f"missing target {path}"
+        reasons = ast_scan_skip_reasons(path)
+        assert reasons, f"no skip reasons found in {path}"
+        for _lineno, reason in reasons:
+            parsed = validate_skip_reason(reason)
+            assert parsed.category == "ENVIRONMENT_LIMITED"
+            assert parsed.qualifier in ENVIRONMENT_LIMITED_QUALIFIERS
+
+
+def test_planted_bad_skip_reason_is_rejected(tmp_path: Path) -> None:
+    # Arrange
+    scratch = tmp_path / "planted_bad_reason.py"
+    scratch.write_text(BAD_REASON_FIXTURE_SOURCE, encoding="utf-8")
+    # Act
+    reasons = ast_scan_skip_reasons(scratch)
+    # Assert
+    assert reasons, "scanner did not extract planted reason"
+    assert "rust missing" in [r for _, r in reasons]
+    with pytest.raises(ValueError, match="Invalid skip reason"):
+        validate_skip_reason("rust missing")
