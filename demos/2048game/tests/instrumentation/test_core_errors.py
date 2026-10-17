@@ -5,7 +5,6 @@ from __future__ import annotations
 import sys
 
 import pytest
-
 from src.instrumentation.core.errors import CoreError, ErrorCode, to_envelope
 
 _TABLE: list[tuple[ErrorCode, int, object]] = [
@@ -39,7 +38,7 @@ def test_envelope_table(code: ErrorCode, jsonrpc: int, tt: object) -> None:
 
 def test_import_isolation() -> None:
     before = set(sys.modules)
-    import src.instrumentation.core as core
+    from src.instrumentation import core
 
     assert core.CoreError is CoreError
     after = set(sys.modules) - before

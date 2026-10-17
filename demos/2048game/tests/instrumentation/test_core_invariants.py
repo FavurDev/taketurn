@@ -3,7 +3,6 @@
 import os
 
 import pytest
-
 from src.instrumentation.core.errors import CoreError, ErrorCode
 from src.instrumentation.core.model_port import ModelPort
 from src.instrumentation.core.tools import RESOURCES, TOOLS, CoreTools
@@ -49,9 +48,16 @@ def test_reads_never_mutate(seeded_app, seeded_port, snapshot):
 
 @pytest.mark.parametrize(
     "sequence_id",
-    ["reset_with_seed", "set_seed_then_reset", "load_board_valid", "set_high_score_path_existing_file"],
+    [
+        "reset_with_seed",
+        "set_seed_then_reset",
+        "load_board_valid",
+        "set_high_score_path_existing_file",
+    ],
 )
-def test_setup_keeps_running_and_zero_move_count(sequence_id, seeded_app, seeded_port, snapshot, tmp_path):
+def test_setup_keeps_running_and_zero_move_count(
+    sequence_id, seeded_app, seeded_port, snapshot, tmp_path
+):
     # Arrange
     core = CoreTools(seeded_port)
     before = snapshot(seeded_app)
@@ -89,7 +95,9 @@ def test_setup_keeps_running_and_zero_move_count(sequence_id, seeded_app, seeded
         assert target.read_bytes() == b"42"
 
 
-def test_invalid_reset_does_not_consume_pending_seed(seeded_app, seeded_port, snapshot, app_factory, tmp_path):
+def test_invalid_reset_does_not_consume_pending_seed(
+    seeded_app, seeded_port, snapshot, app_factory, tmp_path
+):
     # Arrange
     core = CoreTools(seeded_port)
     result = core.call("set_seed", {"seed": VALID_SEED})

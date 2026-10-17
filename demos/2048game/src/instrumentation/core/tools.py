@@ -154,7 +154,10 @@ TOOLS: dict[str, ToolSpec] = {
         input_schema={
             "type": "object",
             "properties": {
-                "board": {"type": "array", "items": {"type": "array", "items": {"type": "integer"}}},
+                "board": {
+                    "type": "array",
+                    "items": {"type": "array", "items": {"type": "integer"}},
+                },
                 "score": {"type": "integer"},
             },
             "required": ["board", "score"],
@@ -210,8 +213,12 @@ class CoreTools:
         self._pending_seed: int | None = None
         self._specs: dict[str, ToolSpec] = dict(TOOLS)
         self._specs["reset"] = replace(TOOLS["reset"], handler=lambda p, pr, fs: self._do_reset(pr))
-        self._specs["load_board"] = replace(TOOLS["load_board"], handler=lambda p, pr, fs: self._do_load_board(pr))
-        self._specs["set_seed"] = replace(TOOLS["set_seed"], handler=lambda p, pr, fs: self._do_set_seed(pr))
+        self._specs["load_board"] = replace(
+            TOOLS["load_board"], handler=lambda p, pr, fs: self._do_load_board(pr)
+        )
+        self._specs["set_seed"] = replace(
+            TOOLS["set_seed"], handler=lambda p, pr, fs: self._do_set_seed(pr)
+        )
         self._specs["set_high_score_path"] = replace(
             TOOLS["set_high_score_path"], handler=lambda p, pr, fs: self._do_set_high_score_path(pr)
         )

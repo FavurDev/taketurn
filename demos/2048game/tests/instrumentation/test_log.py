@@ -21,7 +21,7 @@ class _RecordingStream:
 
     def flush(self) -> None:
         """Accept the flush call as a no-op."""
-        return None
+        return
 
 
 class _RaisingStream:

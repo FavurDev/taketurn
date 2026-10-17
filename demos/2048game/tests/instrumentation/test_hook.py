@@ -22,7 +22,6 @@ class SpyRecorder:
     def record(self, label):
         """Append one event label."""
         self.calls.append(label)
-        return None
 
 
 class SpyApp:
@@ -69,7 +68,6 @@ class SpyDispatcher:
         self._recorder.record("shutdown")
         if self.raise_on_shutdown:
             raise RuntimeError("boom")
-        return None
 
 
 def test_hook_call_order():

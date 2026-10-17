@@ -63,7 +63,9 @@ def test_resources_byte_equal_tools(seeded_port):
     assert state_resource["text"].encode("utf-8") == encode_bounded(core.call("get_state", None))
     assert ach_resource["uri"] == "game://achievements"
     assert ach_resource["mimeType"] == "application/json"
-    assert ach_resource["text"].encode("utf-8") == encode_bounded(core.call("list_achievements", None))
+    assert ach_resource["text"].encode("utf-8") == encode_bounded(
+        core.call("list_achievements", None)
+    )
 
 
 def test_unknown_names_rejected_without_state_change(seeded_port):
@@ -132,7 +134,15 @@ def test_tools_registry_shape():
     # Act
     names = sorted(TOOLS.keys())
     # Assert
-    assert names == ["get_ready", "get_state", "list_achievements", "load_board", "reset", "set_high_score_path", "set_seed"]
+    assert names == [
+        "get_ready",
+        "get_state",
+        "list_achievements",
+        "load_board",
+        "reset",
+        "set_high_score_path",
+        "set_seed",
+    ]
     for name in ("get_ready", "get_state", "list_achievements"):
         assert TOOLS[name].mutates is False
         assert TOOLS[name].input_schema == expected_empty
@@ -294,7 +304,9 @@ def test_load_board_happy_path(seeded_app):
     result = tools.call("load_board", {"board": [row[:] for row in _LEGAL_GRID], "score": 0})
     # Assert
     assert result["board"] == _LEGAL_GRID
-    assert result["game_over"] == game_rules.is_game_over(Board(grid=[row[:] for row in _LEGAL_GRID]))
+    assert result["game_over"] == game_rules.is_game_over(
+        Board(grid=[row[:] for row in _LEGAL_GRID])
+    )
 
 
 def test_set_seed_happy_path(seeded_app):
@@ -334,7 +346,15 @@ def test_registry_has_seven_tools_and_no_move_undo_quit():
     names = set(TOOLS.keys())
     # Assert
     assert len(TOOLS) == 7
-    assert names == {"get_state", "list_achievements", "get_ready", "reset", "load_board", "set_seed", "set_high_score_path"}
+    assert names == {
+        "get_state",
+        "list_achievements",
+        "get_ready",
+        "reset",
+        "load_board",
+        "set_seed",
+        "set_high_score_path",
+    }
     assert "move" not in names
     assert "undo" not in names
     assert "quit" not in names
@@ -394,7 +414,13 @@ def test_invalid_path_rejected(seeded_app, tmp_path):
     subdir = tmp_path / "sub"
     subdir.mkdir()
     # Act + Assert
-    for bad in ("", "relative/path.json", str(subdir), str(tmp_path / "missing" / "x.json"), str(corrupt)):
+    for bad in (
+        "",
+        "relative/path.json",
+        str(subdir),
+        str(tmp_path / "missing" / "x.json"),
+        str(corrupt),
+    ):
         with pytest.raises(CoreError) as exc_info:
             tools.call("set_high_score_path", {"path": bad})
         assert exc_info.value.code == ErrorCode.INVALID_PARAMS
@@ -420,6 +446,7 @@ def test_failed_write_leaves_state_unchanged(seeded_app, tmp_path):
 def test_core_never_writes_high_score_file(seeded_app, tmp_path):
     # Arrange
     import pathlib
+
     target = tmp_path / "hs.json"
     save_high_score(str(target), 42)
     before = target.read_bytes()

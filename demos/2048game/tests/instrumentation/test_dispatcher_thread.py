@@ -6,7 +6,6 @@ import pathlib
 import threading
 
 import pytest
-
 from src.instrumentation.dispatcher import MainThreadDispatcher
 
 
@@ -73,7 +72,9 @@ def test_worker_submit_runs_on_main_thread():
     main_ident = threading.get_ident()
     factory = RecordingEventFactory(signal=True)
     dispatcher = MainThreadDispatcher(
-        core, owner_thread_id=main_ident, event_factory=factory.make,
+        core,
+        owner_thread_id=main_ident,
+        event_factory=factory.make,
         game_over_source=lambda: False,
     )
     worker_outcomes = []
@@ -124,8 +125,15 @@ def test_no_sleep_and_bounded_joins():
     forbidden = "time" + "." + "sle" + "ep"
     join_token = "." + "join("
     allowed_roots = {
-        "__future__", "pathlib", "threading", "pytest", "queue",
-        "time", "statistics", "ast", "src",
+        "__future__",
+        "pathlib",
+        "threading",
+        "pytest",
+        "queue",
+        "time",
+        "statistics",
+        "ast",
+        "src",
     }
     for source in sources:
         assert forbidden not in source
@@ -140,6 +148,5 @@ def test_no_sleep_and_bounded_joins():
             if isinstance(node, _ast.Import):
                 for alias in node.names:
                     assert alias.name.split(".")[0] in allowed_roots, alias.name
-            elif isinstance(node, _ast.ImportFrom):
-                if node.module:
-                    assert node.module.split(".")[0] in allowed_roots, node.module
+            elif isinstance(node, _ast.ImportFrom) and node.module:
+                assert node.module.split(".")[0] in allowed_roots, node.module

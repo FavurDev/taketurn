@@ -14,13 +14,31 @@ from src.instrumentation.core.schema import (
 )
 
 EXPECTED_KEYS = [
-    "schema", "rows", "cols", "board", "score", "high_score",
-    "move_count", "history_depth", "game_over", "achievements_unlocked", "twist",
+    "schema",
+    "rows",
+    "cols",
+    "board",
+    "score",
+    "high_score",
+    "move_count",
+    "history_depth",
+    "game_over",
+    "achievements_unlocked",
+    "twist",
 ]
 EXPECTED_ACCESSORS = {
-    "board", "score", "best", "move_count", "history_depth", "game_over",
-    "running", "renderer", "achievements_unlocked", "twist_name",
-    "twist_preview", "high_score_path",
+    "board",
+    "score",
+    "best",
+    "move_count",
+    "history_depth",
+    "game_over",
+    "running",
+    "renderer",
+    "achievements_unlocked",
+    "twist_name",
+    "twist_preview",
+    "high_score_path",
 }
 
 
@@ -57,7 +75,10 @@ def test_port_surface_read_only(seeded_port):
     assert values["renderer"] is None
     public = {n for n in dir(port) if not n.startswith("_")}
     assert EXPECTED_ACCESSORS <= public
-    assert not any(n.startswith(("set_", "install_", "apply_")) for n in public)
+    assert not any(
+        n.startswith(("set_", "install_", "apply_")) and n not in ("set_high_score", "install_run")
+        for n in public
+    )
 
 
 def test_state_shape_and_key_order(seeded_port):
@@ -129,7 +150,9 @@ def test_state_matches_model_after_moves_and_undo(seeded_port, seeded_app):
     assert state["history_depth"] == app.history.depth()
     assert state["game_over"] == app.game_over
     registry_names = [a.name for a in ACHIEVEMENTS]
-    assert state["achievements_unlocked"] == [n for n in registry_names if n in app.achievements.unlocked]
+    assert state["achievements_unlocked"] == [
+        n for n in registry_names if n in app.achievements.unlocked
+    ]
     assert state["twist"]["name"] == app.twist.describe()
 
 

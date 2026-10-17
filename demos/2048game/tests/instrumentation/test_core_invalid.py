@@ -3,7 +3,6 @@
 import os
 
 import pytest
-
 from src.instrumentation.core.errors import CoreError, ErrorCode
 from src.instrumentation.core.tools import TOOLS, CoreTools
 
@@ -160,7 +159,9 @@ _CASES = [
 
 
 @pytest.mark.parametrize("case_id,make_params", _CASES, ids=[c[0] for c in _CASES])
-def test_invalid_setup_call_leaves_model_unchanged(case_id, make_params, seeded_app, seeded_port, snapshot, tmp_path):
+def test_invalid_setup_call_leaves_model_unchanged(
+    case_id, make_params, seeded_app, seeded_port, snapshot, tmp_path
+):
     # Arrange
     params = make_params(tmp_path)
     tool_name = case_id.split(":")[0]

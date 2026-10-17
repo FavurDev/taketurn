@@ -15,6 +15,4 @@ GAME_OVER_ALLOWED: frozenset = frozenset(
         "reset",
     }
 )
-GAME_OVER_REFUSED: frozenset = frozenset(
-    {"load_board", "set_seed", "set_high_score_path"}
-)
+GAME_OVER_REFUSED: frozenset = frozenset({"load_board", "set_seed", "set_high_score_path"})

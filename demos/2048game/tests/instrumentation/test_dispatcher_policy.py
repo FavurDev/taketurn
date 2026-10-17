@@ -7,7 +7,6 @@ import pathlib
 import threading
 
 import pytest
-
 from src.instrumentation.core.tools import RESOURCES, TOOLS, CoreTools
 from src.instrumentation.dispatcher import CallOutcome, MainThreadDispatcher
 from src.instrumentation.dispatcher.constants import (
@@ -199,10 +198,7 @@ def test_oversize_result_is_outcome():
     core = FakeCore(return_for={"get_state": {"blob": "x" * 70000}})
     dispatcher = MainThreadDispatcher(core, game_over_source=lambda: False)
     # Act
-    try:
-        outcome = dispatcher.submit("get_state")
-    except Exception as exc:
-        pytest.fail(f"exception escaped: {exc!r}")
+    outcome = dispatcher.submit("get_state")
     # Assert
     assert outcome["ok"] is False
     assert outcome["error"]["code"] == "RESULT_TOO_LARGE"
@@ -217,15 +213,10 @@ def test_oversize_resource_result_is_outcome():
         owner_thread_id=threading.get_ident(),
         game_over_source=lambda: False,
     )
-    item = WorkItem(
-        name="game://state", params={}, event=threading.Event(), kind="resource"
-    )
+    item = WorkItem(name="game://state", params={}, event=threading.Event(), kind="resource")
     dispatcher._queue.put(item)
     # Act
-    try:
-        count = dispatcher.service_frame()
-    except Exception as exc:
-        pytest.fail(f"exception escaped: {exc!r}")
+    count = dispatcher.service_frame()
     # Assert
     assert count == 1
     assert item.outcome["ok"] is False
@@ -261,9 +252,7 @@ def test_service_frame_respects_max_items_per_frame():
         game_over_source=lambda: False,
     )
     for name in ("get_state", "list_achievements", "get_ready"):
-        dispatcher._queue.put(
-            WorkItem(name=name, params={}, event=threading.Event(), kind="tool")
-        )
+        dispatcher._queue.put(WorkItem(name=name, params={}, event=threading.Event(), kind="tool"))
     # Act
     count = dispatcher.service_frame()
     # Assert
@@ -281,12 +270,8 @@ def test_service_frame_skips_abandoned_items():
         owner_thread_id=threading.get_ident(),
         game_over_source=lambda: False,
     )
-    live = WorkItem(
-        name="get_state", params={}, event=threading.Event(), kind="tool"
-    )
-    dead = WorkItem(
-        name="list_achievements", params={}, event=threading.Event(), kind="tool"
-    )
+    live = WorkItem(name="get_state", params={}, event=threading.Event(), kind="tool")
+    dead = WorkItem(name="list_achievements", params={}, event=threading.Event(), kind="tool")
     dead.abandoned = True
     dead.event.set()
     dispatcher._queue.put(dead)
@@ -332,14 +317,10 @@ def test_shutdown_returns_shutting_down_without_waiting():
 def test_shutdown_releases_every_waiter():
     # Arrange
     core = FakeCore()
-    dispatcher = MainThreadDispatcher(
-        core, owner_thread_id=-1, game_over_source=lambda: False
-    )
+    dispatcher = MainThreadDispatcher(core, owner_thread_id=-1, game_over_source=lambda: False)
     items = [
         WorkItem(name="get_state", params={}, event=threading.Event(), kind="tool"),
-        WorkItem(
-            name="list_achievements", params={}, event=threading.Event(), kind="tool"
-        ),
+        WorkItem(name="list_achievements", params={}, event=threading.Event(), kind="tool"),
     ]
     for item in items:
         dispatcher._queue.put(item)
@@ -413,9 +394,7 @@ def test_no_thread_construction_and_stdlib_only_imports():
     # Arrange
     base = pathlib.Path(__file__).resolve().parents[2] / "src" / "instrumentation"
     log_source = (base / "_log.py").read_text(encoding="utf-8")
-    dispatcher_source = (
-        base / "dispatcher" / "dispatcher.py"
-    ).read_text(encoding="utf-8")
+    dispatcher_source = (base / "dispatcher" / "dispatcher.py").read_text(encoding="utf-8")
     allowed = {
         "__future__",
         "queue",
@@ -436,9 +415,8 @@ def test_no_thread_construction_and_stdlib_only_imports():
             if isinstance(node, ast.Import):
                 for alias in node.names:
                     roots.add(alias.name.split(".")[0])
-            if isinstance(node, ast.ImportFrom):
-                if node.module:
-                    roots.add(node.module.split(".")[0])
+            if isinstance(node, ast.ImportFrom) and node.module:
+                roots.add(node.module.split(".")[0])
     # Assert
     assert thread_found is False
     assert roots <= allowed | {"src"}, f"unexpected import roots: {sorted(roots)}"
@@ -450,10 +428,7 @@ def test_submit_never_raises_on_bad_params():
     # Arrange
     dispatcher = MainThreadDispatcher(FakeCore(), game_over_source=lambda: False)
     # Act
-    try:
-        outcome = dispatcher.submit("get_state", ["not", "a", "mapping"])
-    except Exception as exc:
-        pytest.fail(f"exception escaped: {exc!r}")
+    outcome = dispatcher.submit("get_state", ["not", "a", "mapping"])
     # Assert
     assert isinstance(outcome, dict)
     assert "ok" in outcome

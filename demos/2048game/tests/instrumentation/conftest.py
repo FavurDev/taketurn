@@ -4,7 +4,6 @@ import os
 import random
 
 import pytest
-
 from src.game.achievements import Achievements
 from src.game.app import App
 from src.game.board import Board

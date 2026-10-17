@@ -120,7 +120,9 @@ class ModelPort:
         """
         return self._app.high_score_path
 
-    def install_run(self, seed: int | None, grid: list[list[int]] | None, score: int | None) -> None:
+    def install_run(
+        self, seed: int | None, grid: list[list[int]] | None, score: int | None
+    ) -> None:
         """Replace the live run: reset latches, install seeded Board/Twist, grid, score.
 
         Args:

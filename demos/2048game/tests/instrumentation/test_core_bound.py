@@ -7,7 +7,6 @@ import json
 import sys
 
 import pytest
-
 from src.instrumentation.core import bound
 from src.instrumentation.core.bound import MAX_RESULT_BYTES, encode_bounded
 from src.instrumentation.core.errors import CoreError, ErrorCode
@@ -35,7 +34,7 @@ def test_bound_uses_compact_separators() -> None:
     assert result == b'{"a":1,"b":2}'
     assert b": " not in result
     assert b", " not in result
-    assert "é".encode("utf-8") in small
+    assert "é".encode() in small
     assert b"\\u00e9" not in small
 
 
@@ -118,7 +117,7 @@ def test_bound_counts_bytes_not_chars() -> None:
     small = encode_bounded({"s": "é"})
     # Assert
     assert exc_info.value.code is ErrorCode.RESULT_TOO_LARGE
-    assert len(small) == len('{"s":"é"}'.encode("utf-8"))
+    assert len(small) == len('{"s":"é"}'.encode())
     assert len(small) > len('{"s":"é"}')
 
 

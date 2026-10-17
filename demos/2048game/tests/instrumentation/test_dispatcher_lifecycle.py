@@ -89,9 +89,7 @@ def test_shutdown_releases_waiters():
             break
         entered.wait(0.001)
     if dispatcher._queue.qsize() == 0:
-        raise AssertionError(
-            "worker did not queue an item within the 200-iteration ceiling"
-        )
+        raise AssertionError("worker did not queue an item within the 200-iteration ceiling")
     wait_calls_before_shutdown = factory.wait_calls
     dispatcher.shutdown()
     # Assert (the blocked worker was released, AC-7)

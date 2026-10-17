@@ -25,9 +25,13 @@ def encode_bounded(obj: object, limit: int = MAX_RESULT_BYTES) -> bytes:
             non-serializable input or NaN/Infinity.
     """
     try:
-        encoded = json.dumps(obj, separators=(",", ":"), ensure_ascii=False, allow_nan=False).encode("utf-8")
+        encoded = json.dumps(
+            obj, separators=(",", ":"), ensure_ascii=False, allow_nan=False
+        ).encode("utf-8")
     except (TypeError, ValueError) as exc:
         raise CoreError(ErrorCode.INTERNAL, "encode_bounded: " + type(exc).__name__) from exc
     if len(encoded) > limit:
-        raise CoreError(ErrorCode.RESULT_TOO_LARGE, "encode_bounded: result exceeds " + str(limit) + " bytes")
+        raise CoreError(
+            ErrorCode.RESULT_TOO_LARGE, "encode_bounded: result exceeds " + str(limit) + " bytes"
+        )
     return encoded

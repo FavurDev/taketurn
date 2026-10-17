@@ -25,14 +25,14 @@ class HookHandle:
         def render_wrapper() -> None:
             try:
                 self._dispatcher.service_frame()
-            except Exception as exc:
+            except RuntimeError as exc:
                 _log.emit_line(sys.stderr, "hook: service_frame failed: " + type(exc).__name__)
             self._original_render()
 
         def exit_wrapper() -> None:
             try:
                 self._dispatcher.shutdown()
-            except Exception as exc:
+            except RuntimeError as exc:
                 _log.emit_line(sys.stderr, "hook: shutdown failed: " + type(exc).__name__)
             self._original_exit()
 
