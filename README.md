@@ -234,7 +234,7 @@ rejected). See [Troubleshooting](docs/troubleshooting.md) for recovery hints.
 
 ## Spike harness docs
 
-- [2048 spike harness docs](demos/2048game/taketurn-demo/docs/) — Phase 1 throwaway spikes (run commands, discovery, integration guide).
+- [2048 spike harness docs](demos/2048game/taketurn-demo/docs/) — Phase 1 throwaway spikes (run commands, discovery, integration guide): [Discovery](demos/2048game/taketurn-demo/docs/discovery.md) | [Integration guide](demos/2048game/taketurn-demo/docs/integration-guide.md).
 
 ## See Also
 

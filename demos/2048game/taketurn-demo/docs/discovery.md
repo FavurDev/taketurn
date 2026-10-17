@@ -37,7 +37,7 @@
 | 7 | RNG injection | `src/game/board.py` | `Board.__init__(self, grid=None, rng=None)` — `rng` accepts None, int seed, or `random.Random` instance |
 | 8 | High-score path | `src/game/score.py` | `DEFAULT_HIGH_SCORE_PATH = Path.home() / ".favur2048" / "highscore.txt"`; default location `~/.favur2048/highscore.txt` |
 
-Verification method per symbol: `read_file(path, pattern=...)` — `class Board|def __init__|rng|def slide|def spawn_tile` in board.py (12 hits); `def is_legal_move|def is_game_over` in rules.py (2 hits); `class Score|def save_high|def load_high|DEFAULT|highscore|favur2048` in score.py (7 hits); `class History|def push|def undo|def redo` in history.py (3 hits, no redo — undo-only); `ACHIEVEMENTS|class Achievements|def evaluate|def notify` in achievements.py (7 hits); `class Twist|def peek|def apply|def undo|spawn preview|identity` in twist.py (8 hits); `DEFAULT_HIGH_SCORE_PATH` in score.py line 13.
+Verification method per symbol: `read_file(path, pattern=...)` — `class Board|def __init__|rng|def slide|def spawn_tile` in board.py (12 hits); `def is_legal_move|def is_game_over` in rules.py (2 hits); `class Score|def save_high|def load_high|DEFAULT|highscore|favur2048` in score.py (7 hits); `class History|def push|def undo|def redo` in history.py (3 hits, no redo — undo-only); `ACHIEVEMENTS|class Achievements|def evaluate|def notify` in achievements.py (7 hits); `class Twist|def peek|def apply|def undo|spawn preview|identity` in twist.py (8 hits); `DEFAULT_HIGH_SCORE_PATH` in score.py line 16.
 
 Note: the sprint spec asks for "history" with undo/redo — the source provides undo only (`History.push/undo/depth`; `App.handle_click` restart/exit, no redo path). Task 4: there is no redo symbol to wrap.
 
@@ -49,6 +49,8 @@ Twist Playable Rules (README § Twist Playable Rules, verbatim):
 
 > The committed twist identity is `spawn preview`: a single next-spawn value-plus-position preview advanced after every board-changing move. Viewing the preview via peek never mutates the queue; undo rewinds preview plus board one step in lockstep; a full board or a non-changing move generates no preview and changes nothing. The twist preserves the 4x4 shape and one-merge-per-tile invariant.
 
+
+Board shape note (reconciled 2026-10-17, Phase 2 Sprint 3 Task 5): the shipped game is 4x4 per operator directive (Phase 1 Sprint 3 commit 220a546). Code derives the shape from the model (`SIZE=4` in `src/game/board.py`, `GRID_COLS=4`/`GRID_ROWS=4` in `src/game/palette.py`, per OQ-P2-01) — never a hard-coded literal; these docs describe the shipped 4x4 reality.
 ### 1.5 Achievements (verbatim from README.md — all 10)
 
 Specified behaviour per SOW-REQ-005 (evaluated after each move via `evaluate(board, score, move_count)`; each unlocks once, never re-reported):

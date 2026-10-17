@@ -14,7 +14,7 @@ Start here. Each page covers one public namespace on the `TakeTurn` facade:
 
 ## Harness docs
 
-- [2048 spike harness docs](../demos/2048game/taketurn-demo/docs/) — Phase 1 throwaway spike run commands, discovery, and integration guide.
+- [2048 spike harness docs](../demos/2048game/taketurn-demo/docs/) — Phase 1 throwaway spike run commands, discovery, and integration guide: [Discovery](../demos/2048game/taketurn-demo/docs/discovery.md) | [Integration guide](../demos/2048game/taketurn-demo/docs/integration-guide.md).
 
 ## Guide and platform pages
 
