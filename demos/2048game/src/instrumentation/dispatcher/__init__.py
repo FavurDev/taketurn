@@ -1,4 +1,4 @@
-"""Dispatcher package marker (Phase 2 Sprint 2 Task 7)."""
+"""Dispatcher package marker (Phase 2 Sprint 2 Tasks 7 and 8)."""
 
 from src.instrumentation.dispatcher.constants import (
     DEFAULT_TIMEOUT_S,
@@ -9,6 +9,7 @@ from src.instrumentation.dispatcher.constants import (
     MAX_ITEMS_PER_FRAME,
     TIMEOUT_TT_CODE,
 )
+from src.instrumentation.dispatcher.dispatcher import CallOutcome, MainThreadDispatcher
 
 __all__ = [
     "DEFAULT_TIMEOUT_S",
@@ -18,4 +19,6 @@ __all__ = [
     "IDLE_SAMPLE_FRAMES",
     "MAX_ITEMS_PER_FRAME",
     "TIMEOUT_TT_CODE",
+    "CallOutcome",
+    "MainThreadDispatcher",
 ]
