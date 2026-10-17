@@ -154,11 +154,13 @@ def run_with(stub: StubFacade, fake_popen: FakePopen, tmp_path: Path,
         Path(str(path)).write_text(json.dumps(rec), encoding="utf-8")
         return Path(str(path))
 
-    holder: dict[str, FakePopen] = {"popen": fake_popen}
+    holder: dict[str, object] = {"popen": fake_popen}
 
     def game_process_factory(**kw: object) -> GameProcess:
         kw["popen"] = lambda *a, **k: holder["popen"]
-        return GameProcess(**kw)  # type: ignore[arg-type]
+        gp = GameProcess(**kw)  # type: ignore[arg-type]
+        holder["gp"] = gp
+        return gp
 
     code = probe.run_spike(
         demo_root=tmp_path,
@@ -258,11 +260,101 @@ def test_missing_port_reaps_child(tmp_path: Path) -> None:
     stub = StubFacade()
     fake = FakePopen(port_line=None)
     # Act
-    with pytest.raises(probe.PortLineTimeoutError):
+    with pytest.raises(probe.PortLineTimeoutError) as exc_info:
         run_with(stub, fake, tmp_path, port_timeout_s=0.1)
     # Assert
-    assert fake.terminated or fake.killed
+    assert exc_info.value.spike_code == "SP-E07"
+    assert fake.terminated is True
     assert fake.waited is True
+    assert fake.killed is False
+
+
+def test_port_line_none_is_structured_error(tmp_path: Path) -> None:
+    # Arrange
+    stub = StubFacade()
+    fake = FakePopen(port_line=None)
+    # Act
+    with pytest.raises(probe.PortLineTimeoutError) as exc_info:
+        run_with(stub, fake, tmp_path, port_timeout_s=0.1)
+    # Assert
+    assert exc_info.value.spike_code == "SP-E07"
+    assert exc_info.type is probe.PortLineTimeoutError
+    assert not isinstance(exc_info.value, TypeError)
+    assert fake.terminated is True
+    assert fake.waited is True
+
+
+@pytest.mark.parametrize("value", [None, "", "   ", "\n", "	\n"])
+def test_parse_port_line_rejects_none_and_empty(value: object) -> None:
+    # Arrange
+    # Act
+    with pytest.raises(probe.PortLineTimeoutError) as exc_info:
+        probe._parse_port_line(value)  # type: ignore[arg-type]
+    # Assert
+    assert exc_info.value.spike_code == "SP-E07"
+
+
+def test_parse_port_line_positive_control() -> None:
+    # Arrange
+    # Act
+    result = probe._parse_port_line("MCP_PORT=54321\n")
+    # Assert
+    assert result == 54321
+
+
+def test_fake_stdout_returns_empty_string_at_eof() -> None:
+    # Arrange
+    fake_stdout = FakeStdout(None)
+    # Act
+    first = fake_stdout.readline()
+    second = fake_stdout.readline()
+    # Assert
+    assert first == ""
+    assert second == ""
+    assert first is not None
+    # Arrange
+    fake_stdout2 = FakeStdout("MCP_PORT=54321")
+    # Act
+    line = fake_stdout2.readline()
+    # Assert
+    assert line == "MCP_PORT=54321\n"
+
+
+def test_reader_thread_not_alive_after_reap(tmp_path: Path) -> None:
+    # Arrange
+    stub = StubFacade()
+    fake = FakePopen(port_line=None)
+    holder: dict[str, object] = {}
+    record: dict = {}
+
+    def writer(path: object, rec: dict) -> Path:
+        record.update(rec)
+        Path(str(path)).write_text(json.dumps(rec), encoding="utf-8")
+        return Path(str(path))
+
+    def game_process_factory(**kw: object) -> GameProcess:
+        kw["popen"] = lambda *a, **k: fake
+        gp = GameProcess(**kw)  # type: ignore[arg-type]
+        holder["gp"] = gp
+        return gp
+    # Act
+    with pytest.raises(probe.PortLineTimeoutError):
+        probe.run_spike(
+            demo_root=tmp_path,
+            assert_mode=True,
+            turn_factory=lambda **kw: stub,
+            game_process_factory=game_process_factory,
+            evidence_writer=writer,
+            env_record={"interpreter": "py", "mcp_version": "2.2.0"},
+            port_timeout_s=0.1,
+        )
+    # Assert
+    gp = holder["gp"]
+    reader = getattr(gp, "_stdout_reader", None)
+    if reader is not None:
+        reader.join(timeout=1.0)
+    assert reader is None or reader.is_alive() is False
+    assert getattr(gp, "_proc", None) is None
 
 
 def test_malformed_port_line_raises_sp_e07(tmp_path: Path) -> None:

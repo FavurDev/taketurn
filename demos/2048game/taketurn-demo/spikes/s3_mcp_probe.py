@@ -77,6 +77,29 @@ def _mcp_sdk_version(env_record: Mapping | None) -> str:
     return "unknown"
 
 
+def _parse_port_line(line: str | None) -> int:
+    """Parse a child port line into an int port.
+
+    Args:
+        line: Raw port line, or None when the no-output deadline expired.
+
+    Returns:
+        Parsed integer port captured by PORT_LINE_PATTERN.
+
+    Raises:
+        PortLineTimeoutError: If line is None, blank after stripping,
+            or does not match PORT_LINE_PATTERN.
+    """
+    if line is None:
+        raise PortLineTimeoutError("MCP server produced no port line before the bounded timeout (EOF / no output)")
+    if line.strip() == "":
+        raise PortLineTimeoutError("MCP server produced no port line before the bounded timeout (EOF / no output)")
+    match = re.search(PORT_LINE_PATTERN, line)
+    if match is None:
+        raise PortLineTimeoutError()
+    return int(match.group(1))
+
+
 def summarize_result(result: Any) -> dict:
     texts = [b.text for b in result.content if getattr(b, "text", None) is not None]
     return {"text": "\n".join(texts), "is_error": bool(result.is_error), "content_blocks": len(result.content)}
@@ -114,10 +137,7 @@ def run_spike(*, demo_root: Path, assert_mode: bool, turn_factory: Any = None,
             line = process.stdout_line(PORT_LINE_PATTERN, timeout_s=port_timeout_s)
         except LaunchTimeoutError:
             raise PortLineTimeoutError()
-        match = re.search(PORT_LINE_PATTERN, line)
-        if match is None:
-            raise PortLineTimeoutError()
-        port = int(match.group(1))
+        port = _parse_port_line(line)
         turn = turn_factory(storage_root=STORAGE_ROOT)
         session_id = turn.sessions.create(McpProbeTarget())
         endpoint = HttpEndpoint(url=f"http://127.0.0.1:{port}/mcp")
