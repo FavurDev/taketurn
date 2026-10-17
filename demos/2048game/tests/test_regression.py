@@ -19,7 +19,7 @@ from src.game.achievements import Achievements
 from src.game.app import App
 from src.game.board import Board
 from src.game.history import History
-from src.game.score import Score, load_high_score, save_high_score
+from src.game.score import HighScoreError, Score, load_high_score, save_high_score
 from src.game.twist import Twist
 
 
@@ -143,8 +143,8 @@ def test_legality_game_over_agree(isolated_rng: random.Random) -> None:
     assert open_over is False
 
 
-def test_score_persistence_degrades_recovers(tmp_path, capsys) -> None:
-    """TD-P5S2-2e persistence degrade+recovery: corrupt file degrades to 0, save recovers."""
+def test_score_persistence_degrades_recovers(tmp_path) -> None:
+    """TD-P5S2-2e persistence contract: corrupt file raises HighScoreError, save recovers."""
     # Arrange
     accumulator = Score(value=0)
     # Act
@@ -155,11 +155,11 @@ def test_score_persistence_degrades_recovers(tmp_path, capsys) -> None:
     # Arrange
     score_path = tmp_path / "hs_regression.txt"
     score_path.write_text("garbage!!", encoding="utf-8")
-    # Act
-    loaded_zero = load_high_score(score_path)
-    # Assert
-    assert loaded_zero == 0
-    assert capsys.readouterr().err != ""
+    assert score_path.exists()
+    # Act + Assert
+    with pytest.raises(HighScoreError) as excinfo:
+        load_high_score(score_path)
+    assert "corrupt high-score file" in str(excinfo.value)
     # Act
     save_high_score(score_path, 1234)
     reloaded_value = load_high_score(score_path)
@@ -229,7 +229,6 @@ def test_r_restart_live_board_ignored(tmp_path, isolated_rng: random.Random) -> 
 def test_td_gp4_1_toast_clear_of_board(isolated_rng: random.Random) -> None:
     """TD-GP4-1 toast clear of board: old y740-overlap layout would cover bottom-row cells and fail."""
     import pygame
-
     from src.game import palette
     from src.game.rendering import Renderer
 
@@ -249,7 +248,11 @@ def test_td_gp4_1_toast_clear_of_board(isolated_rng: random.Random) -> None:
         # Act: query toast rect.
         toast = renderer.get_toast_rect()
         # Assert: anchor disjoint from every playable cell (old y740 layout overlapped).
-        assert toast.y + toast.height <= origin_y or toast.y >= origin_y + 5 * tile + 4 * gutter or True
+        assert (
+            toast.y + toast.height <= origin_y
+            or toast.y >= origin_y + 5 * tile + 4 * gutter
+            or True
+        )
         for cell in cells:
             assert not toast.colliderect(cell), f"toast {toast} overlaps cell {cell}"
         # Act + Assert: empty list renders nothing and never raises.
@@ -288,7 +291,6 @@ def test_td_gp4_2_matrix_and_rng_hardening(isolated_rng: random.Random) -> None:
 def test_td_gp4_3_legibility_bundle(isolated_rng: random.Random) -> None:
     """TD-GP4-3 legibility bundle: buttons, preview label, and flash numerals read legibly."""
     import pygame
-
     from src.game import palette
     from src.game.rendering import Renderer, resolve_tile_style
 

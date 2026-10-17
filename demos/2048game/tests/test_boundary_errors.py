@@ -3,11 +3,10 @@
 import random
 
 import pytest
-
 from src.game import rules
 from src.game.board import Board
 from src.game.history import History
-from src.game.score import Score, load_high_score, save_high_score
+from src.game.score import HighScoreError, Score, load_high_score, save_high_score
 
 
 def _dead_grid():
@@ -137,26 +136,32 @@ def test_history_depth_counts_exactly():
     assert history.depth() == 0
 
 
-@pytest.mark.parametrize("form,content", [("empty", ""), ("garbage", "not-a-number"), ("float", "12.5"), ("negative", "-7")])
-def test_load_high_score_corrupt_degrades_to_zero(tmp_path, capsys, form, content):
+@pytest.mark.parametrize(
+    "form,content",
+    [("empty", ""), ("garbage", "not-a-number"), ("float", "12.5"), ("negative", "-7")],
+)
+def test_load_high_score_corrupt_raises(tmp_path, form, content):
     # Arrange
     path = tmp_path / f"hs_{form}.txt"
     path.write_text(content, encoding="utf-8")
-    # Act
-    value = load_high_score(path)
+    assert path.exists()
+    # Act + Assert
+    with pytest.raises(HighScoreError) as excinfo:
+        load_high_score(path)
     # Assert
-    assert value == 0
-    assert capsys.readouterr().err != ""
+    assert "corrupt high-score file" in str(excinfo.value)
 
 
 def test_load_high_score_missing_degrades_to_zero(tmp_path, capsys):
     # Arrange
     path = tmp_path / "never_written.txt"
+    assert not path.exists()
     # Act
     value = load_high_score(path)
+    err = capsys.readouterr().err
     # Assert
     assert value == 0
-    assert capsys.readouterr().err != ""
+    assert err == ""
 
 
 def test_save_then_load_round_trip(tmp_path):

@@ -10,6 +10,7 @@ GAME_ROOT = Path(__file__).resolve().parents[1]
 def test_accumulates_exact_sum_4_8_16():
     # Arrange
     from src.game.score import Score
+
     s = Score()
 
     # Act
@@ -24,6 +25,7 @@ def test_accumulates_exact_sum_4_8_16():
 def test_add_zero_noop():
     # Arrange
     from src.game.score import Score
+
     s = Score(value=10)
 
     # Act
@@ -36,6 +38,7 @@ def test_add_zero_noop():
 def test_add_negative_raises_value_unchanged():
     # Arrange
     from src.game.score import Score
+
     s = Score(value=10)
 
     # Act / Assert
@@ -47,6 +50,7 @@ def test_add_negative_raises_value_unchanged():
 def test_roundtrip_exact(tmp_path):
     # Arrange
     from src.game.score import load_high_score, save_high_score
+
     p = tmp_path / "highscore.txt"
 
     # Act
@@ -60,6 +64,7 @@ def test_roundtrip_exact(tmp_path):
 def test_nested_parent_mkdir(tmp_path):
     # Arrange
     from src.game.score import load_high_score, save_high_score
+
     p = tmp_path / "a" / "b" / "c" / "highscore.txt"
 
     # Act
@@ -74,7 +79,6 @@ def test_nested_parent_mkdir(tmp_path):
 @pytest.mark.parametrize(
     "name,setup",
     [
-        ("missing", "missing"),
         ("empty", "empty"),
         ("whitespace", "whitespace"),
         ("garbage", "garbage"),
@@ -83,9 +87,10 @@ def test_nested_parent_mkdir(tmp_path):
         ("undecodable", "undecodable"),
     ],
 )
-def test_corrupt_load_returns_zero_with_warning_and_overwrite(tmp_path, capsys, name, setup):
+def test_corrupt_load_raises_high_score_error_and_overwrite(tmp_path, name, setup):
     # Arrange
-    from src.game.score import load_high_score, save_high_score
+    from src.game.score import HighScoreError, load_high_score, save_high_score
+
     p = tmp_path / f"{name}.txt"
     if setup == "empty":
         p.write_bytes(b"")
@@ -99,7 +104,29 @@ def test_corrupt_load_returns_zero_with_warning_and_overwrite(tmp_path, capsys, 
         p.write_text("-7")
     elif setup == "undecodable":
         p.write_bytes(b"\xff\xfe\x00bad")
-    # missing: leave absent
+    assert p.exists()
+
+    # Act + Assert
+    with pytest.raises(HighScoreError) as excinfo:
+        load_high_score(p)
+
+    # Assert: message pins the score module raise
+    assert "corrupt high-score file" in str(excinfo.value)
+
+    # Act: overwrite check — the corrupt file is recoverable by an atomic overwrite
+    save_high_score(p, 42)
+    got2 = load_high_score(p)
+
+    # Assert
+    assert got2 == 42
+
+
+def test_absent_high_score_file_returns_zero(tmp_path, capsys):
+    # Arrange
+    from src.game.score import load_high_score, save_high_score
+
+    p = tmp_path / "missing.txt"
+    assert not p.exists()
 
     # Act
     got = load_high_score(p)
@@ -107,7 +134,7 @@ def test_corrupt_load_returns_zero_with_warning_and_overwrite(tmp_path, capsys, 
 
     # Assert
     assert got == 0
-    assert err.strip() != ""
+    assert err == ""
 
     # Act: overwrite check
     save_high_score(p, 42)
