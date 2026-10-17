@@ -36,6 +36,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - Phase 1 Sprint 4: T4 R7-L1, 44 E402 import-order findings fixed in `demos/2048game/tests`.
+- Phase 1 Sprint 7 Task 1 (commit `b9b2ac8`, concern `075dcb38`): changed the sow.md ART-4 Deliverable line to the bare path `demos/2048game/taketurn-demo/autoplayer/replays/README.md` and moved the annotation to a `- **Note**:` bullet directly below, so the delivery gate parses the filename.
 - Phase 1 Sprint 4: T5 R7-L2, `BOARD_REGION` corrected to panel-inclusive `(72, 105, 555, 555)`.
 - Phase 1 Sprint 4 repair commits: `e5178e7` (driver fix 1), `5ce3209` (reconciliation fix), `c3cf448` (docker cp destinations de-nested), `ee75ed4` (driver summaries to pytest tmp_path), `8a6eae0` (TD-002 closure citation).
 
