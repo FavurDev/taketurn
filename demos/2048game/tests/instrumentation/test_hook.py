@@ -5,6 +5,7 @@ Tests ONLY — hook.py does not exist yet, so this suite must fail red.
 
 import threading
 
+import pytest
 from src.game.app import App
 from src.instrumentation.core.model_port import ModelPort
 from src.instrumentation.core.tools import CoreTools
@@ -51,6 +52,7 @@ class SpyDispatcher:
         self.shutdown_calls = 0
         self.raise_on_service = False
         self.raise_on_shutdown = False
+        self.raise_type = RuntimeError
         self.frame = 0
 
     def service_frame(self):
@@ -58,7 +60,7 @@ class SpyDispatcher:
         self.service_calls += 1
         self._recorder.record("service_frame")
         if self.raise_on_service:
-            raise RuntimeError("boom")
+            raise self.raise_type("boom")
         self.frame += 1
         return 0
 
@@ -67,7 +69,7 @@ class SpyDispatcher:
         self.shutdown_calls += 1
         self._recorder.record("shutdown")
         if self.raise_on_shutdown:
-            raise RuntimeError("boom")
+            raise self.raise_type("boom")
 
 
 def test_hook_call_order():
@@ -240,3 +242,47 @@ def test_app_run_services_once_per_frame(seeded_app):
     assert "board" in worker_result[0]["result"]
     assert "schema" in worker_result[0]["result"]
     assert not thread.is_alive()
+
+
+@pytest.mark.parametrize("exc_type", [ValueError, OSError])
+def test_hook_survives_service_error_parametrized(capsys, exc_type):
+    """A non-RuntimeError service failure still renders with one log line."""
+    # Arrange
+    recorder = SpyRecorder()
+    app = SpyApp(recorder)
+    dispatcher = SpyDispatcher(recorder)
+    dispatcher.raise_on_service = True
+    dispatcher.raise_type = exc_type
+    handle = install(app, dispatcher)
+    # Act
+    app.render_frame()
+    # Assert
+    assert recorder.calls == ["service_frame", "original_render"]
+    captured = capsys.readouterr().err
+    lines = [line for line in captured.splitlines() if "favur2048: instrumentation" in line]
+    assert len(lines) == 1
+    assert exc_type.__name__ in lines[0]
+    assert "Traceback (most recent call last)" not in lines[0]
+    handle.uninstall()
+
+
+@pytest.mark.parametrize("exc_type", [ValueError, OSError])
+def test_hook_exit_wrapper_survives_shutdown_error_parametrized(capsys, exc_type):
+    """A non-RuntimeError shutdown failure still exits with one log line."""
+    # Arrange
+    recorder = SpyRecorder()
+    app = SpyApp(recorder)
+    dispatcher = SpyDispatcher(recorder)
+    dispatcher.raise_on_shutdown = True
+    dispatcher.raise_type = exc_type
+    handle = install(app, dispatcher)
+    # Act
+    app.request_exit()
+    # Assert
+    assert recorder.calls == ["shutdown", "original_exit"]
+    captured = capsys.readouterr().err
+    lines = [line for line in captured.splitlines() if "favur2048: instrumentation" in line]
+    assert len(lines) == 1
+    assert exc_type.__name__ in lines[0]
+    assert "Traceback (most recent call last)" not in lines[0]
+    handle.uninstall()

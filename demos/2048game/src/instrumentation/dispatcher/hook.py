@@ -25,14 +25,16 @@ class HookHandle:
         def render_wrapper() -> None:
             try:
                 self._dispatcher.service_frame()
-            except RuntimeError as exc:
+            # Catch-all is deliberate (I-5): a failing service_frame must never skip the original render.
+            except Exception as exc:  # noqa: BLE001
                 _log.emit_line(sys.stderr, "hook: service_frame failed: " + type(exc).__name__)
             self._original_render()
 
         def exit_wrapper() -> None:
             try:
                 self._dispatcher.shutdown()
-            except RuntimeError as exc:
+            # Catch-all is deliberate (I-5): a failing shutdown must never skip the original exit.
+            except Exception as exc:  # noqa: BLE001
                 _log.emit_line(sys.stderr, "hook: shutdown failed: " + type(exc).__name__)
             self._original_exit()
 
