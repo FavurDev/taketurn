@@ -5,11 +5,15 @@ from __future__ import annotations
 
 import ast
 import json
+import subprocess as _subprocess
+import threading as _threading
+import time as _time
 from pathlib import Path
 
 import pytest
 
 import spikes.s3_mcp_probe as probe
+from spikes import _common
 from spikes._common import GameProcess
 
 
@@ -84,18 +88,33 @@ class StubFacade:
         def __init__(self, parent: StubFacade) -> None:
             self.parent = parent
 
-        def attach_mcp(self, session_id: str, endpoint: object = None, provider: object = None,
-                       timeout_ms: int = 5000, *, connection: object = None) -> ProviderHandshakeStub:
+        def attach_mcp(
+            self,
+            session_id: str,
+            endpoint: object = None,
+            provider: object = None,
+            timeout_ms: int = 5000,
+            *,
+            connection: object = None,
+        ) -> ProviderHandshakeStub:
             self.parent.attach_calls += 1
             return ProviderHandshakeStub(protocol_version=self.parent.protocol_version)
 
-        def list_tools(self, session_id: str, instrument: object = None,
-                       timeout_ms: int = 5000) -> tuple[ToolDescriptorStub, ...]:
+        def list_tools(
+            self, session_id: str, instrument: object = None, timeout_ms: int = 5000
+        ) -> tuple[ToolDescriptorStub, ...]:
             return tuple(ToolDescriptorStub(name=n) for n in self.parent.tool_names)
 
-        def call(self, session_id: str, name: str, arguments: object = None, instrument: object = None,
-                 timeout_ms: int = 5000, timing: object = None,
-                 raise_on_error: bool = False) -> ToolResultStub:
+        def call(
+            self,
+            session_id: str,
+            name: str,
+            arguments: object = None,
+            instrument: object = None,
+            timeout_ms: int = 5000,
+            timing: object = None,
+            raise_on_error: bool = False,
+        ) -> ToolResultStub:
             self.parent.tool_calls.append({"name": name, "arguments": arguments})
             return ToolResultStub(text=self.parent.call_text, is_error=self.parent.call_is_error)
 
@@ -109,11 +128,18 @@ class FakeStdout:
     """Fake child stdout serving one port line (or none)."""
 
     def __init__(self, port_line: str | None) -> None:
-        self._line = port_line
+        if port_line is None or port_line == "":
+            self._line: str | None = None
+            self._served = True
+        else:
+            self._line = port_line
+            self._served = False
 
     def readline(self) -> str:
-        if self._line is None:
+        if self._served:
             return ""
+        self._served = True
+        assert self._line is not None
         return self._line + "\n"
 
 
@@ -126,7 +152,7 @@ class FakePopen:
         self.waited = False
         self.stdout = FakeStdout(port_line)
         self.stderr = FakeStdout("")
-        self.returncode: int | None = None
+        self.returncode: int | None = 0 if exit_immediately else None
 
     def terminate(self) -> None:
         self.terminated = True
@@ -144,8 +170,13 @@ class FakePopen:
         return self.returncode
 
 
-def run_with(stub: StubFacade, fake_popen: FakePopen, tmp_path: Path,
-             assert_mode: bool = True, port_timeout_s: float = 0.1) -> tuple[int, dict]:
+def run_with(
+    stub: StubFacade,
+    fake_popen: FakePopen,
+    tmp_path: Path,
+    assert_mode: bool = True,
+    port_timeout_s: float = 0.1,
+) -> tuple[int, dict]:
     # Arrange helper: inject stub facade + real GameProcess wrapping the fake popen
     record: dict = {}
 
@@ -337,6 +368,7 @@ def test_reader_thread_not_alive_after_reap(tmp_path: Path) -> None:
         gp = GameProcess(**kw)  # type: ignore[arg-type]
         holder["gp"] = gp
         return gp
+
     # Act
     with pytest.raises(probe.PortLineTimeoutError):
         probe.run_spike(
@@ -427,3 +459,261 @@ def test_transcript_has_no_env_or_auth_values(tmp_path: Path) -> None:
     for value in record.values():
         if isinstance(value, str):
             assert "=" not in value or " " in value or "/" in value or "." in value
+
+
+# --- Fix 2 red-phase additions (Groups A-E + regression pins) ---
+
+
+def test_fake_stdout_serves_line_once_then_eof() -> None:
+    # Arrange
+    fake = FakeStdout("PORT 12345")
+    # Act
+    first = fake.readline()
+    second = fake.readline()
+    third = fake.readline()
+    # Assert
+    assert first == "PORT 12345\n"
+    assert second == ""
+    assert third == ""
+
+
+def test_fake_stdout_empty_string_line_is_eof() -> None:
+    # Arrange
+    fake = FakeStdout("")
+    # Act
+    result = fake.readline()
+    # Assert
+    assert result == ""
+
+
+def _make_gp(fake: FakePopen, **kw: object) -> GameProcess:
+    kw["popen"] = lambda *a, **k: fake
+    return GameProcess(spike_name="s3", cwd=".", ready=lambda: True, **kw)  # type: ignore[arg-type]
+
+
+def test_reader_thread_exits_on_eof_without_stop(tmp_path) -> None:  # noqa: ANN001
+    # Arrange
+    fake = FakePopen(port_line="PORT 12345")
+    gp = _make_gp(fake)
+    # Act
+    gp.start()
+    reader = gp._stdout_reader
+    assert reader is not None
+    deadline = _time.monotonic() + 1.0
+    while reader.is_alive() and _time.monotonic() < deadline:
+        _time.sleep(0.001)
+    alive = reader.is_alive()
+    # Assert
+    gp.stop()
+    assert alive is False
+
+
+def test_no_reader_thread_leak_across_repeated_starts() -> None:
+    # Arrange
+    baseline = len(_threading.enumerate())
+    # Act
+    for _ in range(5):
+        fake = FakePopen(port_line="PORT 12345")
+        gp = _make_gp(fake)
+        gp.start()
+        gp.stop()
+    deadline = _time.monotonic() + 2.0
+    while len(_threading.enumerate()) > baseline and _time.monotonic() < deadline:
+        _time.sleep(0.001)
+    # Assert
+    assert len(_threading.enumerate()) <= baseline
+
+
+def test_stdout_line_uses_small_poll_interval() -> None:
+    # Arrange
+    fake = FakePopen(port_line=None)
+    gp = _make_gp(fake)
+    gp.start()
+    # Act
+    start = _time.monotonic()
+    try:
+        result = gp.stdout_line("PORT", timeout_s=0.1)
+    finally:
+        gp.stop()
+    elapsed = _time.monotonic() - start
+    # Assert
+    assert result is None
+    assert elapsed < 0.5
+
+
+def test_reap_uses_bounded_wait_timeout() -> None:
+    # Arrange
+    seen: list = []
+
+    class _P:
+        def poll(self):
+            return None
+
+        def terminate(self):
+            pass
+
+        def kill(self):
+            pass
+
+        def wait(self, timeout=None):
+            seen.append(timeout)
+            if len(seen) == 1:
+                raise _subprocess.TimeoutExpired("x", 1)
+            return 0
+
+    # Act
+    _common._reap(_P())
+    # Assert
+    assert seen == [_common.REAP_WAIT_TIMEOUT_S, _common.REAP_WAIT_TIMEOUT_S]
+
+
+def test_reap_already_gone_child_returns_immediately() -> None:
+    # Arrange
+    fake = FakePopen(port_line="PORT 1", exit_immediately=True)
+    # Act
+    _common._reap(fake)
+    # Assert
+    assert fake.terminated is False
+    assert fake.killed is False
+    assert fake.waited is False
+
+
+def test_bounded_stderr_read_default_timeout_is_small() -> None:
+    # Arrange
+    import inspect
+
+    sig = inspect.signature(_common._bounded_stderr_read)
+    default = sig.parameters["timeout"].default
+
+    class _S:
+        def read(self):
+            evt = _threading.Event()
+            evt.wait(30)
+            return ""
+
+    # Act
+    start = _time.monotonic()
+    result = _common._bounded_stderr_read(_S())
+    elapsed = _time.monotonic() - start
+    # Assert
+    assert default <= 1.0
+    assert result == ""
+    assert elapsed < 2.5
+
+
+def test_run_spike_shutdown_uses_bounded_timeout(tmp_path) -> None:  # noqa: ANN001
+    # Arrange
+    import spikes.s3_mcp_probe as _probe
+
+    stub = StubFacade(protocol_version="1999-01-01")
+    fake = FakePopen(port_line="MCP_PORT=54321")
+    # Act
+    with __import__("pytest").raises(_probe.RevisionMismatchError):
+        run_with(stub, fake, tmp_path, assert_mode=False, port_timeout_s=0.1)
+    # Assert
+    assert stub.shutdown_calls, "shutdown must be called on failure path"
+    assert stub.shutdown_calls[0] == _probe.SHUTDOWN_TIMEOUT_S
+    assert _probe.SHUTDOWN_TIMEOUT_S <= 2.0
+
+
+def test_suite_has_no_unbounded_join_or_wait() -> None:
+    # Arrange
+    import re as _re
+
+    base = Path(_common.__file__).parent
+    texts = {
+        "common": (base / "_common.py").read_text(encoding="utf-8"),
+        "probe": (base / "s3_mcp_probe.py").read_text(encoding="utf-8"),
+    }
+    # Act / Assert
+    for name, text in texts.items():
+        for m in _re.finditer(r"\.(join|wait)\(([^)]*)\)", text):
+            start = m.start()
+            prefix = text[max(0, start - 20) : start]
+            if m.group(1) == "join" and ('"' in prefix or "'" in prefix):
+                continue  # str.join, not a blocking Thread.join
+            args = m.group(2)
+            assert "timeout" in args, f"{name}: unbounded {m.group(0)}"
+
+
+def test_fake_stdout_readline_is_not_infinite() -> None:
+    # Arrange
+    fake = FakeStdout("PORT 12345")
+    # Act
+    results = [fake.readline() for _ in range(1000)]
+    # Assert
+    assert sum(1 for r in results if r != "") == 1
+
+
+def test_game_process_start_stop_roundtrip() -> None:
+    # Arrange
+    fake = FakePopen(port_line="PORT 12345")
+    gp = _make_gp(fake)
+    # Act
+    gp.start()
+    gp.stop()
+    # Assert
+    assert gp._proc is None
+    assert fake.terminated is True
+
+
+def test_stdout_line_returns_matching_line() -> None:
+    # Arrange
+    fake = FakePopen(port_line="PORT 12345")
+    gp = _make_gp(fake)
+    gp.start()
+    # Act
+    try:
+        line = gp.stdout_line("PORT", timeout_s=1.0)
+    finally:
+        gp.stop()
+    # Assert
+    assert line is not None and "PORT 12345" in line
+
+
+def test_stop_is_idempotent() -> None:
+    # Arrange
+    fake = FakePopen(port_line="PORT 12345")
+    gp = _make_gp(fake)
+    gp.start()
+    # Act
+    gp.stop()
+    gp.stop()
+    # Assert
+    assert gp._proc is None
+    assert fake.waited is True
+
+
+def test_bounded_stderr_read_read1_fast_path() -> None:
+    # Arrange
+    class _S:
+        def read1(self, n):
+            return b"boom"
+
+    # Act
+    result = _common._bounded_stderr_read(_S())
+    # Assert
+    assert result == "boom"
+
+
+def test_run_spike_success_returns_zero(tmp_path) -> None:  # noqa: ANN001
+    # Arrange
+    stub = StubFacade()
+    fake = FakePopen(port_line="MCP_PORT=54321")
+    # Act
+    code, _rec = run_with(stub, fake, tmp_path, assert_mode=False)
+    # Assert
+    assert code == 0
+
+
+def test_run_spike_maps_launch_timeout_to_sp_e07(tmp_path) -> None:  # noqa: ANN001
+    # Arrange
+    import spikes.s3_mcp_probe as _probe
+
+    stub = StubFacade()
+    fake = FakePopen(port_line=None)
+    # Act
+    with __import__("pytest").raises(_probe.PortLineTimeoutError) as ei:
+        run_with(stub, fake, tmp_path, port_timeout_s=0.1)
+    # Assert
+    assert ei.value.spike_code == "SP-E07"

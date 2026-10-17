@@ -27,6 +27,9 @@ WINDOW_TITLE = "Favur 2048"
 CLIENT_SIZE = (700, 800)
 STORAGE_ROOT = ".taketurn"
 LAUNCH_TIMEOUT_S = 15
+STDOUT_POLL_INTERVAL_S = 0.02
+REAP_WAIT_TIMEOUT_S = 1.0
+READER_JOIN_TIMEOUT_S = 1.0
 MIN_ARROW_KEYS = 4
 # 4x4 board region derived from src/game/palette.py (operator directive 220a546):
 # GRID_ORIGIN_X=87, GRID_ORIGIN_Y=120, TILE_SIZE=120, GUTTER=15, 4x4 ->
@@ -92,7 +95,7 @@ def _default_probe(_timeout_s: float) -> bool:
     return False
 
 
-def _bounded_stderr_read(stream: Any, timeout: float = 2.0) -> str:
+def _bounded_stderr_read(stream: Any, timeout: float = 1.0) -> str:
     """Drain stderr without blocking: read1 fast-path, else daemon-thread join."""
     try:
         read1 = getattr(stream, "read1", None)
@@ -145,7 +148,7 @@ def _mask(value: str) -> str:
 
 
 def _reap(proc: Any) -> None:
-    """Reap a child: terminate, wait(5), kill, wait. Already-gone is success."""
+    """Reap a child: terminate, wait(REAP_WAIT_TIMEOUT_S), kill, wait. Already-gone is success."""
     try:
         try:
             poll = proc.poll()
@@ -158,14 +161,14 @@ def _reap(proc: Any) -> None:
         except (ProcessLookupError, OSError):
             return
         try:
-            proc.wait(timeout=5)
+            proc.wait(timeout=REAP_WAIT_TIMEOUT_S)
         except subprocess.TimeoutExpired:
             try:
                 proc.kill()
             except (ProcessLookupError, OSError):
                 return
             try:
-                proc.wait(timeout=5)
+                proc.wait(timeout=REAP_WAIT_TIMEOUT_S)
             except (subprocess.TimeoutExpired, OSError):
                 pass
     except ProcessLookupError:
@@ -456,7 +459,8 @@ class GameProcess:
             timeout_s: Budget in seconds before giving up.
 
         Returns:
-            First matching line including its newline.
+            First matching line including its newline, or None on
+            no-output timeout (SP-E07 contract).
 
         Raises:
             LaunchTimeoutError: SP-E01 before start, without stdout, or on timeout (reaps child).
@@ -479,7 +483,9 @@ class GameProcess:
                         )
                 return None  # type: ignore[return-value]
             try:
-                line = self._stdout_queue.get(timeout=min(0.05, max(0.01, remaining)))
+                line = self._stdout_queue.get(
+                    timeout=min(STDOUT_POLL_INTERVAL_S, max(0.001, remaining))
+                )
             except queue.Empty:
                 poll = None
                 try:
@@ -516,6 +522,10 @@ class GameProcess:
                     _signal_process_tree(proc)
                 finally:
                     self._proc = None
+                    reader = self._stdout_reader
+                    if reader is not None and reader is not threading.current_thread():
+                        reader.join(timeout=READER_JOIN_TIMEOUT_S)
+                    self._stdout_reader = None
                     self._remove_home()
 
 

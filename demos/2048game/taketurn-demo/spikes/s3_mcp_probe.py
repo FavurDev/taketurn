@@ -1,5 +1,6 @@
 # SPIKE — Phase 1, throwaway; remove in Phase 9 cleanup
 """Harness-side MCP probe (SP-E07/SP-E08 probe-local codes)."""
+
 from __future__ import annotations
 
 import argparse
@@ -14,10 +15,12 @@ from typing import Any
 from spikes._common import GameProcess, LaunchTimeoutError, SpikeError, write_evidence
 from taketurn import TakeTurn, get_library_version
 from taketurn.instrument.models import HttpEndpoint
+
 SPIKE_NAME = "s3_mcp_probe"
 MCP_REVISION = "2026-07-28"
 PORT_LINE_PATTERN = r"MCP_PORT=(\d+)"
 PORT_TIMEOUT_S = 15
+SHUTDOWN_TIMEOUT_S = 1.0
 ATTACH_TIMEOUT_MS = 10000
 CALL_TIMEOUT_MS = 10000
 STORAGE_ROOT = ".taketurn"
@@ -31,7 +34,9 @@ HELLO_ARGUMENTS = {"name": "taketurn"}
 class PortLineTimeoutError(SpikeError):
     spike_code = "SP-E07"
 
-    def __init__(self, message: str = "MCP server did not print MCP_PORT within the bounded timeout") -> None:
+    def __init__(
+        self, message: str = "MCP server did not print MCP_PORT within the bounded timeout"
+    ) -> None:
         super().__init__(message)
 
 
@@ -91,9 +96,13 @@ def _parse_port_line(line: str | None) -> int:
             or does not match PORT_LINE_PATTERN.
     """
     if line is None:
-        raise PortLineTimeoutError("MCP server produced no port line before the bounded timeout (EOF / no output)")
+        raise PortLineTimeoutError(
+            "MCP server produced no port line before the bounded timeout (EOF / no output)"
+        )
     if line.strip() == "":
-        raise PortLineTimeoutError("MCP server produced no port line before the bounded timeout (EOF / no output)")
+        raise PortLineTimeoutError(
+            "MCP server produced no port line before the bounded timeout (EOF / no output)"
+        )
     match = re.search(PORT_LINE_PATTERN, line)
     if match is None:
         raise PortLineTimeoutError()
@@ -102,13 +111,24 @@ def _parse_port_line(line: str | None) -> int:
 
 def summarize_result(result: Any) -> dict:
     texts = [b.text for b in result.content if getattr(b, "text", None) is not None]
-    return {"text": "\n".join(texts), "is_error": bool(result.is_error), "content_blocks": len(result.content)}
+    return {
+        "text": "\n".join(texts),
+        "is_error": bool(result.is_error),
+        "content_blocks": len(result.content),
+    }
 
 
-def run_spike(*, demo_root: Path, assert_mode: bool, turn_factory: Any = None,
-              game_process_factory: Any = None, evidence_writer: Any = None,
-              env_record: Mapping | None = None, port_timeout_s: float = 15,
-              attach_timeout_ms: int = 10000) -> int:
+def run_spike(
+    *,
+    demo_root: Path,
+    assert_mode: bool,
+    turn_factory: Any = None,
+    game_process_factory: Any = None,
+    evidence_writer: Any = None,
+    env_record: Mapping | None = None,
+    port_timeout_s: float = 15,
+    attach_timeout_ms: int = 10000,
+) -> int:
     if turn_factory is None:
         turn_factory = TakeTurn
     if game_process_factory is None:
@@ -129,9 +149,14 @@ def run_spike(*, demo_root: Path, assert_mode: bool, turn_factory: Any = None,
     detach_failed = False
     handshake = None
     try:
-        process = game_process_factory(spike_name=SPIKE_NAME, cwd=demo_root,
-                                       interpreter=venv_py, argv=[str(server_path)],
-                                       ready=lambda: True, timeout_s=PORT_TIMEOUT_S)
+        process = game_process_factory(
+            spike_name=SPIKE_NAME,
+            cwd=demo_root,
+            interpreter=venv_py,
+            argv=[str(server_path)],
+            ready=lambda: True,
+            timeout_s=PORT_TIMEOUT_S,
+        )
         process.start()
         try:
             line = process.stdout_line(PORT_LINE_PATTERN, timeout_s=port_timeout_s)
@@ -141,14 +166,18 @@ def run_spike(*, demo_root: Path, assert_mode: bool, turn_factory: Any = None,
         turn = turn_factory(storage_root=STORAGE_ROOT)
         session_id = turn.sessions.create(McpProbeTarget())
         endpoint = HttpEndpoint(url=f"http://127.0.0.1:{port}/mcp")
-        handshake = turn.instrument.attach_mcp(session_id, endpoint=endpoint, timeout_ms=attach_timeout_ms)
+        handshake = turn.instrument.attach_mcp(
+            session_id, endpoint=endpoint, timeout_ms=attach_timeout_ms
+        )
         record["negotiated_revision"] = handshake.protocol_version
         if handshake.protocol_version != MCP_REVISION:
             raise RevisionMismatchError(handshake.protocol_version)
         descriptors = turn.instrument.list_tools(session_id, timeout_ms=CALL_TIMEOUT_MS)
         record["tool_names"] = [d.name for d in descriptors]
         record["tools_call_request"] = {"name": HELLO_TOOL_NAME, "arguments": dict(HELLO_ARGUMENTS)}
-        result = turn.instrument.call(session_id, HELLO_TOOL_NAME, dict(HELLO_ARGUMENTS), timeout_ms=CALL_TIMEOUT_MS)
+        result = turn.instrument.call(
+            session_id, HELLO_TOOL_NAME, dict(HELLO_ARGUMENTS), timeout_ms=CALL_TIMEOUT_MS
+        )
         record["tools_call_response"] = summarize_result(result)
         try:
             turn.instrument.detach(session_id)
@@ -179,14 +208,14 @@ def run_spike(*, demo_root: Path, assert_mode: bool, turn_factory: Any = None,
             return 1
         raise
     finally:
+        if turn is not None:
+            try:
+                turn.shutdown(timeout_s=SHUTDOWN_TIMEOUT_S)
+            except Exception:
+                pass
         if process is not None:
             try:
                 process.stop()
-            except Exception:
-                pass
-        if turn is not None:
-            try:
-                turn.shutdown(timeout_s=5)
             except Exception:
                 pass
 
@@ -198,8 +227,12 @@ def build_parser() -> argparse.ArgumentParser:
         Configured parser with prog "s3_mcp_probe".
     """
     parser = argparse.ArgumentParser(prog="s3_mcp_probe")
-    parser.add_argument("--assert", dest="assert_mode", action="store_true",
-                        help="exit non-zero on revision mismatch, call error, or detach failure")
+    parser.add_argument(
+        "--assert",
+        dest="assert_mode",
+        action="store_true",
+        help="exit non-zero on revision mismatch, call error, or detach failure",
+    )
     return parser
 
 
