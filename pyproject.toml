@@ -69,6 +69,8 @@ quote-style = "double"
 indent-style = "space"
 
 [tool.poetry.group.dev.dependencies]
+anyio = "^4.15"
+mcp = "2.2.0"
 pygame = ">=2.6,<3.0"
 pillow = ">=12,<13"
 psutil = ">=7,<8"
