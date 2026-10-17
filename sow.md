@@ -488,7 +488,8 @@ Implement FR-3 accessibility trees. Exit when accessibility tests pass on GTK, Q
 - **Deliverable**: demos/2048game/taketurn-demo/clips/MANIFEST.md
 - **Deliverable**: demos/2048game/taketurn-demo/docs/integration-guide.md
 - **Deliverable**: demos/2048game/taketurn-demo/docs/findings.md
-- **Deliverable**: demos/2048game/taketurn-demo/autoplayer/replays/README.md (placeholder file; Phase 5B owns replay content <seed>-<run_id>.webp; TD-004)
+- **Deliverable**: demos/2048game/taketurn-demo/autoplayer/replays/README.md
+- **Note**: placeholder file; Phase 5B owns replay content <seed>-<run_id>.webp; tracked by TD-004.
 - **Install**: poetry install
 - **Test**: poetry run pytest tests/
 
