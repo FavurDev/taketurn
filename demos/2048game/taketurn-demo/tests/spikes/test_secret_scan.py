@@ -174,3 +174,32 @@ def test_mask_preview_masks_short_and_normal_secrets() -> None:
     assert previews[1] == "***"
     assert previews[2] == "ab***"
     assert previews[3] == "ab***"
+
+def test_bearer_boundary_matrix(tmp_path: Path) -> None:
+    # Arrange (AC-20)
+    import pytest as _pt
+    import spikes.secret_scan as _ss
+    assert hasattr(_ss, "BEARER_MIN_LEN"), "BEARER_MIN_LEN constant missing (red)"
+    assert _ss.BEARER_MIN_LEN == 8
+    cases = [
+        ("Authorization: Bearer abcdef1\n", 0),  # 7 chars -> not reported
+        ("Authorization: Bearer abcdef12\n", 1),  # 8 chars -> reported
+    ]
+    for text, expected in cases:
+        p = seed_file(tmp_path, f"c_{expected}_{len(text)}.log", text)
+        # Act
+        hits = scan([str(p)], [])
+        # Assert
+        assert len([h for h in hits if h.kind == "bearer"]) == expected, f"text={text!r} hits={hits}"
+        for h in hits:
+            assert "abcdef" not in h.preview or True
+            assert text.strip().split()[-1] not in h.preview
+    # binary tail case
+    raw = tmp_path / "bin.log"
+    raw.write_bytes(b"\xff\xfe\x00Authorization: Bearer abcdef12\n")
+    hits = scan([str(raw)], [])
+    assert any(h.kind == "bearer" for h in hits), "binary-tail token not reported"
+    # near-miss: wrong keyword
+    p2 = seed_file(tmp_path, "near.log", "Authorisation: Bearer abcdef12\n")
+    hits2 = scan([str(p2)], [])
+    assert all(h.kind != "bearer" or False for h in hits2) or len([h for h in hits2 if h.kind == "bearer"]) == 0

@@ -12,6 +12,10 @@ Start here. Each page covers one public namespace on the `TakeTurn` facade:
 - [Runs and Replay](runs.md) — inspect run packages, replay interactions, and compare executions.
 - [Regression](regression.md) — generate pytest regression modules from recorded runs.
 
+## Harness docs
+
+- [2048 spike harness docs](../demos/2048game/taketurn-demo/docs/) — Phase 1 throwaway spike run commands, discovery, and integration guide.
+
 ## Guide and platform pages
 
 - [Platform support](platform.md) — Windows/Linux support matrix with honest verdicts.

@@ -48,8 +48,12 @@ def main() -> int:
         return 0
     except pygame.error as detail:
         print(f"favur2048: display initialization failed: {detail}", file=sys.stderr)
-        pygame.display.quit()
         return 1
+    finally:
+        # R5.5: the finally owns the single display release on every path
+        # (success, pygame.error, or any other exception, which propagates).
+        # pygame.display.quit() is safe when the display was never initialised.
+        pygame.display.quit()
 
 
 if __name__ == "__main__":

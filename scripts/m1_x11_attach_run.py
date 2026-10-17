@@ -104,6 +104,38 @@ def parse_run_id(text):
     return m.group(1) if m else None
 
 
+def _reap_timed_out_child(proc, budget_s):
+    """Best-effort kill()+wait() reap of a timed-out child; never raises."""
+    try:
+        proc.kill()
+    except (OSError, AttributeError):
+        pass
+    try:
+        proc.wait(timeout=30)
+    except (OSError, AttributeError, subprocess.TimeoutExpired):
+        pass
+
+
+def _run_exec_step(run, exec_argv, timeout_s):
+    """Run the single exec step; on timeout reap the child, then re-raise.
+
+    The default runner is driven via Popen+communicate so the timed-out child
+    object is available for kill()+wait() reaping (R2.4). Injected runners keep
+    the run() call shape. The timeout budget is unchanged.
+    """
+    if run is subprocess.run:
+        child = subprocess.Popen(
+            exec_argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True
+        )
+        try:
+            stdout, stderr = child.communicate(timeout=timeout_s)
+        except subprocess.TimeoutExpired:
+            _reap_timed_out_child(child, timeout_s)
+            raise
+        return subprocess.CompletedProcess(exec_argv, child.returncode, stdout, stderr)
+    return run(exec_argv, capture_output=True, text=True, timeout=timeout_s)
+
+
 def main(runner=None):
     run = runner or subprocess.run
     start = datetime.datetime.now(datetime.UTC).isoformat()
@@ -113,7 +145,7 @@ def main(runner=None):
     for argv in plan[:exec_idx]:
         run(argv, capture_output=True, text=True, timeout=COPY_IN_TIMEOUT_S)
     exec_argv = plan[exec_idx]
-    proc = run(exec_argv, capture_output=True, text=True, timeout=RUN_TIMEOUT_S + 60)
+    proc = _run_exec_step(run, exec_argv, RUN_TIMEOUT_S + 60)
     rc = proc.returncode
     run_id = parse_run_id(getattr(proc, "stdout", ""))
     copied = []

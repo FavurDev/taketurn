@@ -792,7 +792,26 @@ def _persist_move_frame_bytes(out_dir: str | Path, label: str, png_bytes: bytes 
     frame_dir = Path(out_dir) / FRAMES_DIR_NAME
     frame_dir.mkdir(parents=True, exist_ok=True)
     frame_path = frame_dir / (label + ".png")
-    frame_path.write_bytes(bytes(png_bytes))
+    # R5.3: sibling temp + fsync + replace so a crash never leaves a
+    # truncated destination (same-filesystem replace stays atomic).
+    # IMPLEMENTATION DECISION: sibling temp keeps a PNG-suffixed name so image
+    # backends that dispatch on file extension accept the temp path; the
+    # ".tmp-" prefix keeps it distinct from real frame files. Rationale:
+    # atomic durability without breaking format-sniffing savers. Alternatives:
+    # extensionless temp (rejected: breaks extension-sniffing savers).
+    fd, tmp_name = tempfile.mkstemp(dir=str(frame_path.parent), prefix=frame_path.name + ".tmp-", suffix=".png")
+    try:
+        with os.fdopen(fd, "wb") as handle:
+            handle.write(bytes(png_bytes))
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(tmp_name, frame_path)
+    except BaseException:
+        try:
+            os.unlink(tmp_name)
+        except OSError:
+            pass
+        raise
     return str(frame_path)
 
 
@@ -810,7 +829,24 @@ def _persist_move_frame(out_dir: str | Path, label: str, image: Any) -> str:
     frame_dir = Path(out_dir) / FRAMES_DIR_NAME
     frame_dir.mkdir(parents=True, exist_ok=True)
     frame_path = frame_dir / (label + ".png")
-    image.save(frame_path)
+    # R5.3: save to a sibling temp (the encoder needs a path), fsync, replace.
+    fd, tmp_name = tempfile.mkstemp(dir=str(frame_path.parent), prefix=frame_path.name + ".tmp-", suffix=".png")
+    os.close(fd)
+    try:
+        image.save(tmp_name)
+        # IMPLEMENTATION DECISION: reopen read-write ("r+b") because
+        # os.fsync on Windows requires a writable handle; "rb" raises
+        # EBADF. Rationale: fsync durability on both platforms.
+        # Alternatives: skip fsync (rejected: loses crash durability).
+        with open(tmp_name, "r+b") as handle:
+            os.fsync(handle.fileno())
+        os.replace(tmp_name, frame_path)
+    except BaseException:
+        try:
+            os.unlink(tmp_name)
+        except OSError:
+            pass
+        raise
     return str(frame_path)
 
 

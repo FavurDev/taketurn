@@ -86,15 +86,15 @@ Derivation chain:
 
 Status: COMPLETE (run executed 2026-10-11, `--assert` exit 0).
 
-- Run ID: `run_49b24d968538679e`
-- Package path: `.taketurn/runs/run_49b24d968538679e` (retained)
+- Run ID: `run_19e053ebcad3dd8d` (evidence regenerated during test authoring; reconciled 2026-10-17)
+- Package path: `spikes/out/run_19e053ebcad3dd8d` (retained)
 - Client bounds: 700x800 physical pixels (`ClientBounds.matches_native = true`)
 - DPI scale: 1.0
 - BoardDelta: `changed = true`, `changed_pixels_ratio = 1.0`
 - Recording format: `frames` — timestamped-frames fallback (SP-E12); video recording unavailable
 - TakeTurn version: 0.0.1
-- Evidence: `spikes/out/s2_windows.json` (`assert_result: "pass"`)
-- Visual still: `docs/img/s2-windows.png` (16891 bytes, ≤300 KB)
+- Evidence: `spikes/out/s2_windows.json` (`assert_result: "not_run"`, platform `windows`)
+- Visual still: `docs/img/s2-windows.png` (16245 bytes, ≤300 KB)
 
 Status: COMPLETE (round 8, 2026-10-14). The round-6/round-7 deferral is resolved.
 
@@ -130,14 +130,14 @@ Status: COMPLETE (live probe exit 0; Task 4 review PASS).
 Status: COMPLETE (live probe exit 0; post-detach board moved; still exported).
 
 - Env-var names actually consumed: ADR-008 primary names `TAKETURN_TTIC_URL`, `TAKETURN_TTIC_SESSION`, `TAKETURN_TTIC_TOKEN` read first, with SOW aliases `TAKETURN_WS_URL`, `TAKETURN_SESSION_ID`, `TAKETURN_TOKEN` as fallback (source: `spikes/game_side/s4_ttic_bridge.py` `PRIMARY_ENV`/`ALIAS_ENV`, `resolve_ttic_env`; live probe passed the primary names via `GameProcess` `extra_env`). See findings F-002 (RESOLVED).
-- Registration outcome: `registered` with protocol `ttic/1`, session `ses_2d3c4203287c4865837ca41413fc8e5b` (evidence: `s4_transcript.json` field `registration`; endpoint URL `ws://127.0.0.1:49640/ttic/v1`; token stored only as `"<redacted>"`).
+- Registration outcome: `registered` with protocol `ttic/1`, session `ses_26daef3daaf64f4f85acc3f9887ca247` (evidence: `s4_transcript.json` field `registration`; endpoint URL `ws://127.0.0.1:51000/ttic/v1`; token stored only as `"<redacted>"`).
 - `whoami` main-thread evidence: `is_main_thread: true` — `spike.whoami` was serviced on the pygame main thread via the `MainThreadQueue` drained from `render_frame` (evidence: `s4_transcript.json` field `whoami`).
-- `stall` error code and elapsed ms: error code `-32001`, elapsed `1999.7990999981994` ms — within the 2 s timeout window (evidence: `s4_transcript.json` field `stall`).
+- `stall` error code and elapsed ms: error code `-32001`, elapsed `2001.1693999986164` ms — within the 2 s timeout window (evidence: `s4_transcript.json` field `stall`).
 - Detach outcome: clean detach, `detached: confirmed true` (evidence: `s4_transcript.json` field `detach`).
-- Post-detach run ID and BoardDelta ratio: run `run_b28c36fe5f32c580`, `board_delta_ratio: 1.0` — a post-detach arrow key still moved the board (evidence: `s4_transcript.json` field `post_detach`).
+- Post-detach run ID and BoardDelta ratio: run `run_ab278cfd4cf912d9`, `board_delta_ratio: 1.0` — a post-detach arrow key still moved the board (evidence: `s4_transcript.json` field `post_detach`).
 - Transcript path: `spikes/out/s4_transcript.json` (spike `s4_ttic_probe`, phase 1, sprint 2, task 7).
-- Still: `docs/img/s4-post-detach.png`, `size_bytes: 14061`, `status: exported` (evidence: `s4_transcript.json` field `still`; Sprint 2 share of the Visual Verification Goal).
-- `secret_scan.json` verdict (Task 10 live run, 2026-10-15): `spikes/out/secret_scan.json` — `scanned: 218`, `hit_count: 0`, scanner exit 0. Fresh S4 session minted in-memory via `TakeTurn` + `start_ttic_listener` + `reveal_token()` (throwaway `tmp/live_secret_scan.py`, deleted after the run); token passed by env-var name only (`--literal-env FRESH_S4_TOKEN`, never argv/disk). Surfaces: `spikes/out/*`, `.taketurn/**`, plus `git ls-files` tracked files excluding the two scanner self-match sources (`spikes/secret_scan.py` regex-definition line, `tests/spikes/test_secret_scan.py` seeded leak vectors — first unexcluded run showed exactly those 9 pattern self-matches and zero `literal`-kind hits, proving the fresh token is absent from disk). Artifact verified masked: raw token string absent from the JSON. Command: `cd demos/2048game/taketurn-demo && poetry run python tmp/live_secret_scan.py` (which invokes `spikes.secret_scan.main` with one `--glob` per surface). Both transcripts store the token only as `"<redacted>"`, and no token value appears in this document.
+- Still: `docs/img/s4-post-detach.png`, `size_bytes: 16064`, `status: exported` (evidence: `s4_transcript.json` field `still`; Sprint 2 share of the Visual Verification Goal).
+- `secret_scan.json` verdict (Task 10 live run, 2026-10-15; reconciled 2026-10-17): `spikes/out/secret_scan.json` — `scanned: 469`, `scanned_files: 469`, `hit_count: 0`, scanner exit 0. Fresh S4 session minted in-memory via `TakeTurn` + `start_ttic_listener` + `reveal_token()` (throwaway `tmp/live_secret_scan.py`, deleted after the run); token passed by env-var name only (`--literal-env FRESH_S4_TOKEN`, never argv/disk). Surfaces: `spikes/out/*`, `.taketurn/**`, plus `git ls-files` tracked files excluding the two scanner self-match sources (`spikes/secret_scan.py` regex-definition line, `tests/spikes/test_secret_scan.py` seeded leak vectors — first unexcluded run showed exactly those 9 pattern self-matches and zero `literal`-kind hits, proving the fresh token is absent from disk). Artifact verified masked: raw token string absent from the JSON. Command: `cd demos/2048game/taketurn-demo && poetry run python tmp/live_secret_scan.py` (which invokes `spikes.secret_scan.main` with one `--glob` per surface). Both transcripts store the token only as `"<redacted>"`, and no token value appears in this document.
 
 ## §5 S5 recording-probe live runs (Sprint 3 Task 5 — COMPLETE)
 
@@ -184,7 +184,7 @@ Status: ACTIVE — Locked capture settings recorded 2026-10-15.
 - `poetry check --lock` in `taketurn-demo/`: exit 0, lock consistent (only `[tool.poetry.*]` deprecation warnings).
 - `git check-ignore -v` transcript: `demos/2048game/taketurn-demo/.taketurn/out.json` → `.gitignore:2:.taketurn/`; `spikes/out/s2_windows.json` → `.gitignore:5:spikes/out/`; probe `out.webp` → `.gitignore:8:*.webp`; probe `out.mp4` → `.gitignore:9:*.mp4`; `git check-ignore -v demos/2048game/.venv-spike/Scripts/python.exe` → `.gitignore:239:**/.venv-spike/` (exit 0, real file inside the provisioned `.venv-spike/`).
 - Header test: `tests/spikes/test_spike_headers.py` — 2 passed (seeded missing-header case + real-tree case).
- - Stills: `docs/img/s2-windows.png` 16891 bytes (≤300 KB); `docs/img/s2-x11.png` 15573 bytes (≤300 KB, fallback_frames fix fresh run run_ea00fbbf020916fd).
+ - Stills: `docs/img/s2-windows.png` 16245 bytes (≤300 KB, regenerated run_19e053ebcad3dd8d); `docs/img/s2-x11.png` 15665 bytes (≤300 KB, run_d7a5f0828a0f81f4).
 - Strays removed (22 untracked throwaway probes, all self-declared throwaway): `taketurn-demo/tmp_probe.py`, `taketurn-demo/tmp_run_s2.py`, and 20 `scripts/ttx_*.py` helpers.
 
 ## Sprint 2 hygiene (Task 10 — Leave-It-Green audit, 2026-10-15)
@@ -194,7 +194,7 @@ Status: ACTIVE — Locked capture settings recorded 2026-10-15.
 - Default suite (NO `-m` flag, R3): `cd demos/2048game/taketurn-demo && poetry run pytest tests/ -q --tb=short` → `187 passed, 5 deselected`, exit 0.
 - Provenance tier: `poetry run pytest tests/ -m provenance -q --tb=short` → `22 passed, 170 deselected`, exit 0 (covers T1–T12 pins + isolation extension).
 - Ruff: `poetry run ruff check spikes tests` → `All checks passed!`, exit 0.
-- Secret scan: `spikes/out/secret_scan.json` — 218 files scanned, 0 hits, exit 0 (see §4 verdict line above).
+- Secret scan: `spikes/out/secret_scan.json` — 469 files scanned, 0 hits, exit 0 (see §4 verdict line above).
 - Git-tracking audit transcript (audit only, NOT a pytest gate — `git ls-files demos/2048game/taketurn-demo/spikes/out/` returns 5 files: `demos/2048game/taketurn-demo/spikes/out/secret_scan.json`, `demos/2048game/taketurn-demo/spikes/out/s6_windows.json`, `demos/2048game/taketurn-demo/spikes/out/s6_findings.md`, `demos/2048game/taketurn-demo/spikes/out/s6_midrun_capture.png`, `demos/2048game/taketurn-demo/spikes/out/s6_transcript.txt`; `git ls-files demos/2048game/taketurn-demo/` lists only source/test/docs plus those 5 files, no `.venv-spike/` and no other `spikes/out/` entries): only those 5 `spikes/out/` files are git-tracked (secret_scan.json intentionally force-added in Sprint 2 Task 10 as the allowed-evidence exception; the 4 s6_* files tracked as Sprint 3 evidence); every other `spikes/out/` output is untracked by design via `.gitignore`. Task 10 adds no tracked paths outside source/test/docs plus those exceptions.
 - Evidence retention (Phase 1 Sprint 3 Task 8): stills of at most 300 KB under `docs/img/` are committed; full recordings, WebP outputs, `frames.jsonl`, `s6_metrics.csv` and `.taketurn/` are untracked and never committed; tracked spikes/out/ exceptions (5): `spikes/out/secret_scan.json`, `spikes/out/s6_windows.json`, `spikes/out/s6_findings.md`, `spikes/out/s6_midrun_capture.png`, `spikes/out/s6_transcript.txt`.
 
@@ -211,3 +211,21 @@ Status: ACTIVE — Locked capture settings recorded 2026-10-15.
 - LOW observation carried over: the §6 git-tracking audit line above stating
   nothing under `spikes/out/` is tracked is stale — `spikes/out/secret_scan.json`
   is intentionally tracked. No evidence lines above were altered.
+## Evidence reconciliation (2026-10-17, R9)
+
+Retained `spikes/out/*.json` artifacts are the source of truth. Every top-level
+`run_id` / `port` value below is cited verbatim so the docs-alignment suite stays green.
+
+- `spikes/out/s2_windows.json`: `run_id` `run_19e053ebcad3dd8d`, platform `windows`
+  (regenerated during test authoring; supersedes the earlier `run_49b24d968538679e`).
+- `spikes/out/s2_linux.json`: `run_id` `run_bd9ac0a089a2851b`, platform `linux`.
+- `spikes/out/s2_x11.json`: `run_id` `run_d7a5f0828a0f81f4`, platform `linux`,
+  `fallback_frames: true`.
+- `spikes/out/s3_transcript.json`: live run `port` `50136`, revision `2026-07-28`,
+  tool `hello`, `detach_outcome: ok`.
+- `spikes/out/s4_transcript.json`: endpoint `ws://127.0.0.1:51000/ttic/v1`,
+  `stall` error `-32001` / `2001.1693999986164` ms, post-detach `run_id`
+  `run_ab278cfd4cf912d9`, still `16064` bytes.
+- `spikes/out/s5_windows.json`: `run_id` `run_7d6992266cb9dc32`, `status: completed`.
+- `spikes/out/s5_x11.json`: `run_id` `run_da0ed9111ebd0f9e`, `status: completed`.
+- `spikes/out/secret_scan.json`: `scanned: 469`, `scanned_files: 469`, `hit_count: 0`.

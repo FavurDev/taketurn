@@ -14,6 +14,10 @@ DEFAULT_HOST: str = "127.0.0.1"
 DEFAULT_PORT: int = 0
 EXIT_NON_LOOPBACK: int = 2
 TOOL_NAME: str = "hello"
+TIMEOUT_KEEP_ALIVE_S: int = 5
+LIMIT_CONCURRENCY: int = 8
+MAX_BODY_BYTES: int = 2**20
+MAX_PORT: int = 65535
 
 
 class NonLoopbackHostError(ValueError):
@@ -44,6 +48,13 @@ def validate_host(host: str) -> str:
 def format_port_line(port: int) -> str:
     """Return the single stdout line 'MCP_PORT=<port>' (no trailing newline)."""
     return f"MCP_PORT={port}"
+
+
+def validate_port(port: int) -> int:
+    """Return port when 0..65535; raise ValueError before any bind otherwise."""
+    if isinstance(port, bool) or not isinstance(port, int) or not 0 <= port <= MAX_PORT:
+        raise ValueError(f"SP-E11: refusing out-of-range port {port!r}; expected 0..{MAX_PORT}")
+    return port
 
 
 def parse_args(argv: list[str] | None) -> tuple[str, int]:
@@ -91,6 +102,7 @@ def run_server(
     import asyncio
 
     validate_host(host)
+    validate_port(port)
     mcp_server_mod = importlib.import_module("mcp.server")
     _ = mcp_server_mod.MCPServer  # resolved via build_server; kept for symmetry
     uvicorn_mod = importlib.import_module("uvicorn")
@@ -123,7 +135,15 @@ def run_server(
             self._on_bound_cb(self._bound_port())
 
     config = uvicorn_mod.Config(
-        app, host=host, port=port, log_level="warning", access_log=False, log_config=None
+        app,
+        host=host,
+        port=port,
+        log_level="warning",
+        access_log=False,
+        log_config=None,
+        timeout_keep_alive=TIMEOUT_KEEP_ALIVE_S,
+        limit_concurrency=LIMIT_CONCURRENCY,
+        h11_max_incomplete_size=MAX_BODY_BYTES,
     )
     server_obj = _PortReportingServer(config, callback)
     asyncio.run(_serve(server_obj))
@@ -132,7 +152,12 @@ def run_server(
 
 async def _serve(server_obj: object) -> None:
     """Drive serve() in a coroutine so run_server stays sync-friendly."""
-    await server_obj.serve()
+    try:
+        await server_obj.serve()
+    finally:
+        shutdown = getattr(server_obj, "shutdown", None)
+        if callable(shutdown):
+            await shutdown()
 
 
 def main(argv: list[str] | None = None, *, runner: Callable[..., int] = run_server) -> int:

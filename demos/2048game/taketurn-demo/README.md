@@ -29,11 +29,25 @@ which references the frozen `demos/2048game/requirements.txt` (never edited) plu
 Rebuild after any pin change by re-running the pip install line above.
 Note: `import taketurn` must FAIL from this interpreter.
 
-## Spike 2 run commands
+## Spike run commands
+
+The s2 `--platform` flag accepts only `windows` or `linux`
+(the s2 parser declares `choices=("windows", "linux")`).
+Container runs use `--platform linux`.
 
 ```text
-Windows: poetry run python spikes/s2_blackbox_attach.py --platform windows --assert
-X11:     poetry run python spikes/s2_blackbox_attach.py --platform x11 --assert
+Spike 2 (black-box attach):
+  Windows: poetry run python spikes/s2_blackbox_attach.py --platform windows --assert
+  Linux:   poetry run python spikes/s2_blackbox_attach.py --platform linux --assert
+Spike 3 (MCP loopback probe):
+  poetry run python spikes/s3_mcp_probe.py --assert
+Spike 4 (TTIC bridge probe):
+  poetry run python spikes/s4_ttic_probe.py --assert
+Spike 5 (recording probe):
+  Windows: poetry run python -m spikes.s5_recording_probe --platform windows --assert
+  Linux:   poetry run python -m spikes.s5_recording_probe --platform linux --assert
+Spike 6 (per-move capture):
+  poetry run python spikes/s6_per_move_capture.py --moves 1000 --assert --webp
 ```
 
 ## Tests

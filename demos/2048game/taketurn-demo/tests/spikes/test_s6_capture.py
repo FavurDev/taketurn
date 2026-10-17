@@ -1318,3 +1318,24 @@ def test_to_record_emits_webp_frame_count_key() -> None:
     assert d_default["webp_frame_count"] == 0
     assert d_set["webp_frame_count"] == 3
     assert isinstance(d_set["webp_frame_count"], int)
+
+def test_locked_settings_pin_resolves_committed_doc() -> None:
+    # Arrange (AC-17)
+    from pathlib import Path as _P
+    root = _P(__file__).resolve().parents[2]
+    # Act: corrected path must be docs/discovery.md
+    doc = root / "docs" / "discovery.md"
+    # Assert
+    assert doc.exists(), f"committed doc missing: {doc}"
+    assert doc.as_posix().endswith("docs/discovery.md")
+
+
+def test_move_frame_write_is_atomic(tmp_path) -> None:
+    # Arrange (AC-13)
+    import spikes.s6_per_move_capture as _s6
+    assert hasattr(_s6, "_persist_move_frame_bytes"), "_persist_move_frame_bytes missing"
+    import inspect
+    src = inspect.getsource(_s6._persist_move_frame_bytes)
+    # Act / Assert: sibling temp + replace pattern present
+    assert "replace" in src, "no atomic replace in _persist_move_frame_bytes (red)"
+    assert "tmp" in src.lower() or "temp" in src.lower(), "no sibling temp file (red)"

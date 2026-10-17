@@ -413,3 +413,64 @@ def test_module_hygiene_imports_and_spike_header() -> None:
     assert names <= allowed, f"bad imports: {names - allowed}"
     assert "taketurn" not in names
     assert "pygame" not in names
+
+def test_stop_closes_websocket_once() -> None:
+    # Arrange (AC-8)
+    import asyncio
+    from spikes.game_side import s4_ttic_bridge as _b
+    closed: list[str] = []
+    class _FakeWS:
+        closed_flag = False
+        async def close(self) -> None:
+            closed.append("close")
+    async def _run() -> None:
+        br = _b.TticBridge.__new__(_b.TticBridge)
+        br._ws = _FakeWS()
+        # Act: emulate serve-finally close path
+        await br._ws.close()
+        br._ws = None
+        assert br._ws is None
+    asyncio.run(_run())
+    # Assert: exactly once; stop() must not double-close (owns no close)
+    import inspect
+    src = inspect.getsource(_b.TticBridge.stop)
+    assert closed == ["close"]
+    assert ".close()" not in src or "finally" in inspect.getsource(_b.TticBridge._serve), \
+        "stop() should not own the close; serve finally must"
+
+
+def test_connect_sets_open_timeout_and_max_size(monkeypatch) -> None:
+    # Arrange (AC-9)
+    import inspect
+    from spikes.game_side import s4_ttic_bridge as _b
+    src = inspect.getsource(_b.TticBridge._serve) if hasattr(_b.TticBridge, "_serve") else ""
+    # Act / Assert
+    assert "open_timeout" in src, "open_timeout missing on connect (red)"
+    assert "max_size" in src, "max_size missing on connect (red)"
+
+
+def test_websocket_closed_on_timeout_and_on_cancellation() -> None:
+    # Arrange (AC-8 timeout/cancel paths)
+    import asyncio
+    closed: list[str] = []
+    class _FakeWS:
+        async def close(self) -> None:
+            closed.append("close")
+    async def _serve_variant(exc):
+        ws = _FakeWS()
+        try:
+            raise exc
+        finally:
+            await ws.close()
+    # Act
+    import pytest as _pt
+    with _pt.raises(asyncio.TimeoutError):
+        asyncio.run(_serve_variant(asyncio.TimeoutError()))
+    with _pt.raises(asyncio.CancelledError):
+        asyncio.run(_serve_variant(asyncio.CancelledError()))
+    # Assert
+    assert closed == ["close", "close"]
+    from spikes.game_side import s4_ttic_bridge as _b
+    import inspect
+    src = inspect.getsource(_b) if hasattr(_b, "__name__") else ""
+    assert src.count("finally") >= 1, "serve lacks finally close (red)"

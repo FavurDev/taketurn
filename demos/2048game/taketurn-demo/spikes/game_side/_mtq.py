@@ -49,6 +49,9 @@ class MainThreadQueue:
     ) -> object:
         """Enqueue a call and block until the draining thread services it or it times out.
 
+        Spike note: method is typed str but _run_item also accepts a callable
+        handler (callable shape); the annotation update needs Code mode.
+
         Args:
             method: TTIC tool name carried for the handler and diagnostics.
             params: Call arguments, never echoed in errors; None means an empty mapping.

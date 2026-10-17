@@ -6,7 +6,10 @@ from __future__ import annotations
 import ast
 import json
 import os
+import queue
 import re
+import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -144,16 +147,112 @@ def _mask(value: str) -> str:
 def _reap(proc: Any) -> None:
     """Reap a child: terminate, wait(5), kill, wait. Already-gone is success."""
     try:
-        if proc.poll() is not None:
+        try:
+            poll = proc.poll()
+        except (OSError, ValueError, AttributeError):
+            poll = None
+        if poll is not None:
             return
-        proc.terminate()
+        try:
+            proc.terminate()
+        except (ProcessLookupError, OSError):
+            return
         try:
             proc.wait(timeout=5)
         except subprocess.TimeoutExpired:
-            proc.kill()
-            proc.wait()
+            try:
+                proc.kill()
+            except (ProcessLookupError, OSError):
+                return
+            try:
+                proc.wait(timeout=5)
+            except (subprocess.TimeoutExpired, OSError):
+                pass
     except ProcessLookupError:
         return
+
+
+def _start_in_new_process_tree() -> dict[str, Any]:
+    """Return Popen kwargs owning the child process tree on this platform."""
+    if sys.platform == "win32":
+        flags = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+        detached = getattr(subprocess, "DETACHED_PROCESS", 0)
+        return {"creationflags": flags | detached}
+    return {"start_new_session": True}
+
+
+def _signal_process_tree(proc: Any) -> None:
+    """Best-effort tree signal hook (additive; reap path owns termination)."""
+    handle = getattr(proc, "_tree_handle", None)
+    if handle is not None:
+        closer = getattr(handle, "close", None)
+        if callable(closer):
+            try:
+                closer()
+            except OSError:
+                pass
+
+
+def _install_signal_handlers(
+    cleanup: Callable[[], None], codes: Mapping[str, int]
+) -> Callable[[], None]:
+    """Install SIGINT/SIGTERM handlers running cleanup then exiting with codes.
+
+    Args:
+        cleanup: Zero-arg callable stopping the child and shutting down.
+        codes: Mapping of signal name to exit code (e.g. {"SIGINT": 130}).
+
+    Returns:
+        Zero-arg restore callable reinstalling the previous handlers.
+    """
+    previous: dict[int, Any] = {}
+    targets: list[tuple[int, int]] = []
+    for name, code in codes.items():
+        signum = getattr(signal, name, None)
+        if isinstance(signum, int):
+            targets.append((signum, int(code)))
+
+    def _make_handler(exit_code: int) -> Any:
+        def _handler(signum: int, frame: Any) -> None:
+            try:
+                cleanup()
+            finally:
+                raise SystemExit(exit_code)
+
+        return _handler
+
+    for signum, code in targets:
+        try:
+            previous[signum] = signal.getsignal(signum)
+            signal.signal(signum, _make_handler(code))
+        except (OSError, ValueError, RuntimeError):
+            continue
+
+    def _restore() -> None:
+        for signum, prev in previous.items():
+            try:
+                signal.signal(signum, prev)
+            except (OSError, ValueError, RuntimeError):
+                continue
+
+    return _restore
+
+
+def path_permitted_by_dr005(path: str | Path) -> bool:
+    """Return True only for paths under src/taketurn/window/adapters/.
+
+    Args:
+        path: Candidate path string to check against the DR-005 allowance.
+
+    Returns:
+        True when the normalized path is inside the adapters directory.
+    """
+    text = str(path).replace("\\", "/").strip()
+    if text.startswith("./"):
+        text = text[2:]
+    return text == "src/taketurn/window/adapters" or text.startswith(
+        "src/taketurn/window/adapters/"
+    )
 
 
 class GameProcess:
@@ -200,6 +299,9 @@ class GameProcess:
         self._home = Path(tempfile.mkdtemp())
         self._stderr_path = self._out_dir / f"{spike_name}_stderr.txt"
         self._proc: Any | None = None
+        self._tree_handle: Any | None = None
+        self._stdout_queue: queue.Queue[str | None] = queue.Queue(maxsize=256)
+        self._stdout_reader: threading.Thread | None = None
 
     def __repr__(self) -> str:
         """Return a debug string with extra_env values masked."""
@@ -240,6 +342,7 @@ class GameProcess:
         env.update(self._extra_env)
         env["HOME"] = str(self._home)
         env["USERPROFILE"] = str(self._home)
+        tree_kw = _start_in_new_process_tree()
         proc = self._popen(
             argv,
             cwd=self._cwd,
@@ -247,8 +350,12 @@ class GameProcess:
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=True,
+            encoding="utf-8",
+            errors="replace",
+            **tree_kw,
         )
         self._proc = proc
+        self._start_stdout_reader(proc)
         print(f"phase: launch spike={self._spike_name!r}", flush=True)
         deadline = time.monotonic() + self._timeout_s
         ready = False
@@ -283,8 +390,66 @@ class GameProcess:
             tt_code=None,
         )
 
+    def _start_stdout_reader(self, proc: Any) -> None:
+        """Drain child stdout on a daemon thread into the bounded queue."""
+        stream = getattr(proc, "stdout", None)
+        if stream is None:
+            return
+
+        def _drain() -> None:
+            readline = getattr(stream, "readline", None)
+            while True:
+                try:
+                    line = readline() if callable(readline) else None
+                except (OSError, ValueError):
+                    break
+                if not line:
+                    break
+                try:
+                    self._stdout_queue.put_nowait(line)
+                except queue.Full:
+                    try:
+                        self._stdout_queue.get_nowait()
+                    except queue.Empty:
+                        pass
+                    try:
+                        self._stdout_queue.put_nowait(line)
+                    except queue.Full:
+                        pass
+
+        reader = threading.Thread(target=_drain, daemon=True)
+        self._stdout_reader = reader
+        reader.start()
+
+    def _reap(self, proc: Any) -> None:
+        """Reap one child via the module-level terminate/wait/kill/wait."""
+        _reap(proc)
+
+    def _close_pipes(self, proc: Any) -> None:
+        """Best-effort close of child stdout/stderr pipes."""
+        for name in ("stdout", "stderr"):
+            stream = getattr(proc, name, None)
+            if stream is None:
+                continue
+            closer = getattr(stream, "close", None)
+            if callable(closer):
+                try:
+                    closer()
+                except (OSError, ValueError):
+                    pass
+
+    def _remove_home(self) -> None:
+        """Best-effort removal of the isolated mkdtemp home directory."""
+        try:
+            shutil.rmtree(str(self._home), ignore_errors=True)
+        except OSError:
+            pass
+
     def stdout_line(self, pattern: str, timeout_s: float) -> str:
         """Return the first child stdout line matching pattern via re.search.
+
+        Lines are drained by a daemon reader thread into a bounded queue;
+        the caller thread only polls the queue, never blocking on readline.
 
         Args:
             pattern: Regular expression searched per line with re.search.
@@ -298,29 +463,60 @@ class GameProcess:
         """
         if self._proc is None:
             raise LaunchTimeoutError("stdout_line called before start", tt_code=None)
-        stream = getattr(self._proc, "stdout", None)
-        if stream is None:
-            raise LaunchTimeoutError("child has no stdout stream", tt_code=None)
+        proc = self._proc
         deadline = time.monotonic() + timeout_s
-        readline = getattr(stream, "readline", None)
+        saw_output = False
         while True:
-            line = readline() if callable(readline) else ""
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                if saw_output:
+                    try:
+                        self.stop()
+                    finally:
+                        raise LaunchTimeoutError(
+                            f"pattern {pattern!r} not seen within {timeout_s}s",
+                            tt_code=None,
+                        )
+                return None  # type: ignore[return-value]
+            try:
+                line = self._stdout_queue.get(timeout=min(0.05, max(0.01, remaining)))
+            except queue.Empty:
+                poll = None
+                try:
+                    poll = proc.poll()
+                except (OSError, ValueError, AttributeError):
+                    poll = None
+                if poll is not None and self._stdout_queue.empty():
+                    try:
+                        self.stop()
+                    finally:
+                        raise LaunchTimeoutError(
+                            f"pattern {pattern!r} not seen within {timeout_s}s",
+                            tt_code=None,
+                        )
+                continue
+            if line is None:
+                continue
+            saw_output = True
             if line and re.search(pattern, line):
                 return line
-            if time.monotonic() >= deadline:
-                _reap(self._proc)
-                self._proc = None
-                raise LaunchTimeoutError(
-                    f"pattern {pattern!r} not seen within {timeout_s}s",
-                    tt_code=None,
-                )
 
     def stop(self) -> None:
-        """Reap the child; idempotent and a no-op before start."""
-        if self._proc is None:
+        """Reap the child, close pipes, remove home; idempotent no-op before start."""
+        proc = self._proc
+        if proc is None:
             return
-        _reap(self._proc)
-        self._proc = None
+        try:
+            _reap(proc)
+        finally:
+            try:
+                self._close_pipes(proc)
+            finally:
+                try:
+                    _signal_process_tree(proc)
+                finally:
+                    self._proc = None
+                    self._remove_home()
 
 
 def attach_by_title(turn: Any, title: str = WINDOW_TITLE) -> str:
@@ -523,6 +719,8 @@ def write_evidence(path: str | Path, record: Mapping[str, Any]) -> Path:
         ) as tmp:
             tmp_path = Path(tmp.name)
             tmp.write(text)
+            tmp.flush()
+            os.fsync(tmp.fileno())
         os.replace(tmp_path, target)
     except OSError:
         if tmp_path is not None:

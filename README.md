@@ -232,6 +232,10 @@ unavailable on this host), `TT-130` (instrument unavailable, e.g. missing `mcp` 
 `TT-131` (non-loopback endpoint rejected by policy), `TT-134` (TTIC authentication
 rejected). See [Troubleshooting](docs/troubleshooting.md) for recovery hints.
 
+## Spike harness docs
+
+- [2048 spike harness docs](demos/2048game/taketurn-demo/docs/) — Phase 1 throwaway spikes (run commands, discovery, integration guide).
+
 ## See Also
 
 - [User guide index](docs/index.md): task-oriented walkthroughs for every facade namespace.

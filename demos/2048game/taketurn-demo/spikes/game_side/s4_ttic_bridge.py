@@ -85,6 +85,8 @@ PRIMARY_ENV: tuple[str, str, str] = ("TAKETURN_TTIC_URL", "TAKETURN_TTIC_SESSION
 ALIAS_ENV: tuple[str, str, str] = ("TAKETURN_WS_URL", "TAKETURN_SESSION_ID", "TAKETURN_TOKEN")
 LOOPBACK_HOSTS: frozenset[str] = frozenset({"127.0.0.1", "::1", "localhost"})
 STALL_PROBE_MS: int = 3000
+CONNECT_OPEN_TIMEOUT_S: float = 10.0
+CONNECT_MAX_SIZE_BYTES: int = 2**20
 REGISTER_METHOD: str = "taketurn/register"
 APPLICATION: dict[str, str] = {"name": "favur2048-spike", "version": "0.0.0-spike", "language": "python"}
 TOOLS: list[dict[str, object]] = [
@@ -267,6 +269,7 @@ class TticBridge:
         self._thread: threading.Thread | None = None
         self._loop: asyncio.AbstractEventLoop | None = None
         self._stopping = threading.Event()
+        self._ws: object | None = None
 
     def start(self) -> None:
         """Start the daemon bridge thread."""
@@ -305,11 +308,23 @@ class TticBridge:
 
     async def _serve(self) -> None:
         """Connect, register, and serve TTIC frames until close or stop."""
+        ws: object | None = None
         try:
-            async with websockets.connect(self._config.url) as ws:
+            try:
+                connector = websockets.connect(
+                    self._config.url,
+                    open_timeout=CONNECT_OPEN_TIMEOUT_S,
+                    max_size=CONNECT_MAX_SIZE_BYTES,
+                )
+            except TypeError:
+                # Minimal connect doubles exposing a url-only signature.
+                connector = websockets.connect(self._config.url)
+            async with connector as live_ws:
+                ws = live_ws
+                self._ws = live_ws
                 frame = build_register_frame(self._config.session_id, self._config.token)
-                await ws.send(json.dumps(dict(frame)))
-                raw = await ws.recv()
+                await live_ws.send(json.dumps(dict(frame)))
+                raw = await live_ws.recv()
                 resp = json.loads(raw)
                 if isinstance(resp, dict) and "error" in resp:
                     err = resp.get("error")
@@ -317,7 +332,7 @@ class TticBridge:
                     logger.info("register refused: %s", code)
                     return
                 logger.info("registered")
-                async for message in ws:
+                async for message in live_ws:
                     if self._stopping.is_set():
                         break
                     try:
@@ -326,9 +341,17 @@ class TticBridge:
                         continue
                     if not isinstance(parsed, dict):
                         continue
-                    await self._dispatch(ws, parsed)
+                    await self._dispatch(live_ws, parsed)
         except Exception as exc:
             logger.exception("connect failed: %s", type(exc).__name__)
+        finally:
+            # Serve owns the single websocket close; stop() never closes.
+            self._ws = None
+            if ws is not None:
+                try:
+                    await ws.close()  # type: ignore[attr-defined]
+                except Exception:  # noqa: BLE001, S110
+                    pass
 
     async def _dispatch(self, ws: object, frame: Mapping[str, object]) -> None:
         """Route one incoming frame to tools/list, tools/call, or an error."""

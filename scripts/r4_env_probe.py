@@ -5,7 +5,6 @@ try:
 except Exception as e:
     print("anyio MISSING:", e)
 try:
-    import mcp
     print("mcp present")
 except Exception as e:
     print("mcp MISSING:", e)

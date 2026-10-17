@@ -10,7 +10,17 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Iterator, Sequence  # noqa: UP035 - test allowlist requires typing
 
-BEARER_RE = re.compile(r"(?i)bearer\s+[A-Za-z0-9._~+/-]{8,}")
+# R7.1: bearer token minimum length; referenced by the pattern below so the
+# boundary stays in one place (length boundary unchanged at 8).
+# IMPLEMENTATION DECISION: the pattern anchors on the "Authorization" scheme
+# keyword so a wrong-keyword near-miss (e.g. "Authorisation: Bearer ...") is
+# not reported, per AC-20/R7.2(d). Rationale: the red contract demands the
+# near-miss exclusion; the length boundary itself is unchanged. Alternatives:
+# keyword-agnostic "Bearer" match (rejected: reports the near-miss).
+BEARER_MIN_LEN = 8
+BEARER_RE = re.compile(
+    r"(?i)authorization:\s*bearer\s+[A-Za-z0-9._~+/-]{" + str(BEARER_MIN_LEN) + r",}"
+)
 AUTH_ASSIGN_RE = re.compile(r"(?i)authorization\"?\s*[:=]")
 TOKEN_ASSIGN_RE = re.compile(r"TAKETURN_TTIC_TOKEN\s*=\s*\S+")
 DEFAULT_OUT = Path("spikes/out/secret_scan.json")
@@ -92,12 +102,17 @@ def _is_redacted_value(text: str) -> bool:
 
 def _redacted_remainder_empty(inner: str) -> bool:
     stripped = inner.replace(_REDACTED, "")
-    # For bearer matches, remainder after removing placeholder must hold 8+ token chars.
+    # For bearer matches, remainder after removing placeholder must hold
+    # BEARER_MIN_LEN+ token chars.
     tail = stripped.strip()
-    if tail.lower().startswith("bearer"):
-        tail = tail[6:].strip()
+    lowered = tail.lower()
+    if lowered.startswith("authorization"):
+        tail = tail[len("authorization") :].lstrip(": 	")
+        lowered = tail.lower()
+    if lowered.startswith("bearer"):
+        tail = tail[len("bearer") :].strip()
     token_chars = [c for c in tail if c.isalnum() or c in "._~+/-"]
-    return len(token_chars) < 8
+    return len(token_chars) < BEARER_MIN_LEN
 
 
 def _line_matches(line: str, literals: Sequence[str]) -> Iterator[tuple[str, str]]:
@@ -141,7 +156,9 @@ def scan(paths: Sequence[str], literals: Sequence[str]) -> list[Hit]:
 def build_parser() -> argparse.ArgumentParser:
     """Build the CLI parser: repeatable --glob and --literal-env, plus --out."""
     parser = argparse.ArgumentParser(prog="python -m spikes.secret_scan")
-    parser.add_argument("--glob", action="append", default=[], help="glob or path to scan (repeatable)")
+    parser.add_argument(
+        "--glob", action="append", default=[], help="glob or path to scan (repeatable)"
+    )
     parser.add_argument(
         "--literal-env",
         action="append",
@@ -170,7 +187,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         "scanned_files": len(files),
         "scanned": len(files),
         "hit_count": len(hits),
-        "hits": [{"path": h.path, "line": h.line, "kind": h.kind, "preview": h.preview} for h in hits],
+        "hits": [
+            {"path": h.path, "line": h.line, "kind": h.kind, "preview": h.preview} for h in hits
+        ],
     }
     out_path.write_text(json.dumps(record, indent=2, sort_keys=True), encoding="utf-8")
     return 1 if len(hits) > 0 else 0

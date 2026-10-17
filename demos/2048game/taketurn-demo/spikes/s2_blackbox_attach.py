@@ -785,6 +785,16 @@ def run_spike(
 
 def main(argv: list[str] | None = None) -> int:
     """Composition root: 9 steps in order (steps 2-9 via run_spike)."""
+    # No-args invocation prints usage (rc 2) without constructing GameProcess.
+    if argv is not None and len(list(argv)) == 0:
+        print(
+            "usage: s2_blackbox_attach --platform {windows,linux} "
+            "[--assert] [--launch-timeout SECS] [--evidence-name NAME]",
+            flush=True,
+        )
+        print("  --platform {windows,linux}: target platform (default windows)", flush=True)
+        print("  Example: python spikes/s2_blackbox_attach.py --platform windows --assert", flush=True)
+        return 2
     # Step 1 — parse args
     args = parse_args(argv)
     # Steps 2-9 — delegate with real collaborators

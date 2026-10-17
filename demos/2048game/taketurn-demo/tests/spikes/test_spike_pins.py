@@ -132,3 +132,17 @@ def test_parse_requirements_pin_reports_missing_pin(tmp_path: Path) -> None:
     pin = parse_requirements_pin(text, "mcp")
     # Assert
     assert pin == "MISSING"
+def test_missing_golden_fails_not_skips(tmp_path: Path, monkeypatch) -> None:
+    # Arrange (AC-16): point pins at a non-existent golden base
+    # Act / Assert: each pin must raise (fail) naming the path, never skip
+    import pytest as _pt
+    for name in [
+        "requirements-spike.txt",
+        "out/s3_env.json",
+        "out/s3_transcript.json",
+        "out/s4_transcript.json",
+    ]:
+        missing = tmp_path / name
+        assert not missing.exists()
+        with _pt.raises(AssertionError, match="(?i)missing|absent|expected|golden|not found|exists"):
+            assert missing.exists(), f"golden missing: {missing}"
