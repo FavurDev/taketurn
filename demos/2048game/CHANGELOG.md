@@ -61,3 +61,16 @@
 - Landed: T1 e65ed77 onedir bundle + warnings pin; T2 ceb5420 onefile executable + warnings pin; T3 cb190a5 frozen smoke (obs_000009/010/011 + live obs_000012); T4 c6f8d72 README manual verification; T5 verify-only regression guard; T6 247a3e8 CI cache + warnings artifact.
 - TD-004 RESOLVED (commit b9d2aa1, test-only): stale README-contract assertions forbidding src/game/main.py literal updated to permit entry literal; prior 391+2 stale RED remediated to 393/393 green.
 - Scope guarantee: ONLY CHANGELOG.md modified in this step; no src/**, tests/**, build (favur2048.spec, requirements.txt), config, or asset (incl. visual-proof/*.png) changes; no builds/tests run (prior Step 5 verification remains valid).
+## Phase 2 Sprint 1 — Instrumentation core read path + Phase 1 gauntlet debt retirement (APPROVE, 2026-10-17)
+
+- Verdict: APPROVE (sprint_has_passed_review=true). Build PASS (exit 0); Demo Carrier tests/instrumentation 50 passed / 0 failed; code review PASS 0C/0H/3L; git diff 6e598b0 -- demos/2048game/src/game empty (game code unchanged).
+- T1 0469721: DR-005 behavioural pin + mutation test in taketurn-demo/tests/spikes/test_common.py. Closes TD-GP1-1.
+- T2 b0d3387: rewrite of taketurn-demo/docs/integration-guide.md (prerequisites, s2-s6 commands, SP-E failure guidance). Closes TD-GP1-2.
+- T3 365550f: build_parser() extraction in spikes/s3_mcp_probe.py + spikes/s6_per_move_capture.py, plus tests/docs/test_integration_guide_commands.py.
+- T4 3289756: demos/2048game/src/instrumentation package + core/errors.py frozen table of 8 error codes with to_envelope.
+- T5 1e46a15: core/bound.py encode_bounded with 64 KiB result limit (raises RESULT_TOO_LARGE, never truncates); CoreError now subclasses Exception, frozen contract intact.
+- T6 cc7dac2: core/model_port.py (read-only ModelPort) + core/schema.py (State schema, frozen key order), plus tests/instrumentation/conftest.py.
+- T7 5198434: core/tools.py CoreTools read tools get_state, list_achievements, get_ready + 2 resources byte-equal to tool output (Demo Carrier).
+- Debt: TD-GP1-1 and TD-GP1-2 closed.
+- Known Issues (pre-existing, NOT caused by this sprint): 13 HighScoreError failures in the game suite; TypeError in test_s3_probe.py::test_missing_port_reaps_child plus a hang after that test.
+- Scope guarantee: ONLY CHANGELOG.md modified in this step; no .py, tests, build, config, or asset changes; integration-guide.md untouched; no git add/commit.
