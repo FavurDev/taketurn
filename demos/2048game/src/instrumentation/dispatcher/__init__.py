@@ -10,6 +10,7 @@ from src.instrumentation.dispatcher.constants import (
     TIMEOUT_TT_CODE,
 )
 from src.instrumentation.dispatcher.dispatcher import CallOutcome, MainThreadDispatcher
+from src.instrumentation.dispatcher.hook import HookHandle, install
 
 __all__ = [
     "DEFAULT_TIMEOUT_S",
@@ -20,5 +21,7 @@ __all__ = [
     "MAX_ITEMS_PER_FRAME",
     "TIMEOUT_TT_CODE",
     "CallOutcome",
+    "HookHandle",
     "MainThreadDispatcher",
+    "install",
 ]
