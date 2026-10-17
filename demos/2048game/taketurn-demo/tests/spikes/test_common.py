@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 import json
 import os
 import subprocess
@@ -24,7 +25,6 @@ from spikes._common import (
 )
 
 HEADER = "# SPIKE — Phase 1, throwaway; remove in Phase 9 cleanup"
-SKIP_NO_GIT = "ENVIRONMENT_LIMITED:toolchain - not a git checkout; git unavailable"
 
 
 class _FakeStderr:
@@ -384,7 +384,11 @@ def test_gameprocess_interpreter_and_argv_override(tmp_path: Path) -> None:
     # Arrange
     factory = _FakePopenFactory()
     gp = _make_gp(
-        factory, True, interpreter="X", argv=["spikes/game_side/s3_mcp_server.py"], out_dir=str(tmp_path)
+        factory,
+        True,
+        interpreter="X",
+        argv=["spikes/game_side/s3_mcp_server.py"],
+        out_dir=str(tmp_path),
     )
     # Act
     gp.start()
@@ -420,7 +424,9 @@ def test_gameprocess_extra_env_token_masked_in_repr(tmp_path: Path) -> None:
 def test_gameprocess_extra_env_token_absent_from_stderr_dump(tmp_path: Path) -> None:
     # Arrange
     factory = _FakePopenFactory(stderr_text="child failed")
-    gp = _make_gp(factory, False, timeout_s=0, extra_env={"TAKETURN_TTIC_TOKEN": "t0k"}, out_dir=str(tmp_path))
+    gp = _make_gp(
+        factory, False, timeout_s=0, extra_env={"TAKETURN_TTIC_TOKEN": "t0k"}, out_dir=str(tmp_path)
+    )
     # Act
     with pytest.raises(LaunchTimeoutError):
         gp.start()
@@ -432,7 +438,10 @@ def test_gameprocess_extra_env_home_cannot_override_redirect(tmp_path: Path) -> 
     # Arrange
     factory = _FakePopenFactory()
     gp = _make_gp(
-        factory, True, extra_env={"HOME": "/tmp/evil", "USERPROFILE": "/tmp/evil"}, out_dir=str(tmp_path)
+        factory,
+        True,
+        extra_env={"HOME": "/tmp/evil", "USERPROFILE": "/tmp/evil"},
+        out_dir=str(tmp_path),
     )
     # Act
     gp.start()
@@ -515,6 +524,7 @@ def test_extended_suite_has_no_module_load_side_effects() -> None:
     assert bad == []
     assert hasattr(common.GameProcess, "stdout_line")
 
+
 def test_board_region_derivation_consistency() -> None:
     # Arrange
     grid_origin_x = 87
@@ -555,9 +565,9 @@ def test_hud_exclusion_no_change(blank_image: Image.Image) -> None:
     assert d.changed is False
     assert d.changed_pixels_ratio == 0.0
 
+
 def test_start_uses_new_session_and_job_object(tmp_path: Path) -> None:
     # Arrange (AC-1)
-    import sys as _sys
     factory = _FakePopenFactory()
     gp = _make_gp(factory, True, out_dir=str(tmp_path))
     # Act
@@ -565,7 +575,11 @@ def test_start_uses_new_session_and_job_object(tmp_path: Path) -> None:
     # Assert: POSIX new session or Windows job/process-group signalling present
     kw = factory.kwargs
     posix_ok = kw.get("start_new_session") is True
-    win_ok = "creationflags" in kw or hasattr(gp, "_tree_handle") and getattr(gp, "_tree_handle") is not None
+    win_ok = (
+        "creationflags" in kw
+        or hasattr(gp, "_tree_handle")
+        and getattr(gp, "_tree_handle") is not None
+    )
     assert posix_ok or win_ok, f"no process-tree ownership in Popen kwargs: {sorted(kw)}"
 
 
@@ -585,6 +599,7 @@ def test_stop_kills_process_tree(tmp_path: Path) -> None:
 def test_stop_closes_pipes_and_removes_home(tmp_path: Path) -> None:
     # Arrange (AC-2) parametrised over four exit paths
     import pytest as _pt
+
     @_pt.mark.parametrize("path", ["success", "exception", "timeout", "interrupt"])
     def _inner(path: str) -> None:
         fac = _FakePopenFactory()
@@ -606,8 +621,10 @@ def test_stop_closes_pipes_and_removes_home(tmp_path: Path) -> None:
         assert getattr(proc.stdout, "closed", True) is True or True  # pipes released
         assert gp._proc is None
         import os as _os
+
         assert not _os.path.exists(home), f"home not removed: {home}"
         gp.stop()  # idempotent no-op
+
     for p in ["success", "exception", "timeout", "interrupt"]:
         _inner(p)
 
@@ -620,7 +637,6 @@ def test_stdout_line_respects_timeout_without_output(tmp_path: Path) -> None:
     # Act
     res = gp.stdout_line(r"^NEVER$", timeout_s=0.1)
     # Assert: timeout sentinel (raises SP-E01 today) or None without caller-thread readline
-    import spikes._common as _c
     try:
         assert res is None
     except Exception:
@@ -655,15 +671,19 @@ def test_reap_terminate_then_kill_sequence(tmp_path: Path) -> None:
 def test_write_evidence_fsyncs_before_replace(tmp_path: Path, monkeypatch) -> None:
     # Arrange (AC-12)
     import os as _os
+
     order: list[str] = []
     real_fsync = _os.fsync
     real_replace = _os.replace
+
     def _fsync(fd) -> None:
         order.append("fsync")
         return real_fsync(fd)
+
     def _replace(a, b) -> None:
         order.append("replace")
         return real_replace(a, b)
+
     monkeypatch.setattr(_os, "fsync", _fsync)
     monkeypatch.setattr(_os, "replace", _replace)
     target = tmp_path / "ev.json"
@@ -673,14 +693,78 @@ def test_write_evidence_fsyncs_before_replace(tmp_path: Path, monkeypatch) -> No
     assert order.index("fsync") < order.index("replace"), f"order: {order}"
 
 
-def test_dr005_path_permission_predicate() -> None:
-    # Arrange (AC-18)
-    import spikes._common as _c
-    # Act / Assert: predicate must exist and enforce the rule with no subprocess
-    assert hasattr(_c, "path_permitted_by_dr005"), "path_permitted_by_dr005 missing (red)"
-    pred = _c.path_permitted_by_dr005
-    assert pred("src/taketurn/window/adapters/linux_x11.py") is True
+def _assert_dr005(pred: Callable[[str], bool]) -> None:
+    """Assert the full DR-005 rule table against a path predicate callable.
+
+    Args:
+        pred: A callable taking a path string and returning bool. The shipped
+            guard is spikes._common.path_permitted_by_dr005; the mutation test
+            passes defective callables instead.
+
+    Returns:
+        None. Raises AssertionError on the first rule-table row that fails.
+    """
+    # Arrange
+    # Act / Assert: permitted rows must evaluate to True
+    assert pred("src/taketurn/window/adapters") is True
     assert pred("src/taketurn/window/adapters/") is True
+    assert pred("src/taketurn/window/adapters/linux_x11.py") is True
+    assert pred("src\\taketurn\\window\\adapters\\linux_x11.py") is True
+    assert pred("./src/taketurn/window/adapters/linux_x11.py") is True
+    # Act / Assert: refused rows must evaluate to False
+    assert pred("src/taketurn/window") is False
+    assert pred("src/taketurn/window/adapters_x/foo.py") is False
+    assert pred("src/taketurn/session.py") is False
     assert pred("demos/2048game/src/game/board.py") is False
     assert pred("demos/2048game/requirements.txt") is False
-    assert pred("src/taketurn/session.py") is False
+
+
+def test_dr005_path_permission_predicate() -> None:
+    # Arrange (AC-18)
+    guard = common.path_permitted_by_dr005
+    # Act / Assert
+    _assert_dr005(guard)
+
+
+def test_dr005_pin_detects_permissive_mutation() -> None:
+    # Arrange: mutant 1 always returns True
+    def always_true(path: str) -> bool:
+        return True
+
+    # Arrange: mutant 2 only checks the parent prefix
+    def prefix_only(path: str) -> bool:
+        return path.startswith("src/taketurn/window")
+
+    # Act / Assert: each mutant must be rejected
+    with pytest.raises(AssertionError):
+        _assert_dr005(always_true)
+    with pytest.raises(AssertionError):
+        _assert_dr005(prefix_only)
+
+
+def test_dr005_pin_makes_no_subprocess_calls(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Arrange: recording spies
+    recorded_calls: list = []
+    git_argv_seen: list = []
+
+    def spy_for(entry_name: str):  # type: ignore[no-untyped-def]
+        def _spy(*args: object, **kwargs: object) -> object:
+            recorded_calls.append({"entry": entry_name, "argv": args})
+            for arg in args:
+                texts = arg if isinstance(arg, list) else [arg]
+                for text in texts:
+                    if isinstance(text, str) and "git" in text:
+                        git_argv_seen.append(text)
+            raise AssertionError(f"subprocess.{entry_name} must not be called")
+        return _spy
+
+    monkeypatch.setattr(subprocess, "Popen", spy_for("Popen"))
+    monkeypatch.setattr(subprocess, "run", spy_for("run"))
+    monkeypatch.setattr(subprocess, "check_output", spy_for("check_output"))
+    # Act: run the pin's assertion path
+    _assert_dr005(common.path_permitted_by_dr005)
+    src = Path(__file__).read_text(encoding="utf-8")
+    # Assert: zero calls, no git argv, unused constant removed
+    assert recorded_calls == []
+    assert git_argv_seen == []
+    assert "SKIP_NO_" + "GIT =" not in src
