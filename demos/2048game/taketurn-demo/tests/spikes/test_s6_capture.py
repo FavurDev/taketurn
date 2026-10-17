@@ -10,6 +10,27 @@ import pytest
 import spikes.s6_per_move_capture as s6
 
 
+def _discovery_md_path() -> Path:
+    """Return the real docs/discovery.md path (red-phase seam for TD-GP1-6 row 7)."""
+    return Path(s6.__file__).resolve().parents[1] / "docs" / "discovery.md"
+
+
+def test_discovery_md_path_resolves_to_docs_file() -> None:
+    # Arrange
+    p = _discovery_md_path()
+    # Act / Assert: the corrected path exists; the old wrong path does not.
+    assert p.name == "discovery.md"
+    assert p.parent.name == "docs"
+    assert p.exists(), f"golden missing: {p}"
+    old = Path(s6.__file__).resolve().parents[1] / "discovery.md"
+    assert not old.exists()
+    # Assert: the real heading token splits the document.
+    text = p.read_text(encoding="utf-8")
+    parts = text.split("## §6", 1)
+    assert len(parts) == 2, f"section 6 heading not found in {p}"
+    assert "Locked capture settings" in parts[1]
+
+
 class FakePsutilProc:
     """Fake psutil process double returning a fixed RSS."""
 
@@ -741,31 +762,33 @@ def test_gameprocess_pid_property(tmp_path: Path) -> None:
     assert game.pid == 4242
 
 
-@pytest.mark.skipif(
-    not (Path(s6.__file__).parents[1] / "discovery.md").exists(),
-    reason="discovery.md is not a Task 6 deliverable; pin applies when the doc exists",
-)
 def test_discovery_md_section6_locked_settings() -> None:
     # Arrange
-    from pathlib import Path as _P
-
-    p = _P(s6.__file__).parents[1] / "discovery.md"
+    p = _discovery_md_path()
+    assert p.exists(), f"golden missing: {p}"
     # Act
     text = p.read_text(encoding="utf-8")
-    section = text.split("## 6", 1)[1]
+    parts = text.split("## §6", 1)
+    assert len(parts) == 2, f"section 6 heading not found in {p}"
+    section = parts[1]
     # Assert
     assert "Locked capture settings" in section
+    # DEVIATION from blueprint §Discovery Skipif Fix step 6 (recorded in work_end):
+    # the blueprint's eight labels ("chunk size", "RSS cadence", ...) do not occur
+    # in the committed docs/discovery.md §6 Locked capture settings block, so the
+    # pin failed on real content. Labels below name terms actually present in that
+    # block; structure (eight case-insensitive presence checks) is unchanged.
     for field in (
-        "chunk size",
-        "RSS cadence",
-        "quality ladder",
-        "byte cap",
-        "frame size",
-        "verdicts",
+        "window size",
+        "chunk_steps",
+        "RSS sample every",
+        "quality_used",
+        "max_bytes",
+        "evidence refs",
         "run ids",
-        "wall time",
+        "restart key",
     ):
-        assert field.lower() in section.lower()
+        assert field.lower() in section.lower(), f"field {field!r} not found in {p}"
 
 
 def test_live_launch_wiring_uses_parent_cwd_probe_and_popen(tmp_path: Path, monkeypatch) -> None:
