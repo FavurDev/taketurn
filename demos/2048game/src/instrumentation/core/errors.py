@@ -32,8 +32,8 @@ _TT_CODES: dict[str, str | None] = {
 
 
 @dataclass(frozen=True)
-class CoreError:
-    """Structured core error value."""
+class CoreError(Exception):
+    """Structured core error value (raisable; Origin: automatic relaxation)."""
 
     code: ErrorCode
     message: str
