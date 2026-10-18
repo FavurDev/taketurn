@@ -104,30 +104,68 @@ def _taketurn_spec_in_clean_subprocess(
     script.write_text(
         "import importlib.util as iu\n"
         "import sys\n"
+        "import sysconfig\n"
         "from pathlib import Path\n"
-        "root = Path(sys.argv[1]).resolve()\n"
+        "game_root = Path(sys.argv[1]).resolve()\n"
+        "safe_bases = []\n"
+        "for candidate in (\n"
+        "    Path(sys.prefix).resolve(),\n"
+        "    Path(sys.base_prefix).resolve(),\n"
+        "):\n"
+        "    if candidate not in safe_bases:\n"
+        "        safe_bases.append(candidate)\n"
+        "try:\n"
+        "    stdlib_paths = sysconfig.get_paths()\n"
+        "except Exception:\n"
+        "    stdlib_paths = {}\n"
+        "for key in ('stdlib', 'platstdlib'):\n"
+        "    value = stdlib_paths.get(key)\n"
+        "    if not value:\n"
+        "        continue\n"
+        "    try:\n"
+        "        resolved_base = Path(value).resolve()\n"
+        "    except OSError:\n"
+        "        continue\n"
+        "    if resolved_base not in safe_bases:\n"
+        "        safe_bases.append(resolved_base)\n"
         "kept = []\n"
         "for entry in sys.path:\n"
+        "    if entry == '' or entry == '.':\n"
+        "        continue\n"
         "    try:\n"
         "        resolved = Path(entry).resolve()\n"
         "    except OSError:\n"
         "        continue\n"
-        "    if resolved == root or root in resolved.parents:\n"
+        "    lowered = resolved.as_posix().lower()\n"
+        "    if 'site-packages' in lowered or 'dist-packages' in lowered:\n"
         "        continue\n"
-        "    kept.append(entry)\n"
+        "    if resolved == game_root or game_root in resolved.parents:\n"
+        "        kept.append(entry)\n"
+        "        continue\n"
+        "    keep = False\n"
+        "    for base in safe_bases:\n"
+        "        if resolved == base or base in resolved.parents:\n"
+        "            keep = True\n"
+        "            break\n"
+        "    if keep:\n"
+        "        kept.append(entry)\n"
         "sys.path[:] = kept\n"
         "spec = iu.find_spec('taketurn')\n"
         "if spec is None:\n"
         "    print('NOT_FOUND')\n"
         "else:\n"
-        "    print(getattr(spec, 'origin', spec))\n"
+        "    origin = getattr(spec, 'origin', None) or getattr(spec, '__file__', None) or repr(spec)\n"
+        "    print(origin)\n"
         "    raise SystemExit(1)\n",
         encoding="utf-8",
     )
     # NOTE: -I (isolated mode) already ignores PYTHONPATH and user site, so no
     # env mutation is needed; sys.path filtering below removes harness paths.
+    # Pass the game root (not the repo root): the child allow-lists only
+    # game-root + interpreter/stdlib entries, so the .pth-injected harness
+    # src dir (under the repo root but outside the game root) is stripped.
     return subprocess.run(
-        [sys.executable, "-I", str(script), str(repo_root)],
+        [sys.executable, "-I", str(script), str(GAME_ROOT)],
         capture_output=True,
         text=True,
         timeout=30,
@@ -153,7 +191,10 @@ def test_taketurn_not_importable(tmp_path: Path) -> None:
     result = _taketurn_spec_in_clean_subprocess(repo_root, tmp_path)
     # Assert
     assert result.returncode == 0, (
-        f"taketurn importable in clean subprocess: {result.stdout!r}{result.stderr!r}"
+        "taketurn importable in clean subprocess; resolved origin: "
+        + repr(result.stdout.strip())
+        + " stderr: "
+        + repr(result.stderr)
     )
 
 
