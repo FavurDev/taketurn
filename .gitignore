@@ -241,3 +241,15 @@ demos/2048game/.venv-spike/
 # (created at repo root and under demos/2048game when tests execute)
 .taketurn/
 **/.taketurn/
+
+# Throwaway diagnostic probes and stray output from earlier phase debugging
+# (all labeled "not a product utility"; kept on disk but excluded from fingerprints)
+/probe_*.py
+/screenshots/
+/spikes/
+/start_wm.sh
+/tmp_x11_getimage_probe.py
+/scripts/tmp_restore.py
+/scripts/x11_sync.tar
+/demos/2048game/2048game/
+/demos/2048game/spikes/
