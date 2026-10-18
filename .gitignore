@@ -237,3 +237,7 @@ tmp/
 # Spike game-side throwaway venv (sibling of taketurn-demo harness; harness .gitignore cannot reach above its own dir)
 demos/2048game/.venv-spike/
 **/.venv-spike/
+# TakeTurn runtime session/run/connection storage emitted by test runs
+# (created at repo root and under demos/2048game when tests execute)
+.taketurn/
+**/.taketurn/

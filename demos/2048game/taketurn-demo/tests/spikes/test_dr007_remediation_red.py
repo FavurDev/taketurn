@@ -2,6 +2,7 @@
 
 SPIKE-adjacent throwaway suite; stdlib + pytest only, headless.
 """
+
 from __future__ import annotations
 
 import re
@@ -25,7 +26,7 @@ def _platform_value(src: str) -> str:
 
 
 def _argparse_choices(src: str) -> set[str]:
-    m = re.search(r'choices=\(([^)]*)\)', src)
+    m = re.search(r"choices=\(([^)]*)\)", src)
     assert m is not None, "no argparse choices found in spike source"
     return set(re.findall(r'"(\w+)"', m.group(1)))
 
@@ -77,8 +78,14 @@ def test_driver_platform_token_in_argparse_choices() -> None:
 
 def test_gameprocess_probe_never_ready_terminates_bounded(tmp_path: Path) -> None:
     # Arrange
-    gp = GameProcess(spike_name="s2", cwd=str(tmp_path), popen=_hanging_popen,
-                     probe=_never_ready, timeout_s=0.5, out_dir=str(tmp_path / "out"))
+    gp = GameProcess(
+        spike_name="s2",
+        cwd=str(tmp_path),
+        popen=_hanging_popen,
+        probe=_never_ready,
+        timeout_s=0.5,
+        out_dir=str(tmp_path / "out"),
+    )
     outcome: dict = {}
     # Act
     start = time.monotonic()
@@ -103,10 +110,19 @@ def test_gameprocess_probe_never_ready_terminates_bounded(tmp_path: Path) -> Non
     assert (tmp_path / "out" / "s2_stderr.txt").exists()
 
 
-def test_gameprocess_phase_diagnostics_flushed(tmp_path: Path, capsys: pytest.CaptureFixture) -> None:
+def test_gameprocess_phase_diagnostics_flushed(
+    tmp_path: Path, capsys: pytest.CaptureFixture
+) -> None:
     # Arrange
-    gp = GameProcess(spike_name="s2", cwd=str(tmp_path), popen=_hanging_popen,
-                     probe=_never_ready, timeout_s=0.5, out_dir=str(tmp_path / "out"))
+    gp = GameProcess(
+        spike_name="s2",
+        cwd=str(tmp_path),
+        popen=_hanging_popen,
+        probe=_never_ready,
+        timeout_s=0.5,
+        out_dir=str(tmp_path / "out"),
+    )
+
     # Act
     def _run() -> None:
         try:
@@ -120,37 +136,56 @@ def test_gameprocess_phase_diagnostics_flushed(tmp_path: Path, capsys: pytest.Ca
     out = capsys.readouterr().out
     # Assert
     assert not t.is_alive(), "GameProcess.start hung (red)"
-    assert "probe poll" in out.lower() or "phase" in out.lower(), f"no flushed progress output, got: {out!r}"
+    assert (
+        "probe poll" in out.lower() or "phase" in out.lower()
+    ), f"no flushed progress output, got: {out!r}"
+
 
 def test_reap_sequence_with_injected_clock(tmp_path: Path) -> None:
     # Arrange (AC-19): manual clock + recording process double
     class _ManualClock:
         def __init__(self) -> None:
             self.now = 0.0
+
         def monotonic(self) -> float:
             return self.now
+
         def advance(self, dt: float) -> None:
             self.now += dt
+
     class _RecProc:
         def __init__(self) -> None:
             self.calls: list[str] = []
+
         def poll(self):
             return None
+
         def terminate(self) -> None:
             self.calls.append("terminate")
+
         def wait(self, timeout=None) -> int:
             self.calls.append("wait")
             import subprocess as _sp
+
             raise _sp.TimeoutExpired("fake", 1)
+
         def kill(self) -> None:
             self.calls.append("kill")
+
     clock = _ManualClock()
     proc = _RecProc()
     assert hasattr(GameProcess, "_reap"), "GameProcess._reap missing (red)"
-    gp = GameProcess(spike_name="s2", cwd=str(tmp_path), popen=lambda a, **k: proc,
-                     probe=lambda t: False, timeout_s=1, out_dir=str(tmp_path / "out"))
+    gp = GameProcess(
+        spike_name="s2",
+        cwd=str(tmp_path),
+        popen=lambda a, **k: proc,
+        probe=lambda t: False,
+        timeout_s=1,
+        out_dir=str(tmp_path / "out"),
+    )
     # Act: reap must follow terminate, wait, kill, wait using injected clock
     import subprocess as _sp
+
     try:
         gp._reap(proc)
     except _sp.TimeoutExpired:
@@ -161,5 +196,7 @@ def test_reap_sequence_with_injected_clock(tmp_path: Path) -> None:
     import spikes._common as _common
 
     prod_src = Path(_common.__file__).read_text(encoding="utf-8")
-    assert "join(timeout=5.0)" not in prod_src, "wall-clock join still present in production reap path"
+    assert (
+        "join(timeout=5.0)" not in prod_src
+    ), "wall-clock join still present in production reap path"
     assert "proc.wait(timeout=5)" in prod_src, "production reap path must wait(5) after terminate"

@@ -56,6 +56,7 @@ def still_path(platform: str) -> str:
         return _STILL_FILENAMES[platform]
     return "s2-" + str(platform) + ".png"
 
+
 # FINDING (verb name): kickoff names the interaction verb `key_press`; the
 # verified public builder exposes `.window.key(...)` (full press+release).
 # FINDING (DPI source): public Bounds carries no `dpi_scale` field, so the
@@ -745,7 +746,10 @@ def run_spike(
                 record["recording_format"] = "frames"
                 record["fallback_frames"] = True
             try:
-                evidence_writer(str(demo_root / "spikes" / "out" / evidence_filename(platform, evidence_name)), record)
+                evidence_writer(
+                    str(demo_root / "spikes" / "out" / evidence_filename(platform, evidence_name)),
+                    record,
+                )
             except _GUARD_ERRORS as _exc:
                 _ = _exc  # writer doubles never fail; real writer errors surface via evidence
             if isinstance(getattr(turn, "evidence", None), dict):
@@ -793,7 +797,9 @@ def main(argv: list[str] | None = None) -> int:
             flush=True,
         )
         print("  --platform {windows,linux}: target platform (default windows)", flush=True)
-        print("  Example: python spikes/s2_blackbox_attach.py --platform windows --assert", flush=True)
+        print(
+            "  Example: python spikes/s2_blackbox_attach.py --platform windows --assert", flush=True
+        )
         return 2
     # Step 1 — parse args
     args = parse_args(argv)

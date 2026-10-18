@@ -366,7 +366,6 @@ def test_listener_closed_on_all_exit_paths() -> None:
 def test_port_65535_accepted_and_65536_rejected() -> None:
     # Arrange (AC-21)
     from spikes.game_side import s3_mcp_server as _s
-    import inspect
     bound: list[int] = []
     pred = None
     for name in ("validate_port", "check_port", "port_in_range", "is_valid_port"):

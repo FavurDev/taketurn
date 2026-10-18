@@ -177,7 +177,6 @@ def test_mask_preview_masks_short_and_normal_secrets() -> None:
 
 def test_bearer_boundary_matrix(tmp_path: Path) -> None:
     # Arrange (AC-20)
-    import pytest as _pt
     import spikes.secret_scan as _ss
     assert hasattr(_ss, "BEARER_MIN_LEN"), "BEARER_MIN_LEN constant missing (red)"
     assert _ss.BEARER_MIN_LEN == 8
