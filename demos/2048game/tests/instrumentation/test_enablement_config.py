@@ -348,3 +348,154 @@ def test_disabled_ttic_endpoint_is_not_validated():
     assert config.ttic_enabled is False
     assert config.enabled is False
     assert config.ttic_url == "http://example.com:9000"
+
+
+def _invalid_activate_matrix():
+    """Return (case_id, environ) rows mirroring Task 1's invalid matrix."""
+    base_url = "ws://127.0.0.1:9000"
+    rows = [
+        ("flag-yes", {ENV_TTIC_ENABLED: "yes"}),
+        ("port-70000", {ENV_MCP_PORT: "70000"}),
+        ("port-abc", {ENV_MCP_PORT: "abc"}),
+        (
+            "scheme-http",
+            {
+                ENV_TTIC_ENABLED: "1",
+                ENV_TTIC_URL: "http://127.0.0.1:9000",
+                ENV_TTIC_TOKEN: SENTINEL_TOKEN,
+            },
+        ),
+        ("url-missing", {ENV_TTIC_ENABLED: "1", ENV_TTIC_TOKEN: SENTINEL_TOKEN}),
+        ("token-missing", {ENV_TTIC_ENABLED: "1", ENV_TTIC_URL: base_url}),
+        ("token-empty", {ENV_TTIC_ENABLED: "1", ENV_TTIC_URL: base_url, ENV_TTIC_TOKEN: ""}),
+        (
+            "mcp-non-loopback",
+            {ENV_MCP_ENABLED: "1", ENV_MCP_HOST: "10.0.0.5", ENV_ALLOW_NON_LOOPBACK: "1"},
+        ),
+        (
+            "ttic-non-loopback-no-override",
+            {
+                ENV_TTIC_ENABLED: "1",
+                ENV_TTIC_URL: "ws://192.0.2.10:9000",
+                ENV_TTIC_TOKEN: SENTINEL_TOKEN,
+            },
+        ),
+    ]
+    return rows
+
+
+def test_activate_disabled_installs_nothing(seeded_app):
+    """Disabled config returns None and installs no hook."""
+    # Arrange
+    import io
+
+    from src.instrumentation import activate
+
+    app = seeded_app
+    buffer = io.StringIO()
+    # Act
+    handle = activate(app, environ={}, stderr=buffer)
+    # Assert
+    assert handle is None
+    assert app.render_frame.__func__ is app.__class__.render_frame
+    assert "_favur_dispatcher_hook" not in vars(app)
+    assert buffer.getvalue() == ""
+
+
+@pytest.mark.parametrize("case_id,environ", _invalid_activate_matrix())
+def test_activate_config_error_one_stderr_line(seeded_app, case_id, environ):
+    """Each invalid config yields None plus exactly one sanitised stderr line."""
+    # Arrange
+    import io
+
+    from src.instrumentation import activate
+
+    app = seeded_app
+    buffer = io.StringIO()
+    # Act
+    handle = activate(app, environ=dict(environ), stderr=buffer)
+    # Assert
+    assert handle is None, case_id
+    lines = buffer.getvalue().splitlines()
+    assert len(lines) == 1, case_id
+    assert lines[0].startswith("favur2048: instrumentation disabled:"), case_id
+    assert SENTINEL_TOKEN not in buffer.getvalue(), case_id
+    assert "_favur_dispatcher_hook" not in vars(app), case_id
+
+
+def test_activate_enabled_services_on_main_thread(seeded_app):
+    """Enabled loopback config composes; worker submit completes on main-thread frame."""
+    # Arrange
+    import io
+    import threading
+    from unittest.mock import MagicMock
+
+    from src.instrumentation import activate
+    from src.instrumentation.dispatcher.dispatcher import MainThreadDispatcher
+
+    app = seeded_app
+    app.renderer = MagicMock()
+    buffer = io.StringIO()
+    environ = {ENV_MCP_ENABLED: "1"}
+    # Act
+    handle = activate(app, environ=environ, stderr=buffer)
+    assert handle is not None
+    assert handle.installed is True
+    assert isinstance(handle._dispatcher, MainThreadDispatcher)
+    assert buffer.getvalue() == ""
+    outcomes = []
+    worker = threading.Thread(
+        target=lambda: outcomes.append(handle._dispatcher.submit("get_state", timeout_s=5.0))
+    )
+    worker.start()
+    app.render_frame()
+    worker.join(timeout=10.0)
+    # Assert
+    assert not worker.is_alive()
+    assert len(outcomes) == 1
+    assert outcomes[0]["ok"] is True
+
+
+def test_main_guard_survives_activate_failure(monkeypatch, tmp_path):
+    """Guarded main path survives an activate failure and exits on QUIT."""
+    # Arrange
+    import io
+
+    import pygame
+    import src.instrumentation as instrumentation_pkg
+    from src.game import main as game_main
+
+    monkeypatch.setenv("SDL_VIDEODRIVER", "dummy")
+    monkeypatch.setenv("SDL_AUDIODRIVER", "dummy")
+    monkeypatch.setenv(ENV_MCP_ENABLED, "1")
+    real_display_quit = pygame.display.quit
+    monkeypatch.setattr(pygame.display, "quit", lambda: None)
+
+    def _raise(*args, **kwargs):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(instrumentation_pkg, "ModelPort", _raise, raising=False)
+    posted = {"count": 0}
+    original_render = None
+
+    def _quit_after_frames(self):
+        posted["count"] += 1
+        if posted["count"] >= 3:
+            pygame.event.post(pygame.event.Event(pygame.QUIT))
+        return original_render(self)
+
+    from src.game.app import App
+
+    original_render = App.render_frame
+    monkeypatch.setattr(App, "render_frame", _quit_after_frames)
+    buffer = io.StringIO()
+    # Act
+    monkeypatch.setattr("sys.stderr", buffer)
+    result = game_main.main()
+    pygame.event.clear()
+    real_display_quit()
+    # Assert
+    assert result == 0
+    lines = buffer.getvalue().splitlines()
+    assert len(lines) == 1
+    assert lines[0].startswith("favur2048: instrumentation")

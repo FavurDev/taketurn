@@ -44,6 +44,14 @@ def main() -> int:
             score=score,
             history=history,
         )
+        try:
+            from src.instrumentation import activate
+
+            activate(app)
+        except Exception:  # noqa: BLE001
+            from src.instrumentation import _log as _instrumentation_log
+
+            _instrumentation_log.emit_line(sys.stderr, "activation failed")
         app.run()
         return 0
     except pygame.error as detail:
