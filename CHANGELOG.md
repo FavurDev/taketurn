@@ -20,11 +20,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Phase 1 Sprint 4 (taketurn, APPROVE round 3): T1 one-shot X11 attach driver `scripts/m1_x11_attach_run.py` with headless driver tests.
 - Phase 1 Sprint 4: T2 live M1 AC-3 X11 run `run_d7a5f0828a0f81f4` in container `0ce44162130b` with host-retained run package, evidence JSON, and still.
 - Phase 1 Sprint 4: T6 infra E402 ruff gate extension in `demos/2048game/tests` so the scoped gate and whole-tree `ruff check .` agree.
+- Phase 2 Sprint 3 (instrumentation enablement, dependency guard, phase exit; re-review cycle 2 APPROVE): T1 `InstrumentationConfig` in `config/settings.py` with token masking and DNS-free loopback check; T2 `activate()` plus the single guarded `main.py` activation hunk; T3 Sub-suite 3 socket audit proving a default launch opens zero sockets; T4 zero-taketurn dependency guard for the game environment.
+- Phase 2 Sprint 3: T8 phase-exit gate evidence (game suite 644 passed / 0 failed, `tests/instrumentation` 233 passed / 0 failed, dependency guard plus hardening pins 11 passed / 0 failed, Ruff and compileall exit 0, frozen diff limited to the single `main.py` hunk); Phase 2 milestones M1-M4 COMPLETE.
 
 ### Changed
 
 - Phase 1 Sprint 4: T3 five-record AC-3 reconciliation (`discovery.md`, `findings.md`, `phase-exit.md`) with TD-001/TD-002 closures.
 - Phase 1 Sprint 9 Task 2 (commit `04a6229`): extended the skip-reason AST guard in `tests/gate/test_skip_reason_scan.py` to cover 9 modules with the full `ENVIRONMENT_LIMITED` qualifier set, plus a regression test rejecting a planted bad reason.
+- Phase 2 Sprint 3: T5 reconciled `discovery.md` and the README with the shipped 4x4 game and repaired the doc-index links (TD-GP1-3, TD-GP1-7); T6 completed the integration-guide enablement and main-thread sections (TD-GP1-2).
 
 ### Deprecated
 
@@ -42,6 +45,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Phase 1 Sprint 4 repair commits: `e5178e7` (driver fix 1), `5ce3209` (reconciliation fix), `c3cf448` (docker cp destinations de-nested), `ee75ed4` (driver summaries to pytest tmp_path), `8a6eae0` (TD-002 closure citation).
 - Phase 1 Sprint 8 Task 1 (commit `d89e1a5`): declared `anyio ^4.15` and `mcp 2.2.0` in the Poetry dev dependency group and regenerated `poetry.lock` (no version changes), resolving the clean-venv test collection failures (`No module named 'anyio'`).
 - Phase 1 Sprint 9 Task 1 (commit `e2ddb54`): resolved the 7 clean-environment test failures using tests-only changes (6 honest ADR-007 `ENVIRONMENT_LIMITED:toolchain` skip gates for the missing rust fixture binary and missing git metadata, plus 1 `tmp_path` wheel-build fix in `test_clean_venv_packaging`).
+- Phase 2 Sprint 3: T7 fixed the stale score-contract tests to match the frozen `HighScoreError` contract (TD-P2S1-2); cycle-2 remediation hardened the dependency guard and restored the dev-venv pin (commit `6533984`, TD-P2S3-5).
 
 ### Security
 
