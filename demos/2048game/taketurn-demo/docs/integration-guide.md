@@ -93,8 +93,111 @@ later; the RSS verdict in `s6_windows.json` reads `bounded`.
 
 ## Instrumentation Enablement
 
-Completed in Phase 2 Sprint 3 (plan Task 4.3).
+Phase 2 validates configuration only: no MCP server binds, no TTIC
+connection opens, and no adapter thread starts. Everything is off by
+default; a default launch behaves exactly as the uninstrumented game.
+All commands below run from `demos/2048game/` in the game environment.
+
+```console
+python -m src.game.main
+```
+
+Enablement is read once from the environment by
+`InstrumentationConfig.from_env`. The variable names are frozen:
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `TAKETURN_ENABLED` | off | `1` enables the TTIC endpoint |
+| `TAKETURN_TTIC_URL` | unset | TTIC server URL, `ws://` or `wss://` with a host |
+| `TAKETURN_TTIC_TOKEN` | unset | TTIC token, required non-empty when TTIC is enabled |
+| `TAKETURN_TTIC_SESSION` | unset | TTIC session name, passed through untouched |
+| `FAVUR2048_MCP` | off | `1` enables the MCP endpoint |
+| `FAVUR2048_MCP_HOST` | `127.0.0.1` | MCP bind host, loopback only with no override |
+| `FAVUR2048_MCP_PORT` | `0` | MCP bind port, an integer in 0..65535 (`0` is ephemeral) |
+| `TAKETURN_ALLOW_NON_LOOPBACK` | off | `1` permits a non-loopback TTIC host; TTIC only |
+
+Flag grammar: an absent flag means off, `"1"` means on, `"0"` means
+off, and any other value raises `ConfigError`. A port must be a
+base-10 integer in 0..65535; anything else raises `ConfigError`.
+
+Loopback rules: a host is loopback when it is `localhost`
+(case-insensitive), an `ipaddress` loopback address (for example
+`127.0.0.1`, `127.5.5.5` or `::1`, with `[::1]` brackets stripped),
+and nothing else. No DNS lookup is performed, so a plain hostname
+such as `example.com` is not loopback. `FAVUR2048_MCP_HOST` must be
+loopback; the override never applies to MCP. The TTIC host (taken
+from `TAKETURN_TTIC_URL`) must be loopback unless
+`TAKETURN_ALLOW_NON_LOOPBACK=1`. When TTIC is enabled the URL and a
+non-empty token are both required.
+
+The token is never logged: `repr` masks it as `***`, and no
+`ConfigError` reason, stderr line or error envelope contains it.
+
+A refused configuration writes exactly one stderr line and the game
+continues uninstrumented:
+
+```text
+favur2048: instrumentation disabled: <reason>
+```
+
+where `<reason>` names the variable and the rule. Phase 2 binds
+loopback only; remote attach is out of scope.
+
+MCP loopback launch (PowerShell shown; `export FAVUR2048_MCP=1` on
+POSIX shells):
+
+```powershell
+$env:FAVUR2048_MCP = '1'
+```
+
+```console
+python -m src.game.main
+```
+
+TTIC loopback launch:
+
+```powershell
+$env:TAKETURN_ENABLED = '1'
+$env:TAKETURN_TTIC_URL = 'ws://127.0.0.1:8765'
+$env:TAKETURN_TTIC_TOKEN = 'dev-token'
+```
+
+```console
+python -m src.game.main
+```
 
 ## Main-Thread Model
 
-Completed in Phase 2 Sprint 3 (plan Task 4.3).
+No thread other than the pygame main thread ever touches game state.
+Every instrumentation call crosses the `MainThreadDispatcher`: any
+thread submits, and only the owner (main) thread executes.
+
+The loop hook wraps the `App` instance's `render_frame`, so the game
+loop services the queue once per frame between event polling and
+drawing, then renders. It wraps `request_exit` so that shutdown runs
+before exit. Servicing uses `get_nowait` only and handles at most 32
+items per frame; excess items wait for the next frame. Calling
+`service_frame` from any thread other than the owner raises
+`RuntimeError`. `submit` never raises: failures arrive as structured
+error outcomes.
+
+A queued call waits at most 2.0 s (the `DEFAULT_TIMEOUT_S` default,
+overridable per call). When the wait expires the item is marked
+abandoned, the caller receives the TIMEOUT outcome (`TT-131`), and
+the abandoned item is skipped when the drain reaches it. The game
+loop never waits on a caller.
+
+Game-over and shutdown policy: while `game_over` is true,
+`get_state`, `list_achievements`, `get_ready`, both resources and
+`reset` succeed (`reset` is the recovery path), while `load_board`,
+`set_seed` and `set_high_score_path` return GAME_OVER. After
+`shutdown`, or once the app is no longer running, every call returns
+SHUTTING_DOWN. `shutdown` is idempotent and releases every waiter
+immediately.
+
+Callers must not: block the main thread waiting on an instrumentation
+result; assume a submitted call executes immediately (it runs on the
+next serviced frame, or inline only when submitted from the owner
+thread itself); call `service_frame` from a background thread; retry
+a TIMEOUT synchronously on the main thread; or expect `move`, `undo`
+or `quit` tools, which never exist.

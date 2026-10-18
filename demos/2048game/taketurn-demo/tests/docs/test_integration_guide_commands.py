@@ -15,6 +15,20 @@ SPIKE_MODULES = {
     "spikes.s5_recording_probe": "parse_args",
     "spikes.s6_per_move_capture": "build_parser",
 }
+# Game-launch commands added by the Phase 2 Sprint 3 enablement section.
+# src.game.main takes no argv, so the only valid argument list is empty.
+GAME_LAUNCH_MODULES = frozenset({"src.game.main"})
+# Env names the enablement section may reference (I-6, settings.py).
+KNOWN_ENV_VARS = frozenset({
+    "TAKETURN_ENABLED",
+    "TAKETURN_TTIC_URL",
+    "TAKETURN_TTIC_TOKEN",
+    "TAKETURN_TTIC_SESSION",
+    "FAVUR2048_MCP",
+    "FAVUR2048_MCP_HOST",
+    "FAVUR2048_MCP_PORT",
+    "TAKETURN_ALLOW_NON_LOOPBACK",
+})
 
 
 def _guide_path() -> Path:
@@ -42,6 +56,15 @@ def _spike_factory(module_token: str):
     return lambda args: module.build_parser().parse_args(args)
 
 
+def _parse_game_launch(module_token: str, arg_list: list):
+    # Arrange: src.game.main() takes no arguments
+    # Act / Assert shape
+    if module_token not in GAME_LAUNCH_MODULES:
+        raise AssertionError(f"unknown game-launch module token: {module_token}")
+    assert arg_list == [], f"game launch takes no argv, got: {arg_list}"
+    return arg_list
+
+
 def _parse_command(command: str):
     # Arrange
     tokens = shlex.split(command)
@@ -50,6 +73,8 @@ def _parse_command(command: str):
         raise AssertionError(f"malformed guide command: {command}")
     module_token = tokens[2]
     arg_list = tokens[3:]
+    if module_token in GAME_LAUNCH_MODULES:
+        return _parse_game_launch(module_token, arg_list)
     factory = _spike_factory(module_token)
     return factory(arg_list)
 
@@ -73,6 +98,26 @@ def test_guide_covers_all_spikes():
     missing = [t for t in SPIKE_MODULES if t not in covered]
     # Assert
     assert not missing, f"guide missing spikes: {missing}"
+
+
+def test_game_launch_commands_take_no_argv():
+    # Arrange
+    guide_text = _guide_path().read_text(encoding="utf-8")
+    commands = _extract_console_commands(guide_text)
+    game_commands = [c for c in commands if shlex.split(c)[2] in GAME_LAUNCH_MODULES]
+    # Act + Assert
+    assert game_commands, "no game-launch commands extracted from guide"
+    for command in game_commands:
+        _parse_command(command)
+
+
+def test_unknown_module_control_rejected():
+    # Arrange: a console line naming a module with no parser is a defect
+    # Act + Assert
+    with pytest.raises(AssertionError):
+        _parse_command("python -m spikes.nonexistent_probe --assert")
+    with pytest.raises(AssertionError):
+        _parse_game_launch("src.game.main", ["--bogus-flag"])
 
 
 def test_bad_flag_control_rejected():
