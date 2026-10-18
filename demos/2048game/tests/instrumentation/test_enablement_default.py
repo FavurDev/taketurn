@@ -32,6 +32,19 @@ OPT_IN_VARS = (
 SENTINEL_TOKEN = "favur-sentinel-token-9f3a7c1d"
 
 
+def _refusal_env() -> dict[str, str]:
+    """Return a fresh invalid-TTIC refusal environment mapping.
+
+    Returns:
+        New three-key dict; callers may mutate their copy freely.
+    """
+    return {
+        "TAKETURN_ENABLED": "1",
+        "TAKETURN_TTIC_URL": "http://127.0.0.1:9000",
+        "TAKETURN_TTIC_TOKEN": SENTINEL_TOKEN,
+    }
+
+
 def run_bootstrap(env_overrides: dict[str, str], timeout: int) -> subprocess.CompletedProcess[str]:
     """Launch the bootstrap child with a bounded timeout; return the result.
 
@@ -95,8 +108,6 @@ def count_socket_events(evidence: dict) -> int:
 def test_default_launch_opens_no_socket() -> None:
     # Arrange
     env_overrides: dict[str, str] = {}
-    for name in OPT_IN_VARS:
-        os.environ.pop(name, None)
     # Act
     result = run_bootstrap(env_overrides, TIMEOUT)
     evidence = parse_evidence(result.stdout)
@@ -106,19 +117,12 @@ def test_default_launch_opens_no_socket() -> None:
     assert evidence["exit_code"] == 0
 
 
-def test_default_launch_is_headless() -> None:
+def test_default_launch_is_headless(monkeypatch) -> None:
     # Arrange
-    old = os.environ.get("SDL_VIDEODRIVER")
-    os.environ["SDL_VIDEODRIVER"] = "x11"
-    try:
-        env_overrides = {}
-        # Act
-        result = run_bootstrap(env_overrides, TIMEOUT)
-    finally:
-        if old is None:
-            os.environ.pop("SDL_VIDEODRIVER", None)
-        else:
-            os.environ["SDL_VIDEODRIVER"] = old
+    monkeypatch.setenv("SDL_VIDEODRIVER", "x11")
+    env_overrides = {}
+    # Act
+    result = run_bootstrap(env_overrides, TIMEOUT)
     # Assert
     assert result.returncode == 0, f"stderr: {result.stderr!r}"
 
@@ -137,11 +141,7 @@ def test_positive_control_records_socket_event() -> None:
 
 def test_refusal_path_opens_no_socket() -> None:
     # Arrange
-    env_overrides = {
-        "TAKETURN_ENABLED": "1",
-        "TAKETURN_TTIC_URL": "http://127.0.0.1:9000",
-        "TAKETURN_TTIC_TOKEN": SENTINEL_TOKEN,
-    }
+    env_overrides = _refusal_env()
     # Act
     result = run_bootstrap(env_overrides, TIMEOUT)
     evidence = parse_evidence(result.stdout)
@@ -157,11 +157,7 @@ def test_refusal_path_opens_no_socket() -> None:
 
 def test_refusal_line_has_no_secret() -> None:
     # Arrange
-    env_overrides = {
-        "TAKETURN_ENABLED": "1",
-        "TAKETURN_TTIC_URL": "http://127.0.0.1:9000",
-        "TAKETURN_TTIC_TOKEN": SENTINEL_TOKEN,
-    }
+    env_overrides = _refusal_env()
     # Act
     result = run_bootstrap(env_overrides, TIMEOUT)
     # Assert
@@ -229,3 +225,29 @@ def test_suite_does_not_import_game_at_module_scope() -> None:
     # Assert
     assert not any("pygame" in line for line in top_imports), top_imports
     assert not any("src.game" in line for line in top_imports), top_imports
+
+
+def test_suite_leaves_parent_env_unchanged() -> None:
+    # Arrange
+    before = dict(os.environ)
+    # Act
+    run_bootstrap(env_overrides={}, timeout=TIMEOUT)
+    run_bootstrap(env_overrides={POSITIVE_CONTROL_ENV: "1"}, timeout=TIMEOUT)
+    run_bootstrap(env_overrides=_refusal_env(), timeout=TIMEOUT)
+    after = dict(os.environ)
+    changed = {key for key in set(before) | set(after) if before.get(key) != after.get(key)}
+    # Assert
+    assert not changed, f"parent env changed: {sorted(changed)!r}"
+
+
+def test_refusal_env_helper_returns_fresh_copy() -> None:
+    # Arrange
+    first = _refusal_env()
+    second = _refusal_env()
+    # Assert
+    assert first == second
+    assert first is not second
+    assert set(first.keys()) == {"TAKETURN_ENABLED", "TAKETURN_TTIC_URL", "TAKETURN_TTIC_TOKEN"}
+    assert first["TAKETURN_TTIC_TOKEN"] == SENTINEL_TOKEN
+    first["TAKETURN_TTIC_TOKEN"] = "mutated-by-test"
+    assert second["TAKETURN_TTIC_TOKEN"] == SENTINEL_TOKEN

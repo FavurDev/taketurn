@@ -1,0 +1,71 @@
+[
+  {
+    "ac_id": "QAC-4.1000000",
+    "entry_kind": "public_entry",
+    "public_entry": "test_suite_leaves_parent_env_unchanged",
+    "command": "pytest -q tests/instrumentation/test_enablement_default.py (from demos/2048game)",
+    "inputs": {
+      "env_snapshot": "dict(os.environ) before/after three run_bootstrap launches"
+    },
+    "artifact": "demos\\2048game\\tests\\instrumentation\\test_enablement_default.py",
+    "artifact_sha256": "193940b559decb7a56a2022a7f2d635dcc4334d8deb094b3f45f9417b74e8eda",
+    "assertions": [
+      {
+        "name": "parent env unchanged after launch tests",
+        "expected": "no changed keys",
+        "observed": "red pre-fix: parent env changed: ['TAKETURN_ENABLED']; green post-fix: changed set empty, assertion passes"
+      },
+      {
+        "name": "no bare os.environ mutation remains in file",
+        "expected": "zero mutation sites",
+        "observed": "source scan: only dict(os.environ) reads at lines 58, 232, 237; zero mutations"
+      }
+    ]
+  },
+  {
+    "ac_id": "QAC-4.1000001",
+    "entry_kind": "public_entry",
+    "public_entry": "_refusal_env() + test_refusal_env_helper_returns_fresh_copy + test_refusal_path_opens_no_socket",
+    "command": "pytest -q tests/instrumentation/test_enablement_default.py (from demos/2048game)",
+    "inputs": {
+      "helper_calls": 2
+    },
+    "artifact": "demos\\2048game\\tests\\instrumentation\\test_enablement_default.py",
+    "artifact_sha256": "193940b559decb7a56a2022a7f2d635dcc4334d8deb094b3f45f9417b74e8eda",
+    "assertions": [
+      {
+        "name": "helper returns equal but distinct dicts",
+        "expected": "equal, is-not, exact key set, sentinel token, mutation isolated",
+        "observed": "all assertions pass green; red pre-fix was KeyError '_refusal_env'"
+      },
+      {
+        "name": "refusal path still asserts zero socket events, one token-free refusal line, exit 0",
+        "expected": "0 socket events; exactly 1 'favur2048: instrumentation disabled:' line; returncode 0; sentinel absent",
+        "observed": "test_refusal_path_opens_no_socket passes with assertions unchanged"
+      }
+    ]
+  },
+  {
+    "ac_id": "QAC-4.1000002",
+    "entry_kind": "public_entry",
+    "public_entry": "pytest module run including test_positive_control_records_socket_event",
+    "command": "pytest -q tests/instrumentation/test_enablement_default.py (from demos/2048game)",
+    "inputs": {
+      "module": "tests/instrumentation/test_enablement_default.py"
+    },
+    "artifact": "demos\\2048game\\tests\\instrumentation\\test_enablement_default.py",
+    "artifact_sha256": "193940b559decb7a56a2022a7f2d635dcc4334d8deb094b3f45f9417b74e8eda",
+    "assertions": [
+      {
+        "name": "module suite 0 failed",
+        "expected": "0 failed",
+        "observed": "12 passed in 3.94s, exit 0 (child run); full tests/instrumentation parent-run: 238 passed in 5.08s, exit 0"
+      },
+      {
+        "name": "positive control still fires",
+        "expected": "at least one socket event recorded",
+        "observed": "test_positive_control_records_socket_event passes (>=1 I-10 event)"
+      }
+    ]
+  }
+]
