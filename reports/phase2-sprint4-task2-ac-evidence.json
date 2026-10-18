@@ -1,0 +1,79 @@
+[
+  {
+    "ac_id": "QAC-4.1000003",
+    "entry_kind": "public_entry",
+    "public_entry": "test_taketurn_not_importable",
+    "command": "pytest -q tests/instrumentation (from demos/2048game)",
+    "inputs": {
+      "suite": "tests/instrumentation"
+    },
+    "artifact": "demos\\2048game\\tests\\instrumentation\\test_dependency_guard.py",
+    "artifact_sha256": "2e064f3b23264b859e8799f15706ddcb645a95129940f66e85dff5664ea6a379",
+    "assertions": [
+      {
+        "name": "full instrumentation suite 0 failed",
+        "expected": "0 failed",
+        "observed": "238 passed in 3.98s, exit 0; guard file 6 passed, hardening file 8 passed (scoped 14 passed in 0.27s)"
+      },
+      {
+        "name": "dead repo_root parameter removed",
+        "expected": "single-arg _taketurn_spec_in_clean_subprocess(tmp_path)",
+        "observed": "source scan: zero repo_root matches in either file; both callers single-arg"
+      }
+    ]
+  },
+  {
+    "ac_id": "QAC-4.1000004",
+    "entry_kind": "public_entry",
+    "public_entry": "test_scan_detects_seeded_import",
+    "command": "pytest -q tests/instrumentation/test_dependency_guard.py tests/instrumentation/test_dependency_guard_hardening_red.py (from demos/2048game)",
+    "inputs": {
+      "seeded_file": "tmp_path/planted.py containing import taketurn"
+    },
+    "artifact": "demos\\2048game\\tests\\instrumentation\\test_dependency_guard.py",
+    "artifact_sha256": "2e064f3b23264b859e8799f15706ddcb645a95129940f66e85dff5664ea6a379",
+    "assertions": [
+      {
+        "name": "seeded import detected",
+        "expected": "exactly 1 finding on planted.py line 1 module taketurn",
+        "observed": "passed; negative control stays green after polish"
+      }
+    ]
+  },
+  {
+    "ac_id": "QAC-4.1000005",
+    "entry_kind": "public_entry",
+    "public_entry": "test_altered_output_pin_rejects_modified_origin",
+    "command": "pytest -q tests/instrumentation/test_dependency_guard.py tests/instrumentation/test_dependency_guard_hardening_red.py (from demos/2048game)",
+    "inputs": {
+      "fake_run": "CompletedProcess(returncode=1, stdout=SOME_ALTERED_ORIGIN)"
+    },
+    "artifact": "demos\\2048game\\tests\\instrumentation\\test_dependency_guard_hardening_red.py",
+    "artifact_sha256": "f64ed88a3d27f54e206f48249e1d1fd8e3e9660a084aa5d04010c9ace03f4dac",
+    "assertions": [
+      {
+        "name": "altered origin rejected by output-sensitive pin",
+        "expected": "AssertionError raised",
+        "observed": "passed; red pre-fix DID NOT RAISE (output-agnostic pin); green pin asserts exact entry == '' / entry == '.' literals plus NOT_FOUND stdout with returncode 0"
+      }
+    ]
+  },
+  {
+    "ac_id": "QAC-4.1000006",
+    "entry_kind": "public_entry",
+    "public_entry": "test_collection_spawns_no_child_interpreter",
+    "command": "pytest -q tests/instrumentation/test_dependency_guard.py tests/instrumentation/test_dependency_guard_hardening_red.py (from demos/2048game)",
+    "inputs": {
+      "double": "recording subprocess.run during fresh module import"
+    },
+    "artifact": "demos\\2048game\\tests\\instrumentation\\test_dependency_guard_hardening_red.py",
+    "artifact_sha256": "f64ed88a3d27f54e206f48249e1d1fd8e3e9660a084aa5d04010c9ace03f4dac",
+    "assertions": [
+      {
+        "name": "collection spawns no child interpreter",
+        "expected": "zero subprocess.run calls; module-level guard is a lazy fixture, not an executed module",
+        "observed": "passed; red pre-fix module-level guard = _load_guard() spawned work at collection; green uses lru_cache loader plus module-scoped guard fixture"
+      }
+    ]
+  }
+]

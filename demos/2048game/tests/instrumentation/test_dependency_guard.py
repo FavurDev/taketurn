@@ -96,9 +96,7 @@ def collect_manifest_files(game_root: Path) -> list[Path]:
     return manifests
 
 
-def _taketurn_spec_in_clean_subprocess(
-    repo_root: Path, tmp_path: Path
-) -> subprocess.CompletedProcess[str]:
+def _taketurn_spec_in_clean_subprocess(tmp_path: Path) -> subprocess.CompletedProcess[str]:
     """Run find_spec("taketurn") in a child interpreter with harness paths removed."""
     script = tmp_path / "_clean_find_spec.py"
     script.write_text(
@@ -185,10 +183,9 @@ def test_taketurn_not_importable(tmp_path: Path) -> None:
     intent. Origin: automatic, concern 0c54fa9a option B. This supersedes the
     blueprint's 'no subprocess' guidance for this test only.
     """
-    # Arrange
-    repo_root = GAME_ROOT.parents[1]
+    # Arrange: child argv resolves GAME_ROOT internally; no repo root needed.
     # Act
-    result = _taketurn_spec_in_clean_subprocess(repo_root, tmp_path)
+    result = _taketurn_spec_in_clean_subprocess(tmp_path)
     # Assert
     assert result.returncode == 0, (
         "taketurn importable in clean subprocess; resolved origin: "
