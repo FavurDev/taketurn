@@ -14,6 +14,31 @@ from src.game.twist import Twist
 os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
 os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
 
+_ENV_LEAK_PREFIXES = ("TAKETURN_", "FAVUR2048_")
+
+
+def _watched_env_snapshot():
+    """Snapshot watched enablement vars (keys and values)."""
+    return {k: v for k, v in os.environ.items() if k.startswith(_ENV_LEAK_PREFIXES)}
+
+
+@pytest.fixture(autouse=True)
+def _no_env_leak(monkeypatch):
+    """Fail any test leaving TAKETURN_*/FAVUR2048_* vars changed.
+
+    monkeypatch-managed changes are explicitly undone before the
+    comparison, so legitimate monkeypatch.setenv/delenv use passes.
+    Failure message names keys only, never values.
+    """
+    before = _watched_env_snapshot()
+    yield
+    monkeypatch.undo()
+    after = _watched_env_snapshot()
+    leaked = sorted(k for k in set(before) | set(after) if before.get(k) != after.get(k))
+    if leaked:
+        pytest.fail("test leaked environment variables: " + ", ".join(leaked))
+
+
 DEFAULT_SEED = 12345
 
 
