@@ -199,4 +199,6 @@ def test_reap_sequence_with_injected_clock(tmp_path: Path) -> None:
     assert (
         "join(timeout=5.0)" not in prod_src
     ), "wall-clock join still present in production reap path"
-    assert "proc.wait(timeout=5)" in prod_src, "production reap path must wait(5) after terminate"
+    assert (
+        "proc.wait(timeout=REAP_WAIT_TIMEOUT_S)" in prod_src
+    ), "production reap path must wait(REAP_WAIT_TIMEOUT_S) after terminate"

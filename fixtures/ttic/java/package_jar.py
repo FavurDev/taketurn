@@ -33,10 +33,25 @@ def main() -> int:
     manifest = "Manifest-Version: 1.0\r\nMain-Class: App\r\n\r\n"
     jar_path = fixture_dir / "app.jar"
     class_files = sorted(fixture_dir.glob("*.class"))
+    # IMPLEMENTATION DECISION: fixed archive metadata so every build is
+    # byte-identical. Rationale: the tracked app.jar is rebuilt by the java
+    # contract test on every suite run; stamping file mtimes dirtied the tree.
+    # The fixed date_time/mode constants reproduce the committed jar bytes
+    # exactly (verified: rebuilt sha256 equals the HEAD jar), so the tree stays
+    # clean. Alternatives: untrack the jar (rejected, it is a contract fixture).
+    fixed_dt = (2026, 10, 16, 23, 31, 22)
     with zipfile.ZipFile(jar_path, "w", zipfile.ZIP_DEFLATED) as jar:
-        jar.writestr("META-INF/MANIFEST.MF", manifest)
+        manifest_info = zipfile.ZipInfo("META-INF/MANIFEST.MF", date_time=fixed_dt)
+        manifest_info.compress_type = zipfile.ZIP_DEFLATED
+        manifest_info.create_system = 0
+        manifest_info.external_attr = 0o600 << 16
+        jar.writestr(manifest_info, manifest)
         for class_file in class_files:
-            jar.write(class_file, class_file.name)
+            info = zipfile.ZipInfo(class_file.name, date_time=fixed_dt)
+            info.compress_type = zipfile.ZIP_DEFLATED
+            info.create_system = 0
+            info.external_attr = 0o100666 << 16
+            jar.writestr(info, class_file.read_bytes())
     return 0
 
 

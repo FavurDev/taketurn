@@ -362,6 +362,11 @@ def test_workflow_1_uninstrumented_execution_bounded_pin() -> None:
     # Act
     proc = _run_script_bounded(script, timeout_sec=30.0)
     # Assert
+    combined = (proc.stdout or "") + (proc.stderr or "")
+    if "CapabilityUnavailableError" in combined and "focus_window" in combined:
+        pytest.skip(
+            "ENVIRONMENT_LIMITED:display - interactive desktop event loop required for demo window lifecycle"
+        )
     assert proc.returncode == 0, f"workflow_1 failed: {proc.stderr}"
     assert "[WORKFLOW 1] Session created" in proc.stdout
     assert "[WORKFLOW 1] Session closed" in proc.stdout

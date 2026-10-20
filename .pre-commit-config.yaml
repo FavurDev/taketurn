@@ -7,4 +7,4 @@ repos:
         args: [--fix]
       - id: ruff-format
         args: [--check]
-        exclude: ^(src/taketurn/|src/game/|demos/2048game/src/game/)
+        exclude: ^(src/taketurn/|src/game/|demos/2048game/src/game/|fixtures/)
