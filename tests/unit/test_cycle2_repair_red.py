@@ -23,7 +23,9 @@ def test_fixture_split_literals_present() -> None:
 
 def test_jar_build_is_deterministic(tmp_path: Path) -> None:
     # Arrange: current builder stamps mtimes (jar.write); repaired form uses fixed date_time
-    src = (_repo_root() / "fixtures" / "ttic" / "java" / "package_jar.py").read_text(encoding="utf-8")
+    src = (_repo_root() / "fixtures" / "ttic" / "java" / "package_jar.py").read_text(
+        encoding="utf-8"
+    )
     # Act: pin the repaired builder contract — fixed ZipInfo date_time on every member
     # Assert: repaired builder text must carry a fixed date_time construction
     assert "date_time" in src and "ZipInfo" in src, "builder lacks normalized zip timestamps"
@@ -32,7 +34,12 @@ def test_jar_build_is_deterministic(tmp_path: Path) -> None:
 def test_dr007_pin_uses_named_constant() -> None:
     # Arrange
     spike = (
-        _repo_root() / "demos" / "2048game" / "taketurn-demo" / "tests" / "spikes"
+        _repo_root()
+        / "demos"
+        / "2048game"
+        / "taketurn-demo"
+        / "tests"
+        / "spikes"
         / "test_dr007_remediation_red.py"
     ).read_text(encoding="utf-8")
     # Act / Assert
