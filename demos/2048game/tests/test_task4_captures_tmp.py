@@ -34,13 +34,17 @@ def test_asset_load_scan_zero_external_loads():
     # Arrange
     import re
 
-    pattern = re.compile(r"\bpygame\.image\.load\b|\bpygame\.font\.Font\b|\bpygame\.mixer\b", re.IGNORECASE)
+    pattern = re.compile(
+        r"\bpygame\.image\.load\b|\bpygame\.font\.Font\b|\bpygame\.mixer\b", re.IGNORECASE
+    )
     roots = [GAME_ROOT / "src" / "game"]
     # Act
     hits = []
     for root in roots:
         for f in root.rglob("*.py"):
-            for i, line in enumerate(f.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
+            for i, line in enumerate(
+                f.read_text(encoding="utf-8", errors="replace").splitlines(), 1
+            ):
                 if pattern.search(line):
                     hits.append(f"{f}:{i}:{line.strip()}")
     # Assert

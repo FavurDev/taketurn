@@ -1,9 +1,18 @@
 """Throwaway helper: probe container venv + uv pythons (not a product utility)."""
+
 import subprocess
 
 PROBES = [
-    ["docker", "exec", "-w", "/workspace/demos/2048game/taketurn-demo",
-     "tt-x11", "poetry", "env", "info"],
+    [
+        "docker",
+        "exec",
+        "-w",
+        "/workspace/demos/2048game/taketurn-demo",
+        "tt-x11",
+        "poetry",
+        "env",
+        "info",
+    ],
     ["docker", "exec", "tt-x11", "which", "uv"],
     ["docker", "exec", "tt-x11", "uv", "python", "list", "--only-installed"],
     ["docker", "exec", "tt-x11", "ls", "/workspace/demos/2048game/taketurn-demo/.venv/bin"],

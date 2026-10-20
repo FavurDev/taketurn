@@ -53,8 +53,9 @@ class _Instrument:
             raise TimeoutError("no registration")
         return type("H", (), {"protocol_version": 1})()
 
-    def call(self, session_id: str, name: str, arguments: dict | None = None,
-             timeout_ms: int = 0) -> _Result:
+    def call(
+        self, session_id: str, name: str, arguments: dict | None = None, timeout_ms: int = 0
+    ) -> _Result:
         if name == "spike.whoami":
             return _Result({"is_main_thread": True})
         if name == "spike.stall":
@@ -71,7 +72,11 @@ class _Sessions:
     def create(self, target: object) -> str:
         key = target.target_key() if callable(getattr(target, "target_key", None)) else None
         assert isinstance(key, str) and key.strip(), "target_key() must return non-empty str"
-        caps = target.required_capabilities() if callable(getattr(target, "required_capabilities", None)) else None
+        caps = (
+            target.required_capabilities()
+            if callable(getattr(target, "required_capabilities", None))
+            else None
+        )
         assert caps is not None, "required_capabilities() must be callable"
         return "sess-1"
 
@@ -173,7 +178,9 @@ def test_transcript_token_is_redacted_and_raw_token_never_appears(tmp_path: Path
     assert _StubGameProcess.instances[-1].extra_env.get("TAKETURN_TTIC_TOKEN") == SENTINEL
 
 
-def test_stall_success_instead_of_timeout_exits_nonzero_but_still_writes_transcript(tmp_path: Path) -> None:
+def test_stall_success_instead_of_timeout_exits_nonzero_but_still_writes_transcript(
+    tmp_path: Path,
+) -> None:
     # Arrange
     stub = _StubTurn(stall_success=True)
     # Act
@@ -228,7 +235,9 @@ def test_still_export_none_image_writes_placeholder_without_raising(tmp_path: Pa
     assert still.exists() and still.stat().st_size == size
 
 
-def test_run_spike_with_none_screenshots_still_writes_transcript_with_still_outcome(tmp_path: Path) -> None:
+def test_run_spike_with_none_screenshots_still_writes_transcript_with_still_outcome(
+    tmp_path: Path,
+) -> None:
     # Arrange
     stub = _StubTurn()
     # Act
@@ -265,7 +274,9 @@ def test_probe_module_imports_only_public_taketurn_plus_stdlib_plus_common() -> 
     src = Path(probe.__file__).read_text(encoding="utf-8")
     # Act
     tree = ast.parse(src)
-    imports = [ast.unparse(n) for n in ast.walk(tree) if isinstance(n, (ast.Import, ast.ImportFrom))]
+    imports = [
+        ast.unparse(n) for n in ast.walk(tree) if isinstance(n, (ast.Import, ast.ImportFrom))
+    ]
     # Assert
     assert "SPIKE" in src
     assert not any("taketurn._" in i or "taketurn.instrument" in i for i in imports)
@@ -353,7 +364,10 @@ def test_post_detach_presses_run_between_screenshots_through_facade(tmp_path: Pa
     last_press = events.index(presses[-1])
     assert before < first_press <= last_press < after
 
-def test_resolve_bridge_interpreter_prefers_platform_candidate(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+
+def test_resolve_bridge_interpreter_prefers_platform_candidate(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     # Arrange
     import sys as _sys
 
@@ -513,14 +527,18 @@ def test_resolve_hold_seconds_parses_positive_and_rejects_negative() -> None:
     assert probe._resolve_hold_seconds({"S4_HOLD_SECONDS": "abc"}) == 0.0
 
 
-def test_run_spike_uses_direct_still_when_candidates_empty(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_run_spike_uses_direct_still_when_candidates_empty(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     # Arrange
     from PIL import Image as _PILImage
 
     stub = _StubTurn()
     direct = _PILImage.new("RGB", (4, 4))
     seen: dict = {}
-    monkeypatch.setattr(probe, "_drive_post_detach_presses", lambda turn, sid: ("run-9", [], direct))
+    monkeypatch.setattr(
+        probe, "_drive_post_detach_presses", lambda turn, sid: ("run-9", [], direct)
+    )
 
     def fake_exporter(**kw: object) -> int:
         seen["image"] = kw.get("image")

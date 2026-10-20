@@ -5,6 +5,7 @@ dimension reads, manifest-row audits, the zero-change waiver path,
 and the no-mock escalation path. Runs under SDL dummy drivers with
 fixed seeds; never opens a real window.
 """
+
 import os
 
 os.environ["SDL_VIDEODRIVER"] = "dummy"
@@ -60,7 +61,18 @@ def parse_manifest_rows(text, repair):
             "size": parts[3],
             "obs": parts[4] if len(parts) > 4 else "",
             "seed": "seed" in low or "rng" in low or "seeded" in low,
-            "keys": any(k in low for k in ("key", "move", "click", "launch-only", "apply_move", "render_frame", "reset_run")),
+            "keys": any(
+                k in low
+                for k in (
+                    "key",
+                    "move",
+                    "click",
+                    "launch-only",
+                    "apply_move",
+                    "render_frame",
+                    "reset_run",
+                )
+            ),
             "unchanged": stem not in repair,
         }
     return rows

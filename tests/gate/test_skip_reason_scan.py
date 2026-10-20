@@ -256,7 +256,9 @@ SPRINT_9_MODULES = [
     REPO_ROOT / "tests" / "unit" / "test_spike_c_evidence.py",
 ]
 
-BAD_REASON_FIXTURE_SOURCE = 'import pytest\n\n\ndef test_planted() -> None:\n    pytest.skip("rust missing")\n'
+BAD_REASON_FIXTURE_SOURCE = (
+    'import pytest\n\n\ndef test_planted() -> None:\n    pytest.skip("rust missing")\n'
+)
 
 
 def test_reclassified_files_list_covers_sprint_9_modules() -> None:

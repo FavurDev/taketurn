@@ -45,7 +45,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     Returns:
         Parsed arguments with platform, assert_mode, launch_timeout, evidence_name.
     """
-    parser = argparse.ArgumentParser(prog="s5_recording_probe", description="Spike 5 recording probe")
+    parser = argparse.ArgumentParser(
+        prog="s5_recording_probe", description="Spike 5 recording probe"
+    )
     parser.add_argument("--platform", choices=PLATFORM_CHOICES, default=DEFAULT_PLATFORM)
     parser.add_argument("--assert", dest="assert_mode", action="store_true", default=False)
     parser.add_argument("--launch-timeout", type=int, default=LAUNCH_TIMEOUT_S)
@@ -102,6 +104,7 @@ def build_interpreter_popen(interpreter: Path) -> Callable[..., Any]:
         A Popen-compatible callable forwarding to subprocess.Popen
         with the interpreter substituted.
     """
+
     def interpreter_popen(argv: Any, *args: Any, **kwargs: Any) -> Any:
         new_argv = argv
         try:
@@ -156,7 +159,10 @@ def build_video_policy() -> Any:
         video 'if_available', and capped max_frames.
     """
     return taketurn.RecordingPolicy(
-        frames=True, frame_interval_ms=KEY_INTERVAL_MS, video="if_available", max_frames=_max_frames()
+        frames=True,
+        frame_interval_ms=KEY_INTERVAL_MS,
+        video="if_available",
+        max_frames=_max_frames(),
     )
 
 
@@ -192,7 +198,11 @@ def detect_video_unavailable(result: object | None, exc: BaseException | None) -
         True when the result status or exception signals video-unavailable.
     """
     if exc is not None:
-        if isinstance(exc, SpikeError) and "video" in str(exc).lower() and "unavailable" in str(exc).lower():  # noqa: SIM103
+        if (
+            isinstance(exc, SpikeError)
+            and "video" in str(exc).lower()
+            and "unavailable" in str(exc).lower()
+        ):  # noqa: SIM103
             return True
         return False
     if result is not None:
@@ -223,7 +233,11 @@ def decide_assert(record: dict) -> bool:
     if int(record.get("key_count", 0)) == 0:  # noqa: SIM103
         return True
     return False
-def _do_interaction(turn: Any, session_id: str, policy: Any, keys: list[str], sleep_fn: Callable[[float], None]) -> Any:
+
+
+def _do_interaction(
+    turn: Any, session_id: str, policy: Any, keys: list[str], sleep_fn: Callable[[float], None]
+) -> Any:
     """Drive one interaction attempt: keys at cadence, screenshot, run, execute."""
     builder = turn.interact(session_id, recording=policy)
     win = getattr(builder, "window", None)
@@ -398,7 +412,10 @@ def run_spike(
             if isinstance(ev_name2, str) and ev_name2.strip():
                 evidence_writer(ev_name2.strip(), record)
             else:
-                evidence_writer(f"{EVIDENCE_DIR}/{evidence_filename(getattr(args, 'platform', 'windows'))}", record)
+                evidence_writer(
+                    f"{EVIDENCE_DIR}/{evidence_filename(getattr(args, 'platform', 'windows'))}",
+                    record,
+                )
         except _GUARD_ERRORS:
             pass
         return 1
@@ -406,7 +423,9 @@ def run_spike(
         record["status"] = "error"
         record["error"] = str(exc)
         try:
-            evidence_writer(f"{EVIDENCE_DIR}/{evidence_filename(getattr(args, 'platform', 'windows'))}", record)
+            evidence_writer(
+                f"{EVIDENCE_DIR}/{evidence_filename(getattr(args, 'platform', 'windows'))}", record
+            )
         except _GUARD_ERRORS:
             pass
         return 1

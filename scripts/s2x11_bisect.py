@@ -1,4 +1,5 @@
 """Throwaway R1 bisect driver: phase-by-phase prints to isolate the hang."""
+
 import sys
 
 from taketurn import TakeTurn

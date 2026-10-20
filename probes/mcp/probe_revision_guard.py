@@ -266,7 +266,7 @@ async def inspect_older_revision(fixture_script_path: str) -> DowngradeObservati
                                         status="DETECTED",
                                         reason="era_lock_-32022",
                                         evidence=(
-                                            "initialize rejected with era-lock " "error code -32022"
+                                            "initialize rejected with era-lock error code -32022"
                                         ),
                                     )
                                 raise

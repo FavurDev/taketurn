@@ -70,7 +70,7 @@ def test_still_path_is_used_by_run_spike() -> None:
     # Act
     body = source.split("def run_spike", 1)[1]
     idx = body.find("export_still(")
-    call_site = body[idx:idx + 600]
+    call_site = body[idx : idx + 600]
     # Assert
     assert "still_path(platform)" in call_site
     assert "s2-windows.png" not in call_site

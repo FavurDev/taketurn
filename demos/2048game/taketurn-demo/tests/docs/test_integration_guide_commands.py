@@ -1,4 +1,5 @@
 """Guide-command verification for docs/integration-guide.md (TDD red phase)."""
+
 import importlib
 import re
 import shlex
@@ -19,16 +20,18 @@ SPIKE_MODULES = {
 # src.game.main takes no argv, so the only valid argument list is empty.
 GAME_LAUNCH_MODULES = frozenset({"src.game.main"})
 # Env names the enablement section may reference (I-6, settings.py).
-KNOWN_ENV_VARS = frozenset({
-    "TAKETURN_ENABLED",
-    "TAKETURN_TTIC_URL",
-    "TAKETURN_TTIC_TOKEN",
-    "TAKETURN_TTIC_SESSION",
-    "FAVUR2048_MCP",
-    "FAVUR2048_MCP_HOST",
-    "FAVUR2048_MCP_PORT",
-    "TAKETURN_ALLOW_NON_LOOPBACK",
-})
+KNOWN_ENV_VARS = frozenset(
+    {
+        "TAKETURN_ENABLED",
+        "TAKETURN_TTIC_URL",
+        "TAKETURN_TTIC_TOKEN",
+        "TAKETURN_TTIC_SESSION",
+        "FAVUR2048_MCP",
+        "FAVUR2048_MCP_HOST",
+        "FAVUR2048_MCP_PORT",
+        "TAKETURN_ALLOW_NON_LOOPBACK",
+    }
+)
 
 
 def _guide_path() -> Path:
@@ -133,6 +136,7 @@ def test_bad_flag_control_rejected():
 def test_s3_parser_option_strings_and_defaults_unchanged():
     # Arrange
     import spikes.s3_mcp_probe as s3
+
     parser = s3.build_parser()
     # Act
     option_strings = {o for a in parser._actions for o in a.option_strings}
@@ -145,13 +149,21 @@ def test_s3_parser_option_strings_and_defaults_unchanged():
 def test_s6_parser_option_strings_and_defaults_unchanged():
     # Arrange
     import spikes.s6_per_move_capture as s6
+
     parser = s6.build_parser()
     # Act
     option_strings = {o for a in parser._actions for o in a.option_strings}
     defaults = {a.dest: a.default for a in parser._actions}
     # Assert
-    assert option_strings == {"-h", "--help", "--moves", "--out-dir", "--assert", "--webp",
-                              "--window-observe-observation-id"}
+    assert option_strings == {
+        "-h",
+        "--help",
+        "--moves",
+        "--out-dir",
+        "--assert",
+        "--webp",
+        "--window-observe-observation-id",
+    }
     assert defaults["moves"] == 1000
     assert defaults["out_dir"] == "spikes/out"
     assert defaults["check"] is False

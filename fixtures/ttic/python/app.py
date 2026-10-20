@@ -68,17 +68,17 @@ def _get_advertised_tools(profile: str) -> list[dict[str, object]]:
     if profile == "none":
         return [tool_echo, tool_add]
     tool_readiness: dict[str, object] = {
-        "name": "take" "turn.readiness",
+        "name": "taketurn.readiness",
         "description": "Check if the fixture application has finished initialization",
         "inputSchema": {"type": "object"},
     }
     tool_state: dict[str, object] = {
-        "name": "take" "turn.state",
+        "name": "taketurn.state",
         "description": "Return current deterministic JSON-serializable application state snapshot",
         "inputSchema": {"type": "object"},
     }
     tool_reset: dict[str, object] = {
-        "name": "take" "turn.reset",
+        "name": "taketurn.reset",
         "description": "Reset application state to initial state with optional integer seed",
         "inputSchema": {
             "type": "object",
@@ -252,7 +252,7 @@ async def _run() -> int:
                                         "isError": False,
                                     },
                                 )
-                        elif name == "take" "turn.readiness":
+                        elif name == "taketurn.readiness":
                             await _send_result(
                                 ws,
                                 req_id,
@@ -262,7 +262,7 @@ async def _run() -> int:
                                     "isError": False,
                                 },
                             )
-                        elif name == "take" "turn.state":
+                        elif name == "taketurn.state":
                             snapshot = {
                                 "counter": state_container["counter"],
                                 "last_seed": state_container["last_seed"],
@@ -277,7 +277,7 @@ async def _run() -> int:
                                     "isError": False,
                                 },
                             )
-                        elif name == "take" "turn.reset":
+                        elif name == "taketurn.reset":
                             (seed, err) = _validate_reset_args(args)
                             if err is not None:
                                 await _send_error(ws, req_id, -32602, err)

@@ -10,8 +10,10 @@ import pytest
 def test_corrupt_high_score_does_not_silently_load_zero(tmp_path: Path) -> None:
     # Arrange
     import sys
+
     sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "src"))
     from game.score import load_high_score
+
     cases = {
         "zero_byte": b"",
         "whitespace": b"   \n",

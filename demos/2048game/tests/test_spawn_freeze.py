@@ -1,4 +1,5 @@
 """Freeze spawn determinism. Headless, seeded RNG only, no pygame."""
+
 import random
 
 import pytest

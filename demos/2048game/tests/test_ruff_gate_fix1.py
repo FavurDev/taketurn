@@ -45,7 +45,9 @@ def test_core_modules_import():
 def test_forbidden_files_unchanged_shape():
     # Arrange: Fix 1 must not touch CI workflow shape or add deps.
     # Act: read workflow lint step.
-    text = (GAME_ROOT.parent.parent / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+    text = (GAME_ROOT.parent.parent / ".github" / "workflows" / "ci.yml").read_text(
+        encoding="utf-8"
+    )
     # Assert: lint step still runs bare whole-tree check.
     assert "ruff check ." in text
 
@@ -81,4 +83,6 @@ def test_ruff_e402_seeded_violation_is_caught(tmp_path):
     )
     # Assert: non-zero exit with E402 reported.
     assert result.returncode != 0, f"seeded violation not caught:\n{result.stdout}\n{result.stderr}"
-    assert "E402" in (result.stdout + result.stderr), f"E402 missing:\n{result.stdout}\n{result.stderr}"
+    assert "E402" in (
+        result.stdout + result.stderr
+    ), f"E402 missing:\n{result.stdout}\n{result.stderr}"

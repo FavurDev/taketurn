@@ -36,6 +36,16 @@ FAILED_RE = re.compile(r"^FAILED\s+(\S+)\s*-\s*(.*)$")
 
 
 def run(cmd: list[str], cwd: Path, timeout: int) -> tuple:
+    """Run a subprocess command with a timeout.
+
+    Args:
+        cmd: Command and arguments to execute.
+        cwd: Working directory for the subprocess.
+        timeout: Seconds before the run is killed and reported as timed out.
+
+    Returns:
+        Tuple of (returncode, stdout, stderr, duration_s, timed_out).
+    """
     print(f"[shard] $ {' '.join(str(c) for c in cmd)} (cwd={cwd})", flush=True)
     t0 = time.monotonic()
     try:
@@ -51,6 +61,11 @@ def run(cmd: list[str], cwd: Path, timeout: int) -> tuple:
 
 
 def get_copy_root() -> Path:
+    """Return the staged clean-copy root directory.
+
+    Returns:
+        Path recorded in the state file when valid, else the default root.
+    """
     if STATE_FILE.is_file():
         p = Path(STATE_FILE.read_text(encoding="utf-8").strip())
         if p.is_dir():
@@ -59,6 +74,14 @@ def get_copy_root() -> Path:
 
 
 def do_setup(copy_root: Path) -> int:
+    """Stage tracked files into a clean copy and run poetry install.
+
+    Args:
+        copy_root: Destination directory for the clean copy.
+
+    Returns:
+        Exit code of the poetry install step, or 1 when staging fails.
+    """
     SHARD_DIR.mkdir(parents=True, exist_ok=True)
     if copy_root.exists():
         shutil.rmtree(copy_root)
@@ -88,6 +111,11 @@ def do_setup(copy_root: Path) -> int:
 
 
 def list_shards() -> list:
+    """List available pytest shard paths.
+
+    Returns:
+        Sorted shard paths for test directories and top-level test files.
+    """
     tests = REPO_ROOT / "tests"
     shards = sorted(
         p.relative_to(REPO_ROOT).as_posix()
@@ -99,11 +127,34 @@ def list_shards() -> list:
 
 
 def slug(s: str) -> str:
+    """Convert a shard path to a filename-safe slug.
+
+    Args:
+        s: Shard path to sanitize.
+
+    Returns:
+        Sanitized slug with non-alphanumerics replaced by dashes.
+    """
     return re.sub(r"[^A-Za-z0-9]+", "-", s).strip("-")
 
 
-def parse_output(shard: str, rc: int, stdout: str, stderr: str,
-                 duration_s: float, timed_out: bool) -> dict:
+def parse_output(
+    shard: str, rc: int, stdout: str, stderr: str, duration_s: float, timed_out: bool
+) -> dict:
+    """Parse pytest output into the shard JSON schema.
+
+    Args:
+        shard: Shard path that was executed.
+        rc: Pytest process exit code.
+        stdout: Captured standard output.
+        stderr: Captured standard error.
+        duration_s: Wall-clock duration in seconds.
+        timed_out: Whether the shard hit the timeout.
+
+    Returns:
+        Dict with shard, exit_code, passed, failed, skipped,
+        failed_nodeids, failure_lines, duration_s, and timed_out.
+    """
     text = stdout + "\n" + stderr
     passed = failed = skipped = 0
     last = ""
@@ -142,6 +193,14 @@ def parse_output(shard: str, rc: int, stdout: str, stderr: str,
 
 
 def do_shard(shard: str) -> int:
+    """Run one pytest shard in the clean copy and write its JSON result.
+
+    Args:
+        shard: Shard path to run with pytest.
+
+    Returns:
+        0 on completion (result in JSON), 2 when the clean copy is missing.
+    """
     copy_root = get_copy_root()
     if not copy_root.is_dir():
         print(f"[shard] clean copy missing at {copy_root}; run --setup first", flush=True)
@@ -167,6 +226,14 @@ def do_shard(shard: str) -> int:
 
 
 def main(argv: list | None = None) -> int:
+    """Parse CLI flags and dispatch setup, listing, or shard runs.
+
+    Args:
+        argv: Argument list, or None to use sys.argv.
+
+    Returns:
+        Process exit code for the requested action.
+    """
     ap = argparse.ArgumentParser(description="Throwaway clean-copy shard runner.")
     ap.add_argument("--setup", action="store_true")
     ap.add_argument("--list-shards", action="store_true")

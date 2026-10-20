@@ -1,4 +1,5 @@
 """Throwaway: stage an installed pure-python package under tmp/seed/ for container fetch."""
+
 import importlib.util
 import shutil
 import sys

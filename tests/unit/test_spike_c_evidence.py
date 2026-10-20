@@ -229,7 +229,10 @@ def test_spike_c_zero_src_diff_invariant() -> None:
         "src/taketurn/connections.py",
     ]
     # Act
-    if shutil.which("git") is None or not Path(__file__).resolve().parents[2].joinpath(".git").is_dir():
+    if (
+        shutil.which("git") is None
+        or not Path(__file__).resolve().parents[2].joinpath(".git").is_dir()
+    ):
         pytest.skip(
             "ENVIRONMENT_LIMITED:toolchain - git repository metadata not available; boundary check requires a git checkout"
         )

@@ -24,8 +24,7 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--chain",
         default=None,
-        help="Comma-separated needs-chain stages "
-        "(e.g. build,integrity-check,tag,dry-run-publish).",
+        help="Comma-separated needs-chain stages (e.g. build,integrity-check,tag,dry-run-publish).",
     )
     parser.add_argument(
         "--repo-root",
@@ -35,7 +34,7 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--require-artifacts",
         action="store_true",
-        help="Fail when dist/ artifacts are absent instead of " "reporting ENVIRONMENT_LIMITED.",
+        help="Fail when dist/ artifacts are absent instead of reporting ENVIRONMENT_LIMITED.",
     )
     return parser.parse_args(argv)
 

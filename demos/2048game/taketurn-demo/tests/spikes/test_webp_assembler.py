@@ -14,7 +14,9 @@ from spikes.webp_assembler import AssemblyReport, WebpAssembler
 
 
 def _make_frame(seed: int, width: int = 700, height: int = 800) -> Image.Image:
-    img = Image.new("RGB", (width, height), ((seed * 37) % 256, (seed * 91) % 256, (seed * 53) % 256))
+    img = Image.new(
+        "RGB", (width, height), ((seed * 37) % 256, (seed * 91) % 256, (seed * 53) % 256)
+    )
     img.putpixel((seed % width, seed % height), (255, 0, 0))
     return img
 
@@ -103,7 +105,9 @@ def test_single_frame_round_trip(tmp_path: Path) -> None:
 
 def test_assembly_report_is_frozen() -> None:
     # Arrange
-    report = AssemblyReport(path="x", frame_count=1, quality_used=90, bytes=10, within_cap=True, attempts=((90, 10),))
+    report = AssemblyReport(
+        path="x", frame_count=1, quality_used=90, bytes=10, within_cap=True, attempts=((90, 10),)
+    )
     # Act / Assert
     with pytest.raises(dataclasses.FrozenInstanceError):
         report.quality_used = 80  # type: ignore[misc]
@@ -237,7 +241,9 @@ def test_validation_failure_preserves_existing_out(tmp_path: Path) -> None:
     assert out.read_bytes() == b"sentinel"
 
 
-def test_encode_failure_leaves_no_partial_output(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_encode_failure_leaves_no_partial_output(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     # Arrange
     frames = _make_frames(2)
     out = tmp_path / "fail.webp"

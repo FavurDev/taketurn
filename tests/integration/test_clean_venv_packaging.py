@@ -223,8 +223,12 @@ def test_clean_venv_uses_isolated_build() -> None:
     # Act
     helper_src = _inspect.getsource(_mod._create_clean_venv)
     # Assert: helper must build isolated wheel under tmp_path, not read repo dist/
-    assert "build_isolated_wheel" in helper_src, "clean-venv helper must use isolated tmp_path builds"
+    assert (
+        "build_isolated_wheel" in helper_src
+    ), "clean-venv helper must use isolated tmp_path builds"
     assert "wait_for_venv_python" in helper_src, "clean-venv helper must use deadline polling"
-    assert 'dist/"' not in helper_src and "'dist'" not in helper_src and "/dist" not in helper_src.replace(
-        "build_isolated_wheel", ""
+    assert (
+        'dist/"' not in helper_src
+        and "'dist'" not in helper_src
+        and "/dist" not in helper_src.replace("build_isolated_wheel", "")
     ), "helper must not reference repo dist/"

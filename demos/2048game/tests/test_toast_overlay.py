@@ -154,6 +154,7 @@ def test_unlock_to_toast_integration(renderer_pair, tmp_path):
     assert visible
     assert app.toast_names == names
 
+
 def _all_cell_rects():
     rects = []
     for r in range(palette.GRID_ROWS):
@@ -283,7 +284,11 @@ def test_no_wallclock_reads_in_fx_suites():
     ]
     # Act
     hits = []
-    for name in ("tests/test_feedback_fx.py", "tests/test_hud_band.py", "tests/test_toast_overlay.py"):
+    for name in (
+        "tests/test_feedback_fx.py",
+        "tests/test_hud_band.py",
+        "tests/test_toast_overlay.py",
+    ):
         text = (GAME_ROOT / name).read_text(encoding="utf-8")
         for token in banned:
             if token in text:

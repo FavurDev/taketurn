@@ -182,10 +182,16 @@ def test_no_global_random_or_pygame_in_suite():
     lines = text.splitlines()
     scan_lines = [ln for ln in lines if "has_system" not in ln and "has_pygame" not in ln]
     scan_text = "\n".join(scan_lines)
-    has_system = "SystemRandom" in scan_text.replace("def test_no_global_random_or_py", "def test_no_global_random_or_XX")
+    has_system = "SystemRandom" in scan_text.replace(
+        "def test_no_global_random_or_py", "def test_no_global_random_or_XX"
+    )
     ig = "import " + "pygame"
     fg = "from " + "pygame"
-    has_pygame = any((ig in ln or fg in ln) for ln in scan_lines if "has_pygame" not in ln and " in ln)" not in ln)
+    has_pygame = any(
+        (ig in ln or fg in ln)
+        for ln in scan_lines
+        if "has_pygame" not in ln and " in ln)" not in ln
+    )
     lines = text.splitlines()
     bad = [ln for ln in lines if ln.startswith(("random.", "random.seed"))]
     # Assert

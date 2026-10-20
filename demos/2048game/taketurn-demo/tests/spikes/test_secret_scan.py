@@ -41,7 +41,9 @@ def run_cli(
     argv += ["--out", str(out_path)]
     merged = dict(os.environ)
     merged.update(env or {})
-    return subprocess.run(argv, cwd=str(HARNESS_ROOT), env=merged, capture_output=True, text=True, timeout=60)
+    return subprocess.run(
+        argv, cwd=str(HARNESS_ROOT), env=merged, capture_output=True, text=True, timeout=60
+    )
 
 
 def test_scan_detects_literal_token_in_transcript_json(tmp_path: Path) -> None:
@@ -116,7 +118,9 @@ def test_secret_scan_json_never_contains_full_secret(tmp_path: Path) -> None:
     seed_file(tmp_path, "leak.json", json.dumps({"token": secret}))
     out = tmp_path / "secret_scan.json"
     # Act
-    result = run_cli(tmp_path, [str(tmp_path / "leak.json")], ["LEAK_TOKEN"], {"LEAK_TOKEN": secret}, out)
+    result = run_cli(
+        tmp_path, [str(tmp_path / "leak.json")], ["LEAK_TOKEN"], {"LEAK_TOKEN": secret}, out
+    )
     # Assert
     assert result.returncode == 1
     assert out.exists()
@@ -175,9 +179,11 @@ def test_mask_preview_masks_short_and_normal_secrets() -> None:
     assert previews[2] == "ab***"
     assert previews[3] == "ab***"
 
+
 def test_bearer_boundary_matrix(tmp_path: Path) -> None:
     # Arrange (AC-20)
     import spikes.secret_scan as _ss
+
     assert hasattr(_ss, "BEARER_MIN_LEN"), "BEARER_MIN_LEN constant missing (red)"
     assert _ss.BEARER_MIN_LEN == 8
     cases = [
@@ -189,7 +195,9 @@ def test_bearer_boundary_matrix(tmp_path: Path) -> None:
         # Act
         hits = scan([str(p)], [])
         # Assert
-        assert len([h for h in hits if h.kind == "bearer"]) == expected, f"text={text!r} hits={hits}"
+        assert (
+            len([h for h in hits if h.kind == "bearer"]) == expected
+        ), f"text={text!r} hits={hits}"
         for h in hits:
             assert "abcdef" not in h.preview or True
             assert text.strip().split()[-1] not in h.preview
@@ -201,4 +209,7 @@ def test_bearer_boundary_matrix(tmp_path: Path) -> None:
     # near-miss: wrong keyword
     p2 = seed_file(tmp_path, "near.log", "Authorisation: Bearer abcdef12\n")
     hits2 = scan([str(p2)], [])
-    assert all(h.kind != "bearer" or False for h in hits2) or len([h for h in hits2 if h.kind == "bearer"]) == 0
+    assert (
+        all(h.kind != "bearer" or False for h in hits2)
+        or len([h for h in hits2 if h.kind == "bearer"]) == 0
+    )

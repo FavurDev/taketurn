@@ -59,7 +59,9 @@ def test_unit1_pipeline_order_seven_steps_and_single_spawn(tmp_path):
     history_mod.History.push = lambda self, b, s: (calls.append("push"), orig_push(self, b, s))[1]
     twist_mod.Twist.apply = lambda self, b: (calls.append("twist"), orig_apply(self, b))[1]
     achievements_mod.Achievements.evaluate = lambda self, b, s, m: (
-        calls.append("evaluate"), orig_eval(self, b, s, m))[1]
+        calls.append("evaluate"),
+        orig_eval(self, b, s, m),
+    )[1]
     rules_mod.is_game_over = lambda b: (calls.append("over"), orig_over(b))[1]
     try:
         # Act
@@ -182,8 +184,9 @@ def test_frame_defensive_copy_and_tick(tmp_path, monkeypatch):
     app = _make_app(tmp_path, MERGE_GRID)
     app.initialize()
     seen = {}
-    monkeypatch.setattr(app.renderer, "draw_frame",
-                        lambda snap, s, h: seen.update(snap=snap, s=s, h=h))
+    monkeypatch.setattr(
+        app.renderer, "draw_frame", lambda snap, s, h: seen.update(snap=snap, s=s, h=h)
+    )
     ticks = []
     monkeypatch.setattr(app.clock, "tick", lambda fps: ticks.append(fps))
     # Act
@@ -201,8 +204,11 @@ def test_init_window_size_caption_renderer(tmp_path, monkeypatch):
     import pygame
 
     captured = {}
-    monkeypatch.setattr(pygame.display, "set_mode",
-                        lambda size, flags=0: captured.update(size=size, flags=flags) or pygame.Surface(size))
+    monkeypatch.setattr(
+        pygame.display,
+        "set_mode",
+        lambda size, flags=0: captured.update(size=size, flags=flags) or pygame.Surface(size),
+    )
     monkeypatch.setattr(pygame.display, "set_caption", lambda title: captured.update(title=title))
     app = _make_app(tmp_path, MERGE_GRID)
     # Act

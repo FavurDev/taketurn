@@ -21,7 +21,9 @@ from unittest import mock
 import anyio
 import pytest
 
-mcp = pytest.importorskip("mcp", reason="OPTIONAL_EXTRA:mcp - official mcp SDK required for probe operations")
+mcp = pytest.importorskip(
+    "mcp", reason="OPTIONAL_EXTRA:mcp - official mcp SDK required for probe operations"
+)
 from mcp import types  # noqa: E402  # guarded by pytest.importorskip above
 
 ROOT = Path(__file__).resolve().parent.parent

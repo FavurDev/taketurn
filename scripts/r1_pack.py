@@ -1,4 +1,5 @@
 """Throwaway X11 sync packer for R1 (not a product utility)."""
+
 import tarfile
 from pathlib import Path
 

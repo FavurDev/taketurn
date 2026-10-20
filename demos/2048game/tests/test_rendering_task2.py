@@ -89,7 +89,9 @@ def test_200_frame_isolation_core_untouched(seeded_board, monkeypatch):
     snapshot = _snapshot(seeded_board)
     before = [list(row) for row in snapshot]
     calls = {"slide": 0, "spawn": 0}
-    monkeypatch.setattr(Board, "slide", lambda self, d: (_ for _ in ()).throw(AssertionError("slide called")))
+    monkeypatch.setattr(
+        Board, "slide", lambda self, d: (_ for _ in ()).throw(AssertionError("slide called"))
+    )
     monkeypatch.setattr(
         Board, "spawn_tile", lambda self: (_ for _ in ()).throw(AssertionError("spawn called"))
     )
@@ -109,10 +111,14 @@ def test_zero_asset_scan(seeded_board, monkeypatch):
 
     loads = []
     monkeypatch.setattr(
-        pygame.image, "load", lambda *a, **k: (loads.append("image"), (_ for _ in ()).throw(AssertionError()))[1]
+        pygame.image,
+        "load",
+        lambda *a, **k: (loads.append("image"), (_ for _ in ()).throw(AssertionError()))[1],
     )
     monkeypatch.setattr(
-        pygame.font, "Font", lambda *a, **k: (loads.append("font"), (_ for _ in ()).throw(AssertionError()))[1]
+        pygame.font,
+        "Font",
+        lambda *a, **k: (loads.append("font"), (_ for _ in ()).throw(AssertionError()))[1],
     )
     pygame.init()
     screen = pygame.display.set_mode(palette.WINDOW_SIZE)

@@ -181,7 +181,15 @@ def test_seven_step_order_with_tick(tmp_path):
         rules_mod.is_legal_move = orig_legal
         rules_mod.is_game_over = orig_over
     # Assert
-    assert calls == ["is_legal_move", "slide", "score.add", "history.push", "twist.apply", "evaluate", "is_game_over"]
+    assert calls == [
+        "is_legal_move",
+        "slide",
+        "score.add",
+        "history.push",
+        "twist.apply",
+        "evaluate",
+        "is_game_over",
+    ]
     assert app.clock.args == [60]
 
 

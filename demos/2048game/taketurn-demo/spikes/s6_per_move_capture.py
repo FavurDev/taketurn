@@ -345,7 +345,7 @@ class PerMoveCaptureRun:
         recording_policy: Any = None,
         frame_capturer: Callable[[str], bytes | None] | None = None,
         storage_root: str | Path | None = None,
-     ) -> None:
+    ) -> None:
         """Capture the injection seams with production defaults.
 
         Args:
@@ -799,7 +799,9 @@ def _persist_move_frame_bytes(out_dir: str | Path, label: str, png_bytes: bytes 
     # ".tmp-" prefix keeps it distinct from real frame files. Rationale:
     # atomic durability without breaking format-sniffing savers. Alternatives:
     # extensionless temp (rejected: breaks extension-sniffing savers).
-    fd, tmp_name = tempfile.mkstemp(dir=str(frame_path.parent), prefix=frame_path.name + ".tmp-", suffix=".png")
+    fd, tmp_name = tempfile.mkstemp(
+        dir=str(frame_path.parent), prefix=frame_path.name + ".tmp-", suffix=".png"
+    )
     try:
         with os.fdopen(fd, "wb") as handle:
             handle.write(bytes(png_bytes))
@@ -830,7 +832,9 @@ def _persist_move_frame(out_dir: str | Path, label: str, image: Any) -> str:
     frame_dir.mkdir(parents=True, exist_ok=True)
     frame_path = frame_dir / (label + ".png")
     # R5.3: save to a sibling temp (the encoder needs a path), fsync, replace.
-    fd, tmp_name = tempfile.mkstemp(dir=str(frame_path.parent), prefix=frame_path.name + ".tmp-", suffix=".png")
+    fd, tmp_name = tempfile.mkstemp(
+        dir=str(frame_path.parent), prefix=frame_path.name + ".tmp-", suffix=".png"
+    )
     os.close(fd)
     try:
         image.save(tmp_name)
@@ -959,7 +963,9 @@ def assert_distinct_frame_hashes(frames_dir: str | Path, min_distinct: int) -> A
     try:
         pngs = sorted(frames_path.glob("*.png"))
     except OSError as exc:
-        return AssertResult(False, 0, 0, int(min_distinct), [], f"unreadable frames dir {frames_path}: {exc}")
+        return AssertResult(
+            False, 0, 0, int(min_distinct), [], f"unreadable frames dir {frames_path}: {exc}"
+        )
     if not pngs:
         return AssertResult(False, 0, 0, int(min_distinct), [], "no per-move frames found")
     hash_to_labels: dict[str, list[str]] = {}
@@ -967,7 +973,9 @@ def assert_distinct_frame_hashes(frames_dir: str | Path, min_distinct: int) -> A
         try:
             digest = hashlib.sha256(png.read_bytes()).hexdigest()
         except OSError:
-            return AssertResult(False, len(pngs), 0, int(min_distinct), [], f"unreadable frame file {png}")
+            return AssertResult(
+                False, len(pngs), 0, int(min_distinct), [], f"unreadable frame file {png}"
+            )
         hash_to_labels.setdefault(digest, []).append(png.stem)
     distinct = len(hash_to_labels)
     dupes = [sorted(v) for v in hash_to_labels.values() if len(v) > 1]
@@ -976,8 +984,7 @@ def assert_distinct_frame_hashes(frames_dir: str | Path, min_distinct: int) -> A
         if distinct == 1:
             note = "genuine no-op run suspected (all frames identical): " + note
         report = (
-            f"distinct-frame-hash FAILED: {distinct} < {min_distinct} "
-            f"({len(pngs)} frames; {note})"
+            f"distinct-frame-hash FAILED: {distinct} < {min_distinct} ({len(pngs)} frames; {note})"
         )
         return AssertResult(False, len(pngs), distinct, int(min_distinct), dupes, report)
     report = f"distinct-frame-hash PASSED: {distinct} >= {min_distinct} ({len(pngs)} frames)"
@@ -1043,7 +1050,12 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--out-dir", default="spikes/out")
     parser.add_argument("--assert", dest="check", action="store_true")
     parser.add_argument("--webp", action="store_true")
-    parser.add_argument("--window-observe-observation-id", dest="window_observe_observation_id", type=str, default="")
+    parser.add_argument(
+        "--window-observe-observation-id",
+        dest="window_observe_observation_id",
+        type=str,
+        default="",
+    )
     return parser
 
 
@@ -1061,7 +1073,9 @@ def main(argv: list[str] | None = None, turn: Any = None) -> int:
     out_dir = Path(args.out_dir)
     total = int(args.moves)
 
-    def _assert_failed(summary: CaptureSummary, missing_state: dict[str, Any] | None = None) -> bool:
+    def _assert_failed(
+        summary: CaptureSummary, missing_state: dict[str, Any] | None = None
+    ) -> bool:
         label_ok = bool(getattr(summary.label_verdict, "valid", False))
         missing = int((missing_state or {}).get("frames_missing", 0))
         return summary.move_count < total or summary.frame_count == 0 or not label_ok or missing > 0

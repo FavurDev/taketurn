@@ -1,4 +1,5 @@
 """Window headless mock tests. No display, no pygame import."""
+
 from collections import deque
 from unittest import mock
 

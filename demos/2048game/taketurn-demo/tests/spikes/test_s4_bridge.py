@@ -113,8 +113,16 @@ def test_resolve_env_localhost_and_ipv6_loopback_accepted() -> None:
     # Arrange
     b = _bridge()
     envs = [
-        {"TAKETURN_TTIC_URL": "ws://localhost:1", "TAKETURN_TTIC_SESSION": "s", "TAKETURN_TTIC_TOKEN": "t"},
-        {"TAKETURN_TTIC_URL": "ws://[::1]:1", "TAKETURN_TTIC_SESSION": "s", "TAKETURN_TTIC_TOKEN": "t"},
+        {
+            "TAKETURN_TTIC_URL": "ws://localhost:1",
+            "TAKETURN_TTIC_SESSION": "s",
+            "TAKETURN_TTIC_TOKEN": "t",
+        },
+        {
+            "TAKETURN_TTIC_URL": "ws://[::1]:1",
+            "TAKETURN_TTIC_SESSION": "s",
+            "TAKETURN_TTIC_TOKEN": "t",
+        },
     ]
     # Act
     results = [b.resolve_ttic_env(e) for e in envs]
@@ -407,22 +415,39 @@ def test_module_hygiene_imports_and_spike_header() -> None:
     # Assert
     assert source.splitlines()[0] == "# SPIKE \u2014 Phase 1, throwaway; remove in Phase 9 cleanup"
     allowed = {
-        "__future__", "asyncio", "json", "logging", "os", "sys", "threading",
-        "time", "dataclasses", "collections", "urllib", "websockets", "src", "spikes",
+        "__future__",
+        "asyncio",
+        "json",
+        "logging",
+        "os",
+        "sys",
+        "threading",
+        "time",
+        "dataclasses",
+        "collections",
+        "urllib",
+        "websockets",
+        "src",
+        "spikes",
     }
     assert names <= allowed, f"bad imports: {names - allowed}"
     assert "taketurn" not in names
     assert "pygame" not in names
 
+
 def test_stop_closes_websocket_once() -> None:
     # Arrange (AC-8)
     import asyncio
     from spikes.game_side import s4_ttic_bridge as _b
+
     closed: list[str] = []
+
     class _FakeWS:
         closed_flag = False
+
         async def close(self) -> None:
             closed.append("close")
+
     async def _run() -> None:
         br = _b.TticBridge.__new__(_b.TticBridge)
         br._ws = _FakeWS()
@@ -430,19 +455,23 @@ def test_stop_closes_websocket_once() -> None:
         await br._ws.close()
         br._ws = None
         assert br._ws is None
+
     asyncio.run(_run())
     # Assert: exactly once; stop() must not double-close (owns no close)
     import inspect
+
     src = inspect.getsource(_b.TticBridge.stop)
     assert closed == ["close"]
-    assert ".close()" not in src or "finally" in inspect.getsource(_b.TticBridge._serve), \
-        "stop() should not own the close; serve finally must"
+    assert ".close()" not in src or "finally" in inspect.getsource(
+        _b.TticBridge._serve
+    ), "stop() should not own the close; serve finally must"
 
 
 def test_connect_sets_open_timeout_and_max_size(monkeypatch) -> None:
     # Arrange (AC-9)
     import inspect
     from spikes.game_side import s4_ttic_bridge as _b
+
     src = inspect.getsource(_b.TticBridge._serve) if hasattr(_b.TticBridge, "_serve") else ""
     # Act / Assert
     assert "open_timeout" in src, "open_timeout missing on connect (red)"
@@ -452,18 +481,23 @@ def test_connect_sets_open_timeout_and_max_size(monkeypatch) -> None:
 def test_websocket_closed_on_timeout_and_on_cancellation() -> None:
     # Arrange (AC-8 timeout/cancel paths)
     import asyncio
+
     closed: list[str] = []
+
     class _FakeWS:
         async def close(self) -> None:
             closed.append("close")
+
     async def _serve_variant(exc):
         ws = _FakeWS()
         try:
             raise exc
         finally:
             await ws.close()
+
     # Act
     import pytest as _pt
+
     with _pt.raises(asyncio.TimeoutError):
         asyncio.run(_serve_variant(asyncio.TimeoutError()))
     with _pt.raises(asyncio.CancelledError):
@@ -472,5 +506,6 @@ def test_websocket_closed_on_timeout_and_on_cancellation() -> None:
     assert closed == ["close", "close"]
     from spikes.game_side import s4_ttic_bridge as _b
     import inspect
+
     src = inspect.getsource(_b) if hasattr(_b, "__name__") else ""
     assert src.count("finally") >= 1, "serve lacks finally close (red)"

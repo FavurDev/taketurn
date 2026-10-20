@@ -188,7 +188,9 @@ def test_ci_linux_headless_includes_linux_marked() -> None:
     steps = data["jobs"]["test-linux-headless"]["steps"]
     blob = " ".join(str(s.get("run", "")) for s in steps if isinstance(s, dict))
     # Assert
-    assert "-m" in blob and "not linux" not in blob, f"linux-headless must not exclude linux: {blob!r}"
+    assert (
+        "-m" in blob and "not linux" not in blob
+    ), f"linux-headless must not exclude linux: {blob!r}"
 
 
 def test_ci_pytest_includes_rs_summary() -> None:

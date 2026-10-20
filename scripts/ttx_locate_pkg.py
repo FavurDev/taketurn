@@ -1,4 +1,5 @@
 """Throwaway: locate an installed package dir and list its .py files."""
+
 import importlib.util
 import sys
 

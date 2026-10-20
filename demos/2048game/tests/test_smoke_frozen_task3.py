@@ -55,8 +55,13 @@ def _install_core_mocks(monkeypatch):
     Returns:
         None.
     """
-    for mod in ("src.game.board", "src.game.achievements", "src.game.twist",
-                "src.game.score", "src.game.history"):
+    for mod in (
+        "src.game.board",
+        "src.game.achievements",
+        "src.game.twist",
+        "src.game.score",
+        "src.game.history",
+    ):
         monkeypatch.setitem(sys.modules, mod, mock.MagicMock())
 
 

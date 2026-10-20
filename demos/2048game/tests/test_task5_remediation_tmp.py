@@ -3,6 +3,7 @@
 Headless only; SDL dummy drivers; fixed seeds; no window opened.
 Each test asserts post-remediation state (not yet present) so all fail now.
 """
+
 import os
 
 os.environ["SDL_VIDEODRIVER"] = "dummy"
@@ -23,12 +24,13 @@ def test_exact_repair_list_is_two_named_files():
     assert result.get("provenance_recorded") is True, "Provenance must be recorded at capture time"
 
 
-
 def test_untouched_bytes_identical_with_hashes():
     # Arrange
     stems = ["first_light", "game_over", "after_moves"]
     # Act
-    result = audit_candidates(["first_light", "game_over"], visible_deltas=["merge_feedback", "achievement_toast"])
+    result = audit_candidates(
+        ["first_light", "game_over"], visible_deltas=["merge_feedback", "achievement_toast"]
+    )
     # Assert
     for stem in stems:
         assert stem not in result["repair_list"], f"{stem} must stay untouched"

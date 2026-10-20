@@ -5,7 +5,6 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-import pytest
 
 import spikes.s6_per_move_capture as s6
 
@@ -979,7 +978,9 @@ def test_rss_resampled_with_varying_values(tmp_path: Path) -> None:
     # Act
     summary = run.run()
     # Assert
-    rows = list(csv.DictReader((tmp_path / "s6_metrics.csv").read_text(encoding="utf-8").splitlines()))
+    rows = list(
+        csv.DictReader((tmp_path / "s6_metrics.csv").read_text(encoding="utf-8").splitlines())
+    )
     assert len(rows) == 10
     values = [int(r["game_rss"]) for r in rows]
     assert len(set(values)) > 1
@@ -1000,7 +1001,11 @@ def test_rss_sample_guards_dead_process(tmp_path: Path) -> None:
 
     stub = _stub_facade(moves=8)
     run = s6.PerMoveCaptureRun(
-        stub, moves=8, out_dir=tmp_path, proc_factory=_factory, game_pid=lambda: 4242,
+        stub,
+        moves=8,
+        out_dir=tmp_path,
+        proc_factory=_factory,
+        game_pid=lambda: 4242,
         rss_cadence=4,
     )
     # Act
@@ -1008,7 +1013,9 @@ def test_rss_sample_guards_dead_process(tmp_path: Path) -> None:
     # Assert
     import csv
 
-    rows = list(csv.DictReader((tmp_path / "s6_metrics.csv").read_text(encoding="utf-8").splitlines()))
+    rows = list(
+        csv.DictReader((tmp_path / "s6_metrics.csv").read_text(encoding="utf-8").splitlines())
+    )
     assert len(rows) == 2
     assert all(int(r["game_rss"]) == 0 for r in rows)
     assert summary.move_count == 8
@@ -1025,7 +1032,12 @@ def test_evidence_schema_has_new_fields(tmp_path: Path) -> None:
     # Assert
     assert code == 0
     rec = json.loads((tmp_path / "s6_windows.json").read_text(encoding="utf-8"))
-    for key in ("frames_missing", "missing_frame_indices", "rss_samples", "window_observe_observation_id"):
+    for key in (
+        "frames_missing",
+        "missing_frame_indices",
+        "rss_samples",
+        "window_observe_observation_id",
+    ):
         assert key in rec
 
 
@@ -1046,6 +1058,7 @@ def test_adapter_restart_uses_builder_key(tmp_path: Path) -> None:
     # Assert
     assert summary.restarts == 1
     assert "R" in stub.sent_keys
+
 
 def test_frame_capturer_persists_png_bytes(tmp_path: Path) -> None:
     # Arrange
@@ -1080,7 +1093,9 @@ def test_frame_capturer_none_falls_back_to_loader(tmp_path: Path) -> None:
 
     stub = _stub_facade(moves=4)
     loader = FakeImageLoader(default=Image.new("RGB", (8, 8)))
-    run = s6.PerMoveCaptureRun(stub, moves=4, out_dir=tmp_path, image_loader=loader, frame_capturer=None)
+    run = s6.PerMoveCaptureRun(
+        stub, moves=4, out_dir=tmp_path, image_loader=loader, frame_capturer=None
+    )
     # Act
     summary = run.run()
     # Assert
@@ -1101,7 +1116,10 @@ def test_frame_capturer_exception_is_honest_missing(tmp_path: Path, monkeypatch)
         raise RuntimeError("capture down")
 
     run = s6.PerMoveCaptureRun(
-        stub, moves=4, out_dir=tmp_path, image_loader=FakeImageLoader(error=OSError("gone")),
+        stub,
+        moves=4,
+        out_dir=tmp_path,
+        image_loader=FakeImageLoader(error=OSError("gone")),
         frame_capturer=_boom,
     )
     run.run()
@@ -1165,7 +1183,9 @@ def _make_animated_webp(path: Path, n_frames: int = 3):
 
     colors = [(255, 0, 0), (0, 255, 0), (0, 0, 255)][:n_frames]
     frames = [Image.new("RGB", (32, 32), c) for c in colors]
-    frames[0].save(str(path), format="WEBP", save_all=True, append_images=frames[1:], duration=100, loop=0)
+    frames[0].save(
+        str(path), format="WEBP", save_all=True, append_images=frames[1:], duration=100, loop=0
+    )
     return path
 
 
@@ -1174,7 +1194,14 @@ def test_observation_id_from_arg_persisted_to_json(tmp_path: Path) -> None:
     import json
 
     stub = _stub_facade(moves=2)
-    argv = ["--moves", "2", "--out-dir", str(tmp_path), "--window-observe-observation-id", "test_obs_id_123"]
+    argv = [
+        "--moves",
+        "2",
+        "--out-dir",
+        str(tmp_path),
+        "--window-observe-observation-id",
+        "test_obs_id_123",
+    ]
     # Act
     code = s6.main(argv, turn=stub)
     # Assert
@@ -1236,7 +1263,14 @@ def test_observation_id_persisted_in_live_launch_branch(tmp_path: Path, monkeypa
     monkeypatch.setattr(s6, "attach_by_title", lambda turn, title: "sess-1")
     _fake_mod = _t2.SimpleNamespace(TakeTurn=lambda storage_root: _stub_facade(moves=2))
     monkeypatch.setitem(_sys.modules, "taketurn", _fake_mod)
-    argv = ["--moves", "2", "--out-dir", str(tmp_path), "--window-observe-observation-id", "test_obs_id_456"]
+    argv = [
+        "--moves",
+        "2",
+        "--out-dir",
+        str(tmp_path),
+        "--window-observe-observation-id",
+        "test_obs_id_456",
+    ]
     # Act
     code = s6.main(argv, turn=None)
     # Assert
@@ -1259,8 +1293,14 @@ def test_webp_frame_count_matches_pil_n_frames(tmp_path: Path, monkeypatch) -> N
         def assemble(self, frames, out, **kw):
             from spikes.webp_assembler import AssemblyReport
 
-            return AssemblyReport(path=str(fixture), frame_count=1, quality_used=90,
-                                  bytes=100, within_cap=True, attempts=((90, 100),))
+            return AssemblyReport(
+                path=str(fixture),
+                frame_count=1,
+                quality_used=90,
+                bytes=100,
+                within_cap=True,
+                attempts=((90, 100),),
+            )
 
     monkeypatch.setattr(s6, "WebpAssembler", lambda: _Asm())
     monkeypatch.setattr(s6, "Image", Image)
@@ -1342,9 +1382,11 @@ def test_to_record_emits_webp_frame_count_key() -> None:
     assert d_set["webp_frame_count"] == 3
     assert isinstance(d_set["webp_frame_count"], int)
 
+
 def test_locked_settings_pin_resolves_committed_doc() -> None:
     # Arrange (AC-17)
     from pathlib import Path as _P
+
     root = _P(__file__).resolve().parents[2]
     # Act: corrected path must be docs/discovery.md
     doc = root / "docs" / "discovery.md"
@@ -1356,8 +1398,10 @@ def test_locked_settings_pin_resolves_committed_doc() -> None:
 def test_move_frame_write_is_atomic(tmp_path) -> None:
     # Arrange (AC-13)
     import spikes.s6_per_move_capture as _s6
+
     assert hasattr(_s6, "_persist_move_frame_bytes"), "_persist_move_frame_bytes missing"
     import inspect
+
     src = inspect.getsource(_s6._persist_move_frame_bytes)
     # Act / Assert: sibling temp + replace pattern present
     assert "replace" in src, "no atomic replace in _persist_move_frame_bytes (red)"

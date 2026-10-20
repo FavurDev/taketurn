@@ -159,7 +159,9 @@ def test_core_imports_and_twist_identity():
     grid[0][0] = 2
     board = Board(grid=grid, rng=rng)
     resolved, _, _ = board.slide("left")
-    assert len(resolved) == 4 and all(len(r) == 4 and all(isinstance(v, int) for v in r) for r in resolved)
+    assert len(resolved) == 4 and all(
+        len(r) == 4 and all(isinstance(v, int) for v in r) for r in resolved
+    )
     # Assert: Twist identity
     twist = Twist(rng=random.Random(12345))
     assert twist.describe() == "spawn preview"

@@ -19,6 +19,7 @@ def test_probe_module_skips_without_mcp() -> None:
 def test_taketurn_imports_without_mcp() -> None:
     # Arrange & Act
     import taketurn  # noqa: F401
+
     # Assert
     text = (_REPO_ROOT / "tests" / "test_probe_operations.py").read_text(encoding="utf-8")
     assert _REASON in text

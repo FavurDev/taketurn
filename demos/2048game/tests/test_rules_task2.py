@@ -108,8 +108,16 @@ def test_t7_repeated_calls_stable():
     board = Board(grid=_live_grid())
     snapshot = copy.deepcopy(board._grid)
     # Act
-    first = (is_game_over(board), [is_legal_move(board, d) for d in DIRECTIONS], legal_directions(board))
-    second = (is_game_over(board), [is_legal_move(board, d) for d in DIRECTIONS], legal_directions(board))
+    first = (
+        is_game_over(board),
+        [is_legal_move(board, d) for d in DIRECTIONS],
+        legal_directions(board),
+    )
+    second = (
+        is_game_over(board),
+        [is_legal_move(board, d) for d in DIRECTIONS],
+        legal_directions(board),
+    )
     # Assert
     assert first == second
     assert board._grid == snapshot

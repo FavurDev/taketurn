@@ -158,7 +158,9 @@ def test_unlock_to_toast_integration_seeded(tmp_path):
         board = Board(rng=random.Random(7))
         achievements = Achievements()
         twist = Twist(rng=random.Random(7))
-        app = App(board=board, achievements=achievements, twist=twist, high_score_path=tmp_path / "hs.txt")
+        app = App(
+            board=board, achievements=achievements, twist=twist, high_score_path=tmp_path / "hs.txt"
+        )
         screen = app.initialize()
         # Act
         moved = False

@@ -70,7 +70,13 @@ def test_no_wall_clock_asserts_in_hardening_sources():
     # Act: scan for wall-clock reads and real sleeps.
     hits = []
     for src in sources:
-        for pat in ("time.time(", "time.monotonic(", "time.perf_counter(", "datetime.now(", "time.sleep("):
+        for pat in (
+            "time.time(",
+            "time.monotonic(",
+            "time.perf_counter(",
+            "datetime.now(",
+            "time.sleep(",
+        ):
             if pat in src:
                 hits.append(pat)
     # Assert: zero hits.
@@ -105,7 +111,6 @@ def test_zero_asset_loads_in_game_sources():
                 hits.append(f"{path.name}:{pat}")
     # Assert: zero hits.
     assert hits == []
-
 
 
 def test_rng_default_branches():

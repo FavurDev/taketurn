@@ -125,8 +125,7 @@ async def test_ttic_matrix_typescript_row() -> None:
             toolchain=None,
             verdict="ENVIRONMENT_LIMITED",
             rerun_instructions=(
-                "Node.js 22+ not found on host. "
-                "Install Node.js to execute TypeScript contract row."
+                "Node.js 22+ not found on host. Install Node.js to execute TypeScript contract row."
             ),
         )
         assert row.verdict == "ENVIRONMENT_LIMITED"

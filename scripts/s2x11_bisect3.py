@@ -1,4 +1,5 @@
 """Throwaway R1 bisect driver 3: list all window titles."""
+
 from taketurn import TakeTurn
 
 t = TakeTurn(storage_root=".taketurn")

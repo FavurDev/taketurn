@@ -96,7 +96,9 @@ def test_click_to_restart_and_exit_dispatch(tmp_path, renderer_pair):
     dead.surface = surface
     dead.renderer = renderer
     dead.game_over = True
-    live = App(Board(grid=_merging_grid(), rng=7), Achievements(), Twist(rng=7), tmp_path / "hs2.txt")
+    live = App(
+        Board(grid=_merging_grid(), rng=7), Achievements(), Twist(rng=7), tmp_path / "hs2.txt"
+    )
     live.surface = surface
     live.renderer = renderer
     rects = renderer.get_button_rects()

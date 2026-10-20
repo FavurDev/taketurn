@@ -77,18 +77,28 @@ class _FallbackApp:
 
 App = _App if _App is not None else _FallbackApp  # type: ignore[assignment]
 
-logging.basicConfig(stream=sys.stderr, level=logging.DEBUG, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+logging.basicConfig(
+    stream=sys.stderr, level=logging.DEBUG, format="%(asctime)s %(levelname)s %(name)s: %(message)s"
+)
 logger = logging.getLogger("s4_ttic_bridge")
 
 SPIKE_HEADER: str = "# SPIKE — Phase 1, throwaway; remove in Phase 9 cleanup"
-PRIMARY_ENV: tuple[str, str, str] = ("TAKETURN_TTIC_URL", "TAKETURN_TTIC_SESSION", "TAKETURN_TTIC_TOKEN")
+PRIMARY_ENV: tuple[str, str, str] = (
+    "TAKETURN_TTIC_URL",
+    "TAKETURN_TTIC_SESSION",
+    "TAKETURN_TTIC_TOKEN",
+)
 ALIAS_ENV: tuple[str, str, str] = ("TAKETURN_WS_URL", "TAKETURN_SESSION_ID", "TAKETURN_TOKEN")
 LOOPBACK_HOSTS: frozenset[str] = frozenset({"127.0.0.1", "::1", "localhost"})
 STALL_PROBE_MS: int = 3000
 CONNECT_OPEN_TIMEOUT_S: float = 10.0
 CONNECT_MAX_SIZE_BYTES: int = 2**20
 REGISTER_METHOD: str = "taketurn/register"
-APPLICATION: dict[str, str] = {"name": "favur2048-spike", "version": "0.0.0-spike", "language": "python"}
+APPLICATION: dict[str, str] = {
+    "name": "favur2048-spike",
+    "version": "0.0.0-spike",
+    "language": "python",
+}
 TOOLS: list[dict[str, object]] = [
     {
         "name": "spike.whoami",
@@ -125,7 +135,9 @@ def resolve_ttic_env(environ: Mapping[str, str]) -> tuple[str, str, str]:
         if value is None or value == "":
             value = environ.get(alias_name)
         if value is None or value == "":
-            raise MissingEnvError(f"SP-E09: missing required TTIC env var {primary_name} (or alias {alias_name})")
+            raise MissingEnvError(
+                f"SP-E09: missing required TTIC env var {primary_name} (or alias {alias_name})"
+            )
         values.append(value)
     url, session, token = values[0], values[1], values[2]
     parsed = urlsplit(url)
@@ -378,7 +390,13 @@ class TticBridge:
                     args = {}
                 result = self._mtq.submit(handle_stall, {"app": self._app, "params": args})
             else:
-                await _send({"jsonrpc": "2.0", "id": req_id, "error": {"code": -32601, "message": f"Tool not found: {name}"}})
+                await _send(
+                    {
+                        "jsonrpc": "2.0",
+                        "id": req_id,
+                        "error": {"code": -32601, "message": f"Tool not found: {name}"},
+                    }
+                )
                 return
             if isinstance(result, dict) and "code" in result and "message" in result:
                 await _send({"jsonrpc": "2.0", "id": req_id, "error": result})
@@ -397,7 +415,13 @@ class TticBridge:
                 )
                 logger.info("tools/call %s -> ok", name)
         else:
-            await _send({"jsonrpc": "2.0", "id": req_id, "error": {"code": -32601, "message": f"Method not found: {method}"}})
+            await _send(
+                {
+                    "jsonrpc": "2.0",
+                    "id": req_id,
+                    "error": {"code": -32601, "message": f"Method not found: {method}"},
+                }
+            )
 
 
 def main() -> int:
@@ -421,7 +445,9 @@ def main() -> int:
     history = History()
     high_score_path = os.path.join(os.path.expanduser("~"), ".favur2048", "highscore.txt")
     mtq = MainThreadQueue()
-    app = SpikeApp(board, achievements, twist, high_score_path, score=score, history=history, mtq=mtq)
+    app = SpikeApp(
+        board, achievements, twist, high_score_path, score=score, history=history, mtq=mtq
+    )
     config = BridgeConfig(url=url, session_id=session_id, token=token)
     bridge = TticBridge(config, mtq, app)
     bridge.start()

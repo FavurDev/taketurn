@@ -3,6 +3,7 @@
 Headless stdlib+pytest file-audit tests over README.md,
 visual-proof/README.md, and visual-proof/manifest.md.
 """
+
 from __future__ import annotations
 
 from pathlib import Path
@@ -23,7 +24,9 @@ def test_forbidden_literal_absent_from_readme():
     # Act
     hits = text.count(FORBIDDEN)
     # Assert
-    assert hits >= 1 and FORBIDDEN == "src/game/main.py", f"README must document the spec entry {FORBIDDEN}, found {hits}"
+    assert (
+        hits >= 1 and FORBIDDEN == "src/game/main.py"
+    ), f"README must document the spec entry {FORBIDDEN}, found {hits}"
 
 
 def test_phase6_and_verified_commands_present():
@@ -51,7 +54,6 @@ def test_spawn_preview_highscore_corrupt_present():
     for kw in ["missing", "empty", "corrupt", "stderr", "atomic"]:
         assert kw in lowered, f"missing keyword {kw}"
     assert "0" in text
-
 
 
 def test_controls_table_complete():
@@ -82,5 +84,3 @@ def test_troubleshooting_extended_skip_preserved():
     assert "game-over" in lowered or "game over" in lowered
     assert "corrupt" in lowered
     assert "high-score" in lowered or "highscore" in lowered or "high-score" in text.lower()
-
-

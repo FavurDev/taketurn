@@ -18,6 +18,7 @@ def _grid(tag):
 def test_push_three_undo_one_restores_move_two():
     # Arrange
     from src.game.history import History
+
     h = History()
     g0, g1, g2 = _grid(2), _grid(4), _grid(8)
     # Act
@@ -34,6 +35,7 @@ def test_push_three_undo_one_restores_move_two():
 def test_mutation_after_push_isolation():
     # Arrange
     from src.game.history import History
+
     h = History()
     live = _grid(2)
     # Act
@@ -47,6 +49,7 @@ def test_mutation_after_push_isolation():
 def test_mutated_return_does_not_corrupt_stack():
     # Arrange
     from src.game.history import History
+
     h = History()
     g0, g1 = _grid(2), _grid(4)
     h.push(g0, 0)
@@ -63,6 +66,7 @@ def test_mutated_return_does_not_corrupt_stack():
 def test_empty_undo_returns_none_unchanged():
     # Arrange
     from src.game.history import History
+
     h = History()
     # Act
     result = h.undo()
@@ -74,6 +78,7 @@ def test_empty_undo_returns_none_unchanged():
 def test_undo_past_exhaustion_returns_none():
     # Arrange
     from src.game.history import History
+
     h = History()
     h.push(_grid(2), 0)
     h.undo()
@@ -87,6 +92,7 @@ def test_undo_past_exhaustion_returns_none():
 def test_depth_counts_pushes_exactly():
     # Arrange
     from src.game.history import History
+
     h = History()
     # Act
     h.push(_grid(2), 0)
@@ -99,6 +105,7 @@ def test_depth_counts_pushes_exactly():
 def test_depth_decrements_on_undo():
     # Arrange
     from src.game.history import History
+
     h = History()
     h.push(_grid(2), 0)
     h.push(_grid(4), 4)
@@ -126,6 +133,7 @@ def test_pipeline_three_moves_then_undo_restores_exact_triple():
     # Arrange
     from src.game.history import History
     from src.game.score import Score
+
     patterns = [
         [[2, 2, 0, 0, 0], [0] * 5, [0] * 5, [0] * 5, [0] * 5],
         [[4, 4, 8, 0, 0], [2, 0, 0, 0, 0], [0] * 5, [0] * 5, [0] * 5],

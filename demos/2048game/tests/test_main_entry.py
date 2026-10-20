@@ -51,8 +51,13 @@ def test_main_returns_int_zero_on_clean_exit(monkeypatch):
     app_inst.run.return_value = None
     app_cls = mock.Mock(return_value=app_inst)
     monkeypatch.setitem(sys.modules, "src.game.app", types.SimpleNamespace(App=app_cls))
-    for mod in ("src.game.board", "src.game.achievements", "src.game.twist",
-                "src.game.score", "src.game.history"):
+    for mod in (
+        "src.game.board",
+        "src.game.achievements",
+        "src.game.twist",
+        "src.game.score",
+        "src.game.history",
+    ):
         monkeypatch.setitem(sys.modules, mod, mock.MagicMock())
     monkeypatch.setattr("multiprocessing.freeze_support", mock.Mock(), raising=False)
     # Act
@@ -114,8 +119,8 @@ def test_guard_keeps_import_side_effect_free(monkeypatch):
     assert callable(main_mod.main)
     # Assert: execution guard present in source.
     text = _read_main_source()
-    assert '__name__' in text
-    assert '__main__' in text
+    assert "__name__" in text
+    assert "__main__" in text
 
 
 def test_display_failure_writes_single_line_returns_1_releases(monkeypatch, capsys):
@@ -127,8 +132,13 @@ def test_display_failure_writes_single_line_returns_1_releases(monkeypatch, caps
     monkeypatch.setitem(
         sys.modules, "src.game.app", types.SimpleNamespace(App=mock.Mock(return_value=app_inst))
     )
-    for mod in ("src.game.board", "src.game.achievements", "src.game.twist",
-                "src.game.score", "src.game.history"):
+    for mod in (
+        "src.game.board",
+        "src.game.achievements",
+        "src.game.twist",
+        "src.game.score",
+        "src.game.history",
+    ):
         monkeypatch.setitem(sys.modules, mod, mock.MagicMock())
     monkeypatch.setattr("multiprocessing.freeze_support", mock.Mock(), raising=False)
     # Act
@@ -152,8 +162,13 @@ def test_failure_stderr_holds_exactly_one_line(monkeypatch, capsys):
     monkeypatch.setitem(
         sys.modules, "src.game.app", types.SimpleNamespace(App=mock.Mock(return_value=app_inst))
     )
-    for mod in ("src.game.board", "src.game.achievements", "src.game.twist",
-                "src.game.score", "src.game.history"):
+    for mod in (
+        "src.game.board",
+        "src.game.achievements",
+        "src.game.twist",
+        "src.game.score",
+        "src.game.history",
+    ):
         monkeypatch.setitem(sys.modules, mod, mock.MagicMock())
     monkeypatch.setattr("multiprocessing.freeze_support", mock.Mock(), raising=False)
     # Act

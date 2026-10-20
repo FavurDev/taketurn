@@ -33,23 +33,27 @@ def assert_evidence_record_consistent(record: dict, discovery_text: str, expecte
         f"assert_result mismatch: got {record['assert_result']!r}, "
         f"expected {expected['assert_result']!r}"
     )
-    assert record["run_id"] == expected["run_id"], (
-        f"run_id mismatch: got {record['run_id']!r}, expected {expected['run_id']!r}"
-    )
-    assert expected["run_id"] in discovery_text, f"run_id {expected['run_id']!r} not in discovery text"
+    assert (
+        record["run_id"] == expected["run_id"]
+    ), f"run_id mismatch: got {record['run_id']!r}, expected {expected['run_id']!r}"
+    assert (
+        expected["run_id"] in discovery_text
+    ), f"run_id {expected['run_id']!r} not in discovery text"
     assert record["package_path"] == expected["package_path"], (
         f"package_path mismatch: got {record['package_path']!r}, "
         f"expected {expected['package_path']!r}"
     )
     match = re.search(r"sha256:[0-9a-f]{64}", discovery_text)
     assert match is not None, "no sha256 digest in discovery text"
-    assert match.group(0) == expected["sha256"], (
-        f"sha256 mismatch: got {match.group(0)!r}, expected {expected['sha256']!r}"
-    )
+    assert (
+        match.group(0) == expected["sha256"]
+    ), f"sha256 mismatch: got {match.group(0)!r}, expected {expected['sha256']!r}"
     for name, size in expected["still_sizes"].items():
         found = re.search(re.escape(name) + r"\D{0,40}?(\d{4,7})\s*bytes", discovery_text)
         assert found is not None, f"no quoted size for {name}"
-        assert int(found.group(1)) == size, f"size drift for {name}: got {found.group(1)}, expected {size}"
+        assert (
+            int(found.group(1)) == size
+        ), f"size drift for {name}: got {found.group(1)}, expected {size}"
 
 
 def _write_hermetic_fixture(tmp_path: Path, digest: str = "a" * 64) -> tuple[dict, str, dict]:

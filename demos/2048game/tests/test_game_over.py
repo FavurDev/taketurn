@@ -301,7 +301,14 @@ def test_pipeline_order_and_tick60_intact(tmp_path):
     pipe = inspect.getsource(app_mod.App.apply_move)
     # Assert
     assert "tick(60)" in src
-    for token in ("is_legal_move", "slide", "history.push", "twist.apply", "evaluate", "is_game_over"):
+    for token in (
+        "is_legal_move",
+        "slide",
+        "history.push",
+        "twist.apply",
+        "evaluate",
+        "is_game_over",
+    ):
         assert token in pipe
 
 

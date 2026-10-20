@@ -157,11 +157,13 @@ def test_zero_image_and_font_file_loads(monkeypatch):
 
     loads = []
     monkeypatch.setattr(
-        pygame.image, "load",
+        pygame.image,
+        "load",
         lambda *a, **k: (loads.append("image"), (_ for _ in ()).throw(AssertionError()))[1],
     )
     monkeypatch.setattr(
-        pygame.font, "Font",
+        pygame.font,
+        "Font",
         lambda *a, **k: (loads.append("font"), (_ for _ in ()).throw(AssertionError()))[1],
     )
     screen = display_surface()

@@ -1,4 +1,5 @@
 """Freeze slide/merge spike states. Headless, seeded, no pygame."""
+
 import copy
 
 import pytest

@@ -150,8 +150,12 @@ def test_noop_contract(direction):
 
 def test_seeded_default_rerun_identical():
     # Arrange: two boards with the documented default seed.
-    board_a = Board(grid=[[0] * SIZE for _ in range(SIZE)], rng=random.Random(DOCUMENTED_DEFAULT_SEED))
-    board_b = Board(grid=[[0] * SIZE for _ in range(SIZE)], rng=random.Random(DOCUMENTED_DEFAULT_SEED))
+    board_a = Board(
+        grid=[[0] * SIZE for _ in range(SIZE)], rng=random.Random(DOCUMENTED_DEFAULT_SEED)
+    )
+    board_b = Board(
+        grid=[[0] * SIZE for _ in range(SIZE)], rng=random.Random(DOCUMENTED_DEFAULT_SEED)
+    )
     # Act: spawn N tiles on each, recording ordered triples.
     seq_a = []
     for _ in range(10):

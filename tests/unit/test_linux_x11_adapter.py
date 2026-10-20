@@ -575,7 +575,9 @@ def _install_td002_fake(
             return None
         return (payload, 32)
 
-    monkeypatch.setattr(linux_x11_module, "_read_window_property_with_format", _fake_read_property_with_format)
+    monkeypatch.setattr(
+        linux_x11_module, "_read_window_property_with_format", _fake_read_property_with_format
+    )
     return fake
 
 
@@ -922,7 +924,9 @@ def test_old_8byte_chunking_drops_second_xid() -> None:
     # Arrange
     raw = b"\x05\x00\xc0\x00\x09\x00\xa0\x01"
     # Act
-    old_style = [int.from_bytes(raw[s : s + 8], "little") for s in range(0, len(raw) - len(raw) % 8, 8)]
+    old_style = [
+        int.from_bytes(raw[s : s + 8], "little") for s in range(0, len(raw) - len(raw) % 8, 8)
+    ]
     # Assert
     assert old_style == [0x01A0000900C00005]
     assert 0x1A00009 not in old_style
@@ -987,7 +991,13 @@ def test_read_window_property_with_format_reports_actual_format() -> None:
     state: dict[str, Any] = {}
 
     def _fake_get(prop: Any, display: Any, window: Any, atom: Any, *rest: Any) -> int:
-        _actual_type, actual_format, nitems, _bytes_after, prop_data = rest[3], rest[4], rest[5], rest[6], rest[7]
+        _actual_type, actual_format, nitems, _bytes_after, prop_data = (
+            rest[3],
+            rest[4],
+            rest[5],
+            rest[6],
+            rest[7],
+        )
         actual_format.value = 32
         nitems.value = 2
         prop_data.value = addr
@@ -1197,9 +1207,7 @@ def _install_live_bounds_fake(
     monkeypatch.setenv("DISPLAY", ":0")
     monkeypatch.delenv("WAYLAND_DISPLAY", raising=False)
     monkeypatch.setattr(linux_x11_module, "_load_x11", lambda: fake)
-    monkeypatch.setattr(
-        linux_x11_module, "_read_window_property", lambda *a: extents
-    )
+    monkeypatch.setattr(linux_x11_module, "_read_window_property", lambda *a: extents)
 
 
 def test_get_bounds_live_path_client_is_raw_geometry_and_window_is_expanded(
@@ -1214,9 +1222,19 @@ def test_get_bounds_live_path_client_is_raw_geometry_and_window_is_expanded(
     # Act
     pair = adapter.get_bounds("0x100")
     # Assert
-    assert (pair.client.x, pair.client.y, pair.client.width, pair.client.height) == (10, 20, 700, 800)
+    assert (pair.client.x, pair.client.y, pair.client.width, pair.client.height) == (
+        10,
+        20,
+        700,
+        800,
+    )
     assert pair.client.space == CoordinateSpace.CLIENT
-    assert (pair.window.x, pair.window.y, pair.window.width, pair.window.height) == (9, 10, 702, 825)
+    assert (pair.window.x, pair.window.y, pair.window.width, pair.window.height) == (
+        9,
+        10,
+        702,
+        825,
+    )
     assert pair.window.space == CoordinateSpace.SCREEN
     assert fake.geometry_calls == 1
 
@@ -1271,5 +1289,10 @@ def test_get_bounds_live_path_multibyte_extents_not_truncated(
     # Assert
     assert (pair.client.x, pair.client.y, pair.client.width, pair.client.height) == (0, 0, 100, 100)
     assert pair.client.space == CoordinateSpace.CLIENT
-    assert (pair.window.x, pair.window.y, pair.window.width, pair.window.height) == (0, -300, 100, 400)
+    assert (pair.window.x, pair.window.y, pair.window.width, pair.window.height) == (
+        0,
+        -300,
+        100,
+        400,
+    )
     assert pair.window.space == CoordinateSpace.SCREEN

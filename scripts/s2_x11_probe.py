@@ -1,13 +1,31 @@
 """Throwaway helper: probe container python env (not a product utility)."""
+
 import subprocess
 
 PROBES = [
     ["docker", "exec", "tt-x11", "which", "python3.13"],
     ["docker", "exec", "tt-x11", "ls", "/root/.local/share/uv/python"],
-    ["docker", "exec", "-w", "/workspace/demos/2048game/taketurn-demo",
-     "tt-x11", "poetry", "env", "list"],
-    ["docker", "exec", "-w", "/workspace/demos/2048game/taketurn-demo",
-     "tt-x11", "poetry", "env", "info", "-p"],
+    [
+        "docker",
+        "exec",
+        "-w",
+        "/workspace/demos/2048game/taketurn-demo",
+        "tt-x11",
+        "poetry",
+        "env",
+        "list",
+    ],
+    [
+        "docker",
+        "exec",
+        "-w",
+        "/workspace/demos/2048game/taketurn-demo",
+        "tt-x11",
+        "poetry",
+        "env",
+        "info",
+        "-p",
+    ],
 ]
 
 for cmd in PROBES:

@@ -31,6 +31,7 @@ def _full_live_grid():
 def test_first_merge():
     # Arrange
     from src.game.achievements import Achievements
+
     tracker = Achievements()
     board = Board(grid=_empty_grid())
     tracker.notify_merge(4)
@@ -43,6 +44,7 @@ def test_first_merge():
 def test_score_500():
     # Arrange
     from src.game.achievements import Achievements
+
     tracker = Achievements()
     board = Board(grid=_empty_grid())
     # Act
@@ -56,6 +58,7 @@ def test_score_500():
 def test_tile_128():
     # Arrange
     from src.game.achievements import Achievements
+
     tracker = Achievements()
     board = Board(grid=_grid_with(128))
     # Act
@@ -67,6 +70,7 @@ def test_tile_128():
 def test_tile_512():
     # Arrange
     from src.game.achievements import Achievements
+
     tracker = Achievements()
     board = Board(grid=_grid_with(512))
     # Act
@@ -78,6 +82,7 @@ def test_tile_512():
 def test_tile_1024():
     # Arrange
     from src.game.achievements import Achievements
+
     tracker = Achievements()
     board = Board(grid=_grid_with(1024))
     # Act
@@ -89,6 +94,7 @@ def test_tile_1024():
 def test_marathon_100():
     # Arrange
     from src.game.achievements import Achievements
+
     tracker = Achievements()
     board = Board(grid=_empty_grid())
     # Act
@@ -100,6 +106,7 @@ def test_marathon_100():
 def test_comeback_pinned():
     # Arrange
     from src.game.achievements import Achievements
+
     tracker = Achievements()
     board = Board(grid=_empty_grid())
     tracker.notify_undo()
@@ -124,6 +131,7 @@ def test_comeback_pinned():
 def test_big_merge():
     # Arrange
     from src.game.achievements import Achievements
+
     tracker = Achievements()
     board = Board(grid=_empty_grid())
     tracker.notify_merge(64)
@@ -143,6 +151,7 @@ def test_big_merge():
 def test_full_house_pinned():
     # Arrange
     from src.game.achievements import Achievements
+
     tracker = Achievements()
     board = Board(grid=_full_live_grid())
     # Act
@@ -158,6 +167,7 @@ def test_full_house_pinned():
 def test_survivor_pinned():
     # Arrange
     from src.game.achievements import Achievements
+
     tracker = Achievements()
     board = Board(grid=_empty_grid())
     for _ in range(20):
@@ -186,6 +196,7 @@ def test_survivor_pinned():
 def test_no_re_report():
     # Arrange
     from src.game.achievements import Achievements
+
     tracker = Achievements()
     board = Board(grid=_grid_with(128))
     # Act
@@ -201,6 +212,7 @@ def test_no_re_report():
 def test_fresh_run_first_merge():
     # Arrange
     from src.game.achievements import Achievements
+
     tracker = Achievements()
     grid = _empty_grid()
     grid[0][0] = 2
@@ -228,6 +240,7 @@ def test_no_pygame_import():
 def test_malformed_none_board():
     # Arrange
     from src.game.achievements import Achievements
+
     tracker = Achievements()
     # Act
     result = tracker.evaluate(None, 9999, 999)
@@ -238,6 +251,7 @@ def test_malformed_none_board():
 def test_malformed_ragged_grid():
     # Arrange
     from src.game.achievements import Achievements
+
     tracker = Achievements()
     board = Board(grid=[[1, 2, 3], ["a", None, 4.5], [0]])
     # Act

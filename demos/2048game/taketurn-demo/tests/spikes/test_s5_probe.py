@@ -20,7 +20,9 @@ class _FakeStep:
 
 
 class _FakeResult:
-    def __init__(self, run_id: str | None = "run-1", n_steps: int = 3, video_status: str = "available") -> None:
+    def __init__(
+        self, run_id: str | None = "run-1", n_steps: int = 3, video_status: str = "available"
+    ) -> None:
         self.run_id = run_id
         self.status = "ok"
         self.steps = [_FakeStep(f"shot-{i}") for i in range(n_steps)]
@@ -89,6 +91,8 @@ class _StubGameProcess:
 
     def stop(self) -> None:
         self.stopped += 1
+
+
 class _StubEvidenceWriter:
     def __init__(self) -> None:
         self.calls: list[tuple[str, dict]] = []
@@ -128,7 +132,10 @@ class _FakeClock:
 
 def make_args(platform: str = "windows", assert_mode: bool = False) -> argparse.Namespace:
     return argparse.Namespace(
-        platform=platform, assert_mode=assert_mode, launch_timeout=15, evidence_name=None,
+        platform=platform,
+        assert_mode=assert_mode,
+        launch_timeout=15,
+        evidence_name=None,
     )
 
 
@@ -159,7 +166,9 @@ def test_video_pass_path() -> None:
     turn = _StubTurn([_FakeResult("run-1", 3, "available")])
     game = _StubGameProcess()
     # Act
-    code, record, turn, game, evidence, still = run_with_stubs(turn, game, make_args("windows", True))
+    code, record, turn, game, evidence, still = run_with_stubs(
+        turn, game, make_args("windows", True)
+    )
     # Assert
     assert code == 0
     assert evidence.calls[0][0] == "spikes/out/s5_windows.json"
@@ -176,7 +185,9 @@ def test_video_pass_path() -> None:
 
 def test_sp_e12_frames_fallback() -> None:
     # Arrange
-    turn = _StubTurn([_FakeResult("run-0", 3, "unavailable"), _FakeResult("run-2", 3, "unavailable")])
+    turn = _StubTurn(
+        [_FakeResult("run-0", 3, "unavailable"), _FakeResult("run-2", 3, "unavailable")]
+    )
     game = _StubGameProcess()
     # Act
     code, record, turn, game, evidence, _ = run_with_stubs(turn, game, make_args("windows", True))
@@ -194,7 +205,9 @@ def test_sp_e12_frames_fallback() -> None:
 
 def test_zero_frame_assert_failure() -> None:
     # Arrange
-    turn = _StubTurn([_FakeResult("run-1", 0, "unavailable"), _FakeResult("run-1", 0, "unavailable")])
+    turn = _StubTurn(
+        [_FakeResult("run-1", 0, "unavailable"), _FakeResult("run-1", 0, "unavailable")]
+    )
     game = _StubGameProcess()
     # Act
     code, _record, turn, game, evidence, _ = run_with_stubs(turn, game, make_args("windows", True))
@@ -210,7 +223,9 @@ def test_platform_filenames() -> None:
     turn = _StubTurn([_FakeResult("run-1", 3, "available")])
     game = _StubGameProcess()
     # Act
-    _code, _record, _turn, _game, evidence, still = run_with_stubs(turn, game, make_args("linux", True))
+    _code, _record, _turn, _game, evidence, still = run_with_stubs(
+        turn, game, make_args("linux", True)
+    )
     # Assert
     assert evidence.calls[0][0] == "spikes/out/s5_x11.json"
     assert still.calls[0][1] == "docs/img/s5-x11.png"
@@ -258,7 +273,9 @@ def test_still_size_ceiling() -> None:
     turn = _StubTurn([_FakeResult("run-1", 3, "available")])
     game = _StubGameProcess()
     # Act
-    code, record, *_ = run_with_stubs(turn, game, make_args("windows", True), probe.MAX_STILL_BYTES + 1)
+    code, record, *_ = run_with_stubs(
+        turn, game, make_args("windows", True), probe.MAX_STILL_BYTES + 1
+    )
     # Assert
     assert code == 0
     assert record["still_bytes"] > probe.MAX_STILL_BYTES
@@ -291,7 +308,9 @@ def test_evidence_name_blank_falls_back() -> None:
 
 def test_assert_mode_off_ignores_failure_conditions() -> None:
     # Arrange
-    turn = _StubTurn([_FakeResult("run-1", 0, "unavailable"), _FakeResult("run-1", 0, "unavailable")])
+    turn = _StubTurn(
+        [_FakeResult("run-1", 0, "unavailable"), _FakeResult("run-1", 0, "unavailable")]
+    )
     game = _StubGameProcess()
     # Act
     code, *_ = run_with_stubs(turn, game, make_args("windows", False))

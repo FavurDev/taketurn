@@ -206,8 +206,7 @@ def test_select_adapter_host_simulation(monkeypatch: pytest.MonkeyPatch) -> None
 
     assert select_adapter(platform_override="win32", env_override={}) is WindowsAdapter  # type: ignore[comparison-overlap]  # select_adapter returns class type; exact class identity check
     assert (
-        select_adapter(platform_override="linux", env_override={"DISPLAY": ":0"})
-        is LinuxX11Adapter
+        select_adapter(platform_override="linux", env_override={"DISPLAY": ":0"}) is LinuxX11Adapter
     )  # type: ignore[comparison-overlap]  # select_adapter returns class type; exact class identity check
     assert (
         select_adapter(platform_override="linux", env_override={"WAYLAND_DISPLAY": "wayland-0"})

@@ -355,7 +355,9 @@ def run_stage_yank_dry_run(tag: str, prior_version: str) -> StageOutcome:
     Returns:
         PASS outcome carrying the rollback recovery command evidence.
     """
-    message = f"Simulated yank of release {tag}. Version would be marked yanked on PyPI per PEP 592."
+    message = (
+        f"Simulated yank of release {tag}. Version would be marked yanked on PyPI per PEP 592."
+    )
     recovery = f"pip install taketurn=={prior_version}"
     return StageOutcome(
         name="yank-dry-run",

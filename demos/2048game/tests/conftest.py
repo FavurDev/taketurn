@@ -32,8 +32,10 @@ def seeded_rng():
 @pytest.fixture
 def empty_grid():
     """Factory returning a fresh 4x4 zero grid."""
+
     def _make():
         return [[0] * 4 for _ in range(4)]
+
     return _make
 
 

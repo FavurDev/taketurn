@@ -1,4 +1,5 @@
 """Throwaway localhost probe for R1 (not a product utility)."""
+
 import urllib.request
 
 for url in ["http://127.0.0.1:8123/x11_sync.tar", "http://localhost:8123/"]:

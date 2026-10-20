@@ -241,8 +241,8 @@ def test_teardown_ordering_com_release_before_destroy_window():
     call_order: list[tuple[str, object]] = []
     user32 = mock.Mock()
     user32.DestroyWindow.side_effect = lambda hwnd: call_order.append(("destroy_window", hwnd)) or 1
-    user32.UnregisterClassW.side_effect = (
-        lambda cls, hinst: call_order.append(("unregister_class", cls, hinst)) or 1
+    user32.UnregisterClassW.side_effect = lambda cls, hinst: (
+        call_order.append(("unregister_class", cls, hinst)) or 1
     )
     kernel32 = mock.Mock()
     hwnd = 88888

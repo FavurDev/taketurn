@@ -38,8 +38,10 @@ def test_gate_zero_pygame_in_core():
                 for a in node.names:
                     if a.name == "pygame" or a.name.startswith("pygame."):
                         import_hits.append(str(p))
-            elif isinstance(node, ast.ImportFrom) and node.module and (
-                node.module == "pygame" or node.module.startswith("pygame.")
+            elif (
+                isinstance(node, ast.ImportFrom)
+                and node.module
+                and (node.module == "pygame" or node.module.startswith("pygame."))
             ):
                 import_hits.append(str(p))
     # Assert
@@ -64,7 +66,6 @@ def test_gate_zero_asset_loads():
                 hits.append(f"{p}:{pat}")
     # Assert
     assert hits == [], f"asset loads found: {hits}"
-
 
 
 def test_gate_ruff_clean():

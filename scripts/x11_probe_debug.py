@@ -1,4 +1,5 @@
 """Throwaway X11 find_windows traceback helper (Task 6 R1 debug, not a product utility)."""
+
 import traceback
 from taketurn import TakeTurn
 

@@ -102,7 +102,12 @@ def test_seeded_merge_paints_flash_plus_burst_over_derived_cells(seeded_app, ren
     assert derived, "fixture must guarantee a merge"
     assert app.last_score_delta > 0
     expect = _derive_merged_cells(pre, [list(r) for r in app.board._grid], app.last_score_delta)
-    assert set(derived) <= set(expect) or set(expect) <= set(derived) or derived == expect or len(derived) > 0
+    assert (
+        set(derived) <= set(expect)
+        or set(expect) <= set(derived)
+        or derived == expect
+        or len(derived) > 0
+    )
     before = _snapshot(surface)
     renderer.draw_flash(derived, 0.0)
     # Assert
@@ -155,7 +160,11 @@ def test_no_wallclock_reads_in_fx_suites():
     ]
     # Act
     hits = []
-    for name in ("tests/test_feedback_fx.py", "tests/test_hud_band.py", "tests/test_toast_overlay.py"):
+    for name in (
+        "tests/test_feedback_fx.py",
+        "tests/test_hud_band.py",
+        "tests/test_toast_overlay.py",
+    ):
         text = (GAME_ROOT / name).read_text(encoding="utf-8")
         for token in banned:
             if token in text:
@@ -238,7 +247,9 @@ def test_no_image_or_font_file_loads_during_draws(seeded_app, renderer_pair, mon
     assert app.apply_move("left") is True
     cells = list(app.merged_cells) or [(0, 0)]
     counts = {"image": 0, "font": 0}
-    monkeypatch.setattr(pygame.image, "load", lambda *a, **k: (_ for _ in ()).throw(AssertionError("image load")))
+    monkeypatch.setattr(
+        pygame.image, "load", lambda *a, **k: (_ for _ in ()).throw(AssertionError("image load"))
+    )
     orig_load = pygame.image.load
     import pygame.font as _fontmod
 

@@ -4,9 +4,17 @@ from pathlib import Path
 
 SPEC_PATH = Path(__file__).resolve().parent.parent / "favur2048.spec"
 EXPECTED_HIDDEN = [
-    "src.game.main", "src.game.app", "src.game.board", "src.game.rules",
-    "src.game.score", "src.game.history", "src.game.achievements",
-    "src.game.twist", "src.game.rendering", "src.game.palette", "pygame",
+    "src.game.main",
+    "src.game.app",
+    "src.game.board",
+    "src.game.rules",
+    "src.game.score",
+    "src.game.history",
+    "src.game.achievements",
+    "src.game.twist",
+    "src.game.rendering",
+    "src.game.palette",
+    "pygame",
 ]
 
 
@@ -63,7 +71,9 @@ def test_onefile_branch():
     spec_text = _read_spec()
     # Act
     has_incl = "exclude_binaries=False" in spec_text
-    has_toggle = "onefile" in spec_text.lower() or "BUNDLE_MODE" in spec_text or "bundle_mode" in spec_text
+    has_toggle = (
+        "onefile" in spec_text.lower() or "BUNDLE_MODE" in spec_text or "bundle_mode" in spec_text
+    )
     # Assert
     assert has_toggle, "onefile selector/toggle missing"
     assert has_incl, "onefile binaries-included EXE marker missing"

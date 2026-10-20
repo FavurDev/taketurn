@@ -22,7 +22,9 @@ def test_board_dimension_is_4x4():
 
 def test_slide_merge_4x4_row():
     # Arrange
-    board = Board(grid=[[2, 2, 2, 2], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]], rng=random.Random(12345))
+    board = Board(
+        grid=[[2, 2, 2, 2], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]], rng=random.Random(12345)
+    )
     # Act
     resolved, delta, changed = board.slide("left")
     # Assert
@@ -143,7 +145,9 @@ def test_spawn_never_row4():
 
 def test_merge_rules_single_merge_per_tile():
     # Arrange
-    board = Board(grid=[[4, 4, 4, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]], rng=random.Random(12345))
+    board = Board(
+        grid=[[4, 4, 4, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]], rng=random.Random(12345)
+    )
     # Act
     resolved, delta, changed = board.slide("left")
     # Assert

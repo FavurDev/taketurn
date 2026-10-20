@@ -158,8 +158,12 @@ def test_driver_module_has_no_repo_root_chdir():
     # Assert: no repository-root chdir remains.
     assert "chdir(ROOT)" not in norm, "chdir(ROOT) still present in test module"
     # Assert: no ROOT-anchored summary read remains.
-    assert 'ROOT / "tmp/m1_x11_driver_summary.json"' not in body, "ROOT-anchored summary read still present"
-    assert "ROOT / 'tmp/m1_x11_driver_summary.json'" not in body, "ROOT-anchored summary read still present"
+    assert (
+        'ROOT / "tmp/m1_x11_driver_summary.json"' not in body
+    ), "ROOT-anchored summary read still present"
+    assert (
+        "ROOT / 'tmp/m1_x11_driver_summary.json'" not in body
+    ), "ROOT-anchored summary read still present"
     # Assert: the isolated form IS present (non-vacuous guard).
     assert 'tmp_path / "tmp" / "m1_x11_driver_summary.json"' in body
     # Assert: tmp_path fixture declared on the three driver tests.
@@ -217,7 +221,9 @@ def test_cp_destinations_cannot_nest():
     for argv in cp_entries:
         src = _src_of(argv).replace("\\", "/").rstrip("/").lower()
         if src in dir_sources:
-            assert _src_basename(src) != _final_component(_dest_of(argv)), f"nesting destination: {argv}"
+            assert _src_basename(src) != _final_component(
+                _dest_of(argv)
+            ), f"nesting destination: {argv}"
 
 
 def test_copyin_sources_unchanged():

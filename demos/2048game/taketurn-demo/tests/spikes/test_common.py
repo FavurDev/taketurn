@@ -756,6 +756,7 @@ def test_dr005_pin_makes_no_subprocess_calls(monkeypatch: pytest.MonkeyPatch) ->
                     if isinstance(text, str) and "git" in text:
                         git_argv_seen.append(text)
             raise AssertionError(f"subprocess.{entry_name} must not be called")
+
         return _spy
 
     monkeypatch.setattr(subprocess, "Popen", spy_for("Popen"))

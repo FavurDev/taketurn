@@ -67,7 +67,9 @@ def resolve_bridge_interpreter(venv_root: Any) -> str:
     for candidate in ordered:
         if candidate.is_file():
             return str(candidate)
-    raise FileNotFoundError(f"no bridge interpreter found under {root}: checked {ordered[0]} and {ordered[1]}")
+    raise FileNotFoundError(
+        f"no bridge interpreter found under {root}: checked {ordered[0]} and {ordered[1]}"
+    )
 
 
 BRIDGE_INTERPRETER = resolve_bridge_interpreter(_DEMO_ROOT.parent / ".venv-spike")
@@ -76,7 +78,15 @@ STILL_PATH = str(_DEMO_ROOT / "docs" / "img" / "s4-post-detach.png")
 ATTACH_RETRY_ATTEMPTS = 20
 ATTACH_RETRY_DELAY_S = 1.0
 _GUARD_ERRORS = (OSError, RuntimeError, AttributeError, TypeError, ValueError, TakeTurnError)
-_CALL_ERRORS = (TimeoutError, OSError, RuntimeError, AttributeError, TypeError, ValueError, TakeTurnError)
+_CALL_ERRORS = (
+    TimeoutError,
+    OSError,
+    RuntimeError,
+    AttributeError,
+    TypeError,
+    ValueError,
+    TakeTurnError,
+)
 
 
 def _parse_tool_code(exc: BaseException) -> int | None:
@@ -121,9 +131,13 @@ class RegistrationTimeoutError(SpikeError):
 class TticProbeTarget:
     """Minimal SessionTarget double for turn.sessions.create."""
 
-    def __init__(self, target_key: str = "s4-probe", required_capabilities: list | None = None) -> None:
+    def __init__(
+        self, target_key: str = "s4-probe", required_capabilities: list | None = None
+    ) -> None:
         self._target_key = target_key
-        self._required_capabilities = [] if required_capabilities is None else list(required_capabilities)
+        self._required_capabilities = (
+            [] if required_capabilities is None else list(required_capabilities)
+        )
 
     def target_key(self) -> str:
         return self._target_key
@@ -187,6 +201,7 @@ def build_transcript_record(
     Returns:
         Transcript record dict safe to persist; never contains the raw token.
     """
+
     def _get(obj: Any, key: str, default: Any = None) -> Any:
         if isinstance(obj, dict):
             return obj.get(key, default)
@@ -727,20 +742,33 @@ def run_spike(
         try:
             handshake = turn.instrument.await_ttic(session_id, timeout_ms=register_timeout_ms)
         except _CALL_ERRORS as exc:
-            raise RegistrationTimeoutError(f"bridge did not register within {register_timeout_ms} ms") from exc
+            raise RegistrationTimeoutError(
+                f"bridge did not register within {register_timeout_ms} ms"
+            ) from exc
         try:
             protocol_version = handshake.protocol_version
         except _GUARD_ERRORS:
             protocol_version = 1
-        registration = {"outcome": "registered", "session_id": session_id, "protocol_version": protocol_version}
-        whoami_result = turn.instrument.call(session_id, "spike.whoami", arguments={}, timeout_ms=register_timeout_ms)
+        registration = {
+            "outcome": "registered",
+            "session_id": session_id,
+            "protocol_version": protocol_version,
+        }
+        whoami_result = turn.instrument.call(
+            session_id, "spike.whoami", arguments={}, timeout_ms=register_timeout_ms
+        )
         whoami_payload = _read_payload(whoami_result)
         is_main = whoami_payload.get("is_main_thread")
         if is_main is not True:
             failures.append("whoami is_main_thread")
         whoami = {"is_main_thread": is_main}
         try:
-            turn.instrument.call(session_id, "spike.stall", arguments={"ms": stall_ms}, timeout_ms=register_timeout_ms)
+            turn.instrument.call(
+                session_id,
+                "spike.stall",
+                arguments={"ms": stall_ms},
+                timeout_ms=register_timeout_ms,
+            )
         except _GUARD_ERRORS:
             pass
         started = time.monotonic()
@@ -853,15 +881,29 @@ def run_spike(
             still={"path": str(still_path), "size_bytes": None, "status": "pending"},
         )
         try:
-            still_size = still_exporter(image=after_img, out_path=still_path, max_bytes=MAX_STILL_BYTES)
+            still_size = still_exporter(
+                image=after_img, out_path=still_path, max_bytes=MAX_STILL_BYTES
+            )
         except _GUARD_ERRORS as exc:
-            record["still"] = {"path": str(still_path), "size_bytes": None, "status": f"skipped: {exc}"}
+            record["still"] = {
+                "path": str(still_path),
+                "size_bytes": None,
+                "status": f"skipped: {exc}",
+            }
         else:
             if isinstance(still_size, int) and still_size > MAX_STILL_BYTES:
                 failures.append("still size")
-                record["still"] = {"path": str(still_path), "size_bytes": still_size, "status": "over_ceiling"}
+                record["still"] = {
+                    "path": str(still_path),
+                    "size_bytes": still_size,
+                    "status": "over_ceiling",
+                }
             else:
-                record["still"] = {"path": str(still_path), "size_bytes": still_size, "status": "exported"}
+                record["still"] = {
+                    "path": str(still_path),
+                    "size_bytes": still_size,
+                    "status": "exported",
+                }
         evidence_writer(transcript_path, record)
         if assert_mode and failures:
             exit_code = 1

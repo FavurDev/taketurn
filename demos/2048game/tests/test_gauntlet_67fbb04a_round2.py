@@ -162,7 +162,9 @@ def test_merge_score_popup_latch_and_render(seeded_app, renderer_pair):
     # Assert
     assert app.last_score_delta > 0
     assert len(app.merged_cells) > 0
-    assert hasattr(app, "score_popup_amount") or hasattr(app, "_popup_stamp"), "missing score-popup latch gap"
+    assert hasattr(app, "score_popup_amount") or hasattr(
+        app, "_popup_stamp"
+    ), "missing score-popup latch gap"
     assert hasattr(renderer, "draw_score_popup"), "missing Renderer.draw_score_popup gap"
     base = _snapshot(surface)
     renderer.draw_score_popup(app.last_score_delta, list(app.merged_cells), 0.0)

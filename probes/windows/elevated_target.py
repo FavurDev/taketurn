@@ -539,7 +539,7 @@ def resolve_platform_verdict():
             status=VerdictStatus.ENVIRONMENT_LIMITED,
             return_code=0,
             last_error=0,
-            details="NON_WINDOWS_PLATFORM: Win32 UIPI probe requires Windows; " "exiting cleanly",
+            details="NON_WINDOWS_PLATFORM: Win32 UIPI probe requires Windows; exiting cleanly",
             capability_limit=None,
             modality="detached",
         )

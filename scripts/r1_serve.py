@@ -1,4 +1,5 @@
 """Throwaway X11 sync server for R1 (not a product utility)."""
+
 import functools
 import http.server
 import threading

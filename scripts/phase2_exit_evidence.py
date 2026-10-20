@@ -3,6 +3,7 @@
 Not a product utility. Run once via the project toolchain; the digest links
 the acceptance_criteria_results evidence to registry://docs/phase-2-exit-report.md.
 """
+
 import hashlib
 from pathlib import Path
 

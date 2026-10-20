@@ -1,13 +1,20 @@
 """Throwaway helper: run S2 X11 harness with demo .venv python3.13 (not a product utility)."""
+
 import subprocess
 
 CMD = [
-    "docker", "exec",
-    "-e", "DISPLAY=:1",
-    "-w", "/workspace/demos/2048game/taketurn-demo",
+    "docker",
+    "exec",
+    "-e",
+    "DISPLAY=:1",
+    "-w",
+    "/workspace/demos/2048game/taketurn-demo",
     "tt-x11",
-    ".venv/bin/python", "spikes/s2_blackbox_attach.py",
-    "--platform", "linux", "--assert",
+    ".venv/bin/python",
+    "spikes/s2_blackbox_attach.py",
+    "--platform",
+    "linux",
+    "--assert",
 ]
 
 proc = subprocess.run(CMD, capture_output=True, text=True, timeout=280)

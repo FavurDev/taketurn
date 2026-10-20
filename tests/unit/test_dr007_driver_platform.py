@@ -7,7 +7,9 @@ import re
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
-HARNESS_PATH = REPO_ROOT / "demos" / "2048game" / "taketurn-demo" / "spikes" / "s2_blackbox_attach.py"
+HARNESS_PATH = (
+    REPO_ROOT / "demos" / "2048game" / "taketurn-demo" / "spikes" / "s2_blackbox_attach.py"
+)
 DRIVER_PATH = REPO_ROOT / "scripts" / "dr007_x11_run.py"
 
 

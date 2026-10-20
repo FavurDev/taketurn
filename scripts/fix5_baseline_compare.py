@@ -95,7 +95,12 @@ def validate_waivers(rows: list[dict], baseline: set[str], introduced: set[str])
         return False
     for row in rows:
         tid = row.get("test_id", "")
-        if not tid or not row.get("reason") or not row.get("headless_why") or not row.get("evidence"):
+        if (
+            not tid
+            or not row.get("reason")
+            or not row.get("headless_why")
+            or not row.get("evidence")
+        ):
             return False
         if tid in introduced:
             return False
@@ -112,7 +117,16 @@ def run_suite(cwd: pathlib.Path) -> str:
     env["SDL_VIDEODRIVER"] = "dummy"
     env["SDL_AUDIODRIVER"] = "dummy"
     proc = subprocess.run(
-        [sys.executable, "-m", "pytest", "demos/2048game/tests/", "-q", "--tb=no", "-p", "no:cacheprovider"],
+        [
+            sys.executable,
+            "-m",
+            "pytest",
+            "demos/2048game/tests/",
+            "-q",
+            "--tb=no",
+            "-p",
+            "no:cacheprovider",
+        ],
         cwd=str(cwd),
         capture_output=True,
         text=True,
@@ -174,7 +188,9 @@ def main(argv: list[str] | None = None) -> int:
             print(line)
         intro = len([t for t in table if t[1] == "refactor-introduced"])
         print(f"worktree: {wt}")
-        print(f"pre-existing={[t for t in table if t[1]=='pre-existing'] and len([t for t in table if t[1]=='pre-existing']) or 0}")
+        print(
+            f"pre-existing={[t for t in table if t[1] == 'pre-existing'] and len([t for t in table if t[1] == 'pre-existing']) or 0}"
+        )
         return 1 if intro else 0
     finally:
         rm = subprocess.run(

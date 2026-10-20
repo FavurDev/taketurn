@@ -1,4 +1,5 @@
 """Dummy-driver legibility suite (Task 3 TDD red phase)."""
+
 import inspect
 import os
 import pathlib
@@ -118,8 +119,10 @@ def test_flash_numerals_high_contrast_ink(rp):
 
     def _lum(c):
         r, g, b = (v / 255.0 for v in c[:3])
+
         def _gamma(v):
             return v / 12.92 if v <= 0.03928 else ((v + 0.055) / 1.055) ** 2.4
+
         return 0.2126 * _gamma(r) + 0.7152 * _gamma(g) + 0.0722 * _gamma(b)
 
     hi = tuple(int(b + (w - b) * 1.0) for b, w in zip(_pal.TILE_2048, (255, 255, 255)))
@@ -169,17 +172,19 @@ def test_popup_enlarged_and_nudge_thickened(rp):
     r.draw_score_popup(8, [(1, 1)], 0.1)
     popup_changed = any(
         s.get_at((x, y)) != before.get_at((x, y))
-        for x in range(0, 700, 7) for y in range(0, 800, 8)
+        for x in range(0, 700, 7)
+        for y in range(0, 800, 8)
     )
     mid = s.copy()
     r.draw_ghost((2, 2, 2))
     ghost_changed = any(
-        s.get_at((x, y)) != mid.get_at((x, y))
-        for x in range(0, 700, 7) for y in range(0, 800, 8)
+        s.get_at((x, y)) != mid.get_at((x, y)) for x in range(0, 700, 7) for y in range(0, 800, 8)
     )
     # Assert
     assert popup_changed and ghost_changed
     src = (GAME_ROOT / "src" / "game" / "rendering.py").read_text()
     ghost_body = src.split("def draw_ghost")[1].split("def run_static_window")[0]
-    widths = [int(w) for w in __import__("re").findall(r"rect\(self\._screen,.*?,\s*(\d+)\)", ghost_body)]
+    widths = [
+        int(w) for w in __import__("re").findall(r"rect\(self\._screen,.*?,\s*(\d+)\)", ghost_body)
+    ]
     assert widths and max(widths) > 4

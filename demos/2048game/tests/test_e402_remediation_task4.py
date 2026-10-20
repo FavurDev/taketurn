@@ -23,8 +23,17 @@ def test_e402_count_is_zero():
     # Arrange: tests dir resolved test-file-relative (CWD-independent).
     # Act: run ruff E402 check once over the tests tree.
     result = subprocess.run(
-        [sys.executable, "-m", "ruff", "check", str(TESTS_DIR), "--select", "E402",
-         "--output-format", "concise"],
+        [
+            sys.executable,
+            "-m",
+            "ruff",
+            "check",
+            str(TESTS_DIR),
+            "--select",
+            "E402",
+            "--output-format",
+            "concise",
+        ],
         capture_output=True,
         text=True,
         check=False,

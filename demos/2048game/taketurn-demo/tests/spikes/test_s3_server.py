@@ -341,22 +341,28 @@ def test_contract_live_non_loopback_host_exits_non_zero() -> None:
     assert "MCP_PORT=" not in result.stdout
     assert "SP-E06" in result.stderr
 
+
 def test_config_sets_timeout_and_body_limit() -> None:
     # Arrange (AC-10)
     import inspect
     from spikes.game_side import s3_mcp_server as _s
+
     src = inspect.getsource(_s)
     # Act / Assert
     assert "timeout_keep_alive" in src, "keep-alive timeout missing (red)"
-    assert "limit_concurrency" in src or "limit_max_requests" in src, "concurrency limit missing (red)"
-    assert "h11_max_incomplete_size" in src or "max_body" in src.lower() or "MAX_BODY" in src, \
-        "body-size bound missing (red)"
+    assert (
+        "limit_concurrency" in src or "limit_max_requests" in src
+    ), "concurrency limit missing (red)"
+    assert (
+        "h11_max_incomplete_size" in src or "max_body" in src.lower() or "MAX_BODY" in src
+    ), "body-size bound missing (red)"
 
 
 def test_listener_closed_on_all_exit_paths() -> None:
     # Arrange (AC-11)
     import inspect
     from spikes.game_side import s3_mcp_server as _s
+
     src = inspect.getsource(_s)
     # Act / Assert: finally-owned close
     assert "finally" in src, "no finally close path (red)"
@@ -366,6 +372,7 @@ def test_listener_closed_on_all_exit_paths() -> None:
 def test_port_65535_accepted_and_65536_rejected() -> None:
     # Arrange (AC-21)
     from spikes.game_side import s3_mcp_server as _s
+
     bound: list[int] = []
     pred = None
     for name in ("validate_port", "check_port", "port_in_range", "is_valid_port"):
@@ -376,6 +383,7 @@ def test_port_65535_accepted_and_65536_rejected() -> None:
     assert pred is not None, "port predicate missing (red)"
     assert pred(65535) in (True, None) or not isinstance(pred(65535), Exception)
     import pytest as _pt
+
     with _pt.raises(Exception):
         pred(65536)
     assert bound == [], "bind touched before validation"

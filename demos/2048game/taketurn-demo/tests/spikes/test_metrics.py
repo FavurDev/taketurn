@@ -212,6 +212,7 @@ def test_check_labels_parametrized_table(
 def test_module_import_is_headless_and_side_effect_free() -> None:
     # Arrange
     import spikes._metrics as metrics
+
     # Act
     rss = classify_rss([50_000_000, 50_000_000, 50_000_000, 50_000_000])
     labels = check_labels(["move-00001", "move-00002"])

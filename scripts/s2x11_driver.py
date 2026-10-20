@@ -3,6 +3,7 @@
 Calls run_spike with platform="linux" and assert_mode=True directly because
 the container runner rejects leading-dash CLI args (--platform/--assert).
 """
+
 import sys
 
 from spikes._common import GameProcess, write_evidence

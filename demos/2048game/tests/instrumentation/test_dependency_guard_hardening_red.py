@@ -142,9 +142,9 @@ def test_collection_spawns_no_child_interpreter(monkeypatch: pytest.MonkeyPatch)
         sys.modules.pop(fresh_name, None)
     # Assert: no child spawned; module-level guard is a lazy fixture, not an executed module.
     assert calls == [], f"collection spawned {len(calls)} child interpreter(s)"
-    assert not isinstance(getattr(fresh, "guard", None), types.ModuleType), (
-        "module-level guard load spawns work at collection"
-    )
+    assert not isinstance(
+        getattr(fresh, "guard", None), types.ModuleType
+    ), "module-level guard load spawns work at collection"
 
 
 def test_hardening_red_suite_imports_cleanly(guard: types.ModuleType) -> None:
