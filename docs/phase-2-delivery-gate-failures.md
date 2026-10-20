@@ -6,7 +6,7 @@ Authoritative failure inventory for the Phase 2 delivery-gate clean-test failure
 
 ## Sweep Summary
 
-Verification-branch sharded clean-copy sweep of `poetry run pytest tests/` via `scripts/clean_copy_shard_run.py` (--setup, --list-shards, per-shard --shard invocations each under the 100s cap): **2661 passed, 0 failed, 0 timed out across all shards**. Gate record baseline: 2661 passed / 2 failed / 2663 executed (326.3s, collected 2717, deselected 39, selected 2678). Shard collection matched the gate (2717 collected / 39 deselected / 2678 selected); executed delta (2661 vs 2663) is 2 skips counted separately in sharded runs (skip inventory below). `tmp/clean-shards/*.json` evidence was not retained on disk at write time (directory empty); per-shard stdout summaries from the verification branch are the source quoted here.
+Verification-branch sharded clean-copy sweep of `poetry run pytest tests/` via `scripts/clean_copy_shard_run.py` (--setup, --list-shards, per-shard --shard invocations each under the 100s cap): T3-era partial count **2661 passed, 0 failed, 0 timed out** (2 skips counted separately per-shard), superseded by the T6 sweep: **2662 passed, 0 failed, 0 timed out, 16 skipped across 45 shards**. Gate record baseline: 2661 passed / 2 failed / 2663 executed (326.3s, collected 2717, deselected 39, selected 2678). Shard collection matched the gate (2717 collected / 39 deselected / 2678 selected); the T6 executed total is 2662 passed + 16 skipped = 2678 selected. `tmp/clean-shards/*.json` evidence was not retained on disk at write time (directory empty); per-shard stdout summaries from the verification branch are the source quoted here.
 
 ## Failure Inventory
 
@@ -18,7 +18,7 @@ No failing test node IDs were reproduced in the sharded clean-copy sweep: zero F
 
 ## Collection Reconciliation
 
-Gate: collected 2717, deselected 39 (addopts `-m "not gui and not linux and not interactive and not contract_live"`), selected 2678, executed 2663. Shards: same 2717/39/2678; executed 2661 passed + 2 skipped (skips reported separately per-shard rather than folded into executed). No deselection gap; delta fully explained by skip accounting.
+Gate: collected 2717, deselected 39 (addopts `-m "not gui and not linux and not interactive and not contract_live"`), selected 2678, executed 2663. Shards: same 2717/39/2678; T6 executed 2662 passed + 16 skipped = 2678 (skips reported separately per-shard rather than folded into executed). The earlier 2-skip figure was the T3-era partial count, superseded by the T6 measurement. No deselection gap; delta fully explained by skip accounting.
 
 ## Reproduction Evidence
 
