@@ -252,4 +252,7 @@ demos/2048game/.venv-spike/
 /scripts/tmp_restore.py
 /scripts/x11_sync.tar
 /demos/2048game/2048game/
-/demos/2048game/spikes/
+ /demos/2048game/spikes/
+!/demos/2048game/spikes/
+!/demos/2048game/spikes/spike_slide_merge.py
+!/demos/2048game/spikes/spike_spawn_determinism.py
