@@ -158,7 +158,7 @@ def handle_get_ready(port: object, params: object, frame_source: Callable[[], in
 
     Args:
         port: ModelPort bound to a live App.
-        params: Ignored; any non-empty mapping is rejected.
+        params: Must be None or empty; any non-empty mapping is rejected.
         frame_source: Callable returning the current frame counter.
 
     Returns:

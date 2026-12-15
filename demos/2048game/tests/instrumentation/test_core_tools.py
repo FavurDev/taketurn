@@ -385,11 +385,18 @@ def test_invalid_seed_rejected(seeded_app):
     # Arrange
     tools = CoreTools(ModelPort(seeded_app), frame_source=seeded_app)
     # Act + Assert
+    expected = {
+        -1: "reset: seed: out of range 0..2**63-1",
+        2**63: "reset: seed: out of range 0..2**63-1",
+        True: "reset: seed: expected integer",
+        "5": "reset: seed: expected integer",
+    }
     for bad in (-1, 2**63, True, "5"):
         with pytest.raises(CoreError) as exc_info:
             tools.call("reset", {"seed": bad})
         assert exc_info.value.code == ErrorCode.INVALID_PARAMS
-        assert repr(bad) not in exc_info.value.message
+        # Note: the range bound itself contains "-1", so a substring check is not meaningful; require the exact mandated message.
+        assert exc_info.value.message == expected[bad]
 
 
 def test_invalid_board_rejected(seeded_app):

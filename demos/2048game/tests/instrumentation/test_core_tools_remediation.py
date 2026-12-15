@@ -13,7 +13,7 @@ import src.instrumentation.core.tools as tools_mod
 from src.instrumentation.core.errors import CoreError, ErrorCode
 from src.instrumentation.core.model_port import ModelPort
 from src.instrumentation.core.schema import build_state
-from src.instrumentation.core.tools import TOOLS, RESOURCES, CoreTools
+from src.instrumentation.core.tools import RESOURCES, TOOLS, CoreTools
 from src.instrumentation.dispatcher.dispatcher import MainThreadDispatcher, WorkItem
 
 DECLARED_PEER_SCHEMA_ID = "favur2048.state/1"
