@@ -10,6 +10,7 @@ GAME_OVER_ALLOWED: frozenset = frozenset(
         "get_state",
         "list_achievements",
         "get_ready",
+        "get_capabilities",
         "game://state",
         "game://achievements",
         "reset",

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import copy
 import os
 import random
 
@@ -25,12 +24,12 @@ class ModelPort:
         self._app = app
 
     def board(self) -> list[list[int]]:
-        """Return a deep copy of the live grid.
+        """Return a fresh copy of the live grid.
 
         Returns:
-            Fresh nested list of ints, structurally equal to app.board._grid.
+            Fresh nested list of ints from the public Board accessor.
         """
-        return copy.deepcopy(self._app.board._grid)
+        return self._app.board.grid()
 
     def score(self) -> int:
         """Return the live accumulated score.

@@ -184,7 +184,7 @@ def test_handler_exception_maps_internal(monkeypatch):
     assert outcome["ok"] is False
     assert outcome["error"]["code"] == "INTERNAL"
     assert outcome["error"]["jsonrpc_code"] == -32603
-    assert outcome["error"]["message"] == "ValueError"
+    assert outcome["error"]["message"] == "get_state: ValueError"
     assert "secret" not in repr(outcome)
     assert "Traceback" not in repr(outcome)
     assert len(stream.writes) == 1
@@ -422,6 +422,24 @@ def test_no_thread_construction_and_stdlib_only_imports():
     assert roots <= allowed | {"src"}, f"unexpected import roots: {sorted(roots)}"
     for banned in ("taketurn", "mcp", "websockets", "socket", "pygame"):
         assert banned not in roots
+
+
+def test_internal_message_names_operation_for_submit_paths():
+    # Arrange
+    dispatcher = MainThreadDispatcher(FakeCore(), game_over_source=lambda: False)
+
+    class BadParams:
+        def __iter__(self):
+            raise RuntimeError("SENTINEL_BAD_ITER")
+
+    # Act
+    outcome = dispatcher.submit("get_state", BadParams())
+    # Assert
+    assert outcome["ok"] is False
+    assert outcome["error"]["code"] == "INTERNAL"
+    assert outcome["error"]["message"].startswith("get_state: ")
+    assert outcome["error"]["message"].endswith("RuntimeError")
+    assert "SENTINEL_BAD_ITER" not in repr(outcome)
 
 
 def test_submit_never_raises_on_bad_params():

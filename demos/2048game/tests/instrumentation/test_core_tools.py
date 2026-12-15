@@ -114,18 +114,17 @@ def test_params_rejected_on_read_tool(seeded_port):
     # Arrange
     port = seeded_port
     core = CoreTools(port)
+    expected = build_state(port)
     # Act
-    with pytest.raises(CoreError) as exc_info:
-        core.call("get_state", {})
+    result = core.call("get_state", {})
     # Assert
-    assert exc_info.value.code == ErrorCode.INVALID_PARAMS
-    assert exc_info.value.message == "get_state: params not accepted"
+    assert result == expected
     # Act
     with pytest.raises(CoreError) as exc_info:
         core.call("list_achievements", {"x": 1})
     # Assert
     assert exc_info.value.code == ErrorCode.INVALID_PARAMS
-    assert exc_info.value.message == "list_achievements: params not accepted"
+    assert exc_info.value.message == "list_achievements: unknown parameter: x"
 
 
 def test_tools_registry_shape():
@@ -135,6 +134,7 @@ def test_tools_registry_shape():
     names = sorted(TOOLS.keys())
     # Assert
     assert names == [
+        "get_capabilities",
         "get_ready",
         "get_state",
         "list_achievements",
@@ -143,7 +143,7 @@ def test_tools_registry_shape():
         "set_high_score_path",
         "set_seed",
     ]
-    for name in ("get_ready", "get_state", "list_achievements"):
+    for name in ("get_ready", "get_state", "list_achievements", "get_capabilities"):
         assert TOOLS[name].mutates is False
         assert TOOLS[name].input_schema == expected_empty
     for name in ("reset", "load_board", "set_seed", "set_high_score_path"):
@@ -340,13 +340,14 @@ def test_setup_tools_declare_mutates_true():
         assert specs[name].input_schema["additionalProperties"] is False
 
 
-def test_registry_has_seven_tools_and_no_move_undo_quit():
+def test_registry_has_expected_tools_and_no_move_undo_quit():
     # Arrange
     # Act
     names = set(TOOLS.keys())
     # Assert
-    assert len(TOOLS) == 7
+    assert len(TOOLS) == 8
     assert names == {
+        "get_capabilities",
         "get_state",
         "list_achievements",
         "get_ready",
@@ -376,7 +377,8 @@ def test_unknown_parameter_rejected_for_each_setup_tool(seeded_app):
         with pytest.raises(CoreError) as exc_info:
             tools.call(name, params)
         assert exc_info.value.code == ErrorCode.INVALID_PARAMS
-        assert "bogus" not in exc_info.value.message
+        assert exc_info.value.message == name + ": unknown parameter: bogus"
+        assert "bogus" in exc_info.value.message
 
 
 def test_invalid_seed_rejected(seeded_app):

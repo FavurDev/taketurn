@@ -75,6 +75,24 @@ def build_achievements(port: object) -> dict:
     return {"achievements": entries}
 
 
+def seed_error(value: object) -> str | None:
+    """Return the seed rejection reason, or None when valid.
+
+    Args:
+        value: Candidate seed.
+
+    Returns:
+        Reason string without echoing the value, or None when valid.
+    """
+    if isinstance(value, bool):
+        return "expected integer"
+    if not isinstance(value, int):
+        return "expected integer"
+    if value < 0 or value > _MAX_SEED:
+        return "out of range 0..2**63-1"
+    return None
+
+
 def validate_seed(value: object) -> bool:
     """Validate a seed value per I-2 rules.
 
@@ -84,11 +102,43 @@ def validate_seed(value: object) -> bool:
     Returns:
         True when value is an int (not bool) in 0..2**63-1, else False.
     """
-    if isinstance(value, bool):
-        return False
-    if not isinstance(value, int):
-        return False
-    return not (value < 0 or value > _MAX_SEED)
+    return seed_error(value) is None
+
+
+def board_error(value: object, rows: int, cols: int) -> str | None:
+    """Return the board rejection reason, or None when valid.
+
+    Args:
+        value: Candidate grid.
+        rows: Expected row count.
+        cols: Expected column count.
+
+    Returns:
+        Reason string without echoing the value, or None when valid.
+    """
+    if not isinstance(value, list):
+        return "expected list of rows"
+    if len(value) != rows:
+        return f"expected {rows} rows"
+    for row in value:
+        if not isinstance(row, list):
+            return "expected list of rows"
+        if len(row) != cols:
+            return f"expected {cols} columns"
+        for cell in row:
+            if isinstance(cell, bool):
+                return "expected integer"
+            if not isinstance(cell, int):
+                return "expected integer"
+            if cell < 0 or cell > _MAX_TILE:
+                return "out of range 0..131072"
+            if cell == 0:
+                continue
+            if cell < 2:
+                return "expected power of two"
+            if cell & (cell - 1) != 0:
+                return "expected power of two"
+    return None
 
 
 def validate_board(value: object, rows: int, cols: int) -> bool:
@@ -103,31 +153,25 @@ def validate_board(value: object, rows: int, cols: int) -> bool:
         True when value is a rows x cols list of 0-or-power-of-two cells
         in 2..131072, else False.
     """
-    if not isinstance(value, list):
-        return False
-    if len(value) != rows:
-        return False
-    for row in value:
-        if not isinstance(row, list):
-            return False
-        if len(row) != cols:
-            return False
-        for cell in row:
-            if isinstance(cell, bool):
-                return False
-            if not isinstance(cell, int):
-                return False
-            if cell < 0:
-                return False
-            if cell == 0:
-                continue
-            if cell < 2:
-                return False
-            if cell > _MAX_TILE:
-                return False
-            if cell & (cell - 1) != 0:
-                return False
-    return True
+    return board_error(value, rows, cols) is None
+
+
+def score_error(value: object) -> str | None:
+    """Return the score rejection reason, or None when valid.
+
+    Args:
+        value: Candidate score.
+
+    Returns:
+        Reason string without echoing the value, or None when valid.
+    """
+    if isinstance(value, bool):
+        return "expected integer"
+    if not isinstance(value, int):
+        return "expected integer"
+    if value < 0:
+        return "out of range >= 0"
+    return None
 
 
 def validate_score(value: object) -> bool:
@@ -139,11 +183,43 @@ def validate_score(value: object) -> bool:
     Returns:
         True when value is an int (not bool) >= 0, else False.
     """
-    if isinstance(value, bool):
-        return False
-    if not isinstance(value, int):
-        return False
-    return value >= 0
+    return score_error(value) is None
+
+
+def path_error(value: object) -> str | None:
+    """Return the path rejection reason, or None when valid.
+
+    Args:
+        value: Candidate path string.
+
+    Returns:
+        Reason string without echoing the value, or None when valid.
+        Never raises.
+    """
+    try:
+        if not isinstance(value, str):
+            return "expected string"
+        if value == "":
+            return "must be absolute"
+        if chr(0) in value:
+            return "must be absolute"
+        if not os.path.isabs(value):
+            return "must be absolute"
+        if os.path.exists(value) and os.path.isdir(value):
+            return "invalid path"
+        parent = os.path.dirname(value)
+        if not os.path.exists(parent):
+            return "invalid path"
+        if os.path.isfile(value):
+            try:
+                load_high_score(value)
+            except HighScoreError:
+                return "invalid path"
+            except OSError:
+                return "invalid path"
+        return None
+    except OSError:
+        return "invalid path"
 
 
 def validate_path(value: object) -> bool:
@@ -156,30 +232,7 @@ def validate_path(value: object) -> bool:
         True when value is an absolute, non-directory path whose parent
         exists, else False. Never raises.
     """
-    try:
-        if not isinstance(value, str):
-            return False
-        if value == "":
-            return False
-        if "\x00" in value:
-            return False
-        if not os.path.isabs(value):
-            return False
-        if os.path.exists(value) and os.path.isdir(value):
-            return False
-        parent = os.path.dirname(value)
-        if not os.path.exists(parent):
-            return False
-        if os.path.isfile(value):
-            try:
-                load_high_score(value)
-            except HighScoreError:
-                return False
-            except OSError:
-                return False
-        return True
-    except OSError:
-        return False
+    return path_error(value) is None
 
 
 def build_high_score_info(port: object) -> dict:

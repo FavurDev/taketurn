@@ -117,14 +117,7 @@ class MainThreadDispatcher:
             if item.kind == "resource":
                 result = self._core.read_resource(item.name)
             else:
-                # IMPLEMENTATION DECISION: pass None (not {}) for empty params.
-                # Rationale: core read-tool handlers use _read_params, which
-                # rejects anything that is not None, so forwarding {} turns
-                # every read into INVALID_PARAMS. validate_params-based tools
-                # accept None and {} identically. Alternatives: forward
-                # item.params verbatim (breaks reads); special-case read names
-                # in the dispatcher (duplicates core knowledge).
-                result = self._core.call(item.name, item.params or None)
+                result = self._core.call(item.name, item.params)
             encode_bounded(result)
             return self._success_outcome(result)
         except CoreError as err:
@@ -135,7 +128,7 @@ class MainThreadDispatcher:
                 _log.emit_line(sys.stderr, item.name + ": " + name)
             except Exception:  # noqa: BLE001, S110 -- broken stderr must not propagate
                 pass
-            return self._error_outcome(ErrorCode.INTERNAL, name)
+            return self._error_outcome(ErrorCode.INTERNAL, item.name + ": " + name)
 
     def submit(
         self,
@@ -163,7 +156,7 @@ class MainThreadDispatcher:
             try:
                 copied = dict(params) if params is not None else {}
             except Exception as exc:  # noqa: BLE001 -- submit never raises
-                return self._error_outcome(ErrorCode.INTERNAL, type(exc).__name__)
+                return self._error_outcome(ErrorCode.INTERNAL, name + ": " + type(exc).__name__)
             item = WorkItem(name=name, params=copied, event=self._event_factory(), kind=kind)
             return self._execute(item)
         try:
@@ -179,7 +172,7 @@ class MainThreadDispatcher:
                 return item.outcome
             return self._error_outcome(ErrorCode.SHUTTING_DOWN, name + ": shutting down")
         except Exception as exc:  # noqa: BLE001 -- submit never raises
-            return self._error_outcome(ErrorCode.INTERNAL, type(exc).__name__)
+            return self._error_outcome(ErrorCode.INTERNAL, name + ": " + type(exc).__name__)
 
     def service_frame(self) -> int:
         """Drain up to max_items_per_frame queued calls on the owner thread.

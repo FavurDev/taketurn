@@ -126,6 +126,14 @@ class Board:
         self._grid[row][col] = value
         return row, col, value
 
+    def grid(self) -> list[list[int]]:
+        """Return a fresh copy of the grid.
+
+        Returns:
+            New list of row lists; mutating it cannot affect the board.
+        """
+        return [list(row) for row in self._grid]
+
     def empty_cells(self) -> list[tuple[int, int]]:
         """Return zero positions in row-major order.
 

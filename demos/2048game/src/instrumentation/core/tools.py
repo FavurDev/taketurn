@@ -2,24 +2,24 @@
 
 from __future__ import annotations
 
+import inspect
 import os
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from typing import Any
 
-from src.game import rules
-from src.game.board import Board
 from src.game.score import load_high_score
 from src.instrumentation.core.bound import encode_bounded
 from src.instrumentation.core.errors import CoreError, ErrorCode
 from src.instrumentation.core.schema import (
+    STATE_SCHEMA_ID,
+    board_error,
     build_achievements,
     build_high_score_info,
     build_state,
-    validate_board,
-    validate_path,
-    validate_score,
-    validate_seed,
+    path_error,
+    score_error,
+    seed_error,
 )
 
 
@@ -42,8 +42,40 @@ class ToolSpec:
     mutates: bool
 
 
+def _invoke(handler: Callable[..., Any], port: object, params: object, frame_source: object) -> Any:
+    """Call a handler after a pre-invocation arity check.
+
+    Args:
+        handler: Tool handler accepting (port, params, frame_source) or (port, frame_source).
+        port: ModelPort bound to a live App.
+        params: Validated params mapping.
+        frame_source: Callable returning the current frame counter.
+
+    Returns:
+        Handler result.
+
+    Raises:
+        TypeError: When the handler arity matches neither form; surfaces naturally.
+    """
+    try:
+        sig = inspect.signature(handler)
+    except (ValueError, TypeError):
+        return handler(port, params, frame_source)
+    try:
+        sig.bind(port, params, frame_source)
+    except TypeError:
+        pass
+    else:
+        return handler(port, params, frame_source)
+    try:
+        sig.bind(port, frame_source)
+    except TypeError:
+        return handler(port, params, frame_source)
+    return handler(port, frame_source)
+
+
 def validate_params(spec: ToolSpec, params: object) -> dict:
-    """Enforce additionalProperties:false from the spec's declared properties.
+    """Enforce additionalProperties:false plus per-field schema rules.
 
     Args:
         spec: ToolSpec being dispatched.
@@ -53,35 +85,60 @@ def validate_params(spec: ToolSpec, params: object) -> dict:
         Params mapping to hand to the handler.
 
     Raises:
-        CoreError: INVALID_PARAMS when params is not a mapping or has unknown keys.
+        CoreError: INVALID_PARAMS when params is not a mapping, has unknown keys,
+            or a supplied field violates its schema rule.
     """
+    name = spec.name
     if params is None:
-        return {}
+        params = {}
     if not isinstance(params, Mapping):
-        raise CoreError(ErrorCode.INVALID_PARAMS, spec.name + ": params not accepted")
+        raise CoreError(ErrorCode.INVALID_PARAMS, name + ": params: expected object")
     allowed = spec.input_schema.get("properties", {})
     for key in params:
         if key not in allowed:
-            raise CoreError(ErrorCode.INVALID_PARAMS, spec.name + ": unknown parameter")
+            raise CoreError(ErrorCode.INVALID_PARAMS, name + ": unknown parameter: " + str(key))
+    if "seed" in allowed and "seed" in params:
+        reason = seed_error(params["seed"])
+        if reason is not None:
+            raise CoreError(ErrorCode.INVALID_PARAMS, name + ": seed: " + reason)
+    if "board" in allowed and "board" in params:
+        reason = board_error(params["board"], 4, 4)
+        if reason is not None:
+            raise CoreError(ErrorCode.INVALID_PARAMS, name + ": board: " + reason)
+    if "score" in allowed and "score" in params:
+        reason = score_error(params["score"])
+        if reason is not None:
+            raise CoreError(ErrorCode.INVALID_PARAMS, name + ": score: " + reason)
+    if "path" in allowed and "path" in params:
+        reason = path_error(params["path"])
+        if reason is not None:
+            raise CoreError(ErrorCode.INVALID_PARAMS, name + ": path: " + reason)
     return dict(params)
 
 
 def _read_params(name: str, params: object) -> dict:
-    """Accept only None for read tools, preserving legacy messages.
+    """Accept None or an empty mapping for read tools.
 
     Args:
         name: Tool name for the error message.
-        params: Submitted params value; must be None.
+        params: Submitted params value; None or a mapping.
 
     Returns:
-        Empty dict when params is None.
+        Empty dict when params is None or empty.
 
     Raises:
-        CoreError: INVALID_PARAMS with '<name>: params not accepted' otherwise.
+        CoreError: INVALID_PARAMS with '<name>: params: expected object' for
+            non-mappings, or '<name>: unknown parameter: <first_key>' for
+            non-empty mappings.
     """
-    if params is not None:
-        raise CoreError(ErrorCode.INVALID_PARAMS, name + ": params not accepted")
-    return {}
+    if params is None:
+        return {}
+    if not isinstance(params, Mapping):
+        raise CoreError(ErrorCode.INVALID_PARAMS, name + ": params: expected object")
+    if len(params) == 0:
+        return {}
+    first_key = next(iter(params))
+    raise CoreError(ErrorCode.INVALID_PARAMS, name + ": unknown parameter: " + str(first_key))
 
 
 def handle_get_state(port: object, params: object, frame_source: Callable[[], int]) -> dict:
@@ -113,6 +170,30 @@ def handle_get_ready(port: object, params: object, frame_source: Callable[[], in
     ready = (renderer_value is not None) and (running_value is True)
     frame_value = frame_source()
     return {"ready": ready, "frame": frame_value}
+
+
+def handle_get_capabilities(port: object, params: object, frame_source: Callable[[], int]) -> dict:
+    """Return the schema id, tool specs, and resource names."""
+    _read_params("get_capabilities", params)
+    return build_capabilities()
+
+
+def build_capabilities() -> dict:
+    """Enumerate the capability set: schema id, tool specs, resources.
+
+    Returns:
+        Dict with keys "schema", "tools", and "resources" in that order.
+    """
+    tools_list = [
+        {
+            "name": spec.name,
+            "description": spec.description,
+            "input_schema": spec.input_schema,
+            "mutates": spec.mutates,
+        }
+        for spec in TOOLS.values()
+    ]
+    return {"schema": STATE_SCHEMA_ID, "tools": tools_list, "resources": sorted(RESOURCES)}
 
 
 TOOLS: dict[str, ToolSpec] = {
@@ -190,6 +271,13 @@ TOOLS: dict[str, ToolSpec] = {
         handler=None,
         mutates=True,
     ),
+    "get_capabilities": ToolSpec(
+        name="get_capabilities",
+        description="Return the schema id, tool specs, and resource names.",
+        input_schema={"type": "object", "properties": {}, "additionalProperties": False},
+        handler=handle_get_capabilities,
+        mutates=False,
+    ),
 }
 
 RESOURCES: dict[str, str] = {
@@ -228,8 +316,9 @@ class CoreTools:
         clean = validate_params(self._specs["reset"], params)
         if "seed" in clean:
             seed = clean["seed"]
-            if not validate_seed(seed):
-                raise CoreError(ErrorCode.INVALID_PARAMS, "reset: seed range")
+            reason = seed_error(seed)
+            if reason is not None:
+                raise CoreError(ErrorCode.INVALID_PARAMS, "reset: seed: " + reason)
         elif self._pending_seed is not None:
             seed = self._pending_seed
         else:
@@ -244,8 +333,9 @@ class CoreTools:
         if "seed" not in clean:
             raise CoreError(ErrorCode.INVALID_PARAMS, "set_seed: seed required")
         seed = clean["seed"]
-        if not validate_seed(seed):
-            raise CoreError(ErrorCode.INVALID_PARAMS, "set_seed: seed range")
+        reason = seed_error(seed)
+        if reason is not None:
+            raise CoreError(ErrorCode.INVALID_PARAMS, "set_seed: seed: " + reason)
         self._pending_seed = seed
         return {"seed": seed, "pending": True}
 
@@ -258,14 +348,14 @@ class CoreTools:
         rows = len(live)
         cols = len(live[0])
         board = clean["board"]
-        if not validate_board(board, rows, cols):
-            raise CoreError(ErrorCode.INVALID_PARAMS, "load_board: board shape")
+        reason = board_error(board, rows, cols)
+        if reason is not None:
+            raise CoreError(ErrorCode.INVALID_PARAMS, "load_board: board: " + reason)
         score = clean["score"]
-        if not validate_score(score):
-            raise CoreError(ErrorCode.INVALID_PARAMS, "load_board: score range")
+        reason = score_error(score)
+        if reason is not None:
+            raise CoreError(ErrorCode.INVALID_PARAMS, "load_board: score: " + reason)
         self._port.install_run(None, board, score)
-        installed = self._port.board()
-        self._port._app.game_over = rules.is_game_over(Board(grid=installed))
         return build_state(self._port)
 
     def _do_set_high_score_path(self, params: object) -> dict:
@@ -274,8 +364,9 @@ class CoreTools:
         if "path" not in clean:
             raise CoreError(ErrorCode.INVALID_PARAMS, "set_high_score_path: path required")
         path = clean["path"]
-        if not validate_path(path):
-            raise CoreError(ErrorCode.INVALID_PARAMS, "set_high_score_path: path invalid")
+        reason = path_error(path)
+        if reason is not None:
+            raise CoreError(ErrorCode.INVALID_PARAMS, "set_high_score_path: path: " + reason)
         if os.path.isfile(path):
             high_score = load_high_score(path)
         else:
@@ -304,10 +395,11 @@ class CoreTools:
         handler = spec.handler
         if handler is None:
             raise CoreError(ErrorCode.INTERNAL, "unbound handler: " + str(name))
-        try:
-            result = handler(self._port, params, self._frame_source)
-        except TypeError:
-            result = handler(self._port, self._frame_source)
+        if spec.mutates:
+            validated = validate_params(spec, params)
+        else:
+            validated = _read_params(name, params)
+        result = _invoke(handler, self._port, validated, self._frame_source)
         encode_bounded(result)
         return result
 
