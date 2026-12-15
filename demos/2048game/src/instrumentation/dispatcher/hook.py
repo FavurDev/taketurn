@@ -4,8 +4,6 @@ import sys
 
 from src.instrumentation import _log
 
-_HANDLE_ATTR = "_favur_dispatcher_hook"
-
 
 class HookHandle:
     """Handle for one installed instance-level hook; restores originals on uninstall."""
@@ -19,6 +17,8 @@ class HookHandle:
         """
         self._app = app
         self._dispatcher = dispatcher
+        self._had_instance_render = "render_frame" in vars(app)
+        self._had_instance_exit = "request_exit" in vars(app)
         self._original_render = app.render_frame
         self._original_exit = app.request_exit
 
@@ -38,22 +38,37 @@ class HookHandle:
                 _log.emit_line(sys.stderr, "hook: shutdown failed: " + type(exc).__name__)
             self._original_exit()
 
+        render_wrapper._favur_handle = self  # type: ignore[attr-defined]
+        exit_wrapper._favur_handle = self  # type: ignore[attr-defined]
         self._render_wrapper = render_wrapper
         self._exit_wrapper = exit_wrapper
 
     def uninstall(self) -> None:
-        """Restore the original bound render_frame and request_exit on the instance."""
+        """Delete instance overrides or restore originals captured at install."""
         if getattr(self._app, "render_frame", None) is self._render_wrapper:
-            self._app.render_frame = self._original_render
+            if self._had_instance_render:
+                self._app.render_frame = self._original_render
+            else:
+                try:
+                    delattr(self._app, "render_frame")
+                except AttributeError:
+                    pass
         if getattr(self._app, "request_exit", None) is self._exit_wrapper:
-            self._app.request_exit = self._original_exit
-        if getattr(self._app, _HANDLE_ATTR, None) is self:
-            delattr(self._app, _HANDLE_ATTR)
+            if self._had_instance_exit:
+                self._app.request_exit = self._original_exit
+            else:
+                try:
+                    delattr(self._app, "request_exit")
+                except AttributeError:
+                    pass
 
     @property
     def installed(self) -> bool:
-        """True while the instance's render_frame is this handle's wrapper."""
-        return getattr(self._app, "render_frame", None) is self._render_wrapper
+        """True while both instance attributes are this handle's wrappers."""
+        return (
+            getattr(self._app, "render_frame", None) is self._render_wrapper
+            and getattr(self._app, "request_exit", None) is self._exit_wrapper
+        )
 
 
 def install(app: object, dispatcher: object) -> HookHandle:
@@ -66,7 +81,7 @@ def install(app: object, dispatcher: object) -> HookHandle:
     Returns:
         The HookHandle for this instance (existing one if already installed).
     """
-    existing = getattr(app, _HANDLE_ATTR, None)
+    existing = getattr(getattr(app, "render_frame", None), "_favur_handle", None)
     if existing is not None:
         if existing.installed:
             if existing._dispatcher is dispatcher:
@@ -75,10 +90,9 @@ def install(app: object, dispatcher: object) -> HookHandle:
         else:
             try:
                 existing.uninstall()
-            except Exception:
+            except Exception:  # noqa: BLE001, S110 -- best-effort cleanup
                 pass
     handle = HookHandle(app, dispatcher)
     app.render_frame = handle._render_wrapper
     app.request_exit = handle._exit_wrapper
-    setattr(app, _HANDLE_ATTR, handle)
     return handle

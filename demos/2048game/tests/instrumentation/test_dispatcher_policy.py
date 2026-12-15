@@ -424,8 +424,10 @@ def test_no_thread_construction_and_stdlib_only_imports():
         assert banned not in roots
 
 
-def test_internal_message_names_operation_for_submit_paths():
+def test_non_mapping_params_names_operation_invalid_params():
     # Arrange
+    from src.instrumentation.core.errors import ErrorCode
+
     dispatcher = MainThreadDispatcher(FakeCore(), game_over_source=lambda: False)
 
     class BadParams:
@@ -436,19 +438,52 @@ def test_internal_message_names_operation_for_submit_paths():
     outcome = dispatcher.submit("get_state", BadParams())
     # Assert
     assert outcome["ok"] is False
-    assert outcome["error"]["code"] == "INTERNAL"
-    assert outcome["error"]["message"].startswith("get_state: ")
-    assert outcome["error"]["message"].endswith("RuntimeError")
+    assert outcome["error"]["code"] == ErrorCode.INVALID_PARAMS.name
+    assert outcome["error"]["jsonrpc_code"] == -32602
+    assert outcome["error"]["message"] == "get_state: params: expected object"
     assert "SENTINEL_BAD_ITER" not in repr(outcome)
 
 
 def test_submit_never_raises_on_bad_params():
     # Arrange
+    from src.instrumentation.core.errors import ErrorCode
+
     dispatcher = MainThreadDispatcher(FakeCore(), game_over_source=lambda: False)
     # Act
     outcome = dispatcher.submit("get_state", ["not", "a", "mapping"])
     # Assert
     assert isinstance(outcome, dict)
-    assert "ok" in outcome
-    if outcome["ok"] is False:
-        assert isinstance(outcome["error"]["code"], str)
+    assert outcome["ok"] is False
+    assert outcome["error"]["code"] == ErrorCode.INVALID_PARAMS.name
+    assert outcome["error"]["jsonrpc_code"] == -32602
+
+
+def test_refused_names_uses_public_accessor_and_constant_fallback():
+    # Arrange
+    from src.instrumentation.core.errors import ErrorCode
+    from src.instrumentation.dispatcher.constants import GAME_OVER_REFUSED
+
+    class AccessorCore(FakeCore):
+        def refused_on_game_over_names(self):
+            """Return a custom refusal set."""
+            return frozenset({"custom_tool"})
+
+    accessor_disp = MainThreadDispatcher(
+        AccessorCore(), game_over_source=lambda: True
+    )
+    # Act
+    refused = accessor_disp.submit("custom_tool")
+    allowed = accessor_disp.submit("load_board")
+    # Assert
+    assert refused["ok"] is False
+    assert refused["error"]["code"] == ErrorCode.GAME_OVER.name
+    assert allowed["ok"] is True
+    # Arrange 2: no accessor falls back to constants
+    plain_disp = MainThreadDispatcher(FakeCore(), game_over_source=lambda: True)
+    assert not hasattr(FakeCore(), "refused_on_game_over_names")
+    # Act
+    fallback = plain_disp.submit("load_board")
+    # Assert
+    assert "load_board" in GAME_OVER_REFUSED
+    assert fallback["ok"] is False
+    assert fallback["error"]["code"] == ErrorCode.GAME_OVER.name

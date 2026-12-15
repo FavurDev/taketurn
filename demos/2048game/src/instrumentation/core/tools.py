@@ -378,6 +378,14 @@ class CoreTools:
         self._port.set_high_score(path, high_score)
         return build_high_score_info(self._port)
 
+    def refused_on_game_over_names(self) -> frozenset[str]:
+        """Return names of tools refused while the game is over."""
+        return frozenset(
+            name
+            for name, spec in self._specs.items()
+            if bool(getattr(spec, "refused_on_game_over", False))
+        )
+
     @property
     def port(self) -> object:
         """Return the bound ModelPort (public accessor for policy probes)."""

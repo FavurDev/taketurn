@@ -36,20 +36,27 @@ class WorkItem:
     claimed: bool = False
 
 
-def _refused_names(core: object) -> frozenset:
-    """Derive the refused set from ToolSpec metadata, falling back to constants."""
-    try:
-        specs = getattr(core, "_specs", None)
-        if isinstance(specs, dict) and specs:
-            names = {n for n, s in specs.items() if bool(getattr(s, "refused_on_game_over", False))}
-            if names:
-                return frozenset(names)
-        import src.instrumentation.core.tools as tools_mod
+def _copy_params(params: object) -> dict | None:
+    """Validate params once for both submit paths; None means INVALID_PARAMS."""
+    if params is None:
+        return {}
+    if isinstance(params, Mapping):
+        try:
+            return dict(params)
+        except Exception:  # noqa: BLE001 -- caller maps to INVALID_PARAMS
+            return None
+    return None
 
-        names2 = {n for n, s in tools_mod.TOOLS.items() if bool(getattr(s, "refused_on_game_over", False))}
-        if names2:
-            return frozenset(names2)
-    except Exception:
+
+def _refused_names(core: object) -> frozenset:
+    """Derive the refused set from the public accessor, falling back to constants."""
+    try:
+        accessor = getattr(core, "refused_on_game_over_names", None)
+        if callable(accessor):
+            names = accessor()
+            if names is not None:
+                return frozenset(names)
+    except Exception:  # noqa: BLE001, S110 -- fallback to constants
         pass
     return GAME_OVER_REFUSED
 
@@ -98,7 +105,6 @@ class MainThreadDispatcher:
         self._closed = False
         self._frame = 0
         self._lock = threading.Lock()
-        self._cond = threading.Condition(self._lock)
 
     def _default_game_over_source(self) -> bool:
         try:
@@ -154,9 +160,6 @@ class MainThreadDispatcher:
                 pass
             return self._error_outcome(ErrorCode.INTERNAL, str(item.name) + ": " + name)
 
-    def _is_mapping(self, params: object) -> bool:
-        return params is None or isinstance(params, Mapping)
-
     def submit(
         self,
         name: str,
@@ -178,72 +181,35 @@ class MainThreadDispatcher:
             outcomes (TIMEOUT, SHUTTING_DOWN, or INTERNAL).
         """
         label = str(name)
-        with self._lock:
-            closed = self._closed
-        if closed:
-            return self._error_outcome(ErrorCode.SHUTTING_DOWN, label + ": shutting down")
+        copied = _copy_params(params)
+        if copied is None:
+            return self._error_outcome(
+                ErrorCode.INVALID_PARAMS, label + ": params: expected object"
+            )
         if threading.get_ident() == self._owner_thread_id:
-            try:
-                if params is None:
-                    copied = {}
-                elif isinstance(params, Mapping):
-                    copied = dict(params)
-                else:
-                    try:
-                        dict(params)
-                    except TypeError:
-                        return self._error_outcome(
-                            ErrorCode.INVALID_PARAMS, label + ": params: expected object"
-                        )
-                    except Exception as exc:  # noqa: BLE001 -- submit never raises
-                        return self._error_outcome(ErrorCode.INTERNAL, label + ": " + type(exc).__name__)
-                    return self._error_outcome(
-                        ErrorCode.INVALID_PARAMS, label + ": params: expected object"
-                    )
-            except Exception as exc:  # noqa: BLE001 -- submit never raises
-                return self._error_outcome(ErrorCode.INTERNAL, label + ": " + type(exc).__name__)
+            with self._lock:
+                if self._closed:
+                    return self._error_outcome(ErrorCode.SHUTTING_DOWN, label + ": shutting down")
             item = WorkItem(name=name, params=copied, event=self._event_factory(), kind=kind)
             return self._execute(item)
         try:
-            try:
-                if params is None:
-                    copied = {}
-                elif isinstance(params, Mapping):
-                    copied = dict(params)
-                else:
-                    try:
-                        dict(params)
-                    except TypeError:
-                        return self._error_outcome(
-                            ErrorCode.INVALID_PARAMS, label + ": params: expected object"
-                        )
-                    except Exception as exc:  # noqa: BLE001 -- submit never raises
-                        return self._error_outcome(ErrorCode.INTERNAL, label + ": " + type(exc).__name__)
-                    return self._error_outcome(
-                        ErrorCode.INVALID_PARAMS, label + ": params: expected object"
-                    )
-            except Exception as exc:  # noqa: BLE001 -- submit never raises
-                return self._error_outcome(ErrorCode.INTERNAL, label + ": " + type(exc).__name__)
             item = WorkItem(name=name, params=copied, event=self._event_factory(), kind=kind)
             budget = timeout_s if timeout_s is not None else self._default_timeout_s
-            try:
-                self._queue.put_nowait(item)
-            except queue.Full:
-                # Frozen error table (see test_core_errors): reuse INVALID_PARAMS
-                # with an explicit queue-full message for backpressure.
-                return self._error_outcome(ErrorCode.INVALID_PARAMS, label + ": queue full")
+            with self._lock:
+                if self._closed:
+                    return self._error_outcome(ErrorCode.SHUTTING_DOWN, label + ": shutting down")
+                try:
+                    self._queue.put_nowait(item)
+                except queue.Full:
+                    return self._error_outcome(ErrorCode.TIMEOUT, label + ": queue full")
             signalled = item.event.wait(budget)
             with self._lock:
                 if item.outcome is not None:
                     return item.outcome
+                if self._closed:
+                    return self._error_outcome(ErrorCode.SHUTTING_DOWN, label + ": shutting down")
                 if signalled:
-                    if item.outcome is not None:
-                        return item.outcome
-                    return self._error_outcome(ErrorCode.SHUTTING_DOWN, label + ": shutting down")
-                if item.claimed:
-                    if item.outcome is not None:
-                        return item.outcome
-                    return self._error_outcome(ErrorCode.SHUTTING_DOWN, label + ": shutting down")
+                    return self._error_outcome(ErrorCode.INTERNAL, label + ": interrupted")
                 item.abandoned = True
                 return self._error_outcome(ErrorCode.TIMEOUT, label + ": timeout")
         except Exception as exc:  # noqa: BLE001 -- submit never raises
@@ -258,11 +224,11 @@ class MainThreadDispatcher:
         Raises:
             RuntimeError: Called from a thread other than the owner.
         """
+        if threading.get_ident() != self._owner_thread_id:
+            raise RuntimeError("service_frame must run on the owner thread")
         with self._lock:
             if self._closed:
                 return 0
-        if threading.get_ident() != self._owner_thread_id:
-            raise RuntimeError("service_frame must run on the owner thread")
         frame_start = self._clock()
         executed = 0
         while executed < self._max_items_per_frame:
@@ -274,15 +240,20 @@ class MainThreadDispatcher:
                 if item.abandoned:
                     continue
                 item.claimed = True
+            outcome = None
             try:
                 outcome = self._execute(item)
+            except BaseException as exc:
+                outcome = self._error_outcome(
+                    ErrorCode.INTERNAL, str(item.name) + ": " + type(exc).__name__
+                )
+                raise
             finally:
                 with self._lock:
-                    if not item.abandoned and item.outcome is None:
+                    if not item.abandoned and item.outcome is None and outcome is not None:
                         item.outcome = outcome
                     item.event.set()
-            if not item.abandoned:
-                executed += 1
+            executed += 1
             try:
                 if self._clock() - frame_start > FRAME_BUDGET_S:
                     break
@@ -318,10 +289,6 @@ class MainThreadDispatcher:
                         item.event.set()
                     except Exception:  # noqa: BLE001 -- release must not raise
                         pass
-            try:
-                self._cond.notify_all()
-            except Exception:  # noqa: BLE001 -- defensive
-                pass
 
     @property
     def frame(self) -> int:

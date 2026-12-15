@@ -180,6 +180,10 @@ def _reap(proc: Any) -> None:
         return
 
 
+TASKKILL_TIMEOUT_S: float = 5.0
+JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE = 0x2000
+JOB_OBJECT_EXTENDED_LIMIT_INFORMATION_CLASS = 9
+
 _ALLOW_ENV_EXACT: frozenset = frozenset(
     {
         "PATH",
@@ -195,15 +199,41 @@ _ALLOW_ENV_EXACT: frozenset = frozenset(
         "PYTHONIOENCODING",
         "PYTHONUTF8",
         "VIRTUAL_ENV",
+        "DISPLAY",
+        "XAUTHORITY",
+        "WAYLAND_DISPLAY",
+        "SDL_VIDEODRIVER",
+        "XDG_RUNTIME_DIR",
+        "APPDATA",
+        "LOCALAPPDATA",
+        "HOMEDRIVE",
+        "HOMEPATH",
+        "USERNAME",
+        "USERDOMAIN",
     }
 )
+
+
+def _kernel32() -> object | None:
+    """Return the Win32 kernel32 module seam, or None when unavailable."""
+    try:
+        import ctypes as _ct
+
+        return getattr(getattr(_ct, "windll", None), "kernel32", None)
+    except Exception:  # noqa: BLE001 -- seam must never raise
+        return None
 
 
 def _build_child_env(extra_env: Mapping[str, str], home: str) -> dict[str, str]:
     """Build the child env from an explicit allowlist plus extras and HOME redirect."""
     env: dict[str, str] = {}
     for key, value in os.environ.items():
-        if key in _ALLOW_ENV_EXACT or key.startswith("LC_") or key.startswith("PYTHON"):
+        if (
+            key in _ALLOW_ENV_EXACT
+            or key.startswith("LC_")
+            or key.startswith("PYTHON")
+            or key.startswith("XAUTHORITY")
+        ):
             env[key] = value
     env.update(extra_env)
     env["HOME"] = home
@@ -211,30 +241,27 @@ def _build_child_env(extra_env: Mapping[str, str], home: str) -> dict[str, str]:
     return env
 
 
-def _assign_job_object(proc: Any) -> Any:
-    """Assign a Win32 child to a KILL_ON_CLOSE Job Object; return the job handle or None."""
+def _assign_job_object(proc: Any, kernel32: object | None = None) -> int | None:
+    """Assign a Win32 child to a KILL_ON_CLOSE Job Object; return int handle or None."""
     try:
         import ctypes as _ct
 
-        kernel32 = getattr(getattr(_ct, "windll", None), "kernel32", None)
+        if kernel32 is None:
+            kernel32 = _kernel32()
         if kernel32 is None:
             return None
-        job = kernel32.CreateJobObjectW(None, None)
-        if not job:
-            return None
-        JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE = 0x2000
 
         class _BasicLimit(_ct.Structure):
             _fields_ = [
-                ("PerJobUserTimeLimit", _ct.c_longlong),
                 ("PerProcessUserTimeLimit", _ct.c_longlong),
+                ("PerJobUserTimeLimit", _ct.c_longlong),
                 ("LimitFlags", _ct.c_uint32),
-                ("MinimumWorkingSetSize", _ct.c_void_p),
-                ("MaximumWorkingSetSize", _ct.c_void_p),
+                ("MinimumWorkingSetSize", _ct.c_size_t),
+                ("MaximumWorkingSetSize", _ct.c_size_t),
                 ("ActiveProcessLimit", _ct.c_uint32),
-                ("Affinity", _ct.c_void_p),
-                ("PagefileLimit", _ct.c_void_p),
-                ("SchedulingClass", _ct.c_uint8),
+                ("Affinity", _ct.c_size_t),
+                ("PriorityClass", _ct.c_uint32),
+                ("SchedulingClass", _ct.c_uint32),
             ]
 
         class _IoCounters(_ct.Structure):
@@ -251,56 +278,66 @@ def _assign_job_object(proc: Any) -> Any:
             _fields_ = [
                 ("BasicLimitInformation", _BasicLimit),
                 ("IoInfo", _IoCounters),
-                ("ProcessMemoryLimit", _ct.c_void_p),
-                ("JobMemoryLimit", _ct.c_void_p),
-                ("PeakProcessMemoryUsed", _ct.c_void_p),
-                ("PeakJobMemoryUsed", _ct.c_void_p),
+                ("ProcessMemoryLimit", _ct.c_size_t),
+                ("JobMemoryLimit", _ct.c_size_t),
+                ("PeakProcessMemoryUsed", _ct.c_size_t),
+                ("PeakJobMemoryUsed", _ct.c_size_t),
             ]
 
+        try:
+            kernel32.CreateJobObjectW.argtypes = [_ct.c_void_p, _ct.c_wchar_p]
+            kernel32.CreateJobObjectW.restype = _ct.c_void_p
+            kernel32.SetInformationJobObject.argtypes = [
+                _ct.c_void_p,
+                _ct.c_int,
+                _ct.c_void_p,
+                _ct.c_uint32,
+            ]
+            kernel32.SetInformationJobObject.restype = _ct.c_int
+            kernel32.AssignProcessToJobObject.argtypes = [_ct.c_void_p, _ct.c_void_p]
+            kernel32.AssignProcessToJobObject.restype = _ct.c_int
+            kernel32.OpenProcess.argtypes = [_ct.c_uint32, _ct.c_int, _ct.c_uint32]
+            kernel32.OpenProcess.restype = _ct.c_void_p
+            kernel32.CloseHandle.argtypes = [_ct.c_void_p]
+            kernel32.CloseHandle.restype = _ct.c_int
+        except Exception:  # noqa: BLE001 -- fake doubles may not allow attribute sets
+            pass
+        job = kernel32.CreateJobObjectW(None, None)
+        if not job:
+            return None
         info = _JobInfo()
         info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
         try:
-            ok = kernel32.SetInformationJobObject(job, 2, _ct.byref(info), _ct.sizeof(info))
-        except Exception:
-            ok = False
+            ok = kernel32.SetInformationJobObject(
+                job, JOB_OBJECT_EXTENDED_LIMIT_INFORMATION_CLASS, _ct.byref(info), _ct.sizeof(info)
+            )
+        except Exception:  # noqa: BLE001 -- treat as failure below
+            ok = 0
         if not ok:
-            pass  # best-effort: still attempt assignment below; KILL_ON_CLOSE may not apply
-        try:
-            handle = getattr(proc, "_handle", None)
             try:
-                pid = int(getattr(proc, "pid", 0) or 0)
-            except (TypeError, ValueError):
-                pid = 0
-            assigned = False
-            if handle is not None:
-                try:
-                    assigned = bool(kernel32.AssignProcessToJobObject(job, handle))
-                except Exception:
-                    assigned = False
-            if not assigned and pid:
-                try:
-                    proc_handle = kernel32.OpenProcess(0x001F0FFF, False, pid)
-                    if proc_handle:
-                        try:
-                            assigned = bool(kernel32.AssignProcessToJobObject(job, proc_handle))
-                        finally:
-                            try:
-                                kernel32.CloseHandle(proc_handle)
-                            except Exception:
-                                pass
-                except Exception:
-                    assigned = False
-            if not assigned:
-                # Last-resort best-effort: invoke the assignment entry point with
-                # whatever proc token is available (fake/test doubles observe this).
-                try:
-                    assigned = bool(kernel32.AssignProcessToJobObject(job, proc))
-                except Exception:
-                    assigned = False
-        except Exception:
-            pass
-        return job
-    except Exception:
+                kernel32.CloseHandle(job)
+            except Exception:  # noqa: BLE001, S110 -- best-effort close
+                pass
+            return None
+        handle = getattr(proc, "_handle", None)
+        if handle is None:
+            try:
+                kernel32.CloseHandle(job)
+            except Exception:  # noqa: BLE001, S110 -- best-effort close
+                pass
+            return None
+        try:
+            assigned = kernel32.AssignProcessToJobObject(job, handle)
+        except Exception:  # noqa: BLE001 -- treat as failure below
+            assigned = 0
+        if not assigned:
+            try:
+                kernel32.CloseHandle(job)
+            except Exception:  # noqa: BLE001, S110 -- best-effort close
+                pass
+            return None
+        return int(job)
+    except Exception:  # noqa: BLE001 -- never raise from the seam
         return None
 
 
@@ -314,8 +351,21 @@ def _start_in_new_process_tree() -> dict[str, Any]:
 
 
 def _signal_process_tree(proc: Any, fatal: bool = False) -> None:
-    """Best-effort whole-tree signal: POSIX killpg, Windows taskkill fallback."""
+    """Best-effort whole-tree signal: POSIX killpg, Windows taskkill."""
     if sys.platform == "win32":
+        try:
+            pid = int(getattr(proc, "pid", 0) or 0)
+        except (TypeError, ValueError):
+            return
+        if not pid:
+            return
+        argv = ["taskkill", "/PID", str(pid), "/T"]
+        if fatal:
+            argv.append("/F")
+        try:
+            subprocess.run(argv, timeout=TASKKILL_TIMEOUT_S, capture_output=True, check=False)
+        except (OSError, subprocess.SubprocessError):
+            return
         return
     try:
         pid = int(getattr(proc, "pid", 0) or 0)
@@ -438,7 +488,7 @@ class GameProcess:
         self._resolved_argv = ["-m", "src.game.main"] if argv is None else list(argv)
         self._extra_env: dict[str, str] = {} if extra_env is None else dict(extra_env)
         self._ready = ready
-        self._home = Path(tempfile.mkdtemp())
+        self._home: Path | None = None
         self._stderr_path = self._out_dir / f"{spike_name}_stderr.txt"
         self._proc: Any | None = None
         self._tree_handle: Any | None = None
@@ -480,65 +530,105 @@ class GameProcess:
             LaunchTimeoutError: SP-E01 when the deadline passes or the child exits.
         """
         self._out_dir.mkdir(parents=True, exist_ok=True)
+        if self._home is None:
+            self._home = Path(tempfile.mkdtemp())
         argv = [self._interpreter, *self._resolved_argv]
         env = _build_child_env(self._extra_env, str(self._home))
         tree_kw = _start_in_new_process_tree()
-        proc = self._popen(
-            argv,
-            cwd=self._cwd,
-            env=env,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            **tree_kw,
-        )
+        try:
+            proc = self._popen(
+                argv,
+                cwd=self._cwd,
+                env=env,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                **tree_kw,
+            )
+        except BaseException:
+            self._remove_home()
+            raise
         self._proc = proc
         if sys.platform == "win32":
             try:
                 self._job_handle = _assign_job_object(proc)
-            except Exception:
+            except Exception:  # noqa: BLE001 -- best-effort job assignment
                 self._job_handle = None
         self._start_stdout_reader(proc)
-        print(f"phase: launch spike={self._spike_name!r}", flush=True)
-        deadline = time.monotonic() + self._timeout_s
-        ready = False
-        while True:
-            is_ready = self._ready() if self._ready is not None else self._probe(self._timeout_s)
-            if is_ready:
-                ready = True
-                break
-            if proc.poll() is not None:
-                break
-            if time.monotonic() >= deadline:
-                break
-            elapsed = time.monotonic() - (deadline - self._timeout_s)
-            print(f"probe poll: elapsed={elapsed:.1f}s", flush=True)
-            remaining = deadline - time.monotonic()
-            time.sleep(min(0.1, max(0.0, remaining)))
-        if ready:
-            elapsed = time.monotonic() - (deadline - self._timeout_s)
-            print(f"phase: ready elapsed={elapsed:.1f}s", flush=True)
-            return self
-        print("readiness deadline reached; terminating child", flush=True)
         try:
+            print(f"phase: launch spike={self._spike_name!r}", flush=True)
+            deadline = time.monotonic() + self._timeout_s
+            ready = False
+            while True:
+                is_ready = (
+                    self._ready() if self._ready is not None else self._probe(self._timeout_s)
+                )
+                if is_ready:
+                    ready = True
+                    break
+                if proc.poll() is not None:
+                    break
+                if time.monotonic() >= deadline:
+                    break
+                elapsed = time.monotonic() - (deadline - self._timeout_s)
+                print(f"probe poll: elapsed={elapsed:.1f}s", flush=True)
+                remaining = deadline - time.monotonic()
+                time.sleep(min(0.1, max(0.0, remaining)))
+            if ready:
+                elapsed = time.monotonic() - (deadline - self._timeout_s)
+                print(f"phase: ready elapsed={elapsed:.1f}s", flush=True)
+                return self
+            print("readiness deadline reached; terminating child", flush=True)
             stream = getattr(proc, "stderr", None)
             text = _bounded_stderr_read(stream, timeout=2.0) if stream is not None else ""
             self._stderr_path.parent.mkdir(parents=True, exist_ok=True)
             self._write_atomic_text(self._stderr_path, text)
             print(f"phase: timeout stderr at {self._stderr_path}", flush=True)
-        finally:
+            raise LaunchTimeoutError(
+                f"spike {self._spike_name!r} not ready within "
+                f"{self._timeout_s}s; stderr at {self._stderr_path}",
+                tt_code=None,
+            )
+        except BaseException:
+            self._rollback_start(proc)
+            raise
+
+    def _rollback_start(self, proc: Any | None) -> None:
+        """Roll back partial start state: pipes, reader, job, reap, home."""
+        if proc is not None:
             try:
-                self.stop()
-            except Exception:
-                self._proc = None
-                self._remove_home()
-        raise LaunchTimeoutError(
-            f"spike {self._spike_name!r} not ready within "
-            f"{self._timeout_s}s; stderr at {self._stderr_path}",
-            tt_code=None,
-        )
+                self._close_pipes(proc)
+            except Exception:  # noqa: BLE001 -- best-effort rollback
+                pass
+        reader = self._stdout_reader
+        if reader is not None and reader is not threading.current_thread():
+            try:
+                reader.join(timeout=READER_JOIN_TIMEOUT_S)
+            except Exception:  # noqa: BLE001 -- best-effort rollback
+                pass
+        self._stdout_reader = None
+        try:
+            self._close_job()
+        except Exception:  # noqa: BLE001 -- best-effort rollback
+            pass
+        if proc is not None:
+            try:
+                self._reap(proc)
+            except Exception:  # noqa: BLE001 -- best-effort rollback
+                pass
+        self._proc = None
+        self._remove_home()
+
+    def __enter__(self) -> GameProcess:
+        """Return self for use as a context manager."""
+        return self
+
+    def __exit__(self, exc_type: object, exc: object, tb: object) -> bool:
+        """Stop the child on context exit; never suppress exceptions."""
+        self.stop()
+        return False
 
     def _start_stdout_reader(self, proc: Any) -> None:
         """Drain child stdout on a daemon thread into the bounded queue."""
@@ -590,10 +680,13 @@ class GameProcess:
 
     def _remove_home(self) -> None:
         """Best-effort removal of the isolated mkdtemp home directory."""
+        if self._home is None:
+            return
         try:
             shutil.rmtree(str(self._home), ignore_errors=True)
         except OSError:
             pass
+        self._home = None
 
     @staticmethod
     def _write_atomic_text(path: Path, text: str) -> None:
@@ -638,15 +731,13 @@ class GameProcess:
         except Exception:
             pass
         try:
-            import ctypes as _ct
-
-            kernel32 = getattr(getattr(_ct, "windll", None), "kernel32", None)
+            kernel32 = _kernel32()
             if kernel32 is not None and isinstance(job, int) and job:
                 try:
                     kernel32.CloseHandle(job)
-                except Exception:
+                except Exception:  # noqa: BLE001 -- best-effort close
                     pass
-        except Exception:
+        except Exception:  # noqa: BLE001 -- best-effort close
             pass
 
     def stdout_line(self, pattern: str, timeout_s: float) -> str:
@@ -714,12 +805,8 @@ class GameProcess:
         if sys.platform == "win32" and proc is not None:
             try:
                 self._close_job()
-            except Exception:
+            except Exception:  # noqa: BLE001 -- best-effort close
                 pass
-            try:
-                self._job_handle = _assign_job_object(proc)
-            except Exception:
-                self._job_handle = None
         if proc is None:
             self._remove_home()
             self._close_job()

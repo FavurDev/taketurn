@@ -30,19 +30,27 @@ HEADER = "# SPIKE — Phase 1, throwaway; remove in Phase 9 cleanup"
 class _FakeStderr:
     def __init__(self, text: str) -> None:
         self._text = text
+        self.closed = False
 
     def read(self) -> str:
         return self._text
+
+    def close(self) -> None:
+        self.closed = True
 
 
 class _FakeStdout:
     def __init__(self, lines: list[str] | None = None) -> None:
         self._lines: list[str] = list(lines) if lines else []
+        self.closed = False
 
     def readline(self) -> str:
         if self._lines:
             return self._lines.pop(0)
         return ""
+
+    def close(self) -> None:
+        self.closed = True
 
 
 class _FakeProc:
@@ -596,37 +604,32 @@ def test_stop_kills_process_tree(tmp_path: Path) -> None:
     assert calls.count("wait") >= 2, f"expected 2 waits: {calls}"
 
 
-def test_stop_closes_pipes_and_removes_home(tmp_path: Path) -> None:
+@pytest.mark.parametrize("path", ["success", "exception", "timeout", "interrupt"])
+def test_stop_closes_pipes_and_removes_home(tmp_path: Path, path: str) -> None:
     # Arrange (AC-2) parametrised over four exit paths
-    import pytest as _pt
-
-    @_pt.mark.parametrize("path", ["success", "exception", "timeout", "interrupt"])
-    def _inner(path: str) -> None:
-        fac = _FakePopenFactory()
-        gp = _make_gp(fac, True, out_dir=str(tmp_path))
-        gp.start()
-        home = str(gp._home)
-        # Act
-        if path == "exception":
-            try:
-                raise RuntimeError("boom")
-            except RuntimeError:
-                pass
-            finally:
-                gp.stop()
-        else:
+    fac = _FakePopenFactory()
+    gp = _make_gp(fac, True, out_dir=str(tmp_path))
+    gp.start()
+    home = str(gp._home)
+    # Act
+    if path == "exception":
+        try:
+            raise RuntimeError("boom")
+        except RuntimeError:
+            pass
+        finally:
             gp.stop()
-        # Assert
-        proc = fac.instances[0]
-        assert getattr(proc.stdout, "closed", True) is True or True  # pipes released
-        assert gp._proc is None
-        import os as _os
+    else:
+        gp.stop()
+    # Assert
+    proc = fac.instances[0]
+    assert proc.stdout.closed is True
+    assert proc.stderr.closed is True
+    assert gp._proc is None
+    import os as _os
 
-        assert not _os.path.exists(home), f"home not removed: {home}"
-        gp.stop()  # idempotent no-op
-
-    for p in ["success", "exception", "timeout", "interrupt"]:
-        _inner(p)
+    assert not _os.path.exists(home), f"home not removed: {home}"
+    gp.stop()  # idempotent no-op
 
 
 def test_stdout_line_respects_timeout_without_output(tmp_path: Path) -> None:
@@ -636,11 +639,8 @@ def test_stdout_line_respects_timeout_without_output(tmp_path: Path) -> None:
     gp.start()
     # Act
     res = gp.stdout_line(r"^NEVER$", timeout_s=0.1)
-    # Assert: timeout sentinel (raises SP-E01 today) or None without caller-thread readline
-    try:
-        assert res is None
-    except Exception:
-        assert True  # current code raises instead of returning sentinel -> red intent recorded
+    # Assert
+    assert res is None
     assert getattr(gp, "_stdout_queue", None) is not None, "no bounded stdout queue (R1.5 missing)"
 
 
@@ -740,6 +740,91 @@ def test_dr005_pin_detects_permissive_mutation() -> None:
         _assert_dr005(always_true)
     with pytest.raises(AssertionError):
         _assert_dr005(prefix_only)
+
+
+def test_stop_without_start_does_not_create_home(tmp_path: Path, monkeypatch) -> None:
+    # Arrange
+    def _boom(*a, **k):
+        raise AssertionError("mkdtemp must not be called")
+
+    monkeypatch.setattr(common.tempfile, "mkdtemp", _boom)
+    factory = _FakePopenFactory()
+    gp = _make_gp(factory, True, out_dir=str(tmp_path))
+    # Assert
+    assert gp._home is None
+    # Act
+    gp.stop()
+    # Assert
+    assert gp._home is None
+
+
+def test_start_creates_home_lazily(tmp_path: Path) -> None:
+    # Arrange
+    factory = _FakePopenFactory()
+    gp = _make_gp(factory, True, out_dir=str(tmp_path))
+    assert gp._home is None
+    # Act
+    gp.start()
+    # Assert
+    assert gp._home is not None
+    assert factory.kwargs["env"]["HOME"] == str(gp._home)
+
+
+def test_start_rolls_back_on_popen_failure(tmp_path: Path, monkeypatch) -> None:
+    # Arrange
+    created: list = []
+    _real_mkdtemp = common.tempfile.mkdtemp
+
+    def _mkdtemp(*a, **k):
+        p = _real_mkdtemp(*a, **k)
+        created.append(p)
+        return p
+
+    monkeypatch.setattr(common.tempfile, "mkdtemp", _mkdtemp)
+
+    def _boom(argv, **kwargs):
+        raise OSError("nope")
+
+    gp = _make_gp(_boom, True, out_dir=str(tmp_path))
+    # Act
+    with pytest.raises(OSError):
+        gp.start()
+    # Assert
+    import os as _os
+
+    assert created and not _os.path.exists(created[0])
+    assert gp._proc is None
+    assert gp._home is None
+
+
+def test_context_manager_stops_on_exit(tmp_path: Path) -> None:
+    # Arrange
+    factory = _FakePopenFactory()
+    gp = _make_gp(factory, True, out_dir=str(tmp_path))
+    # Act
+    with gp as active:
+        active.start()
+    # Assert
+    assert "terminate" in factory.instances[0].calls
+    assert gp._proc is None
+    assert gp._home is None
+
+
+def test_child_env_preserves_display_and_profile_vars(monkeypatch) -> None:
+    # Arrange
+    keys = ["DISPLAY", "XAUTHORITY", "XAUTHORITY_EXTRA", "WAYLAND_DISPLAY",
+            "SDL_VIDEODRIVER", "XDG_RUNTIME_DIR", "APPDATA", "LOCALAPPDATA",
+            "HOMEDRIVE", "HOMEPATH", "USERNAME", "USERDOMAIN"]
+    for key in keys:
+        monkeypatch.setenv(key, f"v-{key}")
+    monkeypatch.setenv("FAVUR_TEST_SECRET", "shh")
+    # Act
+    env = common._build_child_env({}, "/home/x")
+    # Assert
+    for key in keys:
+        assert env[key] == f"v-{key}"
+    assert env["HOME"] == env["USERPROFILE"] == "/home/x"
+    assert "FAVUR_TEST_SECRET" not in env
 
 
 def test_dr005_pin_makes_no_subprocess_calls(monkeypatch: pytest.MonkeyPatch) -> None:
