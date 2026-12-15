@@ -17,3 +17,5 @@ GAME_OVER_ALLOWED: frozenset = frozenset(
     }
 )
 GAME_OVER_REFUSED: frozenset = frozenset({"load_board", "set_seed", "set_high_score_path"})
+MAX_QUEUE_DEPTH: int = 64
+FRAME_BUDGET_S: float = 0.005

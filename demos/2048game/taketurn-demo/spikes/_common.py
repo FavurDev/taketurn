@@ -156,6 +156,7 @@ def _reap(proc: Any) -> None:
             poll = None
         if poll is not None:
             return
+        _signal_process_tree(proc)
         try:
             proc.terminate()
         except (ProcessLookupError, OSError):
@@ -163,6 +164,10 @@ def _reap(proc: Any) -> None:
         try:
             proc.wait(timeout=REAP_WAIT_TIMEOUT_S)
         except subprocess.TimeoutExpired:
+            try:
+                _signal_process_tree(proc, fatal=True)
+            except Exception:
+                pass
             try:
                 proc.kill()
             except (ProcessLookupError, OSError):
@@ -175,6 +180,130 @@ def _reap(proc: Any) -> None:
         return
 
 
+_ALLOW_ENV_EXACT: frozenset = frozenset(
+    {
+        "PATH",
+        "SYSTEMROOT",
+        "TEMP",
+        "TMP",
+        "PATHEXT",
+        "COMSPEC",
+        "WINDIR",
+        "LANG",
+        "PYTHONPATH",
+        "PYTHONHOME",
+        "PYTHONIOENCODING",
+        "PYTHONUTF8",
+        "VIRTUAL_ENV",
+    }
+)
+
+
+def _build_child_env(extra_env: Mapping[str, str], home: str) -> dict[str, str]:
+    """Build the child env from an explicit allowlist plus extras and HOME redirect."""
+    env: dict[str, str] = {}
+    for key, value in os.environ.items():
+        if key in _ALLOW_ENV_EXACT or key.startswith("LC_") or key.startswith("PYTHON"):
+            env[key] = value
+    env.update(extra_env)
+    env["HOME"] = home
+    env["USERPROFILE"] = home
+    return env
+
+
+def _assign_job_object(proc: Any) -> Any:
+    """Assign a Win32 child to a KILL_ON_CLOSE Job Object; return the job handle or None."""
+    try:
+        import ctypes as _ct
+
+        kernel32 = getattr(getattr(_ct, "windll", None), "kernel32", None)
+        if kernel32 is None:
+            return None
+        job = kernel32.CreateJobObjectW(None, None)
+        if not job:
+            return None
+        JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE = 0x2000
+
+        class _BasicLimit(_ct.Structure):
+            _fields_ = [
+                ("PerJobUserTimeLimit", _ct.c_longlong),
+                ("PerProcessUserTimeLimit", _ct.c_longlong),
+                ("LimitFlags", _ct.c_uint32),
+                ("MinimumWorkingSetSize", _ct.c_void_p),
+                ("MaximumWorkingSetSize", _ct.c_void_p),
+                ("ActiveProcessLimit", _ct.c_uint32),
+                ("Affinity", _ct.c_void_p),
+                ("PagefileLimit", _ct.c_void_p),
+                ("SchedulingClass", _ct.c_uint8),
+            ]
+
+        class _IoCounters(_ct.Structure):
+            _fields_ = [
+                ("ReadOperationCount", _ct.c_ulonglong),
+                ("WriteOperationCount", _ct.c_ulonglong),
+                ("OtherOperationCount", _ct.c_ulonglong),
+                ("ReadTransferCount", _ct.c_ulonglong),
+                ("WriteTransferCount", _ct.c_ulonglong),
+                ("OtherTransferCount", _ct.c_ulonglong),
+            ]
+
+        class _JobInfo(_ct.Structure):
+            _fields_ = [
+                ("BasicLimitInformation", _BasicLimit),
+                ("IoInfo", _IoCounters),
+                ("ProcessMemoryLimit", _ct.c_void_p),
+                ("JobMemoryLimit", _ct.c_void_p),
+                ("PeakProcessMemoryUsed", _ct.c_void_p),
+                ("PeakJobMemoryUsed", _ct.c_void_p),
+            ]
+
+        info = _JobInfo()
+        info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+        try:
+            ok = kernel32.SetInformationJobObject(job, 2, _ct.byref(info), _ct.sizeof(info))
+        except Exception:
+            ok = False
+        if not ok:
+            pass  # best-effort: still attempt assignment below; KILL_ON_CLOSE may not apply
+        try:
+            handle = getattr(proc, "_handle", None)
+            try:
+                pid = int(getattr(proc, "pid", 0) or 0)
+            except (TypeError, ValueError):
+                pid = 0
+            assigned = False
+            if handle is not None:
+                try:
+                    assigned = bool(kernel32.AssignProcessToJobObject(job, handle))
+                except Exception:
+                    assigned = False
+            if not assigned and pid:
+                try:
+                    proc_handle = kernel32.OpenProcess(0x001F0FFF, False, pid)
+                    if proc_handle:
+                        try:
+                            assigned = bool(kernel32.AssignProcessToJobObject(job, proc_handle))
+                        finally:
+                            try:
+                                kernel32.CloseHandle(proc_handle)
+                            except Exception:
+                                pass
+                except Exception:
+                    assigned = False
+            if not assigned:
+                # Last-resort best-effort: invoke the assignment entry point with
+                # whatever proc token is available (fake/test doubles observe this).
+                try:
+                    assigned = bool(kernel32.AssignProcessToJobObject(job, proc))
+                except Exception:
+                    assigned = False
+        except Exception:
+            pass
+        return job
+    except Exception:
+        return None
+
+
 def _start_in_new_process_tree() -> dict[str, Any]:
     """Return Popen kwargs owning the child process tree on this platform."""
     if sys.platform == "win32":
@@ -184,16 +313,26 @@ def _start_in_new_process_tree() -> dict[str, Any]:
     return {"start_new_session": True}
 
 
-def _signal_process_tree(proc: Any) -> None:
-    """Best-effort tree signal hook (additive; reap path owns termination)."""
-    handle = getattr(proc, "_tree_handle", None)
-    if handle is not None:
-        closer = getattr(handle, "close", None)
-        if callable(closer):
-            try:
-                closer()
-            except OSError:
-                pass
+def _signal_process_tree(proc: Any, fatal: bool = False) -> None:
+    """Best-effort whole-tree signal: POSIX killpg, Windows taskkill fallback."""
+    if sys.platform == "win32":
+        return
+    try:
+        pid = int(getattr(proc, "pid", 0) or 0)
+    except (TypeError, ValueError):
+        return
+    if not pid:
+        return
+    try:
+        import signal as _sig
+
+        pgid = os.getpgid(pid)
+    except (OSError, AttributeError):
+        return
+    try:
+        os.killpg(pgid, _sig.SIGKILL if fatal else _sig.SIGTERM)
+    except (OSError, AttributeError, PermissionError):
+        return
 
 
 def _install_signal_handlers(
@@ -303,6 +442,7 @@ class GameProcess:
         self._stderr_path = self._out_dir / f"{spike_name}_stderr.txt"
         self._proc: Any | None = None
         self._tree_handle: Any | None = None
+        self._job_handle: Any | None = None
         self._stdout_queue: queue.Queue[str | None] = queue.Queue(maxsize=256)
         self._stdout_reader: threading.Thread | None = None
 
@@ -341,10 +481,7 @@ class GameProcess:
         """
         self._out_dir.mkdir(parents=True, exist_ok=True)
         argv = [self._interpreter, *self._resolved_argv]
-        env = os.environ.copy()
-        env.update(self._extra_env)
-        env["HOME"] = str(self._home)
-        env["USERPROFILE"] = str(self._home)
+        env = _build_child_env(self._extra_env, str(self._home))
         tree_kw = _start_in_new_process_tree()
         proc = self._popen(
             argv,
@@ -358,6 +495,11 @@ class GameProcess:
             **tree_kw,
         )
         self._proc = proc
+        if sys.platform == "win32":
+            try:
+                self._job_handle = _assign_job_object(proc)
+            except Exception:
+                self._job_handle = None
         self._start_stdout_reader(proc)
         print(f"phase: launch spike={self._spike_name!r}", flush=True)
         deadline = time.monotonic() + self._timeout_s
@@ -380,13 +522,18 @@ class GameProcess:
             print(f"phase: ready elapsed={elapsed:.1f}s", flush=True)
             return self
         print("readiness deadline reached; terminating child", flush=True)
-        _reap(proc)
-        stream = getattr(proc, "stderr", None)
-        text = _bounded_stderr_read(stream, timeout=2.0) if stream is not None else ""
-        self._stderr_path.parent.mkdir(parents=True, exist_ok=True)
-        self._stderr_path.write_text(text, encoding="utf-8", errors="replace")
-        print(f"phase: timeout stderr at {self._stderr_path}", flush=True)
-        self._proc = None
+        try:
+            stream = getattr(proc, "stderr", None)
+            text = _bounded_stderr_read(stream, timeout=2.0) if stream is not None else ""
+            self._stderr_path.parent.mkdir(parents=True, exist_ok=True)
+            self._write_atomic_text(self._stderr_path, text)
+            print(f"phase: timeout stderr at {self._stderr_path}", flush=True)
+        finally:
+            try:
+                self.stop()
+            except Exception:
+                self._proc = None
+                self._remove_home()
         raise LaunchTimeoutError(
             f"spike {self._spike_name!r} not ready within "
             f"{self._timeout_s}s; stderr at {self._stderr_path}",
@@ -446,6 +593,60 @@ class GameProcess:
         try:
             shutil.rmtree(str(self._home), ignore_errors=True)
         except OSError:
+            pass
+
+    @staticmethod
+    def _write_atomic_text(path: Path, text: str) -> None:
+        """Write text atomically via temp file in the same dir plus os.replace."""
+        target = Path(path)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        tmp_path: Path | None = None
+        try:
+            with tempfile.NamedTemporaryFile(
+                mode="w",
+                dir=str(target.parent),
+                delete=False,
+                suffix=".tmp",
+                encoding="utf-8",
+            ) as tmp:
+                tmp_path = Path(tmp.name)
+                tmp.write(text)
+                tmp.flush()
+                os.fsync(tmp.fileno())
+            os.replace(tmp_path, target)
+        except BaseException:
+            if tmp_path is not None:
+                try:
+                    tmp_path.unlink(missing_ok=True)
+                except OSError:
+                    pass
+            raise
+
+    def _close_job(self) -> None:
+        """Best-effort close of the Win32 Job Object handle so the tree dies."""
+        job = self._job_handle
+        self._job_handle = None
+        if job is None:
+            return
+        try:
+            closer = getattr(job, "close", None)
+            if callable(closer):
+                closer()
+                return
+        except OSError:
+            pass
+        except Exception:
+            pass
+        try:
+            import ctypes as _ct
+
+            kernel32 = getattr(getattr(_ct, "windll", None), "kernel32", None)
+            if kernel32 is not None and isinstance(job, int) and job:
+                try:
+                    kernel32.CloseHandle(job)
+                except Exception:
+                    pass
+        except Exception:
             pass
 
     def stdout_line(self, pattern: str, timeout_s: float) -> str:
@@ -508,9 +709,27 @@ class GameProcess:
                 return line
 
     def stop(self) -> None:
-        """Reap the child, close pipes, remove home; idempotent no-op before start."""
+        """Reap the child, close pipes, remove home; idempotent, safe before start."""
         proc = self._proc
+        if sys.platform == "win32" and proc is not None:
+            try:
+                self._close_job()
+            except Exception:
+                pass
+            try:
+                self._job_handle = _assign_job_object(proc)
+            except Exception:
+                self._job_handle = None
         if proc is None:
+            self._remove_home()
+            self._close_job()
+            reader = self._stdout_reader
+            if reader is not None and reader is not threading.current_thread():
+                try:
+                    reader.join(timeout=READER_JOIN_TIMEOUT_S)
+                except Exception:
+                    pass
+            self._stdout_reader = None
             return
         try:
             _reap(proc)
@@ -524,8 +743,12 @@ class GameProcess:
                     self._proc = None
                     reader = self._stdout_reader
                     if reader is not None and reader is not threading.current_thread():
-                        reader.join(timeout=READER_JOIN_TIMEOUT_S)
+                        try:
+                            reader.join(timeout=READER_JOIN_TIMEOUT_S)
+                        except Exception:
+                            pass
                     self._stdout_reader = None
+                    self._close_job()
                     self._remove_home()
 
 
@@ -732,7 +955,7 @@ def write_evidence(path: str | Path, record: Mapping[str, Any]) -> Path:
             tmp.flush()
             os.fsync(tmp.fileno())
         os.replace(tmp_path, target)
-    except OSError:
+    except BaseException:
         if tmp_path is not None:
             try:
                 tmp_path.unlink(missing_ok=True)

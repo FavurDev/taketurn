@@ -14,8 +14,10 @@ from src.instrumentation.core.bound import encode_bounded
 from src.instrumentation.core.errors import CoreError, ErrorCode, to_envelope
 from src.instrumentation.dispatcher.constants import (
     DEFAULT_TIMEOUT_S,
+    FRAME_BUDGET_S,
     GAME_OVER_REFUSED,
     MAX_ITEMS_PER_FRAME,
+    MAX_QUEUE_DEPTH,
 )
 
 CallOutcome = dict[str, object]
@@ -31,6 +33,25 @@ class WorkItem:
     kind: str = "tool"
     outcome: CallOutcome | None = None
     abandoned: bool = False
+    claimed: bool = False
+
+
+def _refused_names(core: object) -> frozenset:
+    """Derive the refused set from ToolSpec metadata, falling back to constants."""
+    try:
+        specs = getattr(core, "_specs", None)
+        if isinstance(specs, dict) and specs:
+            names = {n for n, s in specs.items() if bool(getattr(s, "refused_on_game_over", False))}
+            if names:
+                return frozenset(names)
+        import src.instrumentation.core.tools as tools_mod
+
+        names2 = {n for n, s in tools_mod.TOOLS.items() if bool(getattr(s, "refused_on_game_over", False))}
+        if names2:
+            return frozenset(names2)
+    except Exception:
+        pass
+    return GAME_OVER_REFUSED
 
 
 class MainThreadDispatcher:
@@ -73,21 +94,24 @@ class MainThreadDispatcher:
             self._game_over_source = self._default_game_over_source
         else:
             self._game_over_source = game_over_source
-        self._queue: queue.SimpleQueue = queue.SimpleQueue()
+        self._queue: queue.Queue = queue.Queue(maxsize=MAX_QUEUE_DEPTH)
         self._closed = False
         self._frame = 0
+        self._lock = threading.Lock()
+        self._cond = threading.Condition(self._lock)
 
     def _default_game_over_source(self) -> bool:
         try:
-            port = getattr(self._core, "_port", None)
-            if port is None:
-                port = getattr(self._core, "port", None)
-            if port is None:
-                return False
-            method = getattr(port, "game_over", None)
-            if method is None:
-                return False
-            return bool(method())
+            core = self._core
+            direct = getattr(core, "game_over", None)
+            if callable(direct):
+                return bool(direct())
+            public = getattr(core, "port", None)
+            if public is not None:
+                method = getattr(public, "game_over", None)
+                if callable(method):
+                    return bool(method())
+            return False
         except Exception:  # noqa: BLE001 -- defensive never-raise boundary
             return False
 
@@ -112,12 +136,12 @@ class MainThreadDispatcher:
                 game_over = bool(self._game_over_source())
             except Exception:  # noqa: BLE001 -- broken policy source means not over
                 game_over = False
-            if game_over and item.name in GAME_OVER_REFUSED:
-                return self._error_outcome(ErrorCode.GAME_OVER, item.name + ": game over")
+            if game_over and item.name in _refused_names(self._core):
+                return self._error_outcome(ErrorCode.GAME_OVER, str(item.name) + ": game over")
             if item.kind == "resource":
-                result = self._core.read_resource(item.name)
+                result = self._core.read_resource(str(item.name))
             else:
-                result = self._core.call(item.name, item.params)
+                result = self._core.call(str(item.name), item.params)
             encode_bounded(result)
             return self._success_outcome(result)
         except CoreError as err:
@@ -125,10 +149,13 @@ class MainThreadDispatcher:
         except Exception as exc:  # noqa: BLE001 -- never-raise INTERNAL mapping
             name = type(exc).__name__
             try:
-                _log.emit_line(sys.stderr, item.name + ": " + name)
+                _log.emit_line(sys.stderr, str(item.name) + ": " + name)
             except Exception:  # noqa: BLE001, S110 -- broken stderr must not propagate
                 pass
-            return self._error_outcome(ErrorCode.INTERNAL, item.name + ": " + name)
+            return self._error_outcome(ErrorCode.INTERNAL, str(item.name) + ": " + name)
+
+    def _is_mapping(self, params: object) -> bool:
+        return params is None or isinstance(params, Mapping)
 
     def submit(
         self,
@@ -150,29 +177,77 @@ class MainThreadDispatcher:
             CallOutcome dict; never raises — failures arrive as error
             outcomes (TIMEOUT, SHUTTING_DOWN, or INTERNAL).
         """
-        if self._closed:
-            return self._error_outcome(ErrorCode.SHUTTING_DOWN, name + ": shutting down")
+        label = str(name)
+        with self._lock:
+            closed = self._closed
+        if closed:
+            return self._error_outcome(ErrorCode.SHUTTING_DOWN, label + ": shutting down")
         if threading.get_ident() == self._owner_thread_id:
             try:
-                copied = dict(params) if params is not None else {}
+                if params is None:
+                    copied = {}
+                elif isinstance(params, Mapping):
+                    copied = dict(params)
+                else:
+                    try:
+                        dict(params)
+                    except TypeError:
+                        return self._error_outcome(
+                            ErrorCode.INVALID_PARAMS, label + ": params: expected object"
+                        )
+                    except Exception as exc:  # noqa: BLE001 -- submit never raises
+                        return self._error_outcome(ErrorCode.INTERNAL, label + ": " + type(exc).__name__)
+                    return self._error_outcome(
+                        ErrorCode.INVALID_PARAMS, label + ": params: expected object"
+                    )
             except Exception as exc:  # noqa: BLE001 -- submit never raises
-                return self._error_outcome(ErrorCode.INTERNAL, name + ": " + type(exc).__name__)
+                return self._error_outcome(ErrorCode.INTERNAL, label + ": " + type(exc).__name__)
             item = WorkItem(name=name, params=copied, event=self._event_factory(), kind=kind)
             return self._execute(item)
         try:
-            copied = dict(params) if params is not None else {}
+            try:
+                if params is None:
+                    copied = {}
+                elif isinstance(params, Mapping):
+                    copied = dict(params)
+                else:
+                    try:
+                        dict(params)
+                    except TypeError:
+                        return self._error_outcome(
+                            ErrorCode.INVALID_PARAMS, label + ": params: expected object"
+                        )
+                    except Exception as exc:  # noqa: BLE001 -- submit never raises
+                        return self._error_outcome(ErrorCode.INTERNAL, label + ": " + type(exc).__name__)
+                    return self._error_outcome(
+                        ErrorCode.INVALID_PARAMS, label + ": params: expected object"
+                    )
+            except Exception as exc:  # noqa: BLE001 -- submit never raises
+                return self._error_outcome(ErrorCode.INTERNAL, label + ": " + type(exc).__name__)
             item = WorkItem(name=name, params=copied, event=self._event_factory(), kind=kind)
             budget = timeout_s if timeout_s is not None else self._default_timeout_s
-            self._queue.put(item)
+            try:
+                self._queue.put_nowait(item)
+            except queue.Full:
+                # Frozen error table (see test_core_errors): reuse INVALID_PARAMS
+                # with an explicit queue-full message for backpressure.
+                return self._error_outcome(ErrorCode.INVALID_PARAMS, label + ": queue full")
             signalled = item.event.wait(budget)
-            if not signalled:
+            with self._lock:
+                if item.outcome is not None:
+                    return item.outcome
+                if signalled:
+                    if item.outcome is not None:
+                        return item.outcome
+                    return self._error_outcome(ErrorCode.SHUTTING_DOWN, label + ": shutting down")
+                if item.claimed:
+                    if item.outcome is not None:
+                        return item.outcome
+                    return self._error_outcome(ErrorCode.SHUTTING_DOWN, label + ": shutting down")
                 item.abandoned = True
-                return self._error_outcome(ErrorCode.TIMEOUT, name + ": timeout")
-            if item.outcome is not None:
-                return item.outcome
-            return self._error_outcome(ErrorCode.SHUTTING_DOWN, name + ": shutting down")
+                return self._error_outcome(ErrorCode.TIMEOUT, label + ": timeout")
         except Exception as exc:  # noqa: BLE001 -- submit never raises
-            return self._error_outcome(ErrorCode.INTERNAL, name + ": " + type(exc).__name__)
+            return self._error_outcome(ErrorCode.INTERNAL, label + ": " + type(exc).__name__)
 
     def service_frame(self) -> int:
         """Drain up to max_items_per_frame queued calls on the owner thread.
@@ -183,21 +258,36 @@ class MainThreadDispatcher:
         Raises:
             RuntimeError: Called from a thread other than the owner.
         """
+        with self._lock:
+            if self._closed:
+                return 0
         if threading.get_ident() != self._owner_thread_id:
             raise RuntimeError("service_frame must run on the owner thread")
+        frame_start = self._clock()
         executed = 0
-        for _ in range(self._max_items_per_frame):
+        while executed < self._max_items_per_frame:
             try:
                 item = self._queue.get_nowait()
             except queue.Empty:
                 break
-            if item.abandoned:
-                continue
+            with self._lock:
+                if item.abandoned:
+                    continue
+                item.claimed = True
             try:
-                item.outcome = self._execute(item)
+                outcome = self._execute(item)
             finally:
-                item.event.set()
-            executed += 1
+                with self._lock:
+                    if not item.abandoned and item.outcome is None:
+                        item.outcome = outcome
+                    item.event.set()
+            if not item.abandoned:
+                executed += 1
+            try:
+                if self._clock() - frame_start > FRAME_BUDGET_S:
+                    break
+            except Exception:  # noqa: BLE001 -- broken clock must not break drain
+                pass
         self._frame += 1
         return executed
 
@@ -207,21 +297,31 @@ class MainThreadDispatcher:
         Idempotent: repeated calls return immediately. Queued items with no
         outcome receive SHUTTING_DOWN and every waiter event is set.
         """
-        if self._closed:
-            return
-        self._closed = True
-        while True:
+        with self._lock:
+            if self._closed:
+                return
+            self._closed = True
+            pending: list[WorkItem] = []
+            while True:
+                try:
+                    pending.append(self._queue.get_nowait())
+                except queue.Empty:
+                    break
+            for item in pending:
+                try:
+                    if item.outcome is None and not item.claimed:
+                        item.outcome = self._error_outcome(
+                            ErrorCode.SHUTTING_DOWN, str(item.name) + ": shutting down"
+                        )
+                finally:
+                    try:
+                        item.event.set()
+                    except Exception:  # noqa: BLE001 -- release must not raise
+                        pass
             try:
-                item = self._queue.get_nowait()
-            except queue.Empty:
-                break
-            try:
-                if item.outcome is None:
-                    item.outcome = self._error_outcome(
-                        ErrorCode.SHUTTING_DOWN, item.name + ": shutting down"
-                    )
-            finally:
-                item.event.set()
+                self._cond.notify_all()
+            except Exception:  # noqa: BLE001 -- defensive
+                pass
 
     @property
     def frame(self) -> int:

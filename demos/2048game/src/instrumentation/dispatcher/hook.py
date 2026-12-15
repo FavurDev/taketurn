@@ -69,10 +69,14 @@ def install(app: object, dispatcher: object) -> HookHandle:
     existing = getattr(app, _HANDLE_ATTR, None)
     if existing is not None:
         if existing.installed:
-            return existing
-        app.render_frame = existing._render_wrapper
-        app.request_exit = existing._exit_wrapper
-        return existing
+            if existing._dispatcher is dispatcher:
+                return existing
+            existing.uninstall()
+        else:
+            try:
+                existing.uninstall()
+            except Exception:
+                pass
     handle = HookHandle(app, dispatcher)
     app.render_frame = handle._render_wrapper
     app.request_exit = handle._exit_wrapper

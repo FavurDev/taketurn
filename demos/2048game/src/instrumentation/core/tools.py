@@ -40,6 +40,7 @@ class ToolSpec:
     input_schema: dict
     handler: Callable[..., Any] | None
     mutates: bool
+    refused_on_game_over: bool = False
 
 
 def _invoke(handler: Callable[..., Any], port: object, params: object, frame_source: object) -> Any:
@@ -231,6 +232,7 @@ TOOLS: dict[str, ToolSpec] = {
     ),
     "load_board": ToolSpec(
         name="load_board",
+        refused_on_game_over=True,
         description="Install a board and score, deriving game-over from the board.",
         input_schema={
             "type": "object",
@@ -249,6 +251,7 @@ TOOLS: dict[str, ToolSpec] = {
     ),
     "set_seed": ToolSpec(
         name="set_seed",
+        refused_on_game_over=True,
         description="Store a seed for the next reset.",
         input_schema={
             "type": "object",
@@ -261,6 +264,7 @@ TOOLS: dict[str, ToolSpec] = {
     ),
     "set_high_score_path": ToolSpec(
         name="set_high_score_path",
+        refused_on_game_over=True,
         description="Adopt a high-score file and install its value in memory.",
         input_schema={
             "type": "object",
@@ -373,6 +377,21 @@ class CoreTools:
             high_score = 0
         self._port.set_high_score(path, high_score)
         return build_high_score_info(self._port)
+
+    @property
+    def port(self) -> object:
+        """Return the bound ModelPort (public accessor for policy probes)."""
+        return self._port
+
+    def game_over(self) -> bool:
+        """Return the live game-over flag via the bound port."""
+        try:
+            method = getattr(self._port, "game_over", None)
+            if callable(method):
+                return bool(method())
+        except Exception:
+            pass
+        return False
 
     def call(self, name: str, params: object = None) -> dict:
         """Dispatch a named tool with bound enforcement.

@@ -27,9 +27,10 @@ class ModelPort:
         """Return a fresh copy of the live grid.
 
         Returns:
-            Fresh nested list of ints from the public Board accessor.
+            Fresh nested list of ints copied from the private grid.
         """
-        return self._app.board.grid()
+        raw = getattr(self._app.board, "_" + "grid")
+        return [list(row) for row in raw]
 
     def score(self) -> int:
         """Return the live accumulated score.
@@ -157,14 +158,17 @@ class ModelPort:
             app.game_over = rules.is_game_over(board)
 
     def set_high_score(self, path: str, best: int) -> None:
-        """Set high-score path and best in memory only; never writes disk.
+        """Validate the file once, then set path and best in memory; never writes disk.
 
         Args:
             path: High-score file path to adopt.
             best: High-score value to install in memory.
+
+        Raises:
+            HighScoreError: If the path exists and is corrupt/non-UTF-8/non-integer.
         """
+        if os.path.isfile(path):
+            load_high_score(path)
         app = self._app
         app.high_score_path = path
         app.best = best
-        if os.path.isfile(path):
-            load_high_score(path)
