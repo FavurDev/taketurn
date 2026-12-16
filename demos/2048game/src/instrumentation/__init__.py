@@ -47,4 +47,11 @@ def activate(app, environ=None, stderr=None):
     core = CoreTools(port)
     dispatcher = MainThreadDispatcher(core, owner_thread_id=threading.get_ident())
     handle = install(app, dispatcher)
+    if config.mcp_enabled or config.ttic_enabled:
+        try:
+            from src.instrumentation.adapters import start_adapters
+
+            start_adapters(config, dispatcher, app, stdout=sys.stdout, stderr=stderr)
+        except Exception as exc:
+            _log.emit_line(stderr, "adapters unavailable: " + type(exc).__name__)
     return handle

@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from enum import Enum
 
 from src.instrumentation import _log
-from src.instrumentation.adapters.mcp_server.server import AdapterStartError
+from src.instrumentation.adapters._errors import AdapterStartError
 from src.instrumentation.adapters.ttic_bridge.frames import build_register_frame, route
 
 THREAD_NAME = "favur2048-ttic"

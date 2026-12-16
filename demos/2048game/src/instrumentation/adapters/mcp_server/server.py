@@ -19,6 +19,7 @@ import threading
 from typing import Any
 
 from src.instrumentation import _log
+from src.instrumentation.adapters._errors import AdapterStartError
 from src.instrumentation.adapters.mcp_server.limits import InboundGuard
 from src.instrumentation.config.settings import is_loopback_host
 from src.instrumentation.protocol import (
@@ -32,19 +33,6 @@ from src.instrumentation.protocol import (
 
 ADAPTER_JOIN_TIMEOUT_S = 3.0
 PORT_LINE_TEMPLATE = "MCP_PORT={port}\n"
-
-
-class AdapterStartError(Exception):
-    """Typed class (a) start failure carrying a token-free reason phrase."""
-
-    def __init__(self, reason: str) -> None:
-        """Store the reason and pass it to the base exception."""
-        super().__init__(reason)
-        self.reason = reason
-
-    def __str__(self) -> str:
-        """Return the reason unchanged."""
-        return self.reason
 
 
 try:
