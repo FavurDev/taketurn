@@ -261,3 +261,86 @@ def test_scan_detects_from_import(tmp_path: Path) -> None:
     # Assert
     assert len(findings) == 1, f"expected 1 finding, got {findings}"
     assert findings[0][2] == "taketurn.instrument", findings
+
+
+INSTRUMENTATION_ROOT = SRC_ROOT / "instrumentation"
+ADAPTERS_ROOT = INSTRUMENTATION_ROOT / "adapters"
+PROTOCOL_ROOT = INSTRUMENTATION_ROOT / "protocol"
+INSTRUMENTATION_REQUIREMENTS = GAME_ROOT / "requirements-instrumentation.txt"
+REQUIRED_ADAPTER_FILES = (
+    "supervisor.py",
+    "_errors.py",
+    "__init__.py",
+    "mcp_server/__init__.py",
+    "mcp_server/server.py",
+    "mcp_server/limits.py",
+    "ttic_bridge/__init__.py",
+    "ttic_bridge/bridge.py",
+    "ttic_bridge/frames.py",
+)
+REQUIRED_PROTOCOL_FILES = ("__init__.py", "inbound.py", "mapping.py")
+
+
+def test_scan_covers_adapters_and_protocol_trees() -> None:
+    # Arrange
+    adapter_files = [p.resolve() for p in iter_python_files(ADAPTERS_ROOT)]
+    protocol_files = [p.resolve() for p in iter_python_files(PROTOCOL_ROOT)]
+    scanned = {p.resolve() for root in SCAN_ROOTS for p in iter_python_files(root)}
+    # Act
+    findings = scan_for_taketurn_imports([ADAPTERS_ROOT, PROTOCOL_ROOT])
+    # Assert
+    assert len(adapter_files) > 0
+    assert len(protocol_files) > 0
+    for rel in REQUIRED_ADAPTER_FILES:
+        assert (ADAPTERS_ROOT / rel).is_file(), str(ADAPTERS_ROOT / rel)
+        assert (ADAPTERS_ROOT / rel).resolve() in scanned
+    for rel in REQUIRED_PROTOCOL_FILES:
+        assert (PROTOCOL_ROOT / rel).is_file(), str(PROTOCOL_ROOT / rel)
+        assert (PROTOCOL_ROOT / rel).resolve() in scanned
+    for path in adapter_files + protocol_files:
+        assert path in scanned, str(path)
+    assert findings == [], findings
+
+
+def test_scan_detects_seeded_import_under_adapter_and_protocol_paths(tmp_path: Path) -> None:
+    # Arrange
+    adapter_seed = tmp_path / "src" / "instrumentation" / "adapters" / "mcp_server"
+    protocol_seed = tmp_path / "src" / "instrumentation" / "protocol"
+    adapter_seed.mkdir(parents=True, exist_ok=True)
+    protocol_seed.mkdir(parents=True, exist_ok=True)
+    (adapter_seed / "planted.py").write_text("import taketurn\n", encoding="utf-8")
+    (protocol_seed / "planted.py").write_text("from taketurn.instrument import activate\n", encoding="utf-8")
+    # Act
+    findings = scan_for_taketurn_imports([tmp_path])
+    # Assert
+    assert len(findings) == 2, findings
+    by_suffix = {Path(p).as_posix(): (n, m) for p, n, m in findings}
+    adapter_hits = [k for k in by_suffix if k.endswith("adapters/mcp_server/planted.py")]
+    protocol_hits = [k for k in by_suffix if k.endswith("protocol/planted.py")]
+    assert len(adapter_hits) == 1, findings
+    assert len(protocol_hits) == 1, findings
+    assert by_suffix[adapter_hits[0]] == (1, "taketurn"), findings
+    assert by_suffix[protocol_hits[0]] == (1, "taketurn.instrument"), findings
+
+
+def test_requirements_instrumentation_names_no_taketurn() -> None:
+    # Arrange
+    assert INSTRUMENTATION_REQUIREMENTS.is_file(), str(INSTRUMENTATION_REQUIREMENTS)
+    # Act
+    text = INSTRUMENTATION_REQUIREMENTS.read_text(encoding="utf-8")
+    manifests = collect_manifest_files(GAME_ROOT)
+    # Assert
+    assert "taketurn" not in text.lower()
+    assert "mcp" in text
+    assert "websockets" in text
+    assert INSTRUMENTATION_REQUIREMENTS in manifests
+
+
+def test_import_taketurn_fails_in_game_interpreter(tmp_path: Path) -> None:
+    # Arrange
+    pass
+    # Act
+    result = _taketurn_spec_in_clean_subprocess(tmp_path)
+    # Assert
+    assert result.returncode == 0, f"stdout: {result.stdout!r} stderr: {result.stderr!r}"
+    assert result.stdout.strip() == "NOT_FOUND", result.stdout

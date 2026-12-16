@@ -12,7 +12,6 @@ import time
 import warnings
 from pathlib import Path
 
-import pytest
 
 GAME_ROOT = Path(__file__).resolve().parents[2]
 SENTINEL_TOKEN = "favur-sentinel-token-9f3a7c1d"

@@ -18,6 +18,9 @@ EVIDENCE_MARKER = "FAVUR2048_SOCKET_AUDIT:"
 POSITIVE_CONTROL_ENV = "_FAVUR2048_BOOT_POSITIVE_CONTROL"
 REFUSAL_PREFIX = "favur2048: instrumentation disabled:"
 TIMEOUT = 60
+FRAME_LIMIT = 5
+LOOPBACK_HOSTS = {"127.0.0.1", "::1", "localhost"}
+EXPECTED_EVIDENCE_KEYS = {"events", "exit_code", "socket_events", "modules_present", "frames", "stderr_line_frames"}
 I10_EVENTS = frozenset({"socket.__new__", "socket.bind", "socket.connect", "socket.getaddrinfo"})
 OPT_IN_VARS = (
     "TAKETURN_ENABLED",
@@ -174,9 +177,16 @@ def test_evidence_is_single_json_line() -> None:
     # Assert
     marker_lines = [line for line in result.stdout.splitlines() if line.startswith(EVIDENCE_MARKER)]
     assert len(marker_lines) == 1
-    assert set(evidence.keys()) == {"events", "exit_code"}
+    assert set(evidence.keys()) == EXPECTED_EVIDENCE_KEYS
     assert isinstance(evidence["events"], list)
     assert all(isinstance(name, str) and name in I10_EVENTS for name in evidence["events"])
+    assert isinstance(evidence["socket_events"], list)
+    assert all(set(e.keys()) == {"event", "address"} for e in evidence["socket_events"])
+    assert isinstance(evidence["modules_present"], list)
+    assert all(isinstance(n, str) for n in evidence["modules_present"])
+    assert isinstance(evidence["frames"], int)
+    assert isinstance(evidence["stderr_line_frames"], list)
+    assert all(isinstance(n, int) for n in evidence["stderr_line_frames"])
 
 
 def test_bootstrap_does_not_import_game_before_hook() -> None:
@@ -251,3 +261,64 @@ def test_refusal_env_helper_returns_fresh_copy() -> None:
     assert first["TAKETURN_TTIC_TOKEN"] == SENTINEL_TOKEN
     first["TAKETURN_TTIC_TOKEN"] = "mutated-by-test"
     assert second["TAKETURN_TTIC_TOKEN"] == SENTINEL_TOKEN
+
+
+def _host_of(address: object) -> str | None:
+    # Arrange
+    if not isinstance(address, str) or ":" not in address:
+        return None
+    # Act
+    return address.rsplit(":", 1)[0].strip("[]")
+
+
+def test_default_launch_imports_no_adapter_or_third_party_modules() -> None:
+    # Arrange
+    env_overrides: dict[str, str] = {}
+    # Act
+    result = run_bootstrap(env_overrides, TIMEOUT)
+    evidence = parse_evidence(result.stdout)
+    # Assert
+    assert result.returncode == 0, f"stderr: {result.stderr!r}"
+    assert evidence["modules_present"] == [], f"modules: {evidence['modules_present']!r}"
+    assert evidence["exit_code"] == 0
+    assert count_socket_events(evidence) == 0
+    assert evidence["frames"] == FRAME_LIMIT
+
+
+def test_mcp_launch_binds_loopback_only_and_never_connects() -> None:
+    # Arrange
+    env_overrides = {"FAVUR2048_MCP": "1"}
+    # Act
+    result = run_bootstrap(env_overrides, TIMEOUT)
+    evidence = parse_evidence(result.stdout)
+    # Assert
+    assert result.returncode == 0, f"stderr: {result.stderr!r}"
+    assert evidence["exit_code"] == 0
+    assert evidence["frames"] == FRAME_LIMIT
+    connect_entries = [e for e in evidence["socket_events"] if e["event"] == "socket.connect"]
+    non_loopback = [e for e in connect_entries if _host_of(e["address"]) not in LOOPBACK_HOSTS]
+    assert non_loopback == [], f"non-loopback connects: {non_loopback!r}"
+    bind_entries = [e for e in evidence["socket_events"] if e["event"] == "socket.bind"]
+    assert len(bind_entries) >= 1, f"socket_events: {evidence['socket_events']!r}"
+    for entry in bind_entries:
+        assert _host_of(entry["address"]) in LOOPBACK_HOSTS, f"entry: {entry!r}"
+    assert any(str(e["address"]).startswith("127.0.0.1:") for e in bind_entries)
+    for entry in evidence["socket_events"]:
+        if entry["event"] in ("socket.bind", "socket.connect"):
+            assert _host_of(entry["address"]) in LOOPBACK_HOSTS, f"entry: {entry!r}"
+    assert SENTINEL_TOKEN not in result.stdout
+    assert SENTINEL_TOKEN not in result.stderr
+
+
+def test_positive_control_records_address() -> None:
+    # Arrange
+    env_overrides = {POSITIVE_CONTROL_ENV: "1"}
+    # Act
+    result = run_bootstrap(env_overrides, TIMEOUT)
+    evidence = parse_evidence(result.stdout)
+    # Assert
+    assert result.returncode == 0, f"stderr: {result.stderr!r}"
+    bind_entries = [e for e in evidence["socket_events"] if e["event"] == "socket.bind"]
+    assert len(bind_entries) >= 1
+    assert any(str(e["address"]).startswith("127.0.0.1:") for e in bind_entries)
+    assert all(e["event"] in I10_EVENTS for e in evidence["socket_events"])

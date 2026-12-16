@@ -166,6 +166,99 @@ $env:TAKETURN_TTIC_TOKEN = 'dev-token'
 python -m src.game.main
 ```
 
+## Adapter Enablement
+
+Adapters are off by default and start only through `activate()` when
+`FAVUR2048_MCP=1` or `TAKETURN_ENABLED=1`. All commands below run from
+`demos/2048game/` in the game environment.
+
+### Installing adapter dependencies
+
+Adapter dependencies live in `requirements-instrumentation.txt` and are not
+part of the shipped game. Install them into the game environment before
+enabling an adapter:
+
+```text
+pip install -r requirements-instrumentation.txt
+```
+
+The file pins `mcp==2.2.0` and `websockets>=13.0,<14.0` and names no
+`taketurn` package; the game interpreter still cannot import `taketurn`.
+
+### MCP Adapter
+
+Set `FAVUR2048_MCP=1` (optionally `FAVUR2048_MCP_PORT=<n>`, default `0` is
+ephemeral, and `FAVUR2048_MCP_HOST` which is loopback only):
+
+```powershell
+$env:FAVUR2048_MCP = '1'
+```
+
+```console
+python -m src.game.main
+```
+
+On success the game writes one line to stdout and keeps running:
+
+```text
+MCP_PORT=<n>
+```
+
+where `<n>` is the bound loopback port; the server binds `127.0.0.1` only
+and opens no outbound connection. If the port is already taken the game
+writes exactly one stderr line and keeps running:
+
+```text
+favur2048: instrumentation mcp unavailable: port <n> unavailable
+```
+
+### TTIC Adapter
+
+Set `TAKETURN_ENABLED=1` and the frozen I-6 names `TAKETURN_TTIC_URL`,
+`TAKETURN_TTIC_TOKEN` and `TAKETURN_TTIC_SESSION`:
+
+```powershell
+$env:TAKETURN_ENABLED = '1'
+$env:TAKETURN_TTIC_URL = 'ws://127.0.0.1:<port>/ttic'
+$env:TAKETURN_TTIC_TOKEN = 'dev-token'
+```
+
+```console
+python -m src.game.main
+```
+
+The bridge registers with `taketurn/register`; the token is never logged.
+After a transient disconnect the bridge reconnects once; if that also fails
+it writes exactly one stderr line and stops trying without stopping the game:
+
+```text
+favur2048: instrumentation ttic disconnected; giving up
+```
+
+Clean detach: when the server closes the connection with close code 1000 the
+bridge detaches quietly (no give-up line) and the game keeps running.
+Start failures write exactly one stderr line and the game keeps running:
+
+```text
+favur2048: instrumentation ttic unavailable: connect failed (<ExcClass>)
+favur2048: instrumentation ttic unavailable: registration rejected (<jsonrpc code>)
+```
+
+### Failure behaviour (class a)
+
+A failed adapter start never stops the game or the other adapter: exactly
+one token-free stderr line prefixed `favur2048: instrumentation ` is
+written, the game loop keeps rendering frames, and the remaining adapter
+still starts. No token, URL credential or traceback appears in the line.
+
+### Main-thread execution
+
+Adapter threads (`favur2048-mcp`, `favur2048-ttic`) never touch game state;
+every tool and resource call crosses the `MainThreadDispatcher` described
+under "Main-Thread Model" and runs on the main thread once per frame.
+Adapters stop in reverse start order when the game exits (request_exit
+chain, with an `atexit` fallback).
+
 ## Main-Thread Model
 
 No thread other than the pygame main thread ever touches game state.
