@@ -256,3 +256,8 @@ demos/2048game/.venv-spike/
 !/demos/2048game/spikes/
 !/demos/2048game/spikes/spike_slide_merge.py
 !/demos/2048game/spikes/spike_spawn_determinism.py
+# Generated Phase 2 Task 8 instrumentation evidence (regenerable; durable copy lives under taketurn-demo/docs/evidence/)
+demos/2048game/tests/instrumentation/task-8-evidence.json
+# Generated per-run JSON reports (regenerable; durable delivery evidence lives under taketurn-demo/docs/evidence/)
+demos/2048game/reports/*.json
+reports/*.json
