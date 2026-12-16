@@ -1,5 +1,11 @@
 """Headless seeded App fixtures for instrumentation core-state tests. Stdlib only, no pygame."""
 
+import asyncio
+import copy
+import io
+import threading
+import time
+
 import os
 import random
 
@@ -130,3 +136,171 @@ def seeded_port(seeded_app):
     from src.instrumentation.core.model_port import ModelPort
 
     return ModelPort(seeded_app)
+
+
+class SpyDispatcher:
+    """Record submit calls and delegate to the real dispatcher."""
+
+    def __init__(self, real_dispatcher):
+        """Store the wrapped dispatcher and init the entries log."""
+        self.real = real_dispatcher
+        self.entries = []
+        self._lock = threading.Lock()
+
+    def submit(self, name, params=None, *, timeout_s=None, kind="tool"):
+        """Record the call then delegate unchanged."""
+        record = {
+            "name": name,
+            "params": copy.deepcopy(params) if params is not None else None,
+            "kind": kind,
+            "timeout_s": timeout_s,
+            "caller_ident": threading.get_ident(),
+            "caller_thread_name": threading.current_thread().name,
+        }
+        with self._lock:
+            self.entries.append(record)
+        return self.real.submit(name, params, timeout_s=timeout_s, kind=kind)
+
+    def __getattr__(self, attr):
+        """Forward unknown attributes to the real dispatcher."""
+        return getattr(self.real, attr)
+
+
+class CoreExecSpy:
+    """Record execution thread idents and delegate to the real core."""
+
+    def __init__(self, core):
+        """Store the wrapped core and init the executions log."""
+        self._core = core
+        self.executions = []
+        self._lock = threading.Lock()
+
+    def call(self, name, params=None):
+        """Record the tool execution ident then delegate."""
+        with self._lock:
+            self.executions.append(
+                {"kind": "tool", "name": name, "ident": threading.get_ident()}
+            )
+        return self._core.call(name, params)
+
+    def read_resource(self, uri):
+        """Record the resource execution ident then delegate."""
+        with self._lock:
+            self.executions.append(
+                {"kind": "resource", "name": uri, "ident": threading.get_ident()}
+            )
+        return self._core.read_resource(uri)
+
+    def __getattr__(self, attr):
+        """Forward unknown attributes to the wrapped core."""
+        return getattr(self._core, attr)
+
+
+class FramePump:
+    """Own App/port/core/spies/dispatcher/adapter and the main-thread pump loop."""
+
+    def __init__(self, app, high_score_path):
+        """Build port, core, spies and dispatcher on the calling thread."""
+        from src.instrumentation.core.model_port import ModelPort
+        from src.instrumentation.core.tools import CoreTools
+        from src.instrumentation.dispatcher.dispatcher import MainThreadDispatcher
+
+        self.app = app
+        self.main_ident = threading.get_ident()
+        self.port = ModelPort(app)
+        self.core = CoreTools(self.port, frame_source=lambda: 0)
+        self.core_spy = CoreExecSpy(self.core)
+        self.dispatcher = MainThreadDispatcher(
+            self.core_spy, default_timeout_s=5.0, max_items_per_frame=32
+        )
+        self.submit_spy = SpyDispatcher(self.dispatcher)
+        self.stdout = io.StringIO()
+        self.stderr = io.StringIO()
+        self.adapter = None
+        self.url = None
+        self.worker_thread = None
+        self._done = threading.Event()
+        self.default_timeout_s = 20.0
+        self.leaked_threads = []
+
+    def start_adapter(self, port=0):
+        """Start the adapter on loopback and return the bound port."""
+        from src.instrumentation.adapters.mcp_server.server import McpServerAdapter
+
+        self.adapter = McpServerAdapter(
+            self.submit_spy,
+            host="127.0.0.1",
+            port=port,
+            stdout=self.stdout,
+            stderr=self.stderr,
+            submit_timeout_s=5.0,
+        )
+        bound = self.adapter.start()
+        self.url = "http://127.0.0.1:" + str(bound) + "/mcp"
+        return bound
+
+    def run(self, coro_factory, timeout_s=None):
+        """Run a client coroutine on a worker thread while pumping frames."""
+        budget = timeout_s if timeout_s is not None else self.default_timeout_s
+        result_box = {"value": None, "error": None}
+        self._done.clear()
+
+        def worker_body():
+            try:
+                result_box["value"] = asyncio.run(coro_factory(self))
+            except BaseException as exc:  # noqa: BLE001 -- re-raised to caller
+                result_box["error"] = exc
+            finally:
+                self._done.set()
+
+        self.worker_thread = threading.Thread(
+            target=worker_body, name="favur2048-test-client", daemon=True
+        )
+        self.worker_thread.start()
+        deadline = time.monotonic() + budget
+        while not self._done.is_set() and time.monotonic() < deadline:
+            self.dispatcher.service_frame()
+            self._done.wait(0.002)
+        if not self._done.is_set():
+            self.dispatcher.shutdown()
+            self.worker_thread.join(2.0)
+            raise TimeoutError(
+                "client coroutine did not finish within " + str(budget) + "s"
+            )
+        self.worker_thread.join(2.0)
+        if self.worker_thread.is_alive():
+            raise TimeoutError("client worker thread did not exit after completion")
+        if result_box["error"] is not None:
+            raise result_box["error"]
+        return result_box["value"]
+
+    def close(self):
+        """Stop the adapter, shut down the dispatcher, join the worker."""
+        if self.adapter is not None:
+            self.adapter.stop()
+        self.dispatcher.shutdown()
+        if self.worker_thread is not None and self.worker_thread.is_alive():
+            self.worker_thread.join(2.0)
+        leaked = [
+            t.name
+            for t in threading.enumerate()
+            if t.name == "favur2048-mcp"
+            or (self.worker_thread is not None and t is self.worker_thread)
+        ]
+        alive = [n for n in leaked if any(t.name == n and t.is_alive() for t in threading.enumerate())]
+        # worker thread that already exited is not a leak
+        if self.worker_thread is not None and not self.worker_thread.is_alive():
+            alive = [n for n in alive if n != self.worker_thread.name]
+        self.leaked_threads = alive
+
+
+@pytest.fixture
+def frame_pump(seeded_app, tmp_path):
+    """Function-scoped started FramePump with thread-leak assertion on teardown."""
+    pump = FramePump(seeded_app, tmp_path / "high_score.json")
+    try:
+        pump.start_adapter(port=0)
+        yield pump
+    finally:
+        pump.close()
+        assert not pump.leaked_threads, "leaked threads: " + ", ".join(pump.leaked_threads)
