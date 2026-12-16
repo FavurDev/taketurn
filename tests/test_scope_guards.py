@@ -51,7 +51,7 @@ PHASE3_ALLOWED = frozenset(
     }
 )
 
-_PHASE3_WINDOW_PREFIXES = ("src/taketurn/window", "src\	aketurn\\\\window")
+_PHASE3_WINDOW_PREFIX = "src/taketurn/window"
 
 # PHASE5_TTIC_ALLOWED exempts the ADR-503-sanctioned TTIC listener at the sole
 # sanctioned path src/taketurn/instrument/ttic/listener.py, the only module
@@ -69,7 +69,7 @@ _PHASE5_TTIC_LISTENER_SUFFIX = "src/taketurn/instrument/ttic/listener.py"
 
 def _is_phase3_window_file(file_path: str) -> bool:
     normalized = file_path.replace("\\", "/")
-    return normalized.startswith(_PHASE3_WINDOW_PREFIXES) or "/window/" in normalized
+    return normalized.startswith(_PHASE3_WINDOW_PREFIX) or "/window/" in normalized
 
 
 def _is_phase5_ttic_listener_file(file_path: str) -> bool:

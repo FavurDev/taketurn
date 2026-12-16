@@ -184,9 +184,9 @@ A single module defines every tool and resource once, calls the existing core mo
 
 | Tool / resource | Purpose | Result (structured) |
 | --- | --- | --- |
-| `get_state` | Read current semantic state | `board` (5×5 ints), `score`, `high_score`, `move_count`, `history_depth`, `game_over`, `achievements_unlocked`, `twist` (game-defined object) |
+| `get_state` | Read current semantic state | `board` (4×4 ints), `score`, `high_score`, `move_count`, `history_depth`, `game_over`, `achievements_unlocked`, `twist` (game-defined object) |
 | `reset` | New game with a fixed seed | `{seed, state}` |
-| `load_board` | Set an exact board and score for a scenario | `{state}`; rejects non-5×5 or invalid values |
+| `load_board` | Set an exact board and score for a scenario | `{state}`; rejects non-4×4 or invalid values |
 | `set_seed` | Reseed the spawn RNG without resetting | `{seed}` |
 | `list_achievements` | All achievements with name, description, unlocked flag | `{achievements: [...]}` |
 | `set_high_score_path` | Point persistence at a sandbox file for tests | `{path}` |

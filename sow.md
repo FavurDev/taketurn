@@ -142,7 +142,7 @@ demos/NN-short-name/
 
 ### demos/2048game instrumentation core
 
-Single module defining every tool and resource once over the existing core model, returning bounded JSON (max 64 KiB). Tools: `get_state` returns board 5x5 ints, score, high_score, move_count, history_depth, game_over, achievements_unlocked, twist object; `reset` takes seed returns state; `load_board` validates 5x5 and values; `set_seed`; `list_achievements`; `set_high_score_path`; `get_ready` returns ready and frame; `simulate_move` read-only direction evaluation; `get_rules` static size, spawns with weights, twist params. Resources: `game://state`, `game://achievements`. No move, undo, or quit tool. Imports game board, rules, score, history, achievements, twist modules; imported by both adapters.
+Single module defining every tool and resource once over the existing core model, returning bounded JSON (max 64 KiB). Tools: `get_state` returns board 4x4 ints, score, high_score, move_count, history_depth, game_over, achievements_unlocked, twist object; `reset` takes seed returns state; `load_board` validates 4x4 and values; `set_seed`; `list_achievements`; `set_high_score_path`; `get_ready` returns ready and frame; `simulate_move` read-only direction evaluation; `get_rules` static size, spawns with weights, twist params. Resources: `game://state`, `game://achievements`. No move, undo, or quit tool. Imports game board, rules, score, history, achievements, twist modules; imported by both adapters.
 
 ### demos/2048game dispatcher
 
