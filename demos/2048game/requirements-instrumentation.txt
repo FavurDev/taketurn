@@ -1,0 +1,8 @@
+# Instrumentation-only dependencies (ADR-302 / OQ-P3-01). Not shipped; not packaged.
+
+mcp==2.2.0
+uvicorn>=0.31.1; sys_platform != "emscripten"
+starlette>=0.27; python_version < "3.14"
+starlette>=0.48.0; python_version >= "3.14"
+sse-starlette>=3.0.0
+python-multipart>=0.0.9

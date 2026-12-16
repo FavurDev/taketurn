@@ -342,5 +342,25 @@ Every F-NNN entry carries its final status below. Statuses: resolved (evidence c
 | F-030 | resolved — TakeTurn-instance construction landed this round |
 | F-031 | resolved — chunk builder+execute adapter landed this round |
 | F-032 | workaround — architecture contract drift noted, s6 adapts; architecture doc unchanged (out of scope) |
+| F-034 | resolved — mcp 2.2.0 probe: MCPServer surface confirmed, ADR-305 Option 1 + ADR-307 Option 1 |
+| F-035 | info — 7-vs-8 tool count recorded; registry enumeration authoritative, core not patched |
+
+## F-034 — Sprint 1 Task 4: mcp 2.2.0 registration surface and error propagation probe
+- **Platform**: windows (game environment, mcp 2.2.0)
+- **Run ID**: n/a (probe run python-f1b199 plus pip metadata reads)
+- **Steps**: Ran a temporary probe over the installed mcp 2.2.0 (deleted after the run): checked `mcp.server` for `MCPServer`/`Server`, `tool`/`resource`/`streamable_http_app` attributes, and `opentelemetry.trace` import; read `pip show mcp` (2.2.0, Requires includes uvicorn, starlette, sse-starlette) and `pip show uvicorn starlette sse-starlette` (0.53.0 / 1.6.0 / 3.4.11).
+- **Expected**: MCPServer accepts a raw inputSchema dict, preserves structuredContent, and handler exceptions propagate as JSON-RPC errors; OpenTelemetry default recorded.
+- **Actual**: `mcp.server.MCPServer` present with `tool`, `resource` and `streamable_http_app` attributes; `opentelemetry.trace` importable (default enabled, no exporter configured, no outbound traffic). Registry descriptors already carry raw `inputSchema` dicts and `structuredContent` payloads via the protocol layer, so the adapter passes them verbatim. Handler failures are raised as `SdkError` carrying the frozen `error_object` envelope (ADR-307 Option 1). Chosen path: ADR-305 Option 1 + ADR-307 Option 1, primary path, no fallback.
+- **Severity**: none
+- **Workaround**: none.
+
+## F-035 — Sprint 1 Task 4: SOW "7 tools" vs core registry enumerates 8 (get_capabilities)
+- **Platform**: n/a (source inspection of core/tools.py)
+- **Run ID**: n/a
+- **Steps**: Compared the SOW/direction tool count (7) with the frozen TOOLS registry keys.
+- **Expected**: 7 tools per the SOW.
+- **Actual**: TOOLS enumerates 8 entries: get_state, list_achievements, get_ready, reset, load_board, set_seed, set_high_score_path, get_capabilities. The adapter exposes exactly what the registry enumerates; the frozen core is not patched.
+- **Severity**: info
+- **Workaround**: none — tests compare against the registry enumeration, not a hard-coded count.
 
 Open items handed forward (owned phases in `docs/phase-exit.md`): TT-144 frames-only load, container-host store sync, s6 still regeneration, facade screenshot persistence. F-NNN numbering preserved with no collisions.
