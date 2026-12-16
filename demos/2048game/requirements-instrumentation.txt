@@ -6,3 +6,4 @@ starlette>=0.27; python_version < "3.14"
 starlette>=0.48.0; python_version >= "3.14"
 sse-starlette>=3.0.0
 python-multipart>=0.0.9
+websockets>=13.0,<14.0

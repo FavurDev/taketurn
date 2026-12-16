@@ -487,13 +487,13 @@ def test_inbound_guard_rejects_over_transport_cap_with_413():
     assert downstream_calls == []
 
 
-def test_requirements_instrumentation_pins_mcp_exactly_in_range():
+def test_requirements_instrumentation_pins_mcp_and_websockets():
     # Arrange
     path = pathlib.Path(__file__).resolve().parents[2] / "requirements-instrumentation.txt"
     lines = [ln.strip() for ln in path.read_text(encoding="utf-8").splitlines() if ln.strip()]
     # Act / Assert
     assert "mcp==2.2.0" in lines
-    assert not any(ln.startswith("websockets") for ln in lines)
+    assert "websockets>=13.0,<14.0" in lines
     assert not any("taketurn" in ln for ln in lines)
 
 
