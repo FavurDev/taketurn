@@ -1,0 +1,115 @@
+{
+  "negotiated_revision": "2026-07-28",
+  "provider_kind": "mcp",
+  "tool_names": [
+    "get_capabilities",
+    "get_ready",
+    "get_state",
+    "list_achievements",
+    "load_board",
+    "reset",
+    "set_high_score_path",
+    "set_seed"
+  ],
+  "resource_uris": [
+    "game://achievements",
+    "game://state"
+  ],
+  "revision_records": [
+    {
+      "operation": "handshake",
+      "revision": "2026-07-28"
+    },
+    {
+      "operation": "list_tools",
+      "revision": "2026-07-28"
+    },
+    {
+      "operation": "list_resources",
+      "revision": "2026-07-28"
+    },
+    {
+      "operation": "call:reset",
+      "revision": "2026-07-28"
+    },
+    {
+      "operation": "call:get_state",
+      "revision": "2026-07-28"
+    },
+    {
+      "operation": "call:list_achievements",
+      "revision": "2026-07-28"
+    },
+    {
+      "operation": "call:get_ready",
+      "revision": "2026-07-28"
+    },
+    {
+      "operation": "call:get_capabilities",
+      "revision": "2026-07-28"
+    },
+    {
+      "operation": "call:set_seed",
+      "revision": "2026-07-28"
+    },
+    {
+      "operation": "call:set_high_score_path",
+      "revision": "2026-07-28"
+    },
+    {
+      "operation": "call:load_board",
+      "revision": "2026-07-28"
+    },
+    {
+      "operation": "call:get_state",
+      "revision": "2026-07-28"
+    },
+    {
+      "operation": "read:game://state",
+      "revision": "2026-07-28"
+    },
+    {
+      "operation": "read:game://achievements",
+      "revision": "2026-07-28"
+    }
+  ],
+  "tool_summaries": {
+    "reset": {
+      "is_error": false,
+      "has_structured": true
+    },
+    "get_state": {
+      "is_error": false,
+      "has_structured": true
+    },
+    "list_achievements": {
+      "is_error": false,
+      "has_structured": true
+    },
+    "get_ready": {
+      "is_error": false,
+      "has_structured": true
+    },
+    "get_capabilities": {
+      "is_error": false,
+      "has_structured": true
+    },
+    "set_seed": {
+      "is_error": false,
+      "has_structured": true
+    },
+    "set_high_score_path": {
+      "is_error": false,
+      "has_structured": true
+    },
+    "load_board": {
+      "is_error": false,
+      "has_structured": true
+    }
+  },
+  "detach_outcomes": [
+    "ok"
+  ],
+  "port": 58151,
+  "pid": 39932
+}
