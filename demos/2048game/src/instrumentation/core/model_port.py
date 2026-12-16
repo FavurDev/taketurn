@@ -26,10 +26,13 @@ class ModelPort:
     def board(self) -> list[list[int]]:
         """Return a fresh copy of the live grid.
 
+        Reads the frozen Board._grid attribute directly; Board has no public
+        grid accessor and src/game is frozen (AC-8).
+
         Returns:
-            Fresh nested list of ints copied from the private grid.
+            Fresh nested list of ints copied from the live grid.
         """
-        raw = getattr(self._app.board, "_" + "grid")
+        raw = self._app.board._grid
         return [list(row) for row in raw]
 
     def score(self) -> int:

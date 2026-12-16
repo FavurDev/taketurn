@@ -86,7 +86,9 @@ def test_invoke_incompatible_arity_raises_type_error(seeded_port):
         _invoke(handler, seeded_port, {}, "src")
 
 
-def test_dispatcher_internal_names_operation_on_handler_type_error(seeded_port, snapshot, monkeypatch):
+def test_dispatcher_internal_names_operation_on_handler_type_error(
+    seeded_port, snapshot, monkeypatch
+):
     # Arrange
     before = snapshot(seeded_port._app)
 
@@ -186,7 +188,8 @@ def test_tool_layer_has_no_app_reference():
     # Act / Assert
     assert "_app" not in src
     assert "is_game_over" not in src
-    assert "_grid" not in inspect.getsource(ModelPort.board)
+    assert "getattr(" not in inspect.getsource(ModelPort.board)
+    assert "._grid" in inspect.getsource(ModelPort.board)
 
 
 def test_model_port_board_returns_fresh_copy(seeded_port):

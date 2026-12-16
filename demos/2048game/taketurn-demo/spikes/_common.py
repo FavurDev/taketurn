@@ -691,29 +691,7 @@ class GameProcess:
     @staticmethod
     def _write_atomic_text(path: Path, text: str) -> None:
         """Write text atomically via temp file in the same dir plus os.replace."""
-        target = Path(path)
-        target.parent.mkdir(parents=True, exist_ok=True)
-        tmp_path: Path | None = None
-        try:
-            with tempfile.NamedTemporaryFile(
-                mode="w",
-                dir=str(target.parent),
-                delete=False,
-                suffix=".tmp",
-                encoding="utf-8",
-            ) as tmp:
-                tmp_path = Path(tmp.name)
-                tmp.write(text)
-                tmp.flush()
-                os.fsync(tmp.fileno())
-            os.replace(tmp_path, target)
-        except BaseException:
-            if tmp_path is not None:
-                try:
-                    tmp_path.unlink(missing_ok=True)
-                except OSError:
-                    pass
-            raise
+        _write_atomic_text(path, text)
 
     def _close_job(self) -> None:
         """Best-effort close of the Win32 Job Object handle so the tree dies."""
@@ -740,7 +718,7 @@ class GameProcess:
         except Exception:  # noqa: BLE001 -- best-effort close
             pass
 
-    def stdout_line(self, pattern: str, timeout_s: float) -> str:
+    def stdout_line(self, pattern: str, timeout_s: float) -> str | None:
         """Return the first child stdout line matching pattern via re.search.
 
         Lines are drained by a daemon reader thread into a bounded queue;
@@ -1020,14 +998,10 @@ def find_dynamic_taketurn_imports(source_text: str) -> list[int]:
     return violations
 
 
-def write_evidence(path: str | Path, record: Mapping[str, Any]) -> Path:
-    """Write a JSON evidence record atomically via temp file + os.replace."""
+def _write_atomic_text(path: str | Path, text: str) -> None:
+    """Write text atomically via temp file in the same dir plus os.replace."""
     target = Path(path)
     target.parent.mkdir(parents=True, exist_ok=True)
-    try:
-        text = json.dumps(record, indent=2, sort_keys=True)
-    except TypeError as exc:
-        raise TypeError(f"record value is not JSON-serialisable: {exc}") from exc
     tmp_path: Path | None = None
     try:
         with tempfile.NamedTemporaryFile(
@@ -1049,4 +1023,15 @@ def write_evidence(path: str | Path, record: Mapping[str, Any]) -> Path:
             except OSError:
                 pass
         raise
+
+
+def write_evidence(path: str | Path, record: Mapping[str, Any]) -> Path:
+    """Write a JSON evidence record atomically via temp file + os.replace."""
+    target = Path(path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        text = json.dumps(record, indent=2, sort_keys=True)
+    except TypeError as exc:
+        raise TypeError(f"record value is not JSON-serialisable: {exc}") from exc
+    _write_atomic_text(target, text)
     return target

@@ -325,3 +325,122 @@ def test_signal_process_tree_uses_taskkill_on_windows(tmp_path, monkeypatch):
 
     monkeypatch.setattr(common.subprocess, "run", boom)
     common._signal_process_tree(proc)
+
+
+def test_job_object_buffer_size_and_limit_flags_pinned():
+    # Arrange
+    import ctypes as _ct
+
+    class _BasicLimit(_ct.Structure):
+        _fields_ = [
+            ("PerProcessUserTimeLimit", _ct.c_longlong),
+            ("PerJobUserTimeLimit", _ct.c_longlong),
+            ("LimitFlags", _ct.c_uint32),
+            ("MinimumWorkingSetSize", _ct.c_size_t),
+            ("MaximumWorkingSetSize", _ct.c_size_t),
+            ("ActiveProcessLimit", _ct.c_uint32),
+            ("Affinity", _ct.c_size_t),
+            ("PriorityClass", _ct.c_uint32),
+            ("SchedulingClass", _ct.c_uint32),
+        ]
+
+    class _IoCounters(_ct.Structure):
+        _fields_ = [
+            ("ReadOperationCount", _ct.c_ulonglong),
+            ("WriteOperationCount", _ct.c_ulonglong),
+            ("OtherOperationCount", _ct.c_ulonglong),
+            ("ReadTransferCount", _ct.c_ulonglong),
+            ("OtherTransferCount", _ct.c_ulonglong),
+            ("WriteTransferCount", _ct.c_ulonglong),
+        ]
+
+    class _JobInfo(_ct.Structure):
+        _fields_ = [
+            ("BasicLimitInformation", _BasicLimit),
+            ("IoInfo", _IoCounters),
+            ("ProcessMemoryLimit", _ct.c_size_t),
+            ("JobMemoryLimit", _ct.c_size_t),
+            ("PeakProcessMemoryUsed", _ct.c_size_t),
+            ("PeakJobMemoryUsed", _ct.c_size_t),
+        ]
+
+    captured = {}
+
+    class _RecordingKernel32(_FakeKernel32):
+        def SetInformationJobObject(self, job, info_class, buf, size):
+            raw = _ct.string_at(buf, size)
+            captured["job"] = job
+            captured["info_class"] = info_class
+            captured["size"] = size
+            captured["raw"] = raw
+            self.setinfo_calls.append((job, info_class, size))
+            return self.setinfo_ok
+
+    proc = _FakeProc()
+    fake = _RecordingKernel32()
+    # Act
+    result = common._assign_job_object(proc, kernel32=fake)
+    # Assert
+    assert captured["size"] == _ct.sizeof(_JobInfo)
+    if _ct.sizeof(_ct.c_void_p) == 8:
+        assert captured["size"] == 144
+        import struct as _struct
+
+        (flags,) = _struct.unpack_from("<I", captured["raw"], 16)
+        assert flags == 0x2000
+    assert result == 777
+
+
+def test_child_env_allowlist_retains_display_variables(monkeypatch):
+    # Arrange
+    monkeypatch.setenv("DISPLAY", ":99")
+    monkeypatch.setenv("WAYLAND_DISPLAY", "wayland-0")
+    monkeypatch.setenv("XAUTHORITY", "/tmp/xauth")
+    monkeypatch.setenv("SECRET_TOKEN", "x")
+    # Act
+    env = common._build_child_env({}, home="/tmp/home")
+    # Assert
+    assert env["DISPLAY"] == ":99"
+    assert env["WAYLAND_DISPLAY"] == "wayland-0"
+    assert env["XAUTHORITY"] == "/tmp/xauth"
+    assert "SECRET_TOKEN" not in env
+    assert "DISPLAY" in common._ALLOW_ENV_EXACT
+    assert "WAYLAND_DISPLAY" in common._ALLOW_ENV_EXACT
+    assert "XAUTHORITY" in common._ALLOW_ENV_EXACT
+
+
+def test_write_evidence_delegates_to_single_atomic_writer(tmp_path, monkeypatch):
+    # Arrange
+    import json as _json
+
+    calls = []
+    target = tmp_path / "ev.json"
+    expected_text = _json.dumps({"a": 1}, indent=2, sort_keys=True)
+
+    def recorder(path, text):
+        calls.append((path, text))
+
+    monkeypatch.setattr(common, "_write_atomic_text", recorder)
+    # Act
+    result = write_evidence(target, {"a": 1})
+    # Assert
+    assert len(calls) == 1
+    assert calls[0][0] == target
+    assert calls[0][1] == expected_text
+    assert result == target
+    # Act: static delegate uses the same seam
+    calls.clear()
+    GameProcess._write_atomic_text(target, "x")
+    # Assert
+    assert len(calls) == 1
+
+
+def test_write_evidence_non_serialisable_still_raises_type_error(tmp_path):
+    # Arrange
+    target = tmp_path / "ev.json"
+    target.write_text("old", encoding="utf-8")
+    # Act
+    with pytest.raises(TypeError, match="record value is not JSON-serialisable:"):
+        write_evidence(target, {"bad": object()})
+    # Assert
+    assert target.read_text(encoding="utf-8") == "old"

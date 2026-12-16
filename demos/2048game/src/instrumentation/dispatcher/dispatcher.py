@@ -107,19 +107,16 @@ class MainThreadDispatcher:
         self._lock = threading.Lock()
 
     def _default_game_over_source(self) -> bool:
-        try:
-            core = self._core
-            direct = getattr(core, "game_over", None)
-            if callable(direct):
-                return bool(direct())
-            public = getattr(core, "port", None)
-            if public is not None:
-                method = getattr(public, "game_over", None)
-                if callable(method):
-                    return bool(method())
-            return False
-        except Exception:  # noqa: BLE001 -- defensive never-raise boundary
-            return False
+        core = self._core
+        direct = getattr(core, "game_over", None)
+        if callable(direct):
+            return bool(direct())
+        public = getattr(core, "port", None)
+        if public is not None:
+            method = getattr(public, "game_over", None)
+            if callable(method):
+                return bool(method())
+        return False
 
     def _success_outcome(self, result: object) -> CallOutcome:
         return {"ok": True, "result": result}
@@ -138,11 +135,28 @@ class MainThreadDispatcher:
             (GAME_OVER, CoreError code, INTERNAL, or RESULT_TOO_LARGE).
         """
         try:
+            probe_failed = False
+            probe_error_name = ""
+            game_over = False
             try:
                 game_over = bool(self._game_over_source())
-            except Exception:  # noqa: BLE001 -- broken policy source means not over
-                game_over = False
-            if game_over and item.name in _refused_names(self._core):
+            except Exception as exc:  # noqa: BLE001 -- raising probe means unknown
+                probe_failed = True
+                probe_error_name = type(exc).__name__
+            refused = _refused_names(self._core)
+            if probe_failed:
+                if item.name in refused:
+                    try:
+                        _log.emit_line(
+                            sys.stderr,
+                            str(item.name) + ": game_over probe failed: " + probe_error_name,
+                        )
+                    except Exception:  # noqa: BLE001, S110 -- broken stderr must not propagate
+                        pass
+                    return self._error_outcome(
+                        ErrorCode.INTERNAL, str(item.name) + ": " + probe_error_name
+                    )
+            elif game_over and item.name in refused:
                 return self._error_outcome(ErrorCode.GAME_OVER, str(item.name) + ": game over")
             if item.kind == "resource":
                 result = self._core.read_resource(str(item.name))
@@ -257,7 +271,7 @@ class MainThreadDispatcher:
             try:
                 if self._clock() - frame_start > FRAME_BUDGET_S:
                     break
-            except Exception:  # noqa: BLE001 -- broken clock must not break drain
+            except Exception:  # noqa: BLE001, S110 -- broken clock must not break drain
                 pass
         self._frame += 1
         return executed
@@ -287,7 +301,7 @@ class MainThreadDispatcher:
                 finally:
                     try:
                         item.event.set()
-                    except Exception:  # noqa: BLE001 -- release must not raise
+                    except Exception:  # noqa: BLE001, S110 -- release must not raise
                         pass
 
     @property

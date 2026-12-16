@@ -7,9 +7,9 @@ import inspect
 import pytest
 
 from src.game.board import Board
+from src.game.score import HighScoreError
 from src.instrumentation.core.errors import CoreError
 from src.instrumentation.core.model_port import ModelPort
-from src.game.score import HighScoreError
 
 
 def test_board_returns_fresh_nested_copy(seeded_app):
@@ -29,14 +29,14 @@ def test_board_has_no_grid_method():
     # Arrange / Act
     grid_attr = getattr(Board, "grid", None)
     # Assert: 'grid' must not be a method on frozen Board
-    assert not (inspect.isfunction(grid_attr) or inspect.ismethod(grid_attr)), (
-        "Board defines a grid method; frozen boundary requires attribute access"
-    )
+    assert not (
+        inspect.isfunction(grid_attr) or inspect.ismethod(grid_attr)
+    ), "Board defines a grid method; frozen boundary requires attribute access"
 
 
 def test_board_works_without_grid_method(seeded_app, monkeypatch):
-    # Arrange: port.board() must work via _grid even though Board.grid exists today;
-    # this pins the REQUIRED behavior (fails while implementation calls app.board.grid()).
+    # Arrange: port.board() must read the live grid state directly (frozen Board
+    # exposes no grid() method, so the direct _grid read is the contract).
     port = ModelPort(seeded_app)
     # Act: delete the method at instance level is impossible; instead assert the
     # implementation does not rely on a callable grid attribute.

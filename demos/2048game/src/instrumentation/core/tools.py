@@ -392,13 +392,14 @@ class CoreTools:
         return self._port
 
     def game_over(self) -> bool:
-        """Return the live game-over flag via the bound port."""
-        try:
-            method = getattr(self._port, "game_over", None)
-            if callable(method):
-                return bool(method())
-        except Exception:
-            pass
+        """Return the live game-over flag via the bound port.
+
+        Raises whatever the bound port's game_over probe raises (fail-closed
+        policy is applied by the dispatcher).
+        """
+        method = getattr(self._port, "game_over", None)
+        if callable(method):
+            return bool(method())
         return False
 
     def call(self, name: str, params: object = None) -> dict:
