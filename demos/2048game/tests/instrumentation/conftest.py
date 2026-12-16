@@ -217,6 +217,7 @@ class FramePump:
         self.stdout = io.StringIO()
         self.stderr = io.StringIO()
         self.adapter = None
+        self.bridge = None
         self.url = None
         self.worker_thread = None
         self._done = threading.Event()
@@ -238,6 +239,18 @@ class FramePump:
         bound = self.adapter.start()
         self.url = "http://127.0.0.1:" + str(bound) + "/mcp"
         return bound
+
+    def start_bridge(self, url, *, token, session_id, **kwargs):
+        """Start the real TTIC bridge over the spy dispatcher."""
+        from src.instrumentation.adapters.ttic_bridge import TticBridge
+
+        self.bridge = TticBridge(
+            self.submit_spy, url=url, token=token, session_id=session_id, stderr=self.stderr, **kwargs
+        )
+        self.adapter = self.bridge
+        self.url = url
+        self.bridge.start()
+        return self.bridge
 
     def run(self, coro_factory, timeout_s=None):
         """Run a client coroutine on a worker thread while pumping frames."""
@@ -284,7 +297,7 @@ class FramePump:
         leaked = [
             t.name
             for t in threading.enumerate()
-            if t.name == "favur2048-mcp"
+            if t.name in ("favur2048-mcp", "favur2048-ttic")
             or (self.worker_thread is not None and t is self.worker_thread)
         ]
         alive = [n for n in leaked if any(t.name == n and t.is_alive() for t in threading.enumerate())]
@@ -292,6 +305,42 @@ class FramePump:
         if self.worker_thread is not None and not self.worker_thread.is_alive():
             alive = [n for n in alive if n != self.worker_thread.name]
         self.leaked_threads = alive
+
+
+@pytest.fixture
+def ttic_listener_factory():
+    """Create loopback listener doubles, stopping each on teardown."""
+
+    from ._ttic_listener_double import TticListenerDouble
+
+    created = []
+
+    def make(mode="accept", *, expected_session_id=None, expected_token=None, register_error_code=-32001):
+        """Start a listener double and track it for teardown."""
+        listener = TticListenerDouble(
+            mode,
+            expected_session_id=expected_session_id,
+            expected_token=expected_token,
+            register_error_code=register_error_code,
+        )
+        listener.start()
+        created.append(listener)
+        return listener
+
+    yield make
+    for listener in created:
+        listener.stop()
+
+
+@pytest.fixture
+def ttic_pump(seeded_app, tmp_path):
+    """Function-scoped FramePump with leaked favur2048-ttic thread assertion."""
+    pump = FramePump(seeded_app, tmp_path / "high_score.json")
+    try:
+        yield pump
+    finally:
+        pump.close()
+        assert not pump.leaked_threads, "leaked threads: " + ", ".join(pump.leaked_threads)
 
 
 @pytest.fixture
