@@ -348,7 +348,7 @@ def test_gui_post_detach_physical_key_slides_tiles(
             while window_session is None:
                 try:
                     window_session = tt.window.attach_window(
-                        title_contains=GAME_TITLE, process_id=handle.pid, assume_ownership=True)
+                        title_contains=GAME_TITLE, assume_ownership=True)
                 except Exception:
                     if time.monotonic() >= attach_deadline:
                         raise
