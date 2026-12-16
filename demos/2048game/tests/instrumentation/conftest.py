@@ -353,3 +353,172 @@ def frame_pump(seeded_app, tmp_path):
     finally:
         pump.close()
         assert not pump.leaked_threads, "leaked threads: " + ", ".join(pump.leaked_threads)
+
+class ParityRig:
+    """Own one App, one dispatcher and both live adapters for parity tests."""
+
+    def __init__(self, app, high_score_path, *, dispatcher_timeout_s=5.0,
+                 submit_timeout_s=5.0, core=None, game_over_source=None):
+        """Build port, core, spies and dispatcher on the calling thread."""
+        from src.instrumentation.core.model_port import ModelPort
+        from src.instrumentation.core.tools import CoreTools
+        from src.instrumentation.dispatcher.dispatcher import MainThreadDispatcher
+
+        self.app = app
+        self.main_ident = threading.get_ident()
+        self.port = ModelPort(app)
+        if core is None:
+            core = CoreTools(self.port, frame_source=lambda: 0)
+        self.core = core
+        self.core_spy = CoreExecSpy(self.core)
+        kwargs = {"default_timeout_s": dispatcher_timeout_s, "max_items_per_frame": 32}
+        if game_over_source is not None:
+            kwargs["game_over_source"] = game_over_source
+        self.dispatcher = MainThreadDispatcher(self.core_spy, **kwargs)
+        self.submit_spy = SpyDispatcher(self.dispatcher)
+        self.stdout = io.StringIO()
+        self.stderr = io.StringIO()
+        self.adapter = None
+        self.bridge = None
+        self.listener = None
+        self.mcp_url = None
+        self.ttic_url = None
+        self.worker_thread = None
+        self._done = threading.Event()
+        self.default_timeout_s = 20.0
+        self.leaked_threads = []
+        self.dispatcher_timeout_s = dispatcher_timeout_s
+        self.submit_timeout_s = submit_timeout_s
+
+    def start_mcp(self, port=0):
+        """Start the real McpServerAdapter on 127.0.0.1:0 over the shared spy."""
+        from src.instrumentation.adapters.mcp_server.server import McpServerAdapter
+
+        self.adapter = McpServerAdapter(
+            self.submit_spy,
+            host="127.0.0.1",
+            port=port,
+            stdout=self.stdout,
+            stderr=self.stderr,
+            submit_timeout_s=self.submit_timeout_s,
+        )
+        bound = self.adapter.start()
+        self.mcp_url = "http://127.0.0.1:" + str(bound) + "/mcp"
+        return bound
+
+    def start_ttic(self, listener, *, token, session_id, **kwargs):
+        """Start the real TticBridge against a started listener double."""
+        from src.instrumentation.adapters.ttic_bridge import TticBridge
+
+        self.bridge = TticBridge(
+            self.submit_spy, url=listener.url, token=token,
+            session_id=session_id, stderr=self.stderr, **kwargs,
+        )
+        self.listener = listener
+        self.ttic_url = listener.url
+        self.bridge.start()
+        return self.bridge
+
+    def run(self, coro_factory, timeout_s=None):
+        """Run a client coroutine on a worker thread while pumping frames."""
+        budget = timeout_s if timeout_s is not None else self.default_timeout_s
+        result_box = {"value": None, "error": None}
+        self._done.clear()
+
+        def worker_body():
+            try:
+                result_box["value"] = asyncio.run(coro_factory(self))
+            except BaseException as exc:  # noqa: BLE001 -- re-raised to caller
+                result_box["error"] = exc
+            finally:
+                self._done.set()
+
+        self.worker_thread = threading.Thread(
+            target=worker_body, name="favur2048-test-client", daemon=True
+        )
+        self.worker_thread.start()
+        deadline = time.monotonic() + budget
+        while not self._done.is_set() and time.monotonic() < deadline:
+            self.dispatcher.service_frame()
+            self._done.wait(0.002)
+        if not self._done.is_set():
+            self.dispatcher.shutdown()
+            self.worker_thread.join(2.0)
+            raise TimeoutError(
+                "client coroutine did not finish within " + str(budget) + "s"
+            )
+        self.worker_thread.join(2.0)
+        if self.worker_thread.is_alive():
+            raise TimeoutError("client worker thread did not exit after completion")
+        if result_box["error"] is not None:
+            raise result_box["error"]
+        return result_box["value"]
+
+    def run_without_pump(self, coro_factory, timeout_s=None):
+        """Run a client coroutine with no frame pumping (TIMEOUT/SHUTTING_DOWN)."""
+        budget = timeout_s if timeout_s is not None else self.default_timeout_s
+        result_box = {"value": None, "error": None}
+
+        def worker_body():
+            try:
+                result_box["value"] = asyncio.run(coro_factory(self))
+            except BaseException as exc:  # noqa: BLE001 -- re-raised to caller
+                result_box["error"] = exc
+
+        self.worker_thread = threading.Thread(
+            target=worker_body, name="favur2048-test-client", daemon=True
+        )
+        self.worker_thread.start()
+        self.worker_thread.join(budget)
+        if self.worker_thread.is_alive():
+            raise TimeoutError(
+                "client coroutine did not finish within " + str(budget) + "s"
+            )
+        if result_box["error"] is not None:
+            raise result_box["error"]
+        return result_box["value"]
+
+    def close(self):
+        """Stop both adapters, shut down the dispatcher, record leaks."""
+        if self.adapter is not None:
+            self.adapter.stop()
+        if self.bridge is not None:
+            self.bridge.stop()
+        self.dispatcher.shutdown()
+        if self.worker_thread is not None and self.worker_thread.is_alive():
+            self.worker_thread.join(2.0)
+        leaked = [
+            t.name
+            for t in threading.enumerate()
+            if t.name in ("favur2048-mcp", "favur2048-ttic")
+            or (self.worker_thread is not None and t is self.worker_thread)
+        ]
+        alive = [n for n in leaked if any(t.name == n and t.is_alive() for t in threading.enumerate())]
+        if self.worker_thread is not None and not self.worker_thread.is_alive():
+            alive = [n for n in alive if n != self.worker_thread.name]
+        self.leaked_threads = alive
+
+
+@pytest.fixture
+def parity_rig(seeded_app, tmp_path):
+    """Function-scoped ParityRig with default 5 s dispatcher timeout."""
+    rig = ParityRig(seeded_app, tmp_path / "high_score.json")
+    try:
+        yield rig
+    finally:
+        rig.close()
+        assert not rig.leaked_threads, "leaked threads: " + ", ".join(rig.leaked_threads)
+
+
+@pytest.fixture
+def short_timeout_parity_rig(seeded_app, tmp_path):
+    """ParityRig with 0.25 s dispatcher timeout for the TIMEOUT case."""
+    rig = ParityRig(
+        seeded_app, tmp_path / "high_score.json",
+        dispatcher_timeout_s=0.25, submit_timeout_s=0.25,
+    )
+    try:
+        yield rig
+    finally:
+        rig.close()
+        assert not rig.leaked_threads, "leaked threads: " + ", ".join(rig.leaked_threads)

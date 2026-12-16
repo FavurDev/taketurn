@@ -47,13 +47,38 @@ class AdapterStartError(Exception):
         return self.reason
 
 
-class SdkError(Exception):
+try:
+    from mcp.shared.exceptions import MCPError as _MCPErrorBase
+except ImportError:  # pragma: no cover -- SDK not installed; adapter stays importable
+    _MCPErrorBase = Exception  # type: ignore[assignment]
+
+
+class _ErrorData(dict):
+    """Dict JSON-RPC error object with attribute access for SDK middleware."""
+
+    @property
+    def code(self) -> Any:  # type: ignore[override]
+        """Return the JSON-RPC code."""
+        return self["code"]
+
+    @property
+    def message(self) -> Any:  # type: ignore[override]
+        """Return the message."""
+        return self["message"]
+
+    @property
+    def data(self) -> Any:  # type: ignore[override]
+        """Return the data payload."""
+        return self["data"]
+
+
+class SdkError(_MCPErrorBase):  # type: ignore[misc]
     """SDK-facing error carrying a JSON-RPC error object."""
 
     def __init__(self, error: dict) -> None:
         """Store the JSON-RPC error object."""
-        super().__init__(error.get("message", ""))
-        self.error = error
+        super().__init__(error.get("code"), error.get("message"), error.get("data"))
+        self.error = _ErrorData(error)
 
 
 class McpServerAdapter:
@@ -322,7 +347,26 @@ def _build_sdk_app(adapter: McpServerAdapter) -> Any:
     from mcp.server.mcpserver.resources.types import FunctionResource
 
     server_cls = getattr(_mcp_server, "MCPServer", None) or getattr(_mcp_server, "Server")
-    server = server_cls("favur2048")
+
+    class _AdapterServer(server_cls):  # type: ignore[valid-type,misc]
+        """SDK server routing every call through the adapter submit path."""
+
+        async def call_tool(self, name: str, arguments: dict | None = None, context: Any = None) -> Any:
+            """Route tools/call through _submit_tool so frozen errors surface."""
+            outcome = await _submit_tool(adapter, name, arguments if arguments is not None else {})
+            return _sdk_tool_result(outcome)
+
+        async def read_resource(self, uri: Any, context: Any = None) -> Any:
+            """Route resources/read through _submit_resource so frozen errors surface."""
+            from mcp.server.lowlevel.helper_types import ReadResourceContents
+
+            text_uri = str(uri)
+            outcome = await _submit_resource(adapter, text_uri)
+            wire = resource_read_result(text_uri, outcome)
+            item = wire["contents"][0]
+            return [ReadResourceContents(content=item["text"], mime_type=item["mimeType"])]
+
+    server = _AdapterServer("favur2048")
     for descriptor in tool_descriptors():
         name = descriptor["name"]
         properties = descriptor["inputSchema"].get("properties", {})
