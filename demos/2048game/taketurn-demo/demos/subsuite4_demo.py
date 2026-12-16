@@ -95,12 +95,19 @@ def main() -> int:
             "FAVUR2048_MCP_HOST": "127.0.0.1",
             "FAVUR2048_MCP_PORT": "0",
         }
-        with launch_game(env, interpreter=sys.executable, timeout_s=60.0,
-                         cwd=GAME_ROOT, evidence_dir=EVIDENCE_ROOT) as handle:
+        with launch_game(
+            env,
+            interpreter=sys.executable,
+            timeout_s=60.0,
+            cwd=GAME_ROOT,
+            evidence_dir=EVIDENCE_ROOT,
+        ) as handle:
             handshake = tt.instrument.await_ttic(session_id, timeout_ms=REGISTER_TIMEOUT_MS)
             tools = tt.instrument.list_tools(session_id, instrument="ttic")
             resources = tt.instrument.list_resources(session_id, instrument="ttic")
-            tt.instrument.call(session_id, "reset", arguments={"seed": DEMO_SEED}, instrument="ttic")
+            tt.instrument.call(
+                session_id, "reset", arguments={"seed": DEMO_SEED}, instrument="ttic"
+            )
             state = tt.instrument.call(session_id, "get_state", arguments={}, instrument="ttic")
             payload = _read_payload(state)
             content = tt.instrument.read(session_id, "game://state", instrument="ttic")
@@ -110,7 +117,10 @@ def main() -> int:
                 "TTIC_SESSION=" + session_id,
                 "TTIC_REGISTERED protocolVersion=" + handshake.protocol_version,
                 "TOOLS (" + str(len(tools)) + "): " + ", ".join(sorted(t.name for t in tools)),
-                "RESOURCES (" + str(len(resources)) + "): " + ", ".join(sorted(r.uri for r in resources)),
+                "RESOURCES ("
+                + str(len(resources))
+                + "): "
+                + ", ".join(sorted(r.uri for r in resources)),
                 "RESET seed=" + str(DEMO_SEED),
                 *_format_board(payload.get("board", [])),
                 "RESOURCE game://state chars=" + str(len(content.text)),

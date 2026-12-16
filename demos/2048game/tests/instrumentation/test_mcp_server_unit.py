@@ -10,8 +10,6 @@ import errno
 import io
 import pathlib
 import re
-import socket
-import threading
 
 import pytest
 
@@ -245,7 +243,6 @@ def test_stop_twice_is_idempotent_and_bounded():
 def test_stop_times_out_with_one_log_line():
     # Arrange
     adapter, _, _, threads, _, _, stderr = _make_adapter(host="127.0.0.1", port=0)
-    threads_factory_stay = None
     adapter.start()
     thread = threads[0]
     thread._stay_alive = True
@@ -405,7 +402,7 @@ def test_resources_read_routes_through_dispatcher_submit_with_resource_kind():
 
 def test_inbound_guard_rejects_over_64k_with_invalid_request_and_passes_under():
     # Arrange
-    server_mod = _import_adapter()
+    _import_adapter()
     import src.instrumentation.adapters.mcp_server.limits as limits_mod
 
     downstream_calls: list = []

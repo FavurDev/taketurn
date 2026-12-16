@@ -1,0 +1,27 @@
+Phase 3 Sprint 3 Task 7 — pytest rerun evidence (after lint fixes)
+Date: 2026-12-16 | No commit (commit_policy=no_commit).
+
+Affected-test reruns (files touched by Task 7 fixes):
+- `pytest -q tests/instrumentation/test_mcp_server_unit.py tests/instrumentation/test_adapter_error_parity.py`
+  CWD demos/2048game → 30 passed in 3.59s (exit 0).
+  Retained run: process_results_id pytest-08a91d.
+- `pytest -q tests/test_subsuite4_demo.py tests/conformance/test_launch.py`
+  CWD demos/2048game/taketurn-demo → 18 passed in 2.83s (exit 0).
+  Retained run: process_results_id pytest-d41622.
+  (Harness tests run from taketurn-demo because the game rootdir cannot import
+  the taketurn-demo `tests` package; the T5 demo file itself was reformatted but
+  its subprocess test passes unchanged — no behaviour change.)
+
+Full game suite rerun:
+- `pytest -q tests/` CWD demos/2048game → 899 passed in 41.54s (exit 0).
+  Retained run: process_results_id pytest-503a6b.
+  Note: bare `pytest -q` from demos/2048game also collects taketurn-demo/tests/
+  (35 import-mode collection errors, pre-existing packaging layout, unrelated to
+  this task); the game suite is `tests/`. No new failures introduced by the
+  lint fixes — no fix was reverted.
+
+Ruff gate summary (detail in ruff-touched-files.txt):
+- `ruff check` over scope: 0 I001/F401/F841 findings; 4 out-of-scope E402 remain
+  (test_integration_guide_commands.py, T3-owned, left intact) → exit 1.
+- `ruff format --check` over scope: subsuite4_demo.py fixed and passing;
+  18 pre-existing drifts left intact per no-refactor rule → exit 1.
