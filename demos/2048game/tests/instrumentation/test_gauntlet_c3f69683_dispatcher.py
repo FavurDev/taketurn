@@ -59,7 +59,7 @@ def _code(outcome):
 
 def test_non_mapping_list_params_rejected_invalid_params():
     # Arrange
-    core, disp = _make(owner=-1)
+    _core, disp = _make(owner=-1)
     outcomes = []
     worker = threading.Thread(
         target=lambda: outcomes.append(disp.submit("get_state", params=[1, 2])),
@@ -269,7 +269,7 @@ def test_service_frame_zero_after_shutdown_and_frame_budget():
         ticks["n"] += 1
         return ticks["n"] * 100.0
 
-    core3, disp3 = _make(owner=threading.get_ident(), max_items_per_frame=32, clock=clock)
+    _core3, disp3 = _make(owner=threading.get_ident(), max_items_per_frame=32, clock=clock)
     for i in range(5):
         disp3._queue.put_nowait(
             WorkItem(name=f"tool-{i}", params={}, event=threading.Event(), kind="tool")
