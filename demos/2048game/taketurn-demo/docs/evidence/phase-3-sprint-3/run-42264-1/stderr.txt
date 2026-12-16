@@ -1,0 +1,5 @@
+Started server process [20824]
+Waiting for application startup.
+favur2048: instrumentation ttic unavailable: registration rejected (-32000)
+StreamableHTTP session manager started
+Application startup complete.
