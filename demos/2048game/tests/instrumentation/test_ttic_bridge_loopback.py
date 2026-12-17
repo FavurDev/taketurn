@@ -85,7 +85,10 @@ def _tool_params(name, tmp_path):
         "list_achievements": {},
         "get_ready": {},
         "reset": {"seed": 7},
-        "load_board": {"board": [[2, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]], "score": 0},
+        "load_board": {
+            "board": [[2, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]],
+            "score": 0,
+        },
         "set_seed": {"seed": 11},
         "set_high_score_path": {"path": str(tmp_path / "hs.json")},
         "get_capabilities": {},
@@ -96,7 +99,9 @@ def _tool_params(name, tmp_path):
 def test_register_frame_and_list_methods_match_protocol_descriptors(pump, ttic_listener_factory):
     """AC-1: bridge registers and answers tools/list and resources/list."""
     # Arrange
-    listener = ttic_listener_factory("accept", expected_session_id=_SESSION_ID, expected_token=_TOKEN)
+    listener = ttic_listener_factory(
+        "accept", expected_session_id=_SESSION_ID, expected_token=_TOKEN
+    )
     bridge = pump.start_bridge(listener.url, token=_TOKEN, session_id=_SESSION_ID)
     pump.submit_spy.entries.clear()
     pump.core_spy.executions.clear()
@@ -125,7 +130,11 @@ def test_register_frame_and_list_methods_match_protocol_descriptors(pump, ttic_l
     assert validation["application_version_ok"] is True
     assert validation["application_language_ok"] is True
     assert tools_response == {"jsonrpc": "2.0", "id": 10, "result": {"tools": expected_tools}}
-    assert resources_response == {"jsonrpc": "2.0", "id": 11, "result": {"resources": expected_resources}}
+    assert resources_response == {
+        "jsonrpc": "2.0",
+        "id": 11,
+        "result": {"resources": expected_resources},
+    }
     assert len(expected_tools) == len(tool_descriptors()) and len(expected_tools) >= 1
     assert pump.submit_spy.entries == []
     assert pump.core_spy.executions == []
@@ -138,7 +147,9 @@ def test_every_registry_tool_call_goes_through_submit_spy_and_runs_on_main_threa
 ):
     """AC-1: tools/call for every registry tool via submit spy on main thread."""
     # Arrange
-    listener = ttic_listener_factory("accept", expected_session_id=_SESSION_ID, expected_token=_TOKEN)
+    listener = ttic_listener_factory(
+        "accept", expected_session_id=_SESSION_ID, expected_token=_TOKEN
+    )
     params = _tool_params(tool_name, tmp_path)
     pump.start_bridge(listener.url, token=_TOKEN, session_id=_SESSION_ID)
     pump.submit_spy.entries.clear()
@@ -158,7 +169,9 @@ def test_every_registry_tool_call_goes_through_submit_spy_and_runs_on_main_threa
     result = response["result"]
     assert result["isError"] is False
     assert result["content"][0]["type"] == "text"
-    assert result["content"][0]["text"] == encode_bounded(result["structuredContent"]).decode("utf-8")
+    assert result["content"][0]["text"] == encode_bounded(result["structuredContent"]).decode(
+        "utf-8"
+    )
     assert len(pump.submit_spy.entries) == 1
     entry = pump.submit_spy.entries[0]
     assert entry["name"] == tool_name
@@ -177,7 +190,9 @@ def test_every_resource_read_goes_through_submit_spy_and_runs_on_main_thread(
 ):
     """AC-1: resources/read for both URIs via submit spy on main thread."""
     # Arrange
-    listener = ttic_listener_factory("accept", expected_session_id=_SESSION_ID, expected_token=_TOKEN)
+    listener = ttic_listener_factory(
+        "accept", expected_session_id=_SESSION_ID, expected_token=_TOKEN
+    )
     pump.start_bridge(listener.url, token=_TOKEN, session_id=_SESSION_ID)
     pump.submit_spy.entries.clear()
     pump.core_spy.executions.clear()
@@ -214,7 +229,9 @@ def test_oversized_65537_byte_frame_invalid_request_then_valid_tools_call_succee
 ):
     """AC-2: 65537-byte frame yields INVALID_REQUEST, then a valid call succeeds."""
     # Arrange
-    listener = ttic_listener_factory("accept", expected_session_id=_SESSION_ID, expected_token=_TOKEN)
+    listener = ttic_listener_factory(
+        "accept", expected_session_id=_SESSION_ID, expected_token=_TOKEN
+    )
     pump.start_bridge(listener.url, token=_TOKEN, session_id=_SESSION_ID)
     pump.submit_spy.entries.clear()
     pump.core_spy.executions.clear()
@@ -247,10 +264,13 @@ def test_oversized_65537_byte_frame_invalid_request_then_valid_tools_call_succee
     assert pump.core_spy.executions[0]["ident"] == pump.main_ident
     assert listener.connection_count == 1
 
+
 def test_frame_over_1_mib_closes_with_1009_and_pump_keeps_servicing(pump, ttic_listener_factory):
     """AC-3: frame over 1 MiB closes with 1009; pump reconnects and keeps servicing."""
     # Arrange
-    listener = ttic_listener_factory("accept", expected_session_id=_SESSION_ID, expected_token=_TOKEN)
+    listener = ttic_listener_factory(
+        "accept", expected_session_id=_SESSION_ID, expected_token=_TOKEN
+    )
     pump.start_bridge(listener.url, token=_TOKEN, session_id=_SESSION_ID)
     pump.submit_spy.entries.clear()
     pump.core_spy.executions.clear()
@@ -285,7 +305,9 @@ def test_listener_close_1000_detaches_bridge_with_socket_closed_and_no_stderr(
 ):
     """AC-4: listener 1000 close leaves the bridge DETACHED with no stderr."""
     # Arrange
-    listener = ttic_listener_factory("close_1000", expected_session_id=_SESSION_ID, expected_token=_TOKEN)
+    listener = ttic_listener_factory(
+        "close_1000", expected_session_id=_SESSION_ID, expected_token=_TOKEN
+    )
     bridge = pump.start_bridge(listener.url, token=_TOKEN, session_id=_SESSION_ID)
 
     # Act
@@ -316,7 +338,7 @@ def test_registration_rejected_gives_up_with_one_token_free_line(pump, ttic_list
     # Act
     async def body(p):
         close_code = await asyncio.to_thread(listener.wait_close, 1, 5.0)
-        await asyncio.to_thread(_wait_until, lambda: bridge.state is BridgeState.GAVE_UP, 5.0)
+        await asyncio.to_thread(_wait_until, lambda: bridge.state is BridgeState.FAILED, 5.0)
         return close_code
 
     close_code = pump.run(body)
@@ -328,7 +350,7 @@ def test_registration_rejected_gives_up_with_one_token_free_line(pump, ttic_list
     assert _TOKEN not in lines[0]
     assert close_code == 1000
     assert listener.connection_count == 1
-    assert bridge.state is BridgeState.GAVE_UP
+    assert bridge.state is BridgeState.FAILED
 
 
 def test_unreachable_url_gives_up_with_one_connect_failed_line(pump):
@@ -353,7 +375,9 @@ def test_unreachable_url_gives_up_with_one_connect_failed_line(pump):
 def test_token_absent_from_all_captured_output_after_full_session(pump, ttic_listener_factory):
     """AC-5: token on the wire but absent from all captured output."""
     # Arrange
-    listener = ttic_listener_factory("accept", expected_session_id=_SESSION_ID, expected_token=_TOKEN)
+    listener = ttic_listener_factory(
+        "accept", expected_session_id=_SESSION_ID, expected_token=_TOKEN
+    )
     bridge = pump.start_bridge(listener.url, token=_TOKEN, session_id=_SESSION_ID)
 
     # Act

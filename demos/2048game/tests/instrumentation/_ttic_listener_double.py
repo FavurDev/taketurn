@@ -16,17 +16,23 @@ MODE_ABORT = "abort"
 READY_TIMEOUT_S = 5.0
 STOP_JOIN_TIMEOUT_S = 5.0
 WAIT_TIMEOUT_S = 5.0
-REGISTER_OK_TEXT = '{"jsonrpc": "2.0", "id": 1, "result": {}}'
+REGISTER_OK_TEXT = (
+    '{"jsonrpc": "2.0", "id": 1, "result": {"status": "registered", "protocolVersion": 1}}'
+)
 
 
 def build_register_ok() -> str:
     """Return the register-accept JSON-RPC text frame."""
-    return json.dumps({"jsonrpc": "2.0", "id": 1, "result": {}})
+    return json.dumps(
+        {"jsonrpc": "2.0", "id": 1, "result": {"status": "registered", "protocolVersion": 1}}
+    )
 
 
 def build_register_error(code: int) -> str:
     """Return a register-reject JSON-RPC text frame for the code."""
-    return json.dumps({"jsonrpc": "2.0", "id": 1, "error": {"code": code, "message": "registration rejected"}})
+    return json.dumps(
+        {"jsonrpc": "2.0", "id": 1, "error": {"code": code, "message": "registration rejected"}}
+    )
 
 
 def build_tools_list(request_id: int) -> str:
@@ -37,8 +43,12 @@ def build_tools_list(request_id: int) -> str:
 def build_tools_call(request_id: int, name: str, arguments: dict) -> str:
     """Return a tools/call request frame."""
     return json.dumps(
-        {"jsonrpc": "2.0", "id": request_id, "method": "tools/call",
-         "params": {"name": name, "arguments": arguments}}
+        {
+            "jsonrpc": "2.0",
+            "id": request_id,
+            "method": "tools/call",
+            "params": {"name": name, "arguments": arguments},
+        }
     )
 
 
@@ -50,8 +60,7 @@ def build_resources_list(request_id: int) -> str:
 def build_resources_read(request_id: int, uri: str) -> str:
     """Return a resources/read request frame."""
     return json.dumps(
-        {"jsonrpc": "2.0", "id": request_id, "method": "resources/read",
-         "params": {"uri": uri}}
+        {"jsonrpc": "2.0", "id": request_id, "method": "resources/read", "params": {"uri": uri}}
     )
 
 
@@ -302,12 +311,22 @@ class TticListenerDouble:
     def _validate_register(self, parsed) -> dict:
         """Validate a register frame, returning booleans only."""
         if not isinstance(parsed, dict):
-            return {"parsed": False, "jsonrpc_ok": False, "id_ok": False, "method_ok": False,
-                    "session_matches": False, "token_matches": False, "protocol_version_ok": False,
-                    "application_name_ok": False, "application_version_ok": False,
-                    "application_language_ok": False}
+            return {
+                "parsed": False,
+                "jsonrpc_ok": False,
+                "id_ok": False,
+                "method_ok": False,
+                "session_matches": False,
+                "token_matches": False,
+                "protocol_version_ok": False,
+                "application_name_ok": False,
+                "application_version_ok": False,
+                "application_language_ok": False,
+            }
         params = parsed.get("params") if isinstance(parsed.get("params"), dict) else {}
-        application = params.get("application") if isinstance(params.get("application"), dict) else {}
+        application = (
+            params.get("application") if isinstance(params.get("application"), dict) else {}
+        )
         if self._expected_session_id is not None:
             session_matches = params.get("sessionId") == self._expected_session_id
         else:
@@ -395,8 +414,11 @@ class TticListenerDouble:
                 remaining = deadline - time.monotonic()
                 if remaining <= 0:
                     raise TimeoutError(
-                        "listener double did not register " + str(count)
-                        + " connection(s) within " + str(timeout_s) + " s"
+                        "listener double did not register "
+                        + str(count)
+                        + " connection(s) within "
+                        + str(timeout_s)
+                        + " s"
                     )
                 self._condition.wait(remaining)
             return self._registered_count
@@ -412,8 +434,11 @@ class TticListenerDouble:
                 remaining = deadline - time.monotonic()
                 if remaining <= 0:
                     raise TimeoutError(
-                        "no response for id " + repr(request_id)
-                        + " within " + str(timeout_s) + " s"
+                        "no response for id "
+                        + repr(request_id)
+                        + " within "
+                        + str(timeout_s)
+                        + " s"
                     )
                 self._condition.wait(remaining)
 
@@ -438,8 +463,11 @@ class TticListenerDouble:
                 remaining = deadline - time.monotonic()
                 if remaining <= 0:
                     raise TimeoutError(
-                        "fewer than " + str(count) + " closed connections within "
-                        + str(timeout_s) + " s"
+                        "fewer than "
+                        + str(count)
+                        + " closed connections within "
+                        + str(timeout_s)
+                        + " s"
                     )
                 self._condition.wait(remaining)
             return self._close_codes[count - 1]

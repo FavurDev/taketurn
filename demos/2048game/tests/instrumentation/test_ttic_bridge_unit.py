@@ -133,7 +133,9 @@ class FakeDispatcher:
 
 
 def _register_ok(ws_id=1):
-    return json.dumps({"jsonrpc": "2.0", "id": ws_id, "result": {}})
+    return json.dumps(
+        {"jsonrpc": "2.0", "id": ws_id, "result": {"status": "registered", "protocolVersion": 1}}
+    )
 
 
 def _wait_until(predicate, timeout_s=5.0):
@@ -167,7 +169,13 @@ def _make_bridge(connector, stderr=None, dispatcher=None, clock=None, sleep=None
 
 def test_no_module_level_websockets_import():
     # Arrange
-    base = pathlib.Path(__file__).resolve().parents[2] / "src" / "instrumentation" / "adapters" / "ttic_bridge"
+    base = (
+        pathlib.Path(__file__).resolve().parents[2]
+        / "src"
+        / "instrumentation"
+        / "adapters"
+        / "ttic_bridge"
+    )
     had_key = "websockets" in sys.modules
     # Act
     for name in ("__init__.py", "frames.py", "bridge.py"):
@@ -288,7 +296,11 @@ def test_connect_failure_ends_in_gave_up():
 def test_registration_rejected_ends_in_gave_up():
     # Arrange
     raw = json.dumps(
-        {"jsonrpc": "2.0", "id": 1, "error": {"code": -32000, "message": "registration rejected: invalid token"}}
+        {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "error": {"code": -32000, "message": "registration rejected: invalid token"},
+        }
     )
     ws = FakeWebSocket(script=[raw])
     connector = FakeConnector(contexts=[FakeConnectionContext(ws=ws)])
@@ -296,7 +308,7 @@ def test_registration_rejected_ends_in_gave_up():
     try:
         # Act
         bridge.start()
-        _wait_until(lambda: bridge.state is bridge_mod.BridgeState.GAVE_UP)
+        _wait_until(lambda: bridge.state is bridge_mod.BridgeState.FAILED)
         # Assert
         lines = stderr.getvalue().splitlines()
         assert len(lines) == 1
@@ -358,7 +370,9 @@ def test_first_abnormal_close_reconnects_once_second_gives_up():
     # Arrange
     ws1 = FakeWebSocket(script=[_register_ok(), FakeConnectionClosed(rcvd_code=1006)])
     ws2 = FakeWebSocket(script=[_register_ok(), FakeConnectionClosed(rcvd_code=1006)])
-    connector = FakeConnector(contexts=[FakeConnectionContext(ws=ws1), FakeConnectionContext(ws=ws2)])
+    connector = FakeConnector(
+        contexts=[FakeConnectionContext(ws=ws1), FakeConnectionContext(ws=ws2)]
+    )
     clock = ManualClock()
     sleep = RecordingSleep(clock)
     bridge, bridge_mod, stderr = _make_bridge(connector, clock=clock, sleep=sleep)
@@ -402,7 +416,12 @@ def test_handler_exception_yields_internal_and_keeps_connection():
 
     list_frame = json.dumps({"jsonrpc": "2.0", "id": 7, "method": "tools/list"})
     call_frame = json.dumps(
-        {"jsonrpc": "2.0", "id": 5, "method": "tools/call", "params": {"name": "get_state", "arguments": {}}}
+        {
+            "jsonrpc": "2.0",
+            "id": 5,
+            "method": "tools/call",
+            "params": {"name": "get_state", "arguments": {}},
+        }
     )
     ws = FakeWebSocket(script=[_register_ok(), call_frame, list_frame])
 
@@ -412,27 +431,31 @@ def test_handler_exception_yields_internal_and_keeps_connection():
             self.n = 0
 
         def submit(self, name, params=None, *, timeout_s=None, kind="tool"):
-            self.calls.append({"name": name, "params": params, "timeout_s": timeout_s, "kind": kind})
+            self.calls.append(
+                {"name": name, "params": params, "timeout_s": timeout_s, "kind": kind}
+            )
             self.n += 1
             if self.n == 1:
                 raise RuntimeError("boom")
             return {"ok": True, "result": {"tools": tool_descriptors()}}
 
     dispatcher = FlakyDispatcher()
-    bridge, bridge_mod, stderr = _make_bridge(connector=FakeConnector(contexts=[FakeConnectionContext(ws=ws)]),
-                                             dispatcher=dispatcher)
+    bridge, bridge_mod, stderr = _make_bridge(
+        connector=FakeConnector(contexts=[FakeConnectionContext(ws=ws)]), dispatcher=dispatcher
+    )
     try:
         # Act
         bridge.start()
         _wait_until(lambda: len(ws.sent) >= 3, timeout_s=5.0)
         bridge.stop()
         # Assert
-        first = json.loads(ws.sent[1])
+        raw_by_id = {json.loads(raw)["id"]: raw for raw in ws.sent[1:]}
+        first = json.loads(raw_by_id[5])
         assert first["error"]["code"] == -32603
         assert first["error"]["data"]["code"] == "INTERNAL"
         assert "RuntimeError" in first["error"]["message"]
-        assert "Traceback" not in ws.sent[1]
-        second = json.loads(ws.sent[2])
+        assert "Traceback" not in raw_by_id[5]
+        second = json.loads(raw_by_id[7])
         assert "result" in second
         assert bridge.state in (bridge_mod.BridgeState.SERVING, bridge_mod.BridgeState.STOPPED)
         lines = stderr.getvalue().splitlines()
