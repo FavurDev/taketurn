@@ -32,6 +32,8 @@ __pycache__/
 .venv-spike/
 ../.venv-spike/
 **/.venv-spike/
-# Phase 3 Sprint 3 Sub-suite 4 per-run byproducts (regenerable; accepted evidence lives in tracked run-* dirs)
-docs/evidence/phase-3-sprint-3/run-*/stdout.txt
-docs/evidence/phase-3-sprint-3/run-*/stderr.txt
+# Phase 3 Sprint 3 Sub-suite 4 per-run directories are regenerable live-run
+# byproducts (stdout.txt, stderr.txt, subsuite4_mcp.json). Ignore the whole
+# run-* directory so a fresh live run leaves `git status` clean; already-tracked
+# run-* evidence stays tracked (gitignore only affects untracked paths).
+docs/evidence/phase-3-sprint-3/run-*/
