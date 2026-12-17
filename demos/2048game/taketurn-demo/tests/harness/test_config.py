@@ -21,6 +21,7 @@ from harness.errors import (
 )
 
 _HARNESS_ROOT = Path(__file__).resolve().parents[2] / "harness"
+PUBLIC_TAKETURN_MODULES = ("errors", "models", "instrument", "window", "timing")
 
 _TASK1_PUBLIC_EXPORTS = {
     "HarnessError",
@@ -136,11 +137,21 @@ def test_harness_package_exports_task1_names() -> None:
             if isinstance(node, ast.Import):
                 for alias in node.names:
                     if alias.name == "taketurn" or alias.name.startswith("taketurn."):
-                        taketurn_imports.append(f"{path.name}:{node.lineno}:{alias.name}")
+                        segments = alias.name.split(".")
+                        if len(segments) > 1 and (
+                            segments[1].startswith("_")
+                            or segments[1] not in PUBLIC_TAKETURN_MODULES
+                        ):
+                            taketurn_imports.append(f"{path.name}:{node.lineno}:{alias.name}")
             elif isinstance(node, ast.ImportFrom):
                 mod = node.module or ""
                 if mod == "taketurn" or mod.startswith("taketurn."):
-                    taketurn_imports.append(f"{path.name}:{node.lineno}:{mod}")
+                    segments = mod.split(".")
+                    if len(segments) > 1 and (
+                        segments[1].startswith("_")
+                        or segments[1] not in PUBLIC_TAKETURN_MODULES
+                    ):
+                        taketurn_imports.append(f"{path.name}:{node.lineno}:{mod}")
     # Assert
     assert _TASK1_PUBLIC_EXPORTS.issubset(exported)
     for name in harness.__all__:

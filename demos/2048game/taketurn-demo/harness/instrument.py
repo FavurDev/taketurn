@@ -9,9 +9,10 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterable
-import importlib
 from dataclasses import dataclass, field
 from typing import Any
+
+from taketurn.instrument.models import HttpEndpoint
 
 from harness.errors import InstrumentError
 
@@ -119,15 +120,7 @@ def mcp_connect(
             reason="missing_port",
         )
     endpoint_url = f"http://127.0.0.1:{game.port}/mcp"
-    try:
-        endpoint_cls = getattr(
-            importlib.import_module("taketurn.instrument.models"),
-            "HttpEndpoint",
-            None,
-        )
-    except ModuleNotFoundError:
-        endpoint_cls = None
-    endpoint: Any = endpoint_cls(url=endpoint_url) if endpoint_cls is not None else endpoint_url
+    endpoint = HttpEndpoint(url=endpoint_url)
     try:
         handshake = turn.instrument.attach_mcp(
             session_id,

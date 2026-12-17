@@ -9,9 +9,7 @@ TakeTurn's window control (never via instrumentation), and asserts through
 
 from __future__ import annotations
 
-import json
-from collections.abc import Mapping, Sequence
-from typing import Any
+from collections.abc import Sequence
 
 from harness import (
     LABEL_FINAL,
@@ -29,63 +27,18 @@ from harness import (
     parse_args,
     run_script,
 )
+from scripts._clip_common import (
+    DEFAULT_SEED,
+    MOVE_AFTER_MS,
+    MOVE_DIRECTIONS,
+    SEEDED_BOARD,
+    extract_state as _extract_state,
+    load_board_args,
+)
 
 SCRIPT_NAME: str = "clip_03_mcp_setup"
 CLIP_ID: str = "03"
 INSTRUMENT_ID: str = "mcp"
-DEFAULT_SEED: int = 42
-SEEDED_BOARD: list[list[int]] = [
-    [2, 2, 0, 0],
-    [0, 4, 0, 0],
-    [0, 0, 0, 0],
-    [0, 0, 0, 0],
-]
-MOVE_DIRECTIONS: tuple[str, ...] = ("left", "down", "right", "up")
-MOVE_AFTER_MS: int = 200
-
-
-def _extract_state(result: Any) -> dict[str, Any]:
-    """Extract the JSON state mapping from a TakeTurn ToolResult.
-
-    Args:
-        result: Normalized ToolResult returned by ``turn.instrument.call``.
-
-    Returns:
-        State dictionary containing ``board``, ``score``, ``move_count``,
-        and ``game_over``.
-
-    Raises:
-        ValueError: If the tool result is an error or cannot be decoded.
-    """
-    if getattr(result, "is_error", False):
-        raise ValueError(f"Instrument tool call returned error: {result!r}")
-    structured = getattr(result, "structured", None)
-    if isinstance(structured, Mapping):
-        return dict(structured)
-    content = getattr(result, "content", result)
-    if isinstance(content, Mapping):
-        return dict(content)
-    if isinstance(content, str):
-        parsed = json.loads(content)
-        if isinstance(parsed, Mapping):
-            return dict(parsed)
-    if isinstance(content, Sequence):
-        for item in content:
-            if isinstance(item, Mapping):
-                if "board" in item:
-                    return dict(item)
-                text = item.get("text")
-                if isinstance(text, str):
-                    parsed = json.loads(text)
-                    if isinstance(parsed, Mapping):
-                        return dict(parsed)
-            else:
-                text = getattr(item, "text", None)
-                if isinstance(text, str):
-                    parsed = json.loads(text)
-                    if isinstance(parsed, Mapping):
-                        return dict(parsed)
-    raise ValueError(f"Could not decode state mapping from tool result: {result!r}")
 
 
 def main(argv: Sequence[str] | None = None) -> None:
@@ -136,7 +89,7 @@ def main(argv: Sequence[str] | None = None) -> None:
                 turn.instrument.call(
                     session_id,
                     "load_board",
-                    {"board": SEEDED_BOARD, "score": 0},
+                    load_board_args(),
                     instrument=binding.instrument_id,
                     raise_on_error=True,
                 )
@@ -153,9 +106,7 @@ def main(argv: Sequence[str] | None = None) -> None:
                 )
                 baseline_moves = int(before_state["move_count"])
                 if before_state["board"] != SEEDED_BOARD:
-                    ctx.fail(
-                        f"Seeded board mismatch after load_board: {before_state['board']!r}"
-                    )
+                    ctx.fail(f"Seeded board mismatch after load_board: {before_state['board']!r}")
                     return
 
                 # Focus window and execute recorded physical arrow moves.
