@@ -231,9 +231,11 @@ def test_oversize_request_rejected_then_valid_call_succeeds_on_same_session(fram
 
     # Assert
     assert result["status"] == 200
-    assert result["json"]["code"] == -32600
-    assert result["json"]["message"] == "inbound message exceeds 65536 bytes"
-    assert result["json"]["data"]["code"] == "INVALID_REQUEST"
+    assert result["json"]["jsonrpc"] == "2.0"
+    assert result["json"]["id"] is None
+    assert result["json"]["error"]["code"] == -32600
+    assert result["json"]["error"]["message"] == "inbound message exceeds 65536 bytes"
+    assert result["json"]["error"]["data"]["code"] == "INVALID_REQUEST"
     assert "traceback" not in result["text"].lower()
     assert result["valid"].is_error is False
     assert result["valid"].structured_content["schema"] == "favur2048.state/1"

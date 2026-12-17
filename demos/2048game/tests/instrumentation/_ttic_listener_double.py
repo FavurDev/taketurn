@@ -342,7 +342,9 @@ class TticListenerDouble:
             "method_ok": parsed.get("method") == "taketurn/register",
             "session_matches": bool(session_matches),
             "token_matches": bool(token_matches),
-            "protocol_version_ok": params.get("protocolVersion") == [1],
+            "protocol_version_ok": (
+                params.get("protocolVersion") == 1 and type(params.get("protocolVersion")) is int
+            ),
             "application_name_ok": application.get("name") == "favur-2048",
             "application_version_ok": application.get("version") == "1.0.0",
             "application_language_ok": application.get("language") == "python",

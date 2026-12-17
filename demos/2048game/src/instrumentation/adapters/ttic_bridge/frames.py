@@ -55,7 +55,7 @@ def build_register_frame(session_id: str, token: str) -> RegisterFrame:
             "params": {
                 "sessionId": session_id,
                 "token": token,
-                "protocolVersion": [1],
+                "protocolVersion": 1,
                 "application": {
                     "name": APPLICATION_NAME,
                     "version": APPLICATION_VERSION,
@@ -158,6 +158,11 @@ def route(raw: object, submit: object, *, stderr: object = None) -> dict | None:
         }
     request = decoded
     if request.id is None:  # type: ignore[union-attr]
+        try:
+            dispatch_request(request, submit)
+        except Exception as exc:  # noqa: BLE001 -- isolation point: per-notification handler boundary
+            if stderr is not None:
+                _log.emit_line(stderr, "ttic internal error: " + type(exc).__name__)
         return None
     try:
         kind, payload = dispatch_request(request, submit)

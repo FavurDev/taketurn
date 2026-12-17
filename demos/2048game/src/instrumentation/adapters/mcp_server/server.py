@@ -15,13 +15,14 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import inspect
+import json
 import socket
 import threading
 from typing import Any
 
 from src.instrumentation import _log
 from src.instrumentation.adapters._errors import AdapterStartError
-from src.instrumentation.adapters.mcp_server.limits import InboundGuard
+from src.instrumentation.adapters.mcp_server.limits import MCP_PATH, InboundGuard
 from src.instrumentation.config.settings import is_loopback_host
 from src.instrumentation.protocol import (
     adapter_error,
@@ -37,6 +38,12 @@ PORT_LINE_TEMPLATE = "MCP_PORT={port}\n"
 GRACEFUL_SHUTDOWN_TIMEOUT_S = 1
 LIMIT_CONCURRENCY = 8
 
+SUPPORTED_PROTOCOL_VERSION = "2026-07-28"
+PROTOCOL_VERSION_HEADER = b"mcp-protocol-version"
+INITIALIZE_METHOD = "initialize"
+_MSG_UNSUPPORTED_REVISION = "unsupported protocol revision"
+_MSG_UNSUPPORTED_HEADER = "unsupported MCP-Protocol-Version header"
+
 STATE_NEW = "NEW"
 STATE_STARTING = "STARTING"
 STATE_READY = "READY"
@@ -51,6 +58,85 @@ def _close_quietly(sock: Any) -> None:
         return
     with contextlib.suppress(OSError):
         sock.close()
+
+
+class _ProtocolVersionGuard:
+    """Pure-ASGI middleware enforcing MCP 2026-07-28 revision and header conformance."""
+
+    def __init__(self, app: Any) -> None:
+        """Store the wrapped downstream ASGI app."""
+        self._app = app
+
+    async def __call__(self, scope: dict, receive: Any, send: Any) -> None:
+        """Refuse unsupported MCP-Protocol-Version headers or initialize revisions."""
+        if scope.get("type") != "http":
+            await self._app(scope, receive, send)
+            return
+        if scope.get("method") != "POST" or scope.get("path") != MCP_PATH:
+            await self._app(scope, receive, send)
+            return
+
+        chunks: list[bytes] = []
+        while True:
+            message = await receive()
+            if message.get("type") != "http.request":
+                break
+            chunks.append(message.get("body", b""))
+            if not message.get("more_body", False):
+                break
+        body = b"".join(chunks)
+
+        header_value: str | None = None
+        for name, value in scope.get("headers", []):
+            if name.lower() == PROTOCOL_VERSION_HEADER:
+                header_value = value.decode("latin-1").strip()
+                break
+
+        parsed: Any = None
+        try:
+            parsed = json.loads(body.decode("utf-8"))
+        except (ValueError, UnicodeDecodeError):
+            parsed = None
+
+        if isinstance(parsed, dict):
+            request_id = parsed.get("id")
+            if isinstance(request_id, bool) or not isinstance(request_id, (str, int)):
+                request_id = None
+
+            rejection: str | None = None
+            if header_value is not None and header_value != SUPPORTED_PROTOCOL_VERSION:
+                rejection = _MSG_UNSUPPORTED_HEADER
+            elif parsed.get("method") == INITIALIZE_METHOD:
+                params = parsed.get("params")
+                revision = params.get("protocolVersion") if isinstance(params, dict) else None
+                if revision != SUPPORTED_PROTOCOL_VERSION:
+                    rejection = _MSG_UNSUPPORTED_REVISION
+
+            if rejection is not None:
+                payload = {
+                    "jsonrpc": "2.0",
+                    "id": request_id,
+                    "error": adapter_error("invalid_request", rejection),
+                }
+                encoded = json.dumps(payload).encode("utf-8")
+                headers = [
+                    (b"content-type", b"application/json"),
+                    (b"content-length", str(len(encoded)).encode()),
+                ]
+                await send({"type": "http.response.start", "status": 200, "headers": headers})
+                await send({"type": "http.response.body", "body": encoded})
+                return
+
+        replayed = False
+
+        async def replay_receive() -> dict:
+            nonlocal replayed
+            if not replayed:
+                replayed = True
+                return {"type": "http.request", "body": body, "more_body": False}
+            return await receive()
+
+        await self._app(scope, replay_receive, send)
 
 
 class _ReadinessGate:
@@ -91,12 +177,6 @@ def _default_config_factory(_adapter: Any, app: Any, host: str, port: int) -> An
     )
 
 
-try:
-    from mcp.shared.exceptions import MCPError as _MCPErrorBase
-except ImportError:  # pragma: no cover -- SDK not installed; adapter stays importable
-    _MCPErrorBase = Exception  # type: ignore[assignment]
-
-
 class _ErrorData(dict):
     """Dict JSON-RPC error object with attribute access for SDK middleware."""
 
@@ -116,13 +196,36 @@ class _ErrorData(dict):
         return self["data"]
 
 
-class SdkError(_MCPErrorBase):  # type: ignore[misc]
-    """SDK-facing error carrying a JSON-RPC error object."""
+_ERROR_CLASS_CACHE: type | None = None
 
-    def __init__(self, error: dict) -> None:
-        """Store the JSON-RPC error object."""
-        super().__init__(error.get("code"), error.get("message"), error.get("data"))
-        self.error = _ErrorData(error)
+
+def _sdk_error_class() -> type:
+    """Lazily construct and cache the SdkError subclass of mcp.shared.exceptions.MCPError."""
+    global _ERROR_CLASS_CACHE
+    if _ERROR_CLASS_CACHE is not None:
+        return _ERROR_CLASS_CACHE
+    from mcp.shared.exceptions import MCPError
+
+    class SdkError(MCPError):
+        """SDK-facing error carrying a JSON-RPC error object."""
+
+        def __init__(self, error: dict) -> None:
+            """Store the JSON-RPC error object."""
+            super().__init__(error.get("code"), error.get("message"), error.get("data"))
+            self.error = _ErrorData(error)
+
+    SdkError.__name__ = "SdkError"
+    SdkError.__qualname__ = "SdkError"
+    SdkError.__module__ = __name__
+    _ERROR_CLASS_CACHE = SdkError
+    return SdkError
+
+
+def __getattr__(name: str) -> Any:
+    """Lazily expose SdkError without importing mcp at module load time (PEP 562)."""
+    if name == "SdkError":
+        return _sdk_error_class()
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 class McpServerAdapter:
@@ -231,7 +334,7 @@ class McpServerAdapter:
                 raise AdapterStartError("port " + str(self.port_arg) + " unavailable") from None
             try:
                 app = factory(self)
-                guarded = InboundGuard(app)
+                guarded = InboundGuard(_ProtocolVersionGuard(app))
             except Exception as exc:  # noqa: BLE001 -- app_factory isolation boundary
                 _close_quietly(sock)
                 raise AdapterStartError("mcp app build failed: " + type(exc).__name__) from None
@@ -416,8 +519,8 @@ def _build_handlers(adapter: McpServerAdapter) -> dict:
                 return tool_call_result(outcome)
             except ValueError as exc:
                 _log.emit_line(adapter.stderr, "mcp internal error: " + type(exc).__name__)
-                raise SdkError(error_object(_internal_envelope())) from None
-        raise SdkError(error_object(outcome["error"]))
+                raise _sdk_error_class()(error_object(_internal_envelope())) from None
+        raise _sdk_error_class()(error_object(outcome["error"]))
 
     async def _read_resource(uri: Any) -> dict:
         outcome = await _submit_resource(adapter, uri)
@@ -426,8 +529,8 @@ def _build_handlers(adapter: McpServerAdapter) -> dict:
                 return resource_read_result(uri, outcome)
             except ValueError as exc:
                 _log.emit_line(adapter.stderr, "mcp internal error: " + type(exc).__name__)
-                raise SdkError(error_object(_internal_envelope())) from None
-        raise SdkError(error_object(outcome["error"]))
+                raise _sdk_error_class()(error_object(_internal_envelope())) from None
+        raise _sdk_error_class()(error_object(outcome["error"]))
 
     handlers["tools/list"] = _list_tools
     handlers["resources/list"] = _list_resources
@@ -450,21 +553,21 @@ async def _submit_tool(adapter: McpServerAdapter, name: Any, arguments: Any = No
             dispatcher failure, or a failed core outcome.
     """
     if not isinstance(name, str):
-        raise SdkError(adapter_error("invalid_request", "tool name must be a string"))
+        raise _sdk_error_class()(adapter_error("invalid_request", "tool name must be a string"))
     if arguments is None:
         arguments = {}
     if not isinstance(arguments, dict):
-        raise SdkError(adapter_error("invalid_request", "arguments must be an object"))
+        raise _sdk_error_class()(adapter_error("invalid_request", "arguments must be an object"))
     try:
         outcome = await asyncio.to_thread(
             adapter.dispatcher.submit, name, arguments,
             timeout_s=adapter.submit_timeout_s, kind="tool")
     except Exception as exc:  # noqa: BLE001 -- dispatcher isolation boundary
         _log.emit_line(adapter.stderr, "mcp internal error: " + type(exc).__name__)
-        raise SdkError(error_object(_internal_envelope())) from None
+        raise _sdk_error_class()(error_object(_internal_envelope())) from None
     if isinstance(outcome, dict) and outcome.get("ok"):
         return outcome
-    raise SdkError(error_object(outcome["error"]))
+    raise _sdk_error_class()(error_object(outcome["error"]))
 
 
 async def _submit_resource(adapter: McpServerAdapter, uri: Any) -> dict:
@@ -475,17 +578,17 @@ async def _submit_resource(adapter: McpServerAdapter, uri: Any) -> dict:
             dispatcher failure, or a failed core outcome.
     """
     if not isinstance(uri, str):
-        raise SdkError(adapter_error("invalid_request", "resource uri must be a string"))
+        raise _sdk_error_class()(adapter_error("invalid_request", "resource uri must be a string"))
     try:
         outcome = await asyncio.to_thread(
             adapter.dispatcher.submit, uri, None,
             timeout_s=adapter.submit_timeout_s, kind="resource")
     except Exception as exc:  # noqa: BLE001 -- dispatcher isolation boundary
         _log.emit_line(adapter.stderr, "mcp internal error: " + type(exc).__name__)
-        raise SdkError(error_object(_internal_envelope())) from None
+        raise _sdk_error_class()(error_object(_internal_envelope())) from None
     if isinstance(outcome, dict) and outcome.get("ok"):
         return outcome
-    raise SdkError(error_object(outcome["error"]))
+    raise _sdk_error_class()(error_object(outcome["error"]))
 
 
 def _build_sdk_app(adapter: McpServerAdapter) -> Any:
@@ -583,4 +686,10 @@ def _sdk_tool_result(outcome: dict) -> Any:
         structured_content=wire["structuredContent"])
 
 
-__all__ = ["ADAPTER_JOIN_TIMEOUT_S", "PORT_LINE_TEMPLATE", "AdapterStartError", "McpServerAdapter", "SdkError"]
+__all__ = [  # noqa: F822 -- SdkError is lazily exposed via PEP 562 __getattr__
+    "ADAPTER_JOIN_TIMEOUT_S",
+    "PORT_LINE_TEMPLATE",
+    "AdapterStartError",
+    "McpServerAdapter",
+    "SdkError",
+]

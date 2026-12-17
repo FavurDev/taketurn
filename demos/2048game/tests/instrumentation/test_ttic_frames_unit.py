@@ -43,7 +43,8 @@ def test_register_frame_carries_i17_fields():
     assert frame["method"] == "taketurn/register"
     assert frame["params"]["sessionId"] == "sess-1"
     assert frame["params"]["token"] == "tok-abc"
-    assert frame["params"]["protocolVersion"] == [1]
+    assert frame["params"]["protocolVersion"] == 1
+    assert type(frame["params"]["protocolVersion"]) is int
     assert frame["params"]["application"] == {
         "name": "favur-2048",
         "version": "1.0.0",
@@ -177,24 +178,31 @@ def test_non_string_uri_yields_invalid_params():
 def test_notification_yields_no_response():
     # Arrange
     frames_mod = _import_frames()
-    fake = FakeSubmit()
-    raw = '{"jsonrpc":"2.0","method":"tools/list"}'
+    fake = FakeSubmit(outcome={"ok": True, "result": {}})
+    raw = (
+        '{"jsonrpc":"2.0","method":"tools/call",'
+        '"params":{"name":"get_state","arguments":{}}}'
+    )
     # Act
     response = frames_mod.route(raw, fake)
     # Assert
     assert response is None
-    assert fake.calls == []
+    assert fake.calls == [("get_state", {}, "tool")]
 
 
 def test_explicit_null_id_is_notification():
     # Arrange
     frames_mod = _import_frames()
-    fake = FakeSubmit()
-    raw = '{"jsonrpc":"2.0","id":null,"method":"tools/list"}'
+    fake = FakeSubmit(outcome={"ok": True, "result": {}})
+    raw = (
+        '{"jsonrpc":"2.0","id":null,"method":"tools/call",'
+        '"params":{"name":"get_state","arguments":{}}}'
+    )
     # Act
     response = frames_mod.route(raw, fake)
     # Assert
     assert response is None
+    assert fake.calls == [("get_state", {}, "tool")]
 
 
 @pytest.mark.parametrize("req_id", [0, "", "abc"])

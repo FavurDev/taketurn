@@ -530,7 +530,7 @@ def test_inbound_guard_read_deadline_returns_frozen_error_and_bounded_buffering(
     assert len(sent) == 2
     assert sent[0]["status"] == 200
     payload = json.loads(sent[1]["body"].decode("utf-8"))
-    assert payload["data"]["code"] == "INVALID_REQUEST"
+    assert payload["error"]["data"]["code"] == "INVALID_REQUEST"
     assert guard.max_buffered_bytes == 1024
     assert guard.max_buffered_bytes <= INBOUND_MAX_BYTES
 
@@ -592,5 +592,5 @@ def test_slow_body_past_read_deadline_returns_frozen_error_and_bounded_buffering
     assert raw, "expected HTTP response after read deadline"
     status_code, payload = _parse_http_response(raw)
     assert status_code == 200
-    assert payload["data"]["code"] == "INVALID_REQUEST"
+    assert payload["error"]["data"]["code"] == "INVALID_REQUEST"
     assert buffered <= INBOUND_MAX_BYTES

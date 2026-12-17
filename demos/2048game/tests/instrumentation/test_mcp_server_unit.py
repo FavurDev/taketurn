@@ -452,7 +452,10 @@ def test_inbound_guard_rejects_over_64k_with_invalid_request_and_passes_under():
 
     payload = _json.loads(bodies[0].decode("utf-8"))
     assert sent_messages[0]["status"] == 200
-    assert payload["data"]["code"] == "INVALID_REQUEST"
+    assert payload["jsonrpc"] == "2.0"
+    assert payload["id"] is None
+    assert payload["error"]["data"]["code"] == "INVALID_REQUEST"
+    assert payload["error"]["message"] == "inbound message exceeds 65536 bytes"
 
 
 def test_inbound_guard_rejects_over_transport_cap_with_413():
@@ -486,6 +489,15 @@ def test_inbound_guard_rejects_over_transport_cap_with_413():
     # Assert
     assert sent[0]["status"] == 413
     assert downstream_calls == []
+    import json as _json
+
+    bodies = [m.get("body", b"") for m in sent if m["type"] == "http.response.body"]
+    assert len(bodies) == 1
+    payload = _json.loads(bodies[0].decode("utf-8"))
+    assert payload["jsonrpc"] == "2.0"
+    assert payload["id"] is None
+    assert payload["error"]["data"]["code"] == "INVALID_REQUEST"
+    assert payload["error"]["message"] == "inbound message too large"
 
 
 def test_requirements_instrumentation_pins_mcp_and_websockets():
@@ -493,7 +505,8 @@ def test_requirements_instrumentation_pins_mcp_and_websockets():
     path = pathlib.Path(__file__).resolve().parents[2] / "requirements-instrumentation.txt"
     lines = [ln.strip() for ln in path.read_text(encoding="utf-8").splitlines() if ln.strip()]
     # Act / Assert
-    assert "mcp==2.2.0" in lines
+    assert "mcp>=2.2.0,<3.0" in lines
+    assert any(ln.startswith("uvicorn>=0.31.1,<1.0") for ln in lines)
     assert "websockets>=13.0,<14.0" in lines
     assert not any("taketurn" in ln for ln in lines)
 

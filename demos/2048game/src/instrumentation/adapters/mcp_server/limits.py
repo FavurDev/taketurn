@@ -14,6 +14,18 @@ MCP_PATH = "/mcp"
 INBOUND_READ_DEADLINE_S = 1.0
 
 
+def _rejection_envelope(message: str) -> dict:
+    """Wrap an invalid-request adapter error in a JSON-RPC 2.0 envelope with id null.
+
+    Args:
+        message: Fixed adapter-level rejection message.
+
+    Returns:
+        JSON-RPC 2.0 error envelope dict.
+    """
+    return {"jsonrpc": "2.0", "id": None, "error": adapter_error("invalid_request", message)}
+
+
 def _json_response(status: int, payload: dict) -> tuple:
     """Build a JSON response triple.
 
@@ -55,6 +67,19 @@ class InboundGuard:
         if scope.get("method") != "POST" or scope.get("path") != MCP_PATH:
             await self._app(scope, receive, send)
             return
+        for name, value in scope.get("headers", []):
+            if name.lower() == b"content-length":
+                try:
+                    declared = int(value.decode("latin-1").strip())
+                except ValueError:
+                    break
+                if declared > self._transport_max_bytes:
+                    status, headers, body = _json_response(
+                        413, _rejection_envelope("inbound message too large"))
+                    await send({"type": "http.response.start", "status": status, "headers": headers})
+                    await send({"type": "http.response.body", "body": body})
+                    return
+                break
         chunks: list[bytes] = []
         total = 0
         self.max_buffered_bytes = 0
@@ -63,7 +88,7 @@ class InboundGuard:
             remaining = deadline - time.monotonic()
             if remaining <= 0:
                 status, headers, out = _json_response(
-                    200, adapter_error("invalid_request", "inbound message read timed out"))
+                    200, _rejection_envelope("inbound message read timed out"))
                 await send({"type": "http.response.start", "status": status, "headers": headers})
                 await send({"type": "http.response.body", "body": out})
                 return
@@ -71,7 +96,7 @@ class InboundGuard:
                 message = await asyncio.wait_for(receive(), timeout=remaining)
             except TimeoutError:
                 status, headers, out = _json_response(
-                    200, adapter_error("invalid_request", "inbound message read timed out"))
+                    200, _rejection_envelope("inbound message read timed out"))
                 await send({"type": "http.response.start", "status": status, "headers": headers})
                 await send({"type": "http.response.body", "body": out})
                 return
@@ -81,13 +106,13 @@ class InboundGuard:
             total += len(chunk)
             if total > self._transport_max_bytes:
                 status, headers, body = _json_response(
-                    413, adapter_error("invalid_request", "inbound message too large"))
+                    413, _rejection_envelope("inbound message too large"))
                 await send({"type": "http.response.start", "status": status, "headers": headers})
                 await send({"type": "http.response.body", "body": body})
                 return
             if total > self._max_bytes:
                 status, headers, out = _json_response(
-                    200, adapter_error("invalid_request", "inbound message exceeds 65536 bytes"))
+                    200, _rejection_envelope("inbound message exceeds 65536 bytes"))
                 await send({"type": "http.response.start", "status": status, "headers": headers})
                 await send({"type": "http.response.body", "body": out})
                 return

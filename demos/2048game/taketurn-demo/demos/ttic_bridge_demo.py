@@ -88,7 +88,8 @@ async def _handle_connection(ws: object, transcript_box: dict) -> None:
         or not isinstance(params, dict)
         or params.get("sessionId") != DEMO_SESSION
         or params.get("token") != DEMO_TOKEN
-        or 1 not in params.get("protocolVersion", [])
+        or params.get("protocolVersion") != 1
+        or isinstance(params.get("protocolVersion"), bool)
     ):
         await ws.close(code=1008)  # type: ignore[union-attr]
         raise ValueError("register frame rejected")
