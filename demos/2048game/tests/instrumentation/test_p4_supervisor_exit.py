@@ -8,7 +8,12 @@ import time
 
 from src.instrumentation import activate
 from src.instrumentation.adapters import supervisor
-from src.instrumentation.adapters.supervisor import ADAPTER_JOIN_TIMEOUT_S, AdapterSet, StopReport, start_adapters
+from src.instrumentation.adapters.supervisor import (
+    ADAPTER_JOIN_TIMEOUT_S,
+    AdapterSet,
+    StopReport,
+    start_adapters,
+)
 from src.instrumentation.config.settings import InstrumentationConfig
 from src.instrumentation.core.errors import CoreError, ErrorCode, to_envelope
 from src.instrumentation.dispatcher.constants import DEFAULT_TIMEOUT_S

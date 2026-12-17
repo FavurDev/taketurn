@@ -18,8 +18,8 @@ from typing import Any
 import pytest
 
 from src.instrumentation.adapters._errors import AdapterStartError
-from src.instrumentation.adapters.mcp_server.limits import InboundGuard
 from src.instrumentation.adapters.mcp_server import server as mcp_server_mod
+from src.instrumentation.adapters.mcp_server.limits import InboundGuard
 from src.instrumentation.adapters.mcp_server.server import ADAPTER_JOIN_TIMEOUT_S, McpServerAdapter
 from src.instrumentation.protocol import INBOUND_MAX_BYTES
 

@@ -1,7 +1,7 @@
 """Loop hook (Phase 2 Sprint 2 Task 10). Wraps the instance attributes render_frame and request_exit; src/game/app.py is frozen (I-5, ADR-205)."""
 
-from collections.abc import Callable
 import sys
+from collections.abc import Callable
 
 from src.instrumentation import _log
 

@@ -7,6 +7,7 @@ the core-output regression guard uses the seeded_port fixture from conftest.py.
 from __future__ import annotations
 
 import pytest
+
 from src.game.achievements import ACHIEVEMENTS
 from src.instrumentation.core.bound import encode_bounded
 from src.instrumentation.core.errors import CoreError, ErrorCode
@@ -96,3 +97,29 @@ def test_core_tool_outputs_unchanged_after_debt_cleanup(seeded_port):
     assert state_resource["uri"] == "game://state"
     assert state_resource["mimeType"] == "application/json"
     assert state_resource["text"].encode("utf-8") == encode_bounded(state)
+
+
+class _CoreErrorPort:
+    """Fake port whose game_over probe raises a specific CoreError instance."""
+
+    def __init__(self, error: CoreError) -> None:
+        self._error = error
+
+    def game_over(self) -> bool:
+        raise self._error
+
+
+def test_core_tools_game_over_reraises_probe_core_error_unchanged():
+    """RF-6d1e5965: CoreTools.game_over re-raises a probe CoreError unchanged."""
+    # Arrange
+    sentinel = CoreError(ErrorCode.INTERNAL, "probe sentinel")
+    core = CoreTools(_CoreErrorPort(sentinel))
+
+    # Act
+    with pytest.raises(CoreError) as exc_info:
+        core.game_over()
+
+    # Assert
+    assert exc_info.value is sentinel
+    assert exc_info.value.code is ErrorCode.INTERNAL
+    assert exc_info.value.message == "probe sentinel"
