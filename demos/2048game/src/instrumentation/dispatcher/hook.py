@@ -1,5 +1,6 @@
 """Loop hook (Phase 2 Sprint 2 Task 10). Wraps the instance attributes render_frame and request_exit; src/game/app.py is frozen (I-5, ADR-205)."""
 
+from collections.abc import Callable
 import sys
 
 from src.instrumentation import _log
@@ -21,7 +22,7 @@ class HookHandle:
         self._had_instance_exit = "request_exit" in vars(app)
         self._original_render = app.render_frame
         self._original_exit = app.request_exit
-        self._exit_callbacks: list = []
+        self._exit_callbacks: list[Callable[[], None]] = []
         self.adapters: object | None = None
 
         def render_wrapper() -> None:

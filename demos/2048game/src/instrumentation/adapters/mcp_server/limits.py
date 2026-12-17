@@ -42,7 +42,11 @@ def _json_response(status: int, payload: dict) -> tuple:
 
 
 class InboundGuard:
-    """ASGI middleware enforcing the inbound size bound and body read deadline."""
+    """ASGI middleware enforcing the inbound size bound and body read deadline.
+
+    ``max_buffered_bytes`` is a best-effort diagnostic high-water mark shared across
+    concurrent requests; the enforced size bound uses per-request locals only.
+    """
 
     def __init__(
         self,
@@ -57,6 +61,8 @@ class InboundGuard:
         self._max_bytes = max_bytes
         self._transport_max_bytes = transport_max_bytes
         self._read_deadline_s = read_deadline_s
+        # Best-effort diagnostic high-water mark shared across concurrent requests;
+        # the enforced size bound uses per-request locals only.
         self.max_buffered_bytes: int = 0
 
     async def __call__(self, scope: dict, receive: Any, send: Any) -> None:

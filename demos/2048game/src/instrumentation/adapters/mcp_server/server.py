@@ -319,7 +319,7 @@ class McpServerAdapter:
             if factory is None:
                 try:
                     import mcp  # noqa: F401
-                    import uvicorn  # noqa: F401
+                    import uvicorn
                 except ImportError:
                     raise AdapterStartError("mcp SDK not installed") from None
                 factory = _build_sdk_app
@@ -372,7 +372,13 @@ class McpServerAdapter:
                     _close_quietly(sock)
                     raise AdapterStartError("mcp thread start failed: " + type(exc).__name__) from None
 
-            self._ready_event.wait()
+            ready = self._ready_event.wait(timeout=ADAPTER_JOIN_TIMEOUT_S)
+            if not ready:
+                with self._lock:
+                    if self._state == STATE_STARTING:
+                        self._state = STATE_FAILED
+                        if self._failure_reason is None:
+                            self._failure_reason = "readiness timeout"
 
             with self._lock:
                 if self._state == STATE_STARTING:
@@ -430,10 +436,12 @@ class McpServerAdapter:
         except BaseException as exc:  # noqa: BLE001 -- includes SystemExit from uvicorn startup failure
             failure = type(exc).__name__
         with self._lock:
-            if failure is not None or self._state == STATE_STARTING:
-                if self._state in (STATE_STARTING, STATE_READY):
-                    self._state = STATE_FAILED
-                    self._failure_reason = failure or "serve ended before ready"
+            if (failure is not None or self._state == STATE_STARTING) and self._state in (
+                STATE_STARTING,
+                STATE_READY,
+            ):
+                self._state = STATE_FAILED
+                self._failure_reason = failure or "serve ended before ready"
             if self._state == STATE_FAILED:
                 _close_quietly(sock)
             self._ready_event.set()

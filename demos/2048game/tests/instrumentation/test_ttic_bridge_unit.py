@@ -293,7 +293,7 @@ def test_connect_failure_ends_in_gave_up():
         bridge.stop()
 
 
-def test_registration_rejected_ends_in_gave_up():
+def test_registration_rejected_ends_in_failed():
     # Arrange
     raw = json.dumps(
         {

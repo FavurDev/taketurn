@@ -245,14 +245,13 @@ class TticBridge:
                 return
             if self._state in TERMINAL_STATES:
                 return
-        if self.connector is None:
-            try:
-                import websockets.asyncio.client as ws_client
-            except ImportError:
-                raise AdapterStartError("websockets not installed") from None
-            self.connector = ws_client.connect
-        thread = self.thread_factory(target=self._thread_main, name=THREAD_NAME, daemon=False)  # type: ignore[operator]
-        with self._lock:
+            if self.connector is None:
+                try:
+                    import websockets.asyncio.client as ws_client
+                except ImportError:
+                    raise AdapterStartError("websockets not installed") from None
+                self.connector = ws_client.connect
+            thread = self.thread_factory(target=self._thread_main, name=THREAD_NAME, daemon=False)  # type: ignore[operator]
             self._thread = thread
         thread.start()
 
@@ -627,7 +626,8 @@ class TticBridge:
         with self._lock:
             self._stop_requested = True
             thread = self._thread
-            self._transition(None, BridgeState.STOPPED)
+            if self._state not in TERMINAL_STATES:
+                self._transition(None, BridgeState.STOPPED)
         self._schedule_stop_on_loop()
         if thread is not None and thread.is_alive():  # type: ignore[union-attr]
             thread.join(self.limits.ADAPTER_JOIN_TIMEOUT_S)  # type: ignore[union-attr]

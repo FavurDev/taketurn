@@ -327,8 +327,8 @@ def test_listener_close_1000_detaches_bridge_with_socket_closed_and_no_stderr(
     assert pump.submit_spy.entries == []
 
 
-def test_registration_rejected_gives_up_with_one_token_free_line(pump, ttic_listener_factory):
-    """AC-7: rejected registration ends in GAVE_UP with one token-free line."""
+def test_registration_rejected_fails_with_one_token_free_line(pump, ttic_listener_factory):
+    """AC-7: rejected registration ends in FAILED with one token-free line."""
     # Arrange
     listener = ttic_listener_factory(
         "reject", expected_session_id=_SESSION_ID, expected_token=_TOKEN, register_error_code=-32001

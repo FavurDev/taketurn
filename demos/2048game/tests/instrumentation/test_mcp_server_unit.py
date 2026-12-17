@@ -8,6 +8,7 @@ from __future__ import annotations
 import asyncio
 import errno
 import io
+import json as _json
 import pathlib
 import re
 import threading
@@ -489,8 +490,6 @@ def test_inbound_guard_rejects_over_transport_cap_with_413():
     # Assert
     assert sent[0]["status"] == 413
     assert downstream_calls == []
-    import json as _json
-
     bodies = [m.get("body", b"") for m in sent if m["type"] == "http.response.body"]
     assert len(bodies) == 1
     payload = _json.loads(bodies[0].decode("utf-8"))

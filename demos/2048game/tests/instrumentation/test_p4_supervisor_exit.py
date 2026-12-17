@@ -8,7 +8,7 @@ import time
 
 from src.instrumentation import activate
 from src.instrumentation.adapters import supervisor
-from src.instrumentation.adapters.supervisor import ADAPTER_JOIN_TIMEOUT_S, AdapterSet, start_adapters
+from src.instrumentation.adapters.supervisor import ADAPTER_JOIN_TIMEOUT_S, AdapterSet, StopReport, start_adapters
 from src.instrumentation.config.settings import InstrumentationConfig
 from src.instrumentation.core.errors import CoreError, ErrorCode, to_envelope
 from src.instrumentation.dispatcher.constants import DEFAULT_TIMEOUT_S
@@ -38,6 +38,7 @@ class GatedDispatcher:
         self.log = log
         self.shutdown_called = threading.Event()
         self.released = threading.Event()
+        self._lock = threading.Lock()
         self.held: list[dict] = []
 
     def shutdown(self) -> None:
@@ -66,7 +67,8 @@ class GatedDispatcher:
                 "ok": False,
                 "error": to_envelope(CoreError(ErrorCode.TIMEOUT, "timed out")),
             }
-        self.held.append(outcome)
+        with self._lock:
+            self.held.append(outcome)
         return outcome
 
     def service_frame(self) -> int:
@@ -247,7 +249,6 @@ def test_concurrent_stop_all_callers_wait_for_completion_and_get_identical_repor
         t.join(ADAPTER_JOIN_TIMEOUT_S)
 
     # Assert
-    from src.instrumentation.adapters.supervisor import StopReport
 
     assert early_count == 0, f"Expected 0 callers finished before gate.set(), got {early_count}"
     assert len(returns) == caller_count
@@ -287,7 +288,6 @@ def test_stop_all_clean_completion_unregisters_atexit(monkeypatch) -> None:
     adapter_set.stop_all()
 
     # Assert
-    from src.instrumentation.adapters.supervisor import StopReport
 
     assert isinstance(report, StopReport)
     assert report.timed_out == ()
@@ -320,7 +320,6 @@ def test_stop_all_timeout_keeps_atexit_registered(monkeypatch) -> None:
         report = adapter_set.stop_all()
 
         # Assert
-        from src.instrumentation.adapters.supervisor import StopReport
 
         assert isinstance(report, StopReport)
         assert report.timed_out == ("mcp",)
@@ -573,7 +572,6 @@ def test_stop_all_reentered_from_owner_thread_returns_empty_report_without_deadl
     owner_thread.join(ADAPTER_JOIN_TIMEOUT_S)
 
     # Assert
-    from src.instrumentation.adapters.supervisor import StopReport
 
     assert not owner_thread.is_alive(), "Owner thread deadlocked on re-entrant stop_all()"
     outer = outer_box["report"]
@@ -609,7 +607,6 @@ def test_adapter_stop_exception_is_logged_recorded_and_keeps_atexit_registered(m
     report = adapter_set.stop_all()
 
     # Assert
-    from src.instrumentation.adapters.supervisor import StopReport
 
     assert isinstance(report, StopReport)
     assert report.timed_out == ("mcp",)
@@ -649,7 +646,6 @@ def test_dispatcher_shutdown_exception_is_logged_and_adapters_still_stop(monkeyp
     report = adapter_set.stop_all()
 
     # Assert
-    from src.instrumentation.adapters.supervisor import StopReport
 
     assert isinstance(report, StopReport)
     lines = [line for line in stderr.getvalue().splitlines() if line.strip()]
@@ -684,7 +680,6 @@ def test_register_exit_callback_without_hook_is_noop_and_never_overwrites_reques
     report = adapter_set.stop_all()
 
     # Assert
-    from src.instrumentation.adapters.supervisor import StopReport
 
     assert app.request_exit is original_exit
     assert adapter_set._exit_callback_registered is False
@@ -733,7 +728,6 @@ def test_add_exit_callback_ignores_non_callable_and_stop_all_honours_explicit_ti
         elapsed = time.monotonic() - t0
 
         # Assert (b)
-        from src.instrumentation.adapters.supervisor import StopReport
 
         assert isinstance(report, StopReport)
         assert report.timed_out == ("mcp",)
@@ -769,7 +763,6 @@ def test_atexit_unregister_failure_is_logged_and_report_still_returned(monkeypat
     report = adapter_set.stop_all()
 
     # Assert
-    from src.instrumentation.adapters.supervisor import StopReport
 
     assert isinstance(report, StopReport)
     assert report.timed_out == ()
@@ -777,4 +770,73 @@ def test_atexit_unregister_failure_is_logged_and_report_still_returned(monkeypat
     lines = [line for line in stderr.getvalue().splitlines() if line.strip()]
     assert lines == ["favur2048: instrumentation atexit unregister failed: RuntimeError"]
     assert adapter_set._atexit_registered is False
+    assert adapter_set.stopped is True
+
+
+def test_stop_all_owner_base_exception_still_wakes_waiters(monkeypatch) -> None:
+    """RF-3e9545f5: owner BaseException during stop_all() still publishes StopReport and wakes waiters."""
+
+    class _Boom(BaseException):
+        pass
+
+    class _BaseExceptionDispatcher(GatedDispatcher):
+        def __init__(self, log: list[str], in_shutdown: threading.Event, proceed: threading.Event) -> None:
+            super().__init__(log)
+            self._in_shutdown = in_shutdown
+            self._proceed = proceed
+
+        def shutdown(self) -> None:
+            self.log.append("dispatcher.shutdown")
+            self._in_shutdown.set()
+            self._proceed.wait(timeout=2.0)
+            raise _Boom("owner boom")
+
+    # Arrange
+    fake_atexit = FakeAtexit()
+    monkeypatch.setattr(supervisor, "atexit", fake_atexit)
+    log: list[str] = []
+    in_shutdown = threading.Event()
+    proceed = threading.Event()
+    dispatcher = _BaseExceptionDispatcher(log, in_shutdown, proceed)
+    adapter_set = start_adapters(
+        make_config(False, False),
+        dispatcher,
+        FakeApp(log),
+        stdout=io.StringIO(),
+        stderr=io.StringIO(),
+    )
+    owner_box: dict[str, object] = {}
+    waiter_box: dict[str, object] = {}
+
+    def _run_owner() -> None:
+        try:
+            owner_box["report"] = adapter_set.stop_all()
+        except BaseException as exc:  # noqa: BLE001 -- test captures BaseException
+            owner_box["error"] = exc
+
+    def _run_waiter() -> None:
+        waiter_box["report"] = adapter_set.stop_all()
+
+    owner = threading.Thread(target=_run_owner, daemon=True)
+    waiter = threading.Thread(target=_run_waiter, daemon=True)
+
+    # Act
+    owner.start()
+    assert in_shutdown.wait(timeout=2.0), "owner did not reach dispatcher.shutdown()"
+    waiter.start()
+    threading.Event().wait(0.05)
+    proceed.set()
+    try:
+        owner.join(timeout=2.0)
+        waiter.join(timeout=1.0)
+        waiter_finished = not waiter.is_alive()
+    finally:
+        adapter_set._stop_done.set()
+        waiter.join(timeout=1.0)
+
+    # Assert
+    assert not owner.is_alive()
+    assert isinstance(owner_box.get("error"), _Boom)
+    assert waiter_finished, "waiter thread blocked indefinitely after owner BaseException"
+    assert isinstance(waiter_box.get("report"), supervisor.StopReport)
     assert adapter_set.stopped is True

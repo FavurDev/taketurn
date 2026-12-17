@@ -154,7 +154,7 @@ def test_ttic_start_failure_keeps_mcp_serving_and_emits_one_line(monkeypatch):
     assert adapter_set.adapters[0][1] is mcp_adapter
 
 
-def test_request_exit_stops_in_reverse_order_then_shuts_dispatcher_and_is_idempotent(monkeypatch):
+def test_request_exit_stops_adapters_in_parallel_under_one_deadline_and_is_idempotent(monkeypatch):
     # Arrange
     supervisor = _import_supervisor()
     from src.instrumentation.dispatcher.hook import install

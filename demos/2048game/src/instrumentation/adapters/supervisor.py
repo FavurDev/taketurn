@@ -187,7 +187,8 @@ class AdapterSet:
         if not callable(add):
             return
         add(self._handle_exit)
-        self._exit_callback_registered = True
+        with self._lock:
+            self._exit_callback_registered = True
 
     def _handle_exit(self) -> None:
         """Single-shot exit callback registered on HookHandle."""
@@ -232,33 +233,38 @@ class AdapterSet:
         budget = timeout_s if timeout_s is not None else ADAPTER_JOIN_TIMEOUT_S
         start = time.monotonic()
         deadline = start + budget
+        stopped: tuple[str, ...] = ()
+        timed_out: tuple[str, ...] = ()
+        should_unregister = False
 
         try:
-            self.dispatcher.shutdown()
-        except Exception as exc:  # noqa: BLE001 -- I-13 isolation point: never raises.
-            _log.emit_line(self._stderr, "dispatcher shutdown failed: " + type(exc).__name__)
-
-        with self._lock:
-            items = tuple(self.adapters)
-
-        stopped, timed_out = self._stop_adapters_parallel(items, deadline)
-        report = StopReport(stopped=stopped, timed_out=timed_out, elapsed_s=time.monotonic() - start)
-
-        with self._lock:
-            self._stop_report = report
-            self._stopped = True
-            if not timed_out and self._atexit_registered:
-                self._atexit_registered = False
-                should_unregister = True
-            else:
-                should_unregister = False
-            self._stop_done.set()
-
-        if should_unregister:
             try:
-                atexit.unregister(self.stop_all)
+                self.dispatcher.shutdown()
             except Exception as exc:  # noqa: BLE001 -- I-13 isolation point: never raises.
-                _log.emit_line(self._stderr, "atexit unregister failed: " + type(exc).__name__)
+                _log.emit_line(self._stderr, "dispatcher shutdown failed: " + type(exc).__name__)
+
+            with self._lock:
+                items = tuple(self.adapters)
+
+            stopped, timed_out = self._stop_adapters_parallel(items, deadline)
+        finally:
+            report = StopReport(stopped=stopped, timed_out=timed_out, elapsed_s=time.monotonic() - start)
+            with self._lock:
+                if self._stop_report is None:
+                    self._stop_report = report
+                self._stopped = True
+                if not timed_out and self._atexit_registered:
+                    self._atexit_registered = False
+                    should_unregister = True
+                else:
+                    should_unregister = False
+                self._stop_done.set()
+
+            if should_unregister:
+                try:
+                    atexit.unregister(self.stop_all)
+                except Exception as exc:  # noqa: BLE001 -- I-13 isolation point: never raises.
+                    _log.emit_line(self._stderr, "atexit unregister failed: " + type(exc).__name__)
 
         return report
 
@@ -281,9 +287,12 @@ def start_adapters(config: object, dispatcher: object, app: object | None, *, st
                 config, dispatcher, stderr)
             adapter_set._start_one("ttic", factory)
         adapter_set._register_exit_callback()
-        if not adapter_set._atexit_registered:
+        with adapter_set._lock:
+            already_registered = adapter_set._atexit_registered
+        if not already_registered:
             atexit.register(adapter_set.stop_all)
-            adapter_set._atexit_registered = True
+            with adapter_set._lock:
+                adapter_set._atexit_registered = True
     except Exception as exc:  # I-13 isolation point: start_adapters never raises to activate().
         _log.emit_line(stderr, "adapters unavailable: " + type(exc).__name__)
     return adapter_set

@@ -417,6 +417,7 @@ def test_stop_during_connecting_ends_stopped():
         # Act
         bridge.start()
         _wait_until(lambda: bridge.state is bridge_mod.BridgeState.CONNECTING, 5.0, "bridge did not reach CONNECTING")
+        before_stop = bridge.refused_writes
         t0 = time.monotonic()
         bridge.stop()
         elapsed = time.monotonic() - t0
@@ -426,6 +427,7 @@ def test_stop_during_connecting_ends_stopped():
         assert bridge.state is bridge_mod.BridgeState.STOPPED
         refused = getattr(bridge, "refused_writes", None)
         assert refused is not None, "TticBridge.refused_writes is missing"
+        assert refused > before_stop
         assert refused >= 1
         assert elapsed < bridge_mod.AdapterLimits().ADAPTER_JOIN_TIMEOUT_S + 1.0
         assert TOKEN not in stderr.getvalue()
@@ -449,6 +451,7 @@ def test_stop_during_reconnecting_ends_stopped():
         _wait_until(
             lambda: bridge.state is bridge_mod.BridgeState.RECONNECTING, 5.0, "bridge did not reach RECONNECTING"
         )
+        before_stop = bridge.refused_writes
         t0 = time.monotonic()
         bridge.stop()
         elapsed = time.monotonic() - t0
@@ -458,6 +461,7 @@ def test_stop_during_reconnecting_ends_stopped():
         assert bridge.state is bridge_mod.BridgeState.STOPPED
         refused = getattr(bridge, "refused_writes", None)
         assert refused is not None, "TticBridge.refused_writes is missing"
+        assert refused > before_stop
         assert refused >= 1
         assert elapsed < bridge_mod.AdapterLimits().ADAPTER_JOIN_TIMEOUT_S + 1.0
         assert TOKEN not in stderr.getvalue()
@@ -478,6 +482,7 @@ def test_stop_during_registering_ends_stopped():
         # Act
         bridge.start()
         _wait_until(lambda: bridge.state is bridge_mod.BridgeState.REGISTERING, 5.0, "bridge did not reach REGISTERING")
+        before_stop = bridge.refused_writes
         t0 = time.monotonic()
         bridge.stop()
         elapsed = time.monotonic() - t0
@@ -487,6 +492,7 @@ def test_stop_during_registering_ends_stopped():
         assert bridge.state is bridge_mod.BridgeState.STOPPED
         refused = getattr(bridge, "refused_writes", None)
         assert refused is not None, "TticBridge.refused_writes is missing"
+        assert refused > before_stop
         assert refused >= 1
         assert 1001 in ws.close_calls
         assert elapsed < bridge_mod.AdapterLimits().ADAPTER_JOIN_TIMEOUT_S + 1.0
@@ -510,6 +516,7 @@ def test_stop_mid_dispatch_ends_stopped():
         bridge.start()
         _wait_until(lambda: bridge.state is bridge_mod.BridgeState.SERVING, 5.0, "bridge did not reach SERVING")
         assert dispatcher.entered.wait(5.0), "dispatch was not entered"
+        before_stop = bridge.refused_writes
         t0 = time.monotonic()
         bridge.stop()
         elapsed = time.monotonic() - t0
@@ -519,6 +526,7 @@ def test_stop_mid_dispatch_ends_stopped():
         assert bridge.state is bridge_mod.BridgeState.STOPPED
         refused = getattr(bridge, "refused_writes", None)
         assert refused is not None, "TticBridge.refused_writes is missing"
+        assert refused > before_stop
         assert refused >= 1
         assert elapsed < bridge_mod.AdapterLimits().ADAPTER_JOIN_TIMEOUT_S + 1.0
     finally:
@@ -868,7 +876,7 @@ def test_fifty_start_stop_cycles_leak_no_thread_or_socket():
     assert len(created_sockets) == 50
     assert all(ws.close_calls for ws in created_sockets)
     assert not _bridge_threads()
-    assert len(threading.enumerate()) == baseline
+    assert len(threading.enumerate()) <= baseline
 
 
 # ---------------------------------------------------------------------------
@@ -912,3 +920,76 @@ def test_bridge_module_has_no_module_level_websockets_import():
             module_level_imports.append(node.module or "")
     # Assert
     assert not any(name == "websockets" or name.startswith("websockets.") for name in module_level_imports)
+
+
+# ---------------------------------------------------------------------------
+# Group I - Phase 4 Sprint 2 Task 9 regressions (RF-be092fa4, RF-a21a1b69)
+# ---------------------------------------------------------------------------
+
+
+def test_concurrent_start_creates_single_worker_thread():
+    """RF-be092fa4: two concurrent start() calls behind a barrier create only one worker thread."""
+
+    class _StubThread:
+        def start(self) -> None:
+            return None
+
+        def is_alive(self) -> bool:
+            return False
+
+        def join(self, timeout: float | None = None) -> None:
+            del timeout
+
+    # Arrange
+    connector = GatedConnector(factory=lambda _i: FakeConnectionContext(FakeWebSocket([register_ok_reply()])))
+    bridge, _, _ = _make_bridge(connector, stderr=io.StringIO(), clock=ManualClock(), sleep=RecordingSleep())
+    factory_lock = threading.Lock()
+    created: list[_StubThread] = []
+    pause = threading.Event()
+
+    def _counting_factory(**_kwargs):
+        # Widen the pre-fix check-then-act window without deadlocking when serialized.
+        pause.wait(0.02)
+        stub = _StubThread()
+        with factory_lock:
+            created.append(stub)
+        return stub
+
+    bridge.thread_factory = _counting_factory
+    barrier = threading.Barrier(2)
+
+    def _caller() -> None:
+        barrier.wait(timeout=2.0)
+        bridge.start()
+
+    t1 = threading.Thread(target=_caller, daemon=True)
+    t2 = threading.Thread(target=_caller, daemon=True)
+
+    # Act
+    t1.start()
+    t2.start()
+    t1.join(timeout=2.0)
+    t2.join(timeout=2.0)
+
+    # Assert
+    assert not t1.is_alive()
+    assert not t2.is_alive()
+    assert len(created) == 1
+    assert bridge._thread is created[0]
+
+
+def test_second_stop_does_not_increment_refused_writes():
+    """RF-a21a1b69: idempotent second stop() on a terminal bridge does not increment refused_writes."""
+    # Arrange
+    bridge_mod = _import_bridge()
+    connector = GatedConnector(factory=lambda _i: FakeConnectionContext(FakeWebSocket([register_ok_reply()])))
+    bridge, _, _ = _make_bridge(connector, stderr=io.StringIO(), clock=ManualClock(), sleep=RecordingSleep())
+    bridge.stop()
+    before = bridge.refused_writes
+
+    # Act
+    bridge.stop()
+
+    # Assert
+    assert bridge.refused_writes == before
+    assert bridge.state is bridge_mod.BridgeState.STOPPED

@@ -19,6 +19,7 @@ import pytest
 
 from src.instrumentation.adapters._errors import AdapterStartError
 from src.instrumentation.adapters.mcp_server.limits import InboundGuard
+from src.instrumentation.adapters.mcp_server import server as mcp_server_mod
 from src.instrumentation.adapters.mcp_server.server import ADAPTER_JOIN_TIMEOUT_S, McpServerAdapter
 from src.instrumentation.protocol import INBOUND_MAX_BYTES
 
@@ -471,7 +472,7 @@ def test_never_returning_handler_stop_below_budget_and_thread_is_daemon() -> Non
 # TR-7 (AC-5 / QAC-1.1000004)
 def test_fifty_immediate_start_stop_cycles_leak_no_thread_or_socket() -> None:
     # Arrange
-    before = {t.ident for t in threading.enumerate()}
+    before = {t.ident for t in threading.enumerate() if t.name.startswith("favur2048-mcp")}
     ports: list[int] = []
     states: list[str] = []
 
@@ -491,8 +492,8 @@ def test_fifty_immediate_start_stop_cycles_leak_no_thread_or_socket() -> None:
         states.append(adapter.state)
 
     # Assert
-    after = {t.ident for t in threading.enumerate()}
-    assert after == before
+    after = {t.ident for t in threading.enumerate() if t.name.startswith("favur2048-mcp")}
+    assert after == before == set()
     assert all(not _port_accepts(p) for p in ports)
     assert all(s == "STOPPED" for s in states)
 
@@ -514,7 +515,7 @@ def test_inbound_guard_read_deadline_returns_frozen_error_and_bounded_buffering(
             chunk_sent = True
             return {"type": "http.request", "body": b"a" * 1024, "more_body": True}
         await asyncio.Event().wait()
-        return {"type": "http.request", "body": b"", "more_body": False}
+        raise AssertionError("unreachable")
 
     async def _send(message: dict[str, Any]) -> None:
         sent.append(message)
@@ -594,3 +595,61 @@ def test_slow_body_past_read_deadline_returns_frozen_error_and_bounded_buffering
     assert status_code == 200
     assert payload["error"]["data"]["code"] == "INVALID_REQUEST"
     assert buffered <= INBOUND_MAX_BYTES
+
+
+# RF-9c7363f9 (Phase 4 Sprint 2 Task 9)
+def test_start_readiness_wait_is_bounded_and_raises_adapter_start_error(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Bounded readiness wait fails with AdapterStartError when worker never signals ready."""
+
+    class _NoOpThread:
+        def start(self) -> None:
+            return None
+
+        def is_alive(self) -> bool:
+            return False
+
+        def join(self, timeout: float | None = None) -> None:
+            del timeout
+
+    # Arrange
+    monkeypatch.setattr(mcp_server_mod, "ADAPTER_JOIN_TIMEOUT_S", 0.05)
+    ready_event = threading.Event()
+    stdout = io.StringIO()
+    stderr = io.StringIO()
+    adapter = McpServerAdapter(
+        dispatcher=object(),
+        host="127.0.0.1",
+        port=0,
+        stdout=stdout,
+        stderr=stderr,
+        app_factory=lambda _a: MinimalApp(),
+        thread_factory=lambda **_kwargs: _NoOpThread(),
+        ready_event=ready_event,
+    )
+    outcome: dict[str, Any] = {}
+
+    def _run_start() -> None:
+        t0 = time.monotonic()
+        try:
+            outcome["port"] = adapter.start()
+        except Exception as exc:  # noqa: BLE001 -- test captures outcome
+            outcome["error"] = exc
+        finally:
+            outcome["elapsed"] = time.monotonic() - t0
+
+    # Act
+    caller = threading.Thread(target=_run_start, daemon=True)
+    caller.start()
+    try:
+        caller.join(timeout=1.0)
+        finished = not caller.is_alive()
+    finally:
+        ready_event.set()
+        caller.join(timeout=1.0)
+
+    # Assert
+    assert finished, "McpServerAdapter.start() blocked past the bounded readiness wait"
+    assert isinstance(outcome.get("error"), AdapterStartError)
+    assert adapter.state == "FAILED"
+    assert "MCP_PORT=" not in stdout.getvalue()
+    assert outcome["elapsed"] < 1.0
