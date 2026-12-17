@@ -364,3 +364,12 @@ Every F-NNN entry carries its final status below. Statuses: resolved (evidence c
 - **Workaround**: none — tests compare against the registry enumeration, not a hard-coded count.
 
 Open items handed forward (owned phases in `docs/phase-exit.md`): TT-144 frames-only load, container-host store sync, s6 still regeneration, facade screenshot persistence. F-NNN numbering preserved with no collisions.
+
+## F-036 — Phase 4 Sprint 3 Task 2: Clip 10 concurrent windows overlap (no move/resize verb on turn.window)
+- **Platform**: windows
+- **Run ID**: run_5af6b8482d73d35f (children `run_fbd1824365696d3e`, `run_a129e5da3c829baf`)
+- **Steps**: Run `poetry run python -m scripts.clip_10_concurrency --platform windows` from `demos/2048game/taketurn-demo`.
+- **Expected**: Two `Favur 2048` windows visible concurrently, ideally positioned without overlap if `turn.window` supports move/resize.
+- **Actual**: `WindowFacade` exposes no move/resize verb (`attach`, `find_windows`, `attach_window`, `bind`, `bounds`, `focus`, `key`, `type`, `hotkey`, `click`, `drag`, `scroll`, `close` only). Both windows reported `Bounds(x=0, y=0, width=700, height=800, space=CLIENT)` with `overlap=true`. Both concurrent interactions still completed and retained 8 timestamped frames each (`a/` and `b/` prefixed labels), with exit 0 and zero leaked PIDs/sessions.
+- **Severity**: info (recorded per ADR-410 Risk 3 mitigation)
+- **Workaround**: Clip 10 reports geometry/overlap on stdout (`CLIP10_WINDOWS` and `CLIP10_FINDING`) and does not fail on overlap.

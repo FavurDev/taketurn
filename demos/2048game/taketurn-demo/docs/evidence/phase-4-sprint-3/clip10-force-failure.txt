@@ -1,0 +1,10 @@
+$ poetry run python -m scripts.clip_10_concurrency --platform windows --force-failure
+exit_code=1
+--- stdout ---
+CLIP10_WINDOWS a=Bounds(x=0, y=0, width=700, height=800, space=<CoordinateSpace.CLIENT: 'client'>) b=Bounds(x=0, y=0, width=700, height=800, space=<CoordinateSpace.CLIENT: 'client'>) overlap=true
+CLIP10_FINDING overlap=True bounds_a=Bounds(x=0, y=0, width=700, height=800, space=<CoordinateSpace.CLIENT: 'client'>) bounds_b=Bounds(x=0, y=0, width=700, height=800, space=<CoordinateSpace.CLIENT: 'client'>)
+RUN_ID=run_94337a402ab01803
+RUN_PACKAGE=C:\Projects\taketurn\demos\2048game\taketurn-demo\.taketurn\runs\run_94337a402ab01803
+RUN_STATUS=failed
+--- stderr ---
+harness: AssertionFailure: child run_4f8230c9000bdf40 failed: forced failure (--force-failure) on instance b

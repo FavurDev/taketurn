@@ -1,0 +1,450 @@
+"""Headless unit tests and live GUI functional tests for Clip 10 (Phase 4 Sprint 3 Task 2)."""
+
+from __future__ import annotations
+
+import json
+import re
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+import psutil
+import pytest
+
+from harness import (
+    LABEL_FINAL,
+    LABEL_START,
+    RunRecord,
+    label_move,
+    load_config,
+    require_interactive_desktop,
+    write_run_record,
+)
+
+DEMO_ROOT = Path(__file__).resolve().parents[2]
+SCRIPT_TIMEOUT_S = 300.0
+RUN_ID_PATTERN = re.compile(r"^run_[0-9a-f]{12,32}$")
+GAME_CMDLINE_MARKER = "src.game.main"
+VIDEO_SUFFIXES = (".mp4", ".webm", ".gif", ".webp")
+RUN_LINE_KEYS = ("RUN_ID", "RUN_PACKAGE", "RUN_STATUS")
+
+
+def _make_child_record(
+    *,
+    run_id: str,
+    status: str = "passed",
+    exit_code: int = 0,
+    failure: dict[str, object] | None = None,
+    frame_count: int = 12,
+    used: str = "frames",
+    seed: int = 42,
+) -> RunRecord:
+    """Build a deterministic fake child RunRecord for headless tests."""
+    return RunRecord(
+        script="clip_10_concurrency",
+        clip="10",
+        platform="windows",
+        run_id=run_id,
+        package_path=f"C:/x/runs/{run_id}",
+        status=status,
+        exit_code=exit_code,
+        failure=failure,
+        recording={"requested": "video", "used": used, "frame_count": frame_count},
+        seed=seed,
+        started_utc="2026-12-17T00:00:00Z",
+        finished_utc="2026-12-17T00:00:05Z",
+        taketurn_version="0.1.0",
+        children=None,
+    )
+
+
+def _game_pids() -> set[int]:
+    """Return PIDs of running processes whose command line contains ``src.game.main``."""
+    result: set[int] = set()
+    for proc in psutil.process_iter(["pid", "cmdline"]):
+        try:
+            cmdline = proc.info.get("cmdline") or []
+            if GAME_CMDLINE_MARKER in " ".join(cmdline):
+                pid = proc.info.get("pid")
+                if isinstance(pid, int):
+                    result.add(pid)
+        except psutil.Error:
+            continue
+    return result
+
+
+def _parse_run_lines(stdout: str) -> dict[str, str]:
+    """Parse ``RUN_ID=``, ``RUN_PACKAGE=``, and ``RUN_STATUS=`` from the last three non-empty lines."""
+    lines = [line.strip() for line in stdout.splitlines() if line.strip()]
+    parsed: dict[str, str] = {}
+    for line in lines[-3:]:
+        for key in RUN_LINE_KEYS:
+            prefix = f"{key}="
+            if line.startswith(prefix):
+                parsed[key] = line[len(prefix) :]
+                break
+    return parsed
+
+
+def _has_package_evidence(package_dir: Path) -> bool:
+    """Return True if ``package_dir`` contains a non-empty ``frames/`` dir or a root video file."""
+    if not package_dir.is_dir():
+        return False
+    frames_dir = package_dir / "frames"
+    if frames_dir.is_dir() and any(entry.is_file() for entry in frames_dir.iterdir()):
+        return True
+    return any(
+        entry.is_file() and entry.suffix.lower() in VIDEO_SUFFIXES
+        for entry in package_dir.iterdir()
+    )
+
+
+def _poll_new_game_pids(before_pids: set[int], *, timeout_s: float = 5.0) -> list[int]:
+    """Poll up to ``timeout_s`` seconds for any newly spawned game PIDs to exit."""
+    deadline = time.monotonic() + timeout_s
+    new_pids = sorted(_game_pids() - before_pids)
+    while new_pids and time.monotonic() < deadline:
+        time.sleep(0.25)
+        new_pids = sorted(_game_pids() - before_pids)
+    return new_pids
+
+
+def test_parent_record_lists_both_children_and_passes_when_both_pass() -> None:
+    """Parent record lists both child run ids and passes when both children pass."""
+    # Arrange
+    from scripts.clip_10_concurrency import build_parent_record, parent_run_id
+
+    child_a = _make_child_record(run_id="run_aaaaaaaaaaaaaaaa", seed=42)
+    child_b = _make_child_record(run_id="run_bbbbbbbbbbbbbbbb", seed=43)
+    parent_id = parent_run_id(child_a.run_id, child_b.run_id)
+
+    # Act
+    record = build_parent_record(
+        [child_a, child_b],
+        script="clip_10_concurrency",
+        clip="10",
+        platform="windows",
+        parent_run_id=parent_id,
+        package_path=f"C:/x/runs/{parent_id}",
+        started_utc="2026-12-17T00:00:00Z",
+        finished_utc="2026-12-17T00:00:05Z",
+        taketurn_version="0.1.0",
+        force_failure=False,
+    )
+
+    # Assert
+    assert record.children == (child_a.run_id, child_b.run_id)
+    assert record.status == "passed"
+    assert record.exit_code == 0
+    assert record.failure is None
+    assert record.recording == {"requested": "video", "used": "frames", "frame_count": 24}
+
+
+def test_parent_record_failed_when_child_b_failed() -> None:
+    """Parent record computes status='failed' when child b failed."""
+    # Arrange
+    from scripts.clip_10_concurrency import build_parent_record, parent_run_id
+
+    child_a = _make_child_record(run_id="run_aaaaaaaaaaaaaaaa", seed=42)
+    child_b = _make_child_record(
+        run_id="run_bbbbbbbbbbbbbbbb",
+        status="failed",
+        exit_code=1,
+        failure={
+            "step": "b/force_failure",
+            "error_type": "AssertionFailure",
+            "message": "forced failure (--force-failure) on instance b",
+        },
+        seed=43,
+    )
+    parent_id = parent_run_id(child_a.run_id, child_b.run_id)
+
+    # Act
+    record = build_parent_record(
+        [child_a, child_b],
+        script="clip_10_concurrency",
+        clip="10",
+        platform="windows",
+        parent_run_id=parent_id,
+        package_path=f"C:/x/runs/{parent_id}",
+        started_utc="2026-12-17T00:00:00Z",
+        finished_utc="2026-12-17T00:00:05Z",
+        taketurn_version="0.1.0",
+        force_failure=False,
+    )
+
+    # Assert
+    assert record.status == "failed"
+    assert record.exit_code == 1
+    assert record.children == (child_a.run_id, child_b.run_id)
+    assert record.failure is not None
+    assert record.failure["error_type"] == "AssertionFailure"
+    assert child_b.run_id in str(record.failure["message"])
+
+
+def test_parent_record_failed_on_force_failure_without_child_failure() -> None:
+    """Parent record fails when force_failure=True even if both children passed."""
+    # Arrange
+    from scripts.clip_10_concurrency import build_parent_record, parent_run_id
+
+    child_a = _make_child_record(run_id="run_aaaaaaaaaaaaaaaa", seed=42)
+    child_b = _make_child_record(run_id="run_bbbbbbbbbbbbbbbb", seed=43)
+    parent_id = parent_run_id(child_a.run_id, child_b.run_id)
+
+    # Act
+    record = build_parent_record(
+        [child_a, child_b],
+        script="clip_10_concurrency",
+        clip="10",
+        platform="windows",
+        parent_run_id=parent_id,
+        package_path=f"C:/x/runs/{parent_id}",
+        started_utc="2026-12-17T00:00:00Z",
+        finished_utc="2026-12-17T00:00:05Z",
+        taketurn_version="0.1.0",
+        force_failure=True,
+    )
+
+    # Assert
+    assert record.status == "failed"
+    assert record.exit_code == 1
+    assert record.failure is not None
+
+
+def test_parent_run_id_is_deterministic_and_well_formed() -> None:
+    """parent_run_id is deterministic, order-sensitive, distinct, and matches RUN_ID_PATTERN."""
+    # Arrange
+    from scripts.clip_10_concurrency import parent_run_id
+
+    run_a = "run_aaaaaaaaaaaaaaaa"
+    run_b = "run_bbbbbbbbbbbbbbbb"
+
+    # Act
+    first = parent_run_id(run_a, run_b)
+    second = parent_run_id(run_a, run_b)
+    swapped = parent_run_id(run_b, run_a)
+
+    # Assert
+    assert first == second
+    assert RUN_ID_PATTERN.match(first) is not None
+    assert first not in (run_a, run_b)
+    assert swapped != first
+
+
+def test_prefixed_labels_use_frozen_vocabulary() -> None:
+    """_prefixed formats a/ and b/ labels from the frozen vocabulary and rejects unknown tags."""
+    # Arrange
+    from scripts.clip_10_concurrency import _prefixed
+
+    # Act
+    a_start = _prefixed("a", LABEL_START)
+    a_move = _prefixed("a", label_move(1))
+    b_move = _prefixed("b", label_move(12))
+    b_final = _prefixed("b", LABEL_FINAL)
+
+    # Assert
+    assert a_start == "a/start"
+    assert a_move == "a/move-00001"
+    assert b_move == "b/move-00012"
+    assert b_final == "b/final"
+    for label in (a_start, a_move, b_move, b_final):
+        assert label.startswith(("a/", "b/"))
+    with pytest.raises(ValueError, match="unknown instance tag"):
+        _prefixed("c", LABEL_START)
+
+
+def test_child_record_reflects_status_and_recording() -> None:
+    """build_child_record maps _ChildOutcome fields into a RunRecord with children=None."""
+    # Arrange
+    from scripts.clip_10_concurrency import _ChildOutcome, build_child_record
+
+    outcome = _ChildOutcome(
+        tag="b",
+        run_id="run_bbbbbbbbbbbbbbbb",
+        package_path="C:/x/runs/run_bbbbbbbbbbbbbbbb",
+        status="failed",
+        exit_code=1,
+        failure={
+            "step": "b/force_failure",
+            "error_type": "AssertionFailure",
+            "message": "forced failure",
+        },
+        recording={"requested": "video", "used": "frames", "frame_count": 8},
+        seed=43,
+        started_utc="2026-12-17T00:00:00Z",
+        finished_utc="2026-12-17T00:00:05Z",
+        observation_ids=(),
+    )
+
+    # Act
+    record = build_child_record(
+        outcome,
+        script="clip_10_concurrency",
+        clip="10",
+        platform="windows",
+    )
+
+    # Assert
+    assert record.status == "failed"
+    assert record.exit_code == 1
+    assert record.children is None
+    assert record.seed == 43
+    assert record.recording == outcome.recording
+    assert record.failure == outcome.failure
+    assert record.run_id == outcome.run_id
+
+
+def test_parent_record_prewrite_survives_run_script_style_rewrite(tmp_path: Path) -> None:
+    """A same-status rewrite with children=None preserves the pre-written children field."""
+    # Arrange
+    from scripts.clip_10_concurrency import build_parent_record, parent_run_id
+
+    child_a = _make_child_record(run_id="run_aaaaaaaaaaaaaaaa", seed=42)
+    child_b = _make_child_record(run_id="run_bbbbbbbbbbbbbbbb", seed=43)
+    parent_id = parent_run_id(child_a.run_id, child_b.run_id)
+    parent = build_parent_record(
+        [child_a, child_b],
+        script="clip_10_concurrency",
+        clip="10",
+        platform="windows",
+        parent_run_id=parent_id,
+        package_path=str(tmp_path / "runs" / parent_id),
+        started_utc="2026-12-17T00:00:00Z",
+        finished_utc="2026-12-17T00:00:05Z",
+        taketurn_version="0.1.0",
+        force_failure=False,
+    )
+    second = RunRecord(
+        script=parent.script,
+        clip=parent.clip,
+        platform=parent.platform,
+        run_id=parent.run_id,
+        package_path=parent.package_path,
+        status=parent.status,
+        exit_code=parent.exit_code,
+        failure=parent.failure,
+        recording=parent.recording,
+        seed=parent.seed,
+        started_utc=parent.started_utc,
+        finished_utc=parent.finished_utc,
+        taketurn_version=parent.taketurn_version,
+        children=None,
+    )
+
+    # Act
+    path1 = write_run_record(parent, tmp_path)
+    path2 = write_run_record(second, tmp_path)
+    stored = json.loads(path1.read_text(encoding="utf-8"))
+
+    # Assert
+    assert path1 == path2
+    assert stored["children"] == [child_a.run_id, child_b.run_id]
+
+
+@pytest.mark.gui
+def test_clip10_live_normal_run() -> None:
+    """Live GUI normal run exits 0, prints parent RunLines, writes 3 records, and leaves no PIDs."""
+    # Arrange
+    require_interactive_desktop()
+    before_pids = _game_pids()
+    storage_root = Path(load_config(platform="windows").storage_root)
+
+    # Act
+    completed = subprocess.run(
+        [sys.executable, "-m", "scripts.clip_10_concurrency", "--platform", "windows"],
+        cwd=DEMO_ROOT,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=SCRIPT_TIMEOUT_S,
+        check=False,
+    )
+    new_pids = _poll_new_game_pids(before_pids)
+
+    # Assert
+    diag = f"rc={completed.returncode}\nstdout:\n{completed.stdout}\nstderr:\n{completed.stderr}"
+    assert completed.returncode == 0, f"Expected exit 0.\n{diag}"
+    lines = _parse_run_lines(completed.stdout)
+    run_id = lines.get("RUN_ID")
+    assert run_id is not None and RUN_ID_PATTERN.match(run_id), f"Invalid RUN_ID.\n{diag}"
+    assert lines.get("RUN_PACKAGE") not in (None, "", "none"), f"Missing RUN_PACKAGE.\n{diag}"
+    assert lines.get("RUN_STATUS") == "passed", f"Expected RUN_STATUS=passed.\n{diag}"
+
+    parent_record_path = storage_root / "harness-records" / f"{run_id}.json"
+    assert parent_record_path.is_file(), f"Missing parent RunRecord at {parent_record_path}.\n{diag}"
+    parent_record = json.loads(parent_record_path.read_text(encoding="utf-8"))
+    assert parent_record["status"] == "passed"
+    assert parent_record["exit_code"] == 0
+    children = parent_record.get("children")
+    assert isinstance(children, list) and len(children) == 2 and children[0] != children[1]
+
+    for tag, child_run_id in zip(("a", "b"), children, strict=True):
+        child_root = storage_root / f"clip10-{tag}"
+        child_record_path = child_root / "harness-records" / f"{child_run_id}.json"
+        assert child_record_path.is_file(), f"Missing child {tag} record at {child_record_path}"
+        child_record = json.loads(child_record_path.read_text(encoding="utf-8"))
+        assert child_record["status"] == "passed", f"Child {tag} did not pass: {child_record!r}"
+        package_dir = Path(child_record["package_path"])
+        assert _has_package_evidence(package_dir), f"Child {tag} package lacks evidence: {package_dir}"
+
+    assert new_pids == [], f"Leftover game PIDs after normal run: {new_pids}"
+
+
+@pytest.mark.gui
+def test_clip10_live_force_failure_run() -> None:
+    """Live GUI --force-failure exits 1, fails B only, retains both packages, and leaves no PIDs."""
+    # Arrange
+    require_interactive_desktop()
+    before_pids = _game_pids()
+    storage_root = Path(load_config(platform="windows").storage_root)
+
+    # Act
+    completed = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "scripts.clip_10_concurrency",
+            "--platform",
+            "windows",
+            "--force-failure",
+        ],
+        cwd=DEMO_ROOT,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=SCRIPT_TIMEOUT_S,
+        check=False,
+    )
+    new_pids = _poll_new_game_pids(before_pids)
+
+    # Assert
+    diag = f"rc={completed.returncode}\nstdout:\n{completed.stdout}\nstderr:\n{completed.stderr}"
+    assert completed.returncode == 1, f"Expected exit 1.\n{diag}"
+    lines = _parse_run_lines(completed.stdout)
+    run_id = lines.get("RUN_ID")
+    assert run_id is not None and RUN_ID_PATTERN.match(run_id), f"Invalid RUN_ID.\n{diag}"
+    assert lines.get("RUN_STATUS") == "failed", f"Expected RUN_STATUS=failed.\n{diag}"
+
+    parent_record_path = storage_root / "harness-records" / f"{run_id}.json"
+    assert parent_record_path.is_file(), f"Missing parent RunRecord at {parent_record_path}.\n{diag}"
+    parent_record = json.loads(parent_record_path.read_text(encoding="utf-8"))
+    assert parent_record["status"] == "failed"
+    assert parent_record["exit_code"] == 1
+    children = parent_record.get("children")
+    assert isinstance(children, list) and len(children) == 2
+
+    child_a_path = storage_root / "clip10-a" / "harness-records" / f"{children[0]}.json"
+    child_b_path = storage_root / "clip10-b" / "harness-records" / f"{children[1]}.json"
+    assert child_a_path.is_file() and child_b_path.is_file()
+    child_a = json.loads(child_a_path.read_text(encoding="utf-8"))
+    child_b = json.loads(child_b_path.read_text(encoding="utf-8"))
+
+    assert child_a["status"] == "passed", f"Expected child a passed, got {child_a!r}"
+    assert child_b["status"] == "failed", f"Expected child b failed, got {child_b!r}"
+    assert child_b["failure"] is not None, f"Expected child b failure details, got {child_b!r}"
+    assert _has_package_evidence(Path(child_a["package_path"])), f"Child a package missing: {child_a!r}"
+    assert _has_package_evidence(Path(child_b["package_path"])), f"Child b package missing: {child_b!r}"
+    assert new_pids == [], f"Leftover game PIDs after --force-failure run: {new_pids}"

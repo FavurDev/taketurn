@@ -1,0 +1,96 @@
+Parent RunRecord: C:\Projects\taketurn\demos\2048game\taketurn-demo\.taketurn\harness-records\run_5af6b8482d73d35f.json
+{
+  "schema": "taketurn-demo/run-record/1",
+  "script": "clip_10_concurrency",
+  "clip": "10",
+  "platform": "windows",
+  "run_id": "run_5af6b8482d73d35f",
+  "package_path": "C:\\Projects\\taketurn\\demos\\2048game\\taketurn-demo\\.taketurn\\runs\\run_5af6b8482d73d35f",
+  "status": "passed",
+  "exit_code": 0,
+  "failure": null,
+  "recording": {
+    "requested": "video",
+    "used": "frames",
+    "frame_count": 16
+  },
+  "seed": null,
+  "started_utc": "2026-12-17T19:02:13Z",
+  "finished_utc": "2026-12-17T19:02:18Z",
+  "taketurn_version": "0.0.1",
+  "children": [
+    "run_fbd1824365696d3e",
+    "run_a129e5da3c829baf"
+  ]
+}
+
+=== Child a: run_fbd1824365696d3e ===
+Record: C:\Projects\taketurn\demos\2048game\taketurn-demo\.taketurn\clip10-a\harness-records\run_fbd1824365696d3e.json
+{
+  "schema": "taketurn-demo/run-record/1",
+  "script": "clip_10_concurrency",
+  "clip": "10",
+  "platform": "windows",
+  "run_id": "run_fbd1824365696d3e",
+  "package_path": "C:\\Projects\\taketurn\\demos\\2048game\\taketurn-demo\\.taketurn\\clip10-a\\runs\\run_fbd1824365696d3e",
+  "status": "passed",
+  "exit_code": 0,
+  "failure": null,
+  "recording": {
+    "requested": "video",
+    "used": "frames",
+    "frame_count": 8
+  },
+  "seed": 42,
+  "started_utc": "2026-12-17T19:02:14Z",
+  "finished_utc": "2026-12-17T19:02:18Z",
+  "taketurn_version": "0.0.1"
+}
+Package dir: C:\Projects\taketurn\demos\2048game\taketurn-demo\.taketurn\clip10-a\runs\run_fbd1824365696d3e
+Root files: ['diagnostics.json', 'frames', 'instrumentation.json', 'manifest.json', 'observations', 'operations.json', 'steps.json', 'timeline.json']
+Frames (9): ['frame_000001_111.png', 'frame_000002_624.png', 'frame_000003_955.png', 'frame_000004_1439.png', 'frame_000005_1785.png', 'frame_000006_2092.png', 'frame_000007_2269.png', 'frame_000008_3972.png', 'index.json']
+Labels (0): []
+
+=== Child b: run_a129e5da3c829baf ===
+Record: C:\Projects\taketurn\demos\2048game\taketurn-demo\.taketurn\clip10-b\harness-records\run_a129e5da3c829baf.json
+{
+  "schema": "taketurn-demo/run-record/1",
+  "script": "clip_10_concurrency",
+  "clip": "10",
+  "platform": "windows",
+  "run_id": "run_a129e5da3c829baf",
+  "package_path": "C:\\Projects\\taketurn\\demos\\2048game\\taketurn-demo\\.taketurn\\clip10-b\\runs\\run_a129e5da3c829baf",
+  "status": "passed",
+  "exit_code": 0,
+  "failure": null,
+  "recording": {
+    "requested": "video",
+    "used": "frames",
+    "frame_count": 8
+  },
+  "seed": 43,
+  "started_utc": "2026-12-17T19:02:14Z",
+  "finished_utc": "2026-12-17T19:02:18Z",
+  "taketurn_version": "0.0.1"
+}
+Package dir: C:\Projects\taketurn\demos\2048game\taketurn-demo\.taketurn\clip10-b\runs\run_a129e5da3c829baf
+Root files: ['diagnostics.json', 'frames', 'instrumentation.json', 'manifest.json', 'observations', 'operations.json', 'steps.json', 'timeline.json']
+Frames (9): ['frame_000001_123.png', 'frame_000002_645.png', 'frame_000003_1259.png', 'frame_000004_1588.png', 'frame_000005_2121.png', 'frame_000006_2501.png', 'frame_000007_2693.png', 'frame_000008_4325.png', 'index.json']
+Labels (0): []
+
+=== Verified Capture Labels (from operations.json) ===
+Child a (run_fbd1824365696d3e/operations.json):
+  - op_0001 observe.screenshot: a/start
+  - op_0002 window.key(left):   a/move-00001
+  - op_0003 window.key(down):   a/move-00002
+  - op_0004 window.key(right):  a/move-00003
+  - op_0005 window.key(up):     a/move-00004
+  - op_0006 observe.screenshot: a/final
+
+Child b (run_a129e5da3c829baf/operations.json):
+  - op_0001 observe.screenshot: b/start
+  - op_0002 window.key(left):   b/move-00001
+  - op_0003 window.key(down):   b/move-00002
+  - op_0004 window.key(right):  b/move-00003
+  - op_0005 window.key(up):     b/move-00004
+  - op_0006 observe.screenshot: b/final
