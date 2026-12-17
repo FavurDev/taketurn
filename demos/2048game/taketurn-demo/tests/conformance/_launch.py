@@ -50,14 +50,42 @@ class GameHandle:
 
     proc: subprocess.Popen
     port: int
-    stdout_lines: list = field(default_factory=list)
-    stderr_lines: list = field(default_factory=list)
+    _stdout_lines: list[str] = field(default_factory=list, repr=False)
+    _stderr_lines: list[str] = field(default_factory=list, repr=False)
+    _lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
     evidence_dir: Path = field(default_factory=lambda: EVIDENCE_ROOT)
 
     @property
     def pid(self) -> int:
         """Return the child process id."""
         return self.proc.pid
+
+    def stdout_snapshot(self) -> list[str]:
+        """Return a lock-guarded copy of captured stdout lines."""
+        with self._lock:
+            return list(self._stdout_lines)
+
+    def stderr_snapshot(self) -> list[str]:
+        """Return a lock-guarded copy of captured stderr lines."""
+        with self._lock:
+            return list(self._stderr_lines)
+
+
+def resolve_game_interpreter() -> Path:
+    """Resolve the game interpreter path, honouring FAVUR2048_GAME_PYTHON.
+
+    Returns:
+        Path to the game interpreter from ``FAVUR2048_GAME_PYTHON`` when it
+        points at an existing file, otherwise the ``.venv-spike`` default
+        under ``GAME_ROOT``.
+    """
+    override = os.environ.get("FAVUR2048_GAME_PYTHON", "")
+    if override:
+        candidate = Path(override)
+        if candidate.exists() and candidate.is_file():
+            return candidate
+    subdir = "Scripts/python.exe" if os.name == "nt" else "bin/python"
+    return GAME_ROOT / ".venv-spike" / subdir
 
 
 def _reap(proc: subprocess.Popen | None, wait_timeout: float = REAP_WAIT_S) -> None:
@@ -240,8 +268,9 @@ def launch_game(env_overrides: Mapping[str, str], *, interpreter,
         handle = GameHandle(
             proc=proc,
             port=port,
-            stdout_lines=stdout_lines,
-            stderr_lines=stderr_lines,
+            _stdout_lines=stdout_lines,
+            _stderr_lines=stderr_lines,
+            _lock=lock,
             evidence_dir=run_dir,
         )
         yield handle

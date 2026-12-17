@@ -22,6 +22,7 @@ from tests.conformance import _launch
 from tests.conformance._launch import (
     EVIDENCE_ROOT,
     GAME_ROOT,
+    GameHandle,
     LaunchError,
     _allocate_run_dir,
     _read_stream,
@@ -311,3 +312,104 @@ def test_module_constants_point_at_game_and_evidence_roots() -> None:
     assert GAME_ROOT.name == "2048game"
     assert EVIDENCE_ROOT.parts[-3:] == ("docs", "evidence", "phase-3-sprint-3")
     assert EVIDENCE_ROOT.is_absolute()
+
+
+def test_stdout_snapshot_concurrent_with_reader_thread_returns_consistent_prefixes() -> None:
+    # Arrange
+    lock = threading.Lock()
+    handle = GameHandle(proc=None, port=0, _stdout_lines=[], _stderr_lines=[], _lock=lock)
+    line_count = 200
+    first_line_emitted = threading.Event()
+    release_writer = threading.Event()
+
+    def _stream():
+        for i in range(line_count):
+            yield f"line-{i}\n"
+            if i == 0:
+                first_line_emitted.set()
+                release_writer.wait(timeout=5.0)
+
+    writer = threading.Thread(
+        target=_read_stream,
+        args=(_stream(), handle._stdout_lines, lock, None, None),
+        daemon=True,
+    )
+    reader_count = 3
+    max_reads_per_reader = 5000
+    snapshots_by_reader: list[list[list[str]]] = [[] for _ in range(reader_count)]
+    errors: list[BaseException] = []
+
+    def _reader(idx: int) -> None:
+        try:
+            reads = 0
+            while writer.is_alive() and reads < max_reads_per_reader:
+                snapshots_by_reader[idx].append(handle.stdout_snapshot())
+                reads += 1
+        except BaseException as exc:  # noqa: BLE001
+            errors.append(exc)
+
+    readers = [threading.Thread(target=_reader, args=(i,), daemon=True) for i in range(reader_count)]
+
+    # Act
+    writer.start()
+    try:
+        assert first_line_emitted.wait(timeout=5.0), "writer did not emit first line in time"
+        for reader in readers:
+            reader.start()
+        release_writer.set()
+        writer.join(timeout=5.0)
+        for reader in readers:
+            reader.join(timeout=5.0)
+    finally:
+        release_writer.set()
+        writer.join(timeout=5.0)
+    final = handle.stdout_snapshot()
+
+    # Assert
+    assert not writer.is_alive(), "writer thread did not finish within timeout"
+    assert all(not r.is_alive() for r in readers), "reader thread did not finish within timeout"
+    assert errors == [], f"concurrent snapshot readers raised: {errors!r}"
+    expected = [f"line-{i}" for i in range(line_count)]
+    assert final == expected
+    for reader_snapshots in snapshots_by_reader:
+        for snap in reader_snapshots:
+            assert isinstance(snap, list)
+            assert all(isinstance(item, str) for item in snap)
+            assert snap == final[: len(snap)], f"inconsistent prefix snapshot: {snap!r}"
+
+
+def test_snapshot_returns_a_copy_and_ignores_later_mutation() -> None:
+    # Arrange
+    handle = GameHandle(proc=None, port=0, _stdout_lines=["a"], _stderr_lines=["b"])
+    # Act
+    out = handle.stdout_snapshot()
+    out.append("mutated")
+    err = handle.stderr_snapshot()
+    err.clear()
+    # Assert
+    assert handle.stdout_snapshot() == ["a"]
+    assert handle.stderr_snapshot() == ["b"]
+
+
+def test_resolve_game_interpreter_honours_env_override(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    # Arrange
+    from tests.conformance._launch import resolve_game_interpreter
+
+    override = tmp_path / "python.exe"
+    override.write_text("", encoding="utf-8")
+    expected_default = GAME_ROOT / ".venv-spike" / (
+        "Scripts/python.exe" if os.name == "nt" else "bin/python"
+    )
+    # Act
+    monkeypatch.setenv("FAVUR2048_GAME_PYTHON", str(override))
+    resolved_override = resolve_game_interpreter()
+    monkeypatch.setenv("FAVUR2048_GAME_PYTHON", str(tmp_path / "missing-python"))
+    resolved_missing = resolve_game_interpreter()
+    monkeypatch.delenv("FAVUR2048_GAME_PYTHON", raising=False)
+    resolved_unset = resolve_game_interpreter()
+    # Assert
+    assert resolved_override == override
+    assert resolved_missing == expected_default
+    assert resolved_unset == expected_default

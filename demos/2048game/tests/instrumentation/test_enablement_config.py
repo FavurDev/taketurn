@@ -441,9 +441,10 @@ def test_activate_enabled_services_on_main_thread(seeded_app):
     handle = activate(app, environ=environ, stderr=buffer)
     try:
         assert handle is not None
-        # The I-13 supervisor chains stop_all() in front of the hooked
-        # request_exit, so handle.installed reports False by design.
-        assert handle.installed is False
+        assert handle.installed is True
+        assert getattr(app.request_exit, "_favur_handle", None) is handle
+        assert handle.adapters is not None, f"adapters missing; stderr={buffer.getvalue()!r}"
+        assert "mcp" in handle.adapters.names
         assert isinstance(handle._dispatcher, MainThreadDispatcher)
         assert buffer.getvalue() == ""
         outcomes = []
@@ -460,10 +461,11 @@ def test_activate_enabled_services_on_main_thread(seeded_app):
     finally:
         # activate() with MCP enabled starts a real adapter; stop it so the
         # favur2048-mcp thread does not leak into other tests.
-        adapter_set = getattr(app.request_exit, "_favur_adapter_set", None)
-        if adapter_set is not None:
-            adapter_set.stop_all()
-        handle.uninstall()
+        if handle is not None:
+            adapter_set = getattr(handle, "adapters", None)
+            if adapter_set is not None:
+                adapter_set.stop_all()
+            handle.uninstall()
 
 
 def test_main_guard_survives_activate_failure(monkeypatch, tmp_path):

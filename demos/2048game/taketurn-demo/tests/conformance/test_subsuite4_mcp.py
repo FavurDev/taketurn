@@ -5,15 +5,21 @@ import contextlib
 import ctypes
 import json
 import os
-from pathlib import Path
 import sys
 import time
+from pathlib import Path
 
 import pytest
 
 from taketurn import TakeTurn
 from taketurn.instrument.models import HttpEndpoint
-from tests.conformance._launch import EVIDENCE_ROOT, GAME_ROOT, LaunchError, launch_game
+from tests.conformance._launch import (
+    EVIDENCE_ROOT,
+    GAME_ROOT,
+    LaunchError,
+    launch_game,
+    resolve_game_interpreter,
+)
 
 pytestmark = pytest.mark.contract_live
 
@@ -71,17 +77,6 @@ class _SessionTargetDouble:
         return None
 
 
-def _resolve_game_interpreter() -> Path:
-    """Resolve the game interpreter path; fail loudly when absent."""
-    override = os.environ.get("FAVUR2048_GAME_PYTHON", "")
-    if override:
-        candidate = Path(override)
-        if candidate.exists() and candidate.is_file():
-            return candidate
-    subdir = "Scripts/python.exe" if os.name == "nt" else "bin/python"
-    return GAME_ROOT / ".venv-spike" / subdir
-
-
 def _pid_alive(pid: int) -> bool:
     """Check PID liveness without psutil."""
     if os.name == "nt":
@@ -134,8 +129,8 @@ def _write_evidence_json(evidence_dir: Path, payload: dict) -> None:
 
 @pytest.fixture(scope="module")
 def live_mcp_session(tmp_path_factory):
-    """Launch the game, attach MCP, yield the live record, then detach/reap."""
-    interpreter = _resolve_game_interpreter()
+    """Launch the game, attach MCP, yield the live record, then detach before reap."""
+    interpreter = resolve_game_interpreter()
     storage_root = tmp_path_factory.mktemp("taketurn-storage")
     record: dict = {"revision_records": [], "detach_outcomes": [], "tool_summaries": {}}
     launch_env = {"FAVUR2048_MCP": "1", "SDL_VIDEODRIVER": "dummy", "SDL_AUDIODRIVER": "dummy"}
@@ -161,20 +156,19 @@ def live_mcp_session(tmp_path_factory):
             record["session_id"] = session_id
             record["handle"] = handle
             record["evidence_dir"] = handle.evidence_dir
-            yield record
+            try:
+                yield record
+            finally:
+                try:
+                    turn.instrument.detach(session_id)
+                    record["detach_outcomes"].append("ok")
+                except Exception as exc:
+                    record["detach_outcomes"].append(f"{type(exc).__name__}: {exc}")
+                with contextlib.suppress(Exception):
+                    turn.shutdown(timeout_s=SHUTDOWN_TIMEOUT_S)
     except LaunchError as exc:
         pytest.fail(f"game launch failed: {exc.reason}: {exc}")
     finally:
-        turn = record.get("turn")
-        session_id = record.get("session_id")
-        if turn is not None and session_id is not None:
-            try:
-                turn.instrument.detach(session_id)
-                record["detach_outcomes"].append("ok")
-            except Exception as exc:
-                record["detach_outcomes"].append(f"{type(exc).__name__}: {exc}")
-            with contextlib.suppress(Exception):
-                turn.shutdown(timeout_s=SHUTDOWN_TIMEOUT_S)
         evidence_dir = record.get("evidence_dir")
         handshake = record.get("handshake")
         handle = record.get("handle")
@@ -311,7 +305,7 @@ def test_revision_recorded_on_every_operation(live_mcp_session) -> None:
 
 def test_detach_is_idempotent_and_game_process_reaped(tmp_path_factory) -> None:
     # Arrange
-    interpreter = _resolve_game_interpreter()
+    interpreter = resolve_game_interpreter()
     storage_root = tmp_path_factory.mktemp("taketurn-reap")
     launch_env = {"FAVUR2048_MCP": "1", "SDL_VIDEODRIVER": "dummy", "SDL_AUDIODRIVER": "dummy"}
     pid = None

@@ -322,3 +322,22 @@ def test_positive_control_records_address() -> None:
     assert len(bind_entries) >= 1
     assert any(str(e["address"]).startswith("127.0.0.1:") for e in bind_entries)
     assert all(e["event"] in I10_EVENTS for e in evidence["socket_events"])
+
+
+def test_default_launch_imports_none_of_mcp_uvicorn_websockets() -> None:
+    # Arrange
+    env_overrides: dict[str, str] = {}
+    watched = ("mcp", "uvicorn", "websockets")
+    # Act
+    result = run_bootstrap(env_overrides, TIMEOUT)
+    evidence = parse_evidence(result.stdout)
+    # Assert
+    assert result.returncode == 0, f"bootstrap exited {result.returncode}; stderr: {result.stderr!r}"
+    assert evidence["exit_code"] == 0, f"child exit_code={evidence['exit_code']!r}"
+    assert count_socket_events(evidence) == 0, f"unexpected socket events: {evidence['events']!r}"
+    modules_present = evidence["modules_present"]
+    for name in watched:
+        matches = [m for m in modules_present if m == name or m.startswith(name + ".")]
+        assert not matches, f"default launch unexpectedly imported {name!r}: {matches!r}"
+    adapter_matches = [m for m in modules_present if m.startswith("src.instrumentation.adapters")]
+    assert not adapter_matches, f"default launch unexpectedly imported adapters: {adapter_matches!r}"

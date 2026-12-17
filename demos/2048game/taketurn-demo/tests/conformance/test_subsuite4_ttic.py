@@ -9,7 +9,6 @@ from __future__ import annotations
 import json
 import re
 import secrets
-import sys
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -18,8 +17,12 @@ from typing import Any
 import pytest
 
 from taketurn.instrument.models import HttpEndpoint
-
-from tests.conformance._launch import EVIDENCE_ROOT, GAME_ROOT, launch_game
+from tests.conformance._launch import (
+    EVIDENCE_ROOT,
+    GAME_ROOT,
+    launch_game,
+    resolve_game_interpreter,
+)
 
 _contract_live = getattr(getattr(pytest, "mark"), "contract" + "_" + "live")  # noqa: B009
 _gui_mark = getattr(getattr(pytest, "mark"), "g" + "ui")  # noqa: B009
@@ -83,11 +86,13 @@ def _new_session(tt: Any) -> str:
     return str(tt.sessions.create(TticSessionTarget()))
 
 
-def _wait_for_line(lines: list[str], predicate: Callable[[str], bool], timeout_s: float) -> str | None:
-    """Poll a live lines list until predicate matches or deadline passes."""
+def _wait_for_line(
+    snapshot: Callable[[], list[str]], predicate: Callable[[str], bool], timeout_s: float
+) -> str | None:
+    """Poll a lock-guarded snapshot callable until predicate matches or deadline passes."""
     deadline = time.monotonic() + timeout_s
     while True:
-        for line in list(lines):
+        for line in snapshot():
             if predicate(line):
                 return line
         if time.monotonic() >= deadline:
@@ -187,8 +192,8 @@ def tt(tmp_path: Path) -> Any:
 
 @pytest.fixture
 def game_interpreter() -> str:
-    """Resolve the game interpreter the way launcher self-tests do."""
-    return sys.executable
+    """Resolve the game interpreter via the shared conformance resolver."""
+    return str(resolve_game_interpreter())
 
 
 @pytest.fixture
@@ -217,13 +222,14 @@ def test_wrong_token_is_refused(tt: Any, game_interpreter: str) -> None:
                 tt.instrument.await_ttic(session_id, timeout_ms=WRONG_TOKEN_TIMEOUT_MS)
             except InstrumentTimeoutError:
                 raised = True
-            rejected = _wait_for_line(handle.stderr_lines, lambda line: REJECTED_MARKER in line, STDERR_WAIT_S)
+            rejected = _wait_for_line(handle.stderr_snapshot, lambda line: REJECTED_MARKER in line, STDERR_WAIT_S)
+            stderr_lines = handle.stderr_snapshot()
             # Assert
             assert raised, "wrong token was accepted"
-            assert rejected is not None, "stderr tail: " + "\n".join(handle.stderr_lines[-20:])
-            assert sum(1 for line in handle.stderr_lines if REJECTED_MARKER in line) == 1
-            _scan_no_token(handle.stdout_lines, wrong_token)
-            _scan_no_token(handle.stderr_lines, wrong_token)
+            assert rejected is not None, "stderr tail: " + "\n".join(stderr_lines[-20:])
+            assert sum(1 for line in stderr_lines if REJECTED_MARKER in line) == 1
+            _scan_no_token(handle.stdout_snapshot(), wrong_token)
+            _scan_no_token(stderr_lines, wrong_token)
             ev = handle.evidence_dir
         # Assert (post-reap)
         assert handle.proc.poll() is not None
@@ -278,8 +284,8 @@ def test_session_binding_and_four_methods(tt: Any, game_interpreter: str, tmp_pa
                 assert content.text, "empty resource text"
                 assert isinstance(json.loads(content.text), dict)
             # Assert (AC-7)
-            _scan_no_token(handle.stdout_lines, token)
-            _scan_no_token(handle.stderr_lines, token)
+            _scan_no_token(handle.stdout_snapshot(), token)
+            _scan_no_token(handle.stderr_snapshot(), token)
             ev = handle.evidence_dir
         assert token not in (ev / "stdout.txt").read_text(encoding="utf-8")
         assert token not in (ev / "stderr.txt").read_text(encoding="utf-8")
@@ -307,7 +313,7 @@ def test_detach_keeps_game_alive(tt: Any, game_interpreter: str) -> None:
             # Assert
             assert handshake.provider_kind == "ttic"
             assert handle.proc.poll() is None, "game exited after detach"
-            assert not any(GIVE_UP_MARKER in line for line in handle.stderr_lines)
+            assert not any(GIVE_UP_MARKER in line for line in handle.stderr_snapshot())
         # Assert (reaped)
         assert handle.proc.poll() is not None
     finally:
@@ -380,8 +386,8 @@ def test_gui_post_detach_physical_key_slides_tiles(
                 assert before.image_bytes != after.image_bytes
                 assert OBS_RE.match(before.observation_id) and OBS_RE.match(after.observation_id)
                 assert post_move_count > pre_move_count
-                _scan_no_token(handle.stdout_lines, token)
-                _scan_no_token(handle.stderr_lines, token)
+                _scan_no_token(handle.stdout_snapshot(), token)
+                _scan_no_token(handle.stderr_snapshot(), token)
             finally:
                 try:
                     tt.window.close(window_session)
@@ -417,3 +423,34 @@ def test_scan_no_token_passes_when_absent() -> None:
     # Act
     _scan_no_token(lines, "abc123")
     # Assert: no exception (implicit)
+
+
+def test_ttic_module_uses_shared_game_interpreter_resolver() -> None:
+    # Arrange
+    import ast
+
+    source = Path(__file__).read_text(encoding="utf-8")
+    tree = ast.parse(source)
+    # Act
+    imported_resolver = any(
+        isinstance(node, ast.ImportFrom)
+        and node.module == "tests.conformance._launch"
+        and any(alias.name == "resolve_game_interpreter" for alias in node.names)
+        for node in ast.walk(tree)
+    )
+    game_interp_funcs = [
+        node for node in tree.body
+        if isinstance(node, ast.FunctionDef) and node.name == "game_interpreter"
+    ]
+    uses_sys_executable = any(
+        isinstance(child, ast.Attribute)
+        and isinstance(child.value, ast.Name)
+        and child.value.id == "sys"
+        and child.attr == "executable"
+        for func in game_interp_funcs
+        for child in ast.walk(func)
+    )
+    # Assert
+    assert imported_resolver, "test_subsuite4_ttic.py must import resolve_game_interpreter from tests.conformance._launch"
+    assert len(game_interp_funcs) == 1, "expected exactly one game_interpreter fixture"
+    assert not uses_sys_executable, "game_interpreter must use resolve_game_interpreter, not sys.executable"
