@@ -10,7 +10,6 @@ TakeTurn's window control (never via instrumentation), and asserts through
 from __future__ import annotations
 
 import json
-import sys
 from collections.abc import Mapping, Sequence
 from typing import Any
 
@@ -60,10 +59,9 @@ def _extract_state(result: Any) -> dict[str, Any]:
     """
     if getattr(result, "is_error", False):
         raise ValueError(f"Instrument tool call returned error: {result!r}")
-    for attr in ("structured_content", "data", "payload"):
-        candidate = getattr(result, attr, None)
-        if isinstance(candidate, Mapping):
-            return dict(candidate)
+    structured = getattr(result, "structured", None)
+    if isinstance(structured, Mapping):
+        return dict(structured)
     content = getattr(result, "content", result)
     if isinstance(content, Mapping):
         return dict(content)
@@ -90,14 +88,14 @@ def _extract_state(result: Any) -> dict[str, Any]:
     raise ValueError(f"Could not decode state mapping from tool result: {result!r}")
 
 
-def main(argv: Sequence[str] | None = None) -> int:
+def main(argv: Sequence[str] | None = None) -> None:
     """Run Clip 03 (MCP seeded setup + physical arrow moves).
+
+    Exits the process via ``run_script`` with code 0 on pass, 1 on assertion
+    failure, or 2 on setup/unhandled error.
 
     Args:
         argv: Optional CLI argument sequence; defaults to ``sys.argv[1:]``.
-
-    Returns:
-        Process exit code (0 on pass, 1 on assertion failure, 2 on error).
     """
     args = parse_args(argv)
     config = load_config(platform=args.platform)
@@ -158,7 +156,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                     ctx.fail(
                         f"Seeded board mismatch after load_board: {before_state['board']!r}"
                     )
-                    return ctx.exit_code
+                    return
 
                 # Focus window and execute recorded physical arrow moves.
                 turn.window.focus(session_id)
@@ -203,8 +201,6 @@ def main(argv: Sequence[str] | None = None) -> int:
         finally:
             bounded_teardown(turn, sessions, games)
 
-    return ctx.exit_code
-
 
 if __name__ == "__main__":
-    sys.exit(main())
+    main()
