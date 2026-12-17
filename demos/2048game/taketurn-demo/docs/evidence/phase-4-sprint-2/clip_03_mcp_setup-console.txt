@@ -1,0 +1,13 @@
+Command: python -m scripts.clip_03_mcp_setup
+Working Directory: demos/2048game/taketurn-demo
+Platform: Windows 11 (AMD64, Python 3.13.17, Favur managed environment; poetry unavailable on host)
+Process Results ID: python-55c4ab
+Exit Code: 0
+
+--- stdout ---
+RUN_ID=run_5d1da616dfb06f39
+RUN_PACKAGE=C:\Projects\taketurn\demos\2048game\taketurn-demo\.taketurn\runs\run_5d1da616dfb06f39
+RUN_STATUS=passed
+
+--- stderr ---
+(empty)
