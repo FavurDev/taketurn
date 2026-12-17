@@ -11,7 +11,6 @@ from __future__ import annotations
 import contextlib
 import itertools
 import os
-import re
 import subprocess
 import sys
 import threading
@@ -20,13 +19,15 @@ from collections.abc import Iterator, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from harness.errors import PortLineError
+from harness.portline import parse_port_line
+
 GAME_ROOT = Path(__file__).resolve().parents[3]
 EVIDENCE_ROOT = Path(__file__).resolve().parents[2] / "docs" / "evidence" / "phase-3-sprint-3"
 DEFAULT_TIMEOUT_S = 60.0
 REAP_WAIT_S = 5.0
 READER_JOIN_S = 2.0
 STDERR_TAIL_CHARS = 4000
-PORT_LINE_PATTERN = re.compile(r"^MCP_PORT=([0-9]+)$")
 _RUN_COUNTER = itertools.count(1)
 
 
@@ -124,11 +125,18 @@ def _read_stream(stream, sink: list, lock: threading.Lock,
             line = raw_line.rstrip("\r\n")
             with lock:
                 sink.append(line)
-            if port_event is not None and not port_event.is_set():
-                stripped = line.strip()
-                match = PORT_LINE_PATTERN.fullmatch(stripped)
-                if match is not None and port_box is not None and "port" not in port_box:
-                    port_box["port"] = int(match.group(1))
+            if (
+                port_event is not None
+                and not port_event.is_set()
+                and port_box is not None
+                and "port" not in port_box
+            ):
+                try:
+                    parsed = parse_port_line(line)
+                except PortLineError:
+                    parsed = None
+                if parsed is not None:
+                    port_box["port"] = parsed
                     port_event.set()
     except (OSError, ValueError):
         pass
