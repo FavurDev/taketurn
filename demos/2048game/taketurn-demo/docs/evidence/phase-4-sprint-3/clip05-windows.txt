@@ -1,0 +1,42 @@
+# Clip 05 Windows Live Run Evidence (Phase 4 Sprint 3 Task 5)
+
+Command (from demos/2048game/taketurn-demo):
+  python -m scripts.clip_05_twist
+  (documented equivalent: poetry run python -m scripts.clip_05_twist --platform windows; host platform defaults to windows)
+
+Process Results ID: python-7751c1
+Exit Code: 0
+
+## Console Transcript (stdout)
+CLIP05_PREVIEW_PREMOVE={'value': 2, 'row': 0, 'col': 2}
+CLIP05_POST_SLIDE=[[2, 0, 0, 0], [2, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]]
+CLIP05_PREVIEW_EXPECTED={'value': 2, 'row': 3, 'col': 0}
+CLIP05_SPAWNED={'value': 2, 'row': 3, 'col': 0}
+CLIP05_PREVIEW_MATCH=ok
+RUN_ID=run_c5935cda8b22c36a
+RUN_PACKAGE=C:\Projects\taketurn\demos\2048game\taketurn-demo\.taketurn\runs\run_c5935cda8b22c36a
+RUN_STATUS=passed
+
+## Console Transcript (stderr)
+(empty)
+
+## Run Package Listing (demos/2048game/taketurn-demo/.taketurn/runs/run_c5935cda8b22c36a)
+- diagnostics.json (107 bytes)
+- frames/
+  - frame_000001_189.png (23582 bytes)
+  - frame_000002_524.png (23582 bytes)
+  - frame_000003_920.png (23987 bytes)
+  - frame_000004_2212.png (23987 bytes)
+  - frame_000005_2464.png (23987 bytes)
+  - frame_000006_2753.png (23987 bytes)
+  - frame_000007_4517.png (23987 bytes)
+  - index.json (1213 bytes)
+- instrumentation.json (19 bytes)
+- manifest.json (1338 bytes)
+- observations/
+  - op_0001.png (23609 bytes)
+  - op_0002.png (23582 bytes)
+  - op_0004.png (23987 bytes)
+- operations.json (1531 bytes)
+- steps.json (7856 bytes)
+- timeline.json (19 bytes)

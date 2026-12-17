@@ -65,7 +65,11 @@ REQUIRED_COMMAND_TOKENS = (
     "scripts.clip_01_blackbox",
     "scripts.clip_02_ttic_setup",
     "scripts.clip_03_mcp_setup",
+    "scripts.clip_04_achievement",
+    "scripts.clip_05_twist",
+    "scripts.clip_06_undo_gameover",
     "scripts.clip_07_package_tour",
+    "scripts.clip_10_concurrency",
 )
 
 
@@ -261,7 +265,8 @@ def find_unpaired_blocks(guide_text: str) -> list[str]:
             if prev is None or prev.language != "bash":
                 violations.append(
                     f"powershell block without a POSIX counterpart: {block_id(block)} "
-                    f"(heading {block.heading!r}, first line {_first_line(block)!r})"
+                    f"(heading {block.heading!r}, first line {_first_line(block)!r}, "
+                    f"body {block.body!r})"
                 )
             elif normalize_block(prev) != normalize_block(block):
                 violations.append(
@@ -554,6 +559,47 @@ def test_pairing_fails_on_seeded_fragment() -> None:
     ), f"unexpected mismatch violations: {mismatch_violations}"
 
 
+def test_pairing_fails_on_seeded_new_clip_fragment() -> None:
+    """T-DOC-3 (AC-4): missing or mismatched POSIX counterpart for a new clip block fails naming it."""
+    # Arrange
+    unpaired_fragment = (
+        "### Clip 04 \u2014 achievement unlock\n\n"
+        "```powershell\n"
+        "cd demos/2048game/taketurn-demo\n"
+        "poetry run python -m scripts.clip_04_achievement --platform windows\n"
+        "```\n"
+    )
+    mismatched_fragment = (
+        "### Clip 05 \u2014 twist in action\n\n"
+        "```bash\n"
+        "cd demos/2048game/taketurn-demo\n"
+        "poetry run python -m scripts.clip_10_concurrency --platform windows\n"
+        "```\n\n"
+        "```powershell\n"
+        "cd demos/2048game/taketurn-demo\n"
+        "poetry run python -m scripts.clip_05_twist --platform windows\n"
+        "```\n"
+    )
+    # Act
+    unpaired_violations = find_unpaired_blocks(unpaired_fragment)
+    mismatch_violations = find_unpaired_blocks(mismatched_fragment)
+    mismatched_ps = [
+        b for b in command_blocks(mismatched_fragment) if b.language == "powershell"
+    ][0]
+    # Assert
+    assert unpaired_violations, "expected violation for unpaired new-clip powershell block"
+    assert any(
+        "powershell block without a POSIX counterpart" in v
+        and "clip-04" in v
+        and "scripts.clip_04_achievement" in v
+        for v in unpaired_violations
+    ), f"unexpected new-clip unpaired violations: {unpaired_violations}"
+    assert any(
+        "not structurally paired" in v and block_id(mismatched_ps) in v
+        for v in mismatch_violations
+    ), f"unexpected new-clip mismatch violations: {mismatch_violations}"
+
+
 def test_guide_error_table_matches_frozen_table() -> None:
     """T3 (AC-1): guide error-code table matches the game-side frozen ErrorCode table."""
     # Arrange
@@ -627,7 +673,7 @@ def test_gui_suite_powershell_blocks_execute_verbatim(block: CodeBlock, tmp_path
 @pytest.mark.gui
 @pytest.mark.parametrize("block", _blocks_by_class("GUI_CLIP"), ids=block_id)
 def test_gui_powershell_blocks_execute_verbatim(block: CodeBlock, tmp_path: Path) -> None:
-    """T7 (AC-1): clip 01/02/03/07 PowerShell blocks execute verbatim and print RUN_* lines."""
+    """T7 (AC-1): clip 01/02/03/04/05/06/07/10 PowerShell blocks execute verbatim and print RUN_* lines."""
     # Arrange
     _require_windows_pwsh()
     # Act

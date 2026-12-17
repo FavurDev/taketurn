@@ -1,4 +1,4 @@
-"""Live gui forced-failure suite for clips 01/02/03/07 (Phase 4 Sprint 2 Task 6, SOW:P4.8)."""
+"""Live gui forced-failure suite for clips 01/02/03/04/05/06/07/10 (Phase 4 Sprint 3 Task 7, SOW:P4.8)."""
 
 from __future__ import annotations
 
@@ -22,9 +22,17 @@ SCRIPT_MODULES = (
     "clip_01_blackbox",
     "clip_02_ttic_setup",
     "clip_03_mcp_setup",
+    "clip_04_achievement",
+    "clip_05_twist",
+    "clip_06_undo_gameover",
     "clip_07_package_tour",
+    "clip_10_concurrency",
 )
+NON_CLIP10_MODULES = tuple(m for m in SCRIPT_MODULES if m != "clip_10_concurrency")
 SCRIPT_TIMEOUT_S = 300.0
+SCRIPT_TIMEOUTS: dict[str, float] = {
+    "clip_10_concurrency": 600.0,
+}
 RUN_ID_PATTERN = re.compile(r"^run_[0-9a-f]{12,32}$")
 GAME_CMDLINE_MARKER = "src.game.main"
 VIDEO_SUFFIXES = (".mp4", ".webm", ".gif", ".webp")
@@ -85,8 +93,32 @@ def _has_package_evidence(package_dir: Path) -> bool:
     )
 
 
-def _run_script_subprocess(module: str, cwd: Path, timeout_s: float) -> _ForcedRun:
-    """Execute ``python -m scripts.<module> --platform windows --force-failure`` and collect results."""
+def timeout_for(module: str) -> float:
+    """Return the subprocess timeout budget in seconds for ``module``."""
+    return SCRIPT_TIMEOUTS.get(module, SCRIPT_TIMEOUT_S)
+
+
+def _record_path_for(run_id: str | None, storage_root: str | Path) -> Path | None:
+    """Resolve the RunRecord JSON path for ``run_id`` under ``storage_root``."""
+    if not run_id or not RUN_ID_PATTERN.match(run_id):
+        return None
+    return Path(storage_root) / "harness-records" / f"{run_id}.json"
+
+
+def _clip10_storage_roots() -> tuple[Path, Path]:
+    """Return the two child storage roots (clip10-a, clip10-b) under the default storage root."""
+    base = Path(load_config(platform="windows").storage_root)
+    return (base / "clip10-a", base / "clip10-b")
+
+
+def _run_script_subprocess(
+    module: str,
+    cwd: Path,
+    timeout_s: float,
+    *,
+    force_failure: bool = True,
+) -> _ForcedRun:
+    """Execute ``python -m scripts.<module> --platform windows`` (optionally with ``--force-failure``)."""
     before_pids = _game_pids()
     command = [
         sys.executable,
@@ -94,8 +126,9 @@ def _run_script_subprocess(module: str, cwd: Path, timeout_s: float) -> _ForcedR
         f"scripts.{module}",
         "--platform",
         "windows",
-        "--force-failure",
     ]
+    if force_failure:
+        command.append("--force-failure")
     completed = subprocess.run(
         command,
         cwd=cwd,
@@ -116,10 +149,8 @@ def _run_script_subprocess(module: str, cwd: Path, timeout_s: float) -> _ForcedR
 
     lines = _parse_run_lines(completed.stdout)
     run_id = lines.get("RUN_ID")
-    record_path: Path | None = None
-    if run_id and RUN_ID_PATTERN.match(run_id):
-        storage_root = load_config(platform="windows").storage_root
-        record_path = Path(storage_root) / "harness-records" / f"{run_id}.json"
+    storage_root = load_config(platform="windows").storage_root
+    record_path = _record_path_for(run_id, storage_root)
 
     return _ForcedRun(
         module=module,
@@ -134,11 +165,46 @@ def _run_script_subprocess(module: str, cwd: Path, timeout_s: float) -> _ForcedR
     )
 
 
+@pytest.fixture(scope="module")
+def _forced_run_cache() -> dict[str, _ForcedRun]:
+    """Module-scoped cache so each clip executes ``--force-failure`` at most once per session."""
+    return {}
+
+
 @pytest.fixture(scope="module", params=SCRIPT_MODULES)
-def forced_run(request: pytest.FixtureRequest) -> _ForcedRun:
-    """Run each Sprint 2 clip script once with ``--force-failure`` on the Windows desktop."""
+def forced_run(
+    request: pytest.FixtureRequest,
+    _forced_run_cache: dict[str, _ForcedRun],
+) -> _ForcedRun:
+    """Run each clip script once with ``--force-failure`` on the Windows desktop."""
     require_interactive_desktop()
-    return _run_script_subprocess(str(request.param), DEMO_ROOT, SCRIPT_TIMEOUT_S)
+    module = str(request.param)
+    if module not in _forced_run_cache:
+        _forced_run_cache[module] = _run_script_subprocess(module, DEMO_ROOT, timeout_for(module))
+    return _forced_run_cache[module]
+
+
+@pytest.fixture(scope="module", params=NON_CLIP10_MODULES)
+def forced_run_single_package(
+    request: pytest.FixtureRequest,
+    _forced_run_cache: dict[str, _ForcedRun],
+) -> _ForcedRun:
+    """Return the cached ``--force-failure`` run for single-package clip modules (01-07)."""
+    require_interactive_desktop()
+    module = str(request.param)
+    if module not in _forced_run_cache:
+        _forced_run_cache[module] = _run_script_subprocess(module, DEMO_ROOT, timeout_for(module))
+    return _forced_run_cache[module]
+
+
+@pytest.fixture(scope="module")
+def clip10_forced_run(_forced_run_cache: dict[str, _ForcedRun]) -> _ForcedRun:
+    """Return the cached ``--force-failure`` run for ``clip_10_concurrency``."""
+    require_interactive_desktop()
+    module = "clip_10_concurrency"
+    if module not in _forced_run_cache:
+        _forced_run_cache[module] = _run_script_subprocess(module, DEMO_ROOT, timeout_for(module))
+    return _forced_run_cache[module]
 
 
 def test_forced_failure_exits_1_with_failed_run_lines(forced_run: _ForcedRun) -> None:
@@ -170,21 +236,24 @@ def test_forced_failure_exits_1_with_failed_run_lines(forced_run: _ForcedRun) ->
     assert tail[2] == "RUN_STATUS=failed", f"Expected RUN_STATUS=failed third, got {tail!r}.\n{diag}"
 
 
-def test_forced_failure_retains_failed_package_and_failed_record(forced_run: _ForcedRun) -> None:
-    """Each forced-failure run retains its package with frames/video and a failed RunRecord JSON."""
+def test_forced_failure_retains_failed_package_and_failed_record(
+    forced_run_single_package: _ForcedRun,
+) -> None:
+    """Each single-package forced-failure run retains its package with frames/video and a failed RunRecord JSON."""
     # Arrange
+    run = forced_run_single_package
     diag = (
-        f"module={forced_run.module} rc={forced_run.returncode} "
-        f"run_id={forced_run.run_id!r} package={forced_run.package_path!r}\n"
-        f"stderr:\n{forced_run.stderr}"
+        f"module={run.module} rc={run.returncode} "
+        f"run_id={run.run_id!r} package={run.package_path!r}\n"
+        f"stderr:\n{run.stderr}"
     )
-    assert forced_run.package_path is not None and forced_run.package_path != "none", (
+    assert run.package_path is not None and run.package_path != "none", (
         f"Missing RUN_PACKAGE.\n{diag}"
     )
-    package_dir = Path(forced_run.package_path)
+    package_dir = Path(run.package_path)
 
     # Act
-    record_path = forced_run.record_path
+    record_path = run.record_path
     assert record_path is not None and record_path.is_file(), (
         f"Expected RunRecord JSON at {record_path!r}.\n{diag}"
     )
@@ -201,9 +270,70 @@ def test_forced_failure_retains_failed_package_and_failed_record(forced_run: _Fo
     assert record["failure"].get("error_type"), (
         f"Expected non-empty failure.error_type in RunRecord: {record!r}"
     )
-    assert record["run_id"] == forced_run.run_id, (
-        f"RunRecord run_id {record['run_id']!r} != stdout {forced_run.run_id!r}"
+    assert record["run_id"] == run.run_id, (
+        f"RunRecord run_id {record['run_id']!r} != stdout {run.run_id!r}"
     )
+
+
+def test_clip10_forced_failure_retains_child_packages_and_failed_parent(
+    clip10_forced_run: _ForcedRun,
+) -> None:
+    """Clip 10 forced-failure retains both child packages and a failed synthetic parent RunRecord."""
+    # Arrange
+    run = clip10_forced_run
+    diag = (
+        f"module={run.module} rc={run.returncode} "
+        f"run_id={run.run_id!r} record_path={run.record_path!r}\n"
+        f"stderr:\n{run.stderr}"
+    )
+    record_path = run.record_path
+    assert record_path is not None and record_path.is_file(), (
+        f"Expected parent RunRecord JSON at {record_path!r}.\n{diag}"
+    )
+    parent = json.loads(record_path.read_text(encoding="utf-8"))
+    children = parent.get("children")
+    assert isinstance(children, list) and len(children) == 2, (
+        f"Expected 2 child run IDs in parent RunRecord, got {children!r}.\n{diag}"
+    )
+    child_a, child_b = children
+    root_a, root_b = _clip10_storage_roots()
+
+    # Act
+    child_a_path = _record_path_for(child_a, root_a)
+    child_b_path = _record_path_for(child_b, root_b)
+    assert child_a_path is not None and child_a_path.is_file(), (
+        f"Expected child-a RunRecord JSON at {child_a_path!r} (child_a={child_a!r}).\n{diag}"
+    )
+    assert child_b_path is not None and child_b_path.is_file(), (
+        f"Expected child-b RunRecord JSON at {child_b_path!r} (child_b={child_b!r}).\n{diag}"
+    )
+    child_a_record = json.loads(child_a_path.read_text(encoding="utf-8"))
+    child_b_record = json.loads(child_b_path.read_text(encoding="utf-8"))
+
+    # Assert
+    assert parent["status"] == "failed", f"Expected parent status=='failed', got {parent!r}"
+    assert parent["exit_code"] == 1, f"Expected parent exit_code==1, got {parent!r}"
+    assert parent["failure"] is not None and parent["failure"].get("error_type"), (
+        f"Expected non-empty parent failure.error_type: {parent!r}"
+    )
+    assert parent["run_id"] == run.run_id, (
+        f"Parent run_id {parent['run_id']!r} != stdout {run.run_id!r}"
+    )
+    assert parent["clip"] == "10", f"Expected parent clip=='10', got {parent.get('clip')!r}"
+    assert child_a_record["status"] == "passed", (
+        f"Expected child-a status=='passed', got {child_a_record!r}"
+    )
+    assert child_b_record["status"] == "failed", (
+        f"Expected child-b status=='failed', got {child_b_record!r}"
+    )
+    for label, child_rec in (("clip10-a", child_a_record), ("clip10-b", child_b_record)):
+        pkg_raw = child_rec.get("package_path")
+        assert pkg_raw and pkg_raw != "none", f"Missing package_path in {label}: {child_rec!r}"
+        pkg_dir = Path(pkg_raw)
+        assert pkg_dir.is_dir(), f"Expected retained {label} package dir at {pkg_dir}.\n{diag}"
+        assert _has_package_evidence(pkg_dir), (
+            f"Expected frames/ files or video file in {label} package {pkg_dir}.\n{diag}"
+        )
 
 
 def test_forced_failure_leaves_no_game_process(forced_run: _ForcedRun) -> None:
@@ -216,3 +346,47 @@ def test_forced_failure_leaves_no_game_process(forced_run: _ForcedRun) -> None:
     )
     for pid in forced_run.new_game_pids:
         assert not psutil.pid_exists(pid), f"Game PID {pid} is still alive"
+
+
+def test_clip10_normal_exit_leaves_no_game_process() -> None:
+    """Clip 10 normal exit (without --force-failure) leaves no game process or open session."""
+    # Arrange
+    require_interactive_desktop()
+
+    # Act
+    run = _run_script_subprocess(
+        "clip_10_concurrency",
+        DEMO_ROOT,
+        timeout_for("clip_10_concurrency"),
+        force_failure=False,
+    )
+    diag = (
+        f"module={run.module} rc={run.returncode} "
+        f"run_id={run.run_id!r} package={run.package_path!r}\n"
+        f"stdout:\n{run.stdout}\nstderr:\n{run.stderr}"
+    )
+
+    # Assert
+    assert run.returncode == 0, f"Expected exit code 0.\n{diag}"
+    assert run.run_status == "passed", f"Expected RUN_STATUS=passed, got {run.run_status!r}.\n{diag}"
+    assert run.run_id is not None and RUN_ID_PATTERN.match(run.run_id), (
+        f"Expected valid RUN_ID matching {RUN_ID_PATTERN.pattern}, got {run.run_id!r}.\n{diag}"
+    )
+    assert run.package_path is not None and run.package_path != "none", (
+        f"Expected non-none RUN_PACKAGE, got {run.package_path!r}.\n{diag}"
+    )
+    assert run.new_game_pids == [], (
+        f"Leftover game PIDs after {run.module} normal exit: {run.new_game_pids}.\n{diag}"
+    )
+    for pid in run.new_game_pids:
+        assert not psutil.pid_exists(pid), f"Game PID {pid} is still alive"
+    assert "sessions.list() not empty" not in run.stdout, (
+        f"Clip 10 reported leftover sessions in stdout.\n{diag}"
+    )
+    assert run.record_path is not None and run.record_path.is_file(), (
+        f"Expected parent RunRecord JSON at {run.record_path!r}.\n{diag}"
+    )
+    parent = json.loads(run.record_path.read_text(encoding="utf-8"))
+    assert parent["status"] == "passed", f"Expected parent status=='passed', got {parent!r}"
+    assert parent["exit_code"] == 0, f"Expected parent exit_code==0, got {parent!r}"
+    assert parent["failure"] is None, f"Expected parent failure is None, got {parent!r}"

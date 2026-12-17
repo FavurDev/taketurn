@@ -470,8 +470,9 @@ id, printing `RUN_ID=none`).
 
 ### Clip scripts
 
-Clip commands run from `demos/2048game/taketurn-demo/` in the harness
-environment. Each is shown in POSIX and PowerShell form.
+Each command is run from the repository root and begins with
+`cd demos/2048game/taketurn-demo`, so the `poetry run` invocation resolves
+the demo project. Each clip is shown in POSIX and PowerShell form.
 
 Clip 01 — black-box play (`clip_01_blackbox`):
 
@@ -537,8 +538,69 @@ cd demos/2048game/taketurn-demo
 poetry run python -m scripts.clip_07_package_tour --platform windows
 ```
 
-Clips 04, 05, 06 and 10 are planned for Sprint 3 (Milestone 5) and are not
-documented here yet.
+Clip 04 — achievement unlock (`clip_04_achievement`):
+
+POSIX:
+
+```bash
+cd demos/2048game/taketurn-demo
+poetry run python -m scripts.clip_04_achievement --platform windows
+```
+
+PowerShell:
+
+```powershell
+cd demos/2048game/taketurn-demo
+poetry run python -m scripts.clip_04_achievement --platform windows
+```
+
+Clip 05 — twist in action (`clip_05_twist`):
+
+POSIX:
+
+```bash
+cd demos/2048game/taketurn-demo
+poetry run python -m scripts.clip_05_twist --platform windows
+```
+
+PowerShell:
+
+```powershell
+cd demos/2048game/taketurn-demo
+poetry run python -m scripts.clip_05_twist --platform windows
+```
+
+Clip 06 — undo and game-over (`clip_06_undo_gameover`):
+
+POSIX:
+
+```bash
+cd demos/2048game/taketurn-demo
+poetry run python -m scripts.clip_06_undo_gameover --platform windows
+```
+
+PowerShell:
+
+```powershell
+cd demos/2048game/taketurn-demo
+poetry run python -m scripts.clip_06_undo_gameover --platform windows
+```
+
+Clip 10 — concurrency and safe cleanup (`clip_10_concurrency`):
+
+POSIX:
+
+```bash
+cd demos/2048game/taketurn-demo
+poetry run python -m scripts.clip_10_concurrency --platform windows
+```
+
+PowerShell:
+
+```powershell
+cd demos/2048game/taketurn-demo
+poetry run python -m scripts.clip_10_concurrency --platform windows
+```
 
 ## Completion Judgment
 

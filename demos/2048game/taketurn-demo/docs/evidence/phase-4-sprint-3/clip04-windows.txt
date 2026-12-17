@@ -1,0 +1,39 @@
+# Clip 04 Windows Live Run Evidence (Phase 4 Sprint 3 Task 5)
+
+Command (from demos/2048game/taketurn-demo):
+  python -m scripts.clip_04_achievement
+  (documented equivalent: poetry run python -m scripts.clip_04_achievement --platform windows; host platform defaults to windows)
+
+Process Results ID: python-f5b497
+Exit Code: 0
+
+## Console Transcript (stdout)
+CLIP04_ACHIEVEMENT=Tile 128 locked_before=true unlocked_after=true
+RUN_ID=run_8d5c25c3729c7168
+RUN_PACKAGE=C:\Projects\taketurn\demos\2048game\taketurn-demo\.taketurn\runs\run_8d5c25c3729c7168
+RUN_STATUS=passed
+
+## Console Transcript (stderr)
+(empty)
+
+## Run Package Listing (demos/2048game/taketurn-demo/.taketurn/runs/run_8d5c25c3729c7168)
+- diagnostics.json (107 bytes)
+- frames/
+  - frame_000001_130.png (23761 bytes)
+  - frame_000002_370.png (23368 bytes)
+  - frame_000003_694.png (24575 bytes)
+  - frame_000004_919.png (24575 bytes)
+  - frame_000005_1150.png (24575 bytes)
+  - frame_000006_1269.png (24575 bytes)
+  - frame_000007_2891.png (24575 bytes)
+  - index.json (1211 bytes)
+- instrumentation.json (19 bytes)
+- manifest.json (1338 bytes)
+- observations/
+  - op_0001.png (22877 bytes)
+  - op_0002.png (23368 bytes)
+  - op_0004.png (24575 bytes)
+  - op_0005.png (24575 bytes)
+- operations.json (1847 bytes)
+- steps.json (9444 bytes)
+- timeline.json (19 bytes)

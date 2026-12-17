@@ -1,0 +1,73 @@
+# Phase 4 Sprint 3 Task 7 — Doc-Command Verification Suite Transcript (Windows)
+# Test file: demos/2048game/taketurn-demo/tests/docs/test_integration_guide_commands.py
+# Guide: demos/2048game/taketurn-demo/docs/integration-guide.md
+# Sibling clip scripts on disk at execution time:
+#   - scripts/clip_04_achievement.py : PRESENT (sibling Task 5)
+#   - scripts/clip_05_twist.py       : PRESENT (sibling Task 5; failed internal spawn-preview assertion)
+#   - scripts/clip_06_undo_gameover.py : ABSENT (sibling Task 6 not yet landed)
+#   - scripts/clip_10_concurrency.py : PRESENT (Task 2)
+
+================================================================================
+RUN 1: Headless doc-command, pairing, and seeded-negative tests (process_results_id: pytest-94368e)
+Command: pytest tests/docs/test_integration_guide_commands.py -m "not gui" -v
+Working directory: demos/2048game/taketurn-demo
+Exit code: 0
+================================================================================
+============================= test session starts =============================
+platform win32 -- Python 3.13.17, pytest-8.4.2, pluggy-1.6.0 -- C:\Projects\taketurn\.venv\Scripts\python.exe
+cachedir: .pytest_cache
+rootdir: C:\Projects\taketurn\demos\2048game\taketurn-demo
+configfile: pyproject.toml
+plugins: anyio-4.15.1, asyncio-0.24.0, cov-5.0.0
+asyncio: mode=Mode.STRICT, default_loop_scope=None
+collecting ... collected 25 items / 13 deselected / 12 selected
+
+tests/docs/test_integration_guide_commands.py::test_guide_exists_and_has_fenced_blocks PASSED [  8%]
+tests/docs/test_integration_guide_commands.py::test_every_powershell_block_has_a_posix_counterpart PASSED [ 16%]
+tests/docs/test_integration_guide_commands.py::test_pairing_fails_on_seeded_fragment PASSED [ 25%]
+tests/docs/test_integration_guide_commands.py::test_pairing_fails_on_seeded_new_clip_fragment PASSED [ 33%]
+tests/docs/test_integration_guide_commands.py::test_required_command_tokens_present_in_guide PASSED [ 41%]
+tests/docs/test_integration_guide_commands.py::test_every_powershell_block_classifies_explicitly PASSED [ 50%]
+tests/docs/test_integration_guide_commands.py::test_no_executed_block_targets_the_doc_command_suite PASSED [ 58%]
+tests/docs/test_integration_guide_commands.py::test_headless_powershell_blocks_execute_verbatim[setup-and-environment-L42] PASSED [ 66%]
+tests/docs/test_integration_guide_commands.py::test_headless_powershell_blocks_execute_verbatim[setup-and-environment-L61] PASSED [ 75%]
+tests/docs/test_integration_guide_commands.py::test_headless_powershell_blocks_execute_verbatim[running-the-test-suites-L108] PASSED [ 83%]
+tests/docs/test_integration_guide_commands.py::test_headless_powershell_blocks_execute_verbatim[running-the-test-suites-L130] PASSED [ 91%]
+tests/docs/test_integration_guide_commands.py::test_headless_powershell_blocks_execute_verbatim[running-the-test-suites-L148] PASSED [100%]
+
+====================== 12 passed, 13 deselected in 59.89s =====================
+
+================================================================================
+RUN 2: Clip 10 verbatim PowerShell execution (process_results_id: pytest-bc8dea)
+Command: pytest tests/docs/test_integration_guide_commands.py -m gui -k "clip-scripts-L600" -v
+Working directory: demos/2048game/taketurn-demo
+Exit code: 0
+================================================================================
+collecting ... collected 25 items / 24 deselected / 1 selected
+
+tests/docs/test_integration_guide_commands.py::test_gui_powershell_blocks_execute_verbatim[clip-scripts-L600] PASSED [100%]
+
+====================== 1 passed, 24 deselected in 51.83s ======================
+
+================================================================================
+RUN 3: Clips 04 and 05 verbatim PowerShell execution (process_results_id: pytest-6df296)
+Command: pytest tests/docs/test_integration_guide_commands.py -m gui -k "clip-scripts-L552 or clip-scripts-L568" -v
+Working directory: demos/2048game/taketurn-demo
+Exit code: 1
+================================================================================
+collecting ... collected 25 items / 23 deselected / 2 selected
+
+tests/docs/test_integration_guide_commands.py::test_gui_powershell_blocks_execute_verbatim[clip-scripts-L552] PASSED
+tests/docs/test_integration_guide_commands.py::test_gui_powershell_blocks_execute_verbatim[clip-scripts-L568] FAILED
+  AssertionError: missing RUN_STATUS=passed
+  block=clip-scripts-L568 heading='Clip scripts'
+  stderr: harness: AssertionFailure: spawned tile {'value': 2, 'row': 2, 'col': 0} does not match expected preview {'value': 2, 'row': 3, 'col': 1}
+  (Sibling Task 5's scripts/clip_05_twist.py failed its internal spawn-preview assertion.)
+
+================= 1 failed, 1 passed, 23 deselected in 15.80s =================
+
+================================================================================
+NOT EXECUTED (missing sibling script):
+- test_gui_powershell_blocks_execute_verbatim[clip-scripts-L584] (Clip 06)
+Reason: demos/2048game/taketurn-demo/scripts/clip_06_undo_gameover.py (sibling Task 6) was not yet on disk.
+================================================================================
