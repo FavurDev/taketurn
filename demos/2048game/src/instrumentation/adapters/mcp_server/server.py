@@ -13,6 +13,7 @@ registry enumerates and never patches the core.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import inspect
 import socket
 import threading
@@ -33,6 +34,61 @@ from src.instrumentation.protocol import (
 
 ADAPTER_JOIN_TIMEOUT_S = 3.0
 PORT_LINE_TEMPLATE = "MCP_PORT={port}\n"
+GRACEFUL_SHUTDOWN_TIMEOUT_S = 1
+LIMIT_CONCURRENCY = 8
+
+STATE_NEW = "NEW"
+STATE_STARTING = "STARTING"
+STATE_READY = "READY"
+STATE_STOPPING = "STOPPING"
+STATE_STOPPED = "STOPPED"
+STATE_FAILED = "FAILED"
+
+
+def _close_quietly(sock: Any) -> None:
+    """Close a socket idempotently, ignoring OSError."""
+    if sock is None:
+        return
+    with contextlib.suppress(OSError):
+        sock.close()
+
+
+class _ReadinessGate:
+    """ASGI wrapper signaling adapter readiness on lifespan startup complete."""
+
+    def __init__(self, app: Any, on_ready: Any) -> None:
+        """Store the wrapped ASGI app and readiness callback."""
+        self._app = app
+        self._on_ready = on_ready
+
+    async def __call__(self, scope: dict, receive: Any, send: Any) -> None:
+        """Forward ASGI messages and invoke on_ready on lifespan.startup.complete."""
+        if scope.get("type") != "lifespan":
+            await self._app(scope, receive, send)
+            return
+
+        async def _send_wrapper(message: dict) -> None:
+            if message.get("type") == "lifespan.startup.complete":
+                self._on_ready()
+            await send(message)
+
+        await self._app(scope, receive, _send_wrapper)
+
+
+def _default_config_factory(_adapter: Any, app: Any, host: str, port: int) -> Any:
+    """Build the production uvicorn.Config with bounded graceful shutdown and concurrency cap."""
+    import uvicorn
+
+    return uvicorn.Config(
+        app=app,
+        host=host,
+        port=port,
+        log_config=None,
+        access_log=False,
+        lifespan="on",
+        timeout_graceful_shutdown=GRACEFUL_SHUTDOWN_TIMEOUT_S,
+        limit_concurrency=LIMIT_CONCURRENCY,
+    )
 
 
 try:
@@ -72,10 +128,21 @@ class SdkError(_MCPErrorBase):  # type: ignore[misc]
 class McpServerAdapter:
     """Loopback-only MCP server adapter over the frozen dispatcher."""
 
-    def __init__(self, dispatcher: Any, *, host: str, port: int, stdout: Any, stderr: Any,
-                 socket_factory: Any = socket.socket,
-                 thread_factory: Any = threading.Thread,
-                 app_factory: Any = None, submit_timeout_s: Any = None) -> None:
+    def __init__(
+        self,
+        dispatcher: Any,
+        *,
+        host: str,
+        port: int,
+        stdout: Any,
+        stderr: Any,
+        socket_factory: Any = socket.socket,
+        thread_factory: Any = threading.Thread,
+        app_factory: Any = None,
+        submit_timeout_s: Any = None,
+        config_factory: Any = None,
+        ready_event: threading.Event | None = None,
+    ) -> None:
         """Store injected collaborators; open no socket and load no SDK here."""
         self.dispatcher = dispatcher
         self.host = host
@@ -86,11 +153,18 @@ class McpServerAdapter:
         self.thread_factory = thread_factory
         self.app_factory = app_factory
         self.submit_timeout_s = submit_timeout_s
+        self._config_factory = config_factory
+        self._lock = threading.Lock()
+        self._state = STATE_NEW
+        self._stop_transitions = 0
+        self._ready_event = ready_event if ready_event is not None else threading.Event()
+        self._teardown_done = threading.Event()
+        self._start_done = threading.Event()
+        self._failure_reason: str | None = None
         self._socket: Any = None
         self._thread: Any = None
         self._server: Any = None
         self._guarded: Any = None
-        self._started = False
         self._bound_port: int | None = None
 
     @property
@@ -98,74 +172,143 @@ class McpServerAdapter:
         """Return the bound port, or None when not started."""
         return self._bound_port
 
+    @property
+    def state(self) -> str:
+        """Return the current lifecycle state."""
+        with self._lock:
+            return self._state
+
+    @property
+    def stop_transitions(self) -> int:
+        """Return the number of STOPPING->STOPPED transitions completed."""
+        with self._lock:
+            return self._stop_transitions
+
+    @property
+    def max_buffered_bytes(self) -> int:
+        """Return the high-water mark of buffered inbound bytes."""
+        guarded = self._guarded
+        if guarded is None:
+            return 0
+        return guarded.max_buffered_bytes
+
+    def _on_lifespan_ready(self) -> None:
+        """Signal that ASGI lifespan startup has completed."""
+        self._ready_event.set()
+
     def start(self) -> int:
-        """Validate, pre-bind, build the app, start the thread, print the port line."""
-        if self._started:
-            raise AdapterStartError("already started")
-        if not is_loopback_host(self.host):
-            raise AdapterStartError("host must be loopback")
-        if (not isinstance(self.port_arg, int) or isinstance(self.port_arg, bool)
-                or self.port_arg < 0 or self.port_arg > 65535):
-            raise AdapterStartError("port out of range")
-        factory = self.app_factory
-        if factory is None:
-            try:
-                import mcp  # noqa: F401
-                import uvicorn  # noqa: F401
-            except ImportError:
-                raise AdapterStartError("mcp SDK not installed") from None
-            factory = _build_sdk_app
-        sock = None
+        """Validate, pre-bind, build server, start daemon worker, wait for readiness, print port line."""
+        with self._lock:
+            if self._state != STATE_NEW:
+                raise AdapterStartError("already started")
+            self._state = STATE_STARTING
         try:
-            sock = self.socket_factory(socket.AF_INET, socket.SOCK_STREAM)
-            sock.bind((self.host, self.port_arg))
-            sock.listen(128)
-            bound_port = sock.getsockname()[1]
-        except OSError:
-            if sock is not None:
+            if not is_loopback_host(self.host):
+                raise AdapterStartError("host must be loopback")
+            if (
+                not isinstance(self.port_arg, int)
+                or isinstance(self.port_arg, bool)
+                or self.port_arg < 0
+                or self.port_arg > 65535
+            ):
+                raise AdapterStartError("port out of range")
+            factory = self.app_factory
+            if factory is None:
                 try:
-                    sock.close()
-                except OSError:
-                    pass
-            raise AdapterStartError("port " + str(self.port_arg) + " unavailable") from None
-        try:
-            app = factory(self)
-            guarded = InboundGuard(app)
-        except Exception as exc:
+                    import mcp  # noqa: F401
+                    import uvicorn  # noqa: F401
+                except ImportError:
+                    raise AdapterStartError("mcp SDK not installed") from None
+                factory = _build_sdk_app
+            sock = None
             try:
-                sock.close()
+                sock = self.socket_factory(socket.AF_INET, socket.SOCK_STREAM)
+                sock.bind((self.host, self.port_arg))
+                sock.listen(128)
+                bound_port = sock.getsockname()[1]
             except OSError:
-                pass
-            raise AdapterStartError("mcp app build failed: " + type(exc).__name__) from None
-        # Publish every field _serve reads before starting the thread: the
-        # worker dereferences self._socket/self._guarded immediately, and a
-        # start-then-assign order lets it observe None (uvicorn then fails
-        # with "Neither host/port nor sock were specified").
-        self._socket = sock
-        self._server = app
-        self._guarded = guarded
-        self._bound_port = bound_port
-        try:
-            thread = self.thread_factory(target=self._serve, name="favur2048-mcp", daemon=False)
-            thread.start()
-        except Exception as exc:
-            self._socket = None
-            self._server = None
-            self._guarded = None
-            self._bound_port = None
+                _close_quietly(sock)
+                raise AdapterStartError("port " + str(self.port_arg) + " unavailable") from None
             try:
-                sock.close()
-            except OSError:
-                pass
-            raise AdapterStartError("mcp thread start failed: " + type(exc).__name__) from None
-        self._thread = thread
-        self._started = True
-        self.stdout.write(PORT_LINE_TEMPLATE.format(port=bound_port))
-        self.stdout.flush()
-        return bound_port
+                app = factory(self)
+                guarded = InboundGuard(app)
+            except Exception as exc:  # noqa: BLE001 -- app_factory isolation boundary
+                _close_quietly(sock)
+                raise AdapterStartError("mcp app build failed: " + type(exc).__name__) from None
+            try:
+                wrapped = _ReadinessGate(guarded, self._on_lifespan_ready)
+                config_builder = (
+                    self._config_factory if self._config_factory is not None else _default_config_factory
+                )
+                config = config_builder(self, wrapped, self.host, bound_port)
+                import uvicorn
+
+                server = uvicorn.Server(config)
+            except Exception as exc:  # noqa: BLE001 -- server/config build isolation boundary
+                _close_quietly(sock)
+                raise AdapterStartError("mcp server build failed: " + type(exc).__name__) from None
+
+            with self._lock:
+                if self._state != STATE_STARTING:
+                    _close_quietly(sock)
+                    raise AdapterStartError("stopped before ready")
+                self._socket = sock
+                self._guarded = guarded
+                self._server = server
+                self._bound_port = bound_port
+                thread = self.thread_factory(target=self._serve, name="favur2048-mcp", daemon=True)
+                self._thread = thread
+                try:
+                    thread.start()
+                except Exception as exc:  # noqa: BLE001 -- thread_factory isolation boundary
+                    self._socket = None
+                    self._thread = None
+                    self._server = None
+                    self._guarded = None
+                    self._bound_port = None
+                    _close_quietly(sock)
+                    raise AdapterStartError("mcp thread start failed: " + type(exc).__name__) from None
+
+            self._ready_event.wait()
+
+            with self._lock:
+                if self._state == STATE_STARTING:
+                    if self._failure_reason is None and self._ready_event.is_set():
+                        self._state = STATE_READY
+                    else:
+                        self._state = STATE_FAILED
+                        if self._failure_reason is None:
+                            self._failure_reason = "serve failed before ready"
+                state = self._state
+                reason = self._failure_reason
+                port = self._bound_port
+
+            if state == STATE_READY and port is not None:
+                self.stdout.write(PORT_LINE_TEMPLATE.format(port=port))
+                self.stdout.flush()
+                return port
+
+            if state == STATE_FAILED:
+                with self._lock:
+                    _close_quietly(self._socket)
+                    self._socket = None
+                    self._thread = None
+                    self._server = None
+                    self._guarded = None
+                    self._bound_port = None
+                raise AdapterStartError(reason or "serve failed before ready")
+
+            raise AdapterStartError("stopped before ready")
+        except AdapterStartError:
+            with self._lock:
+                if self._state == STATE_STARTING:
+                    self._state = STATE_FAILED
+            raise
+        finally:
+            self._start_done.set()
 
     def _serve(self) -> None:
-        """Run uvicorn over the pre-bound socket; log internal errors once.
+        """Run pre-built uvicorn.Server over the pre-bound socket; roll back on failure.
 
         The worker thread drives ``Server._serve`` (exactly what ``serve``
         awaits after installing process signal handlers) on a fresh event
@@ -176,59 +319,84 @@ class McpServerAdapter:
         set by :meth:`stop`. Verified against installed uvicorn 0.53.0, whose
         ``_serve`` performs lifespan setup, startup, main loop and shutdown.
         """
+        server = self._server
+        sock = self._socket
+        failure: str | None = None
         try:
-            import uvicorn
-
-            # lifespan="on": the SDK's Starlette app carries
-            # lifespan=lambda app: session_manager.run(), which initialises the
-            # task group that serves every request; "off" leaves it unset and
-            # every request fails with "Task group is not initialized".
-            config = uvicorn.Config(
-                app=self._guarded if self._guarded is not None else self._server,
-                host=self.host, port=self._bound_port,
-                log_config=None, access_log=False, lifespan="on")
-            server = uvicorn.Server(config)
-            self._server = server
-            asyncio.run(server._serve(sockets=[self._socket]))
-        except Exception as exc:
-            _log.emit_line(self.stderr, "mcp internal error: " + type(exc).__name__)
+            asyncio.run(server._serve(sockets=[sock]))
+        except BaseException as exc:  # noqa: BLE001 -- includes SystemExit from uvicorn startup failure
+            failure = type(exc).__name__
+        with self._lock:
+            if failure is not None or self._state == STATE_STARTING:
+                if self._state in (STATE_STARTING, STATE_READY):
+                    self._state = STATE_FAILED
+                    self._failure_reason = failure or "serve ended before ready"
+            if self._state == STATE_FAILED:
+                _close_quietly(sock)
+            self._ready_event.set()
 
     def stop(self) -> None:
-        """Shut down idempotently within a bounded join; never raise."""
-        if not self._started:
+        """Shut down idempotently and thread-safely within a bounded join; never raise."""
+        owner = False
+        wait_event: threading.Event | None = None
+        with self._lock:
+            state = self._state
+            if state == STATE_NEW:
+                return
+            if state in (STATE_STOPPED, STATE_FAILED):
+                return
+            if state == STATE_STOPPING:
+                wait_event = self._teardown_done
+            else:
+                self._state = STATE_STOPPING
+                owner = True
+                server = self._server
+                if server is not None:
+                    with contextlib.suppress(Exception):
+                        server.should_exit = True
+                self._ready_event.set()
+                wait_event = self._teardown_done
+
+        if not owner:
+            if wait_event is not None:
+                wait_event.wait(ADAPTER_JOIN_TIMEOUT_S)
             return
-        self._started = False
-        server = self._server
-        if server is not None and hasattr(server, "should_exit"):
-            try:
-                server.should_exit = True
-            except Exception:
-                pass
-        thread = self._thread
-        if thread is not None:
-            try:
-                alive = thread.is_alive()
-            except Exception:
+
+        try:
+            with self._lock:
+                thread = self._thread
+            if thread is None:
+                self._start_done.wait(ADAPTER_JOIN_TIMEOUT_S)
+            else:
                 alive = False
-            if alive:
-                thread.join(ADAPTER_JOIN_TIMEOUT_S)
-                try:
-                    still = thread.is_alive()
-                except Exception:
+                with contextlib.suppress(Exception):
+                    alive = thread.is_alive()
+                if alive:
+                    thread.join(ADAPTER_JOIN_TIMEOUT_S)
                     still = False
-                if still:
-                    _log.emit_line(self.stderr, "mcp stop timed out")
-        sock = self._socket
-        if sock is not None:
-            try:
-                sock.close()
-            except OSError:
-                pass
-        self._socket = None
-        self._thread = None
-        self._server = None
-        self._guarded = None
-        self._bound_port = None
+                    with contextlib.suppress(Exception):
+                        still = thread.is_alive()
+                    if still:
+                        with self._lock:
+                            server = self._server
+                        if server is not None:
+                            with contextlib.suppress(Exception):
+                                server.force_exit = True
+                        _log.emit_line(self.stderr, "mcp stop timed out")
+            with self._lock:
+                sock = self._socket
+            _close_quietly(sock)
+        finally:
+            with self._lock:
+                self._socket = None
+                self._thread = None
+                self._server = None
+                self._guarded = None
+                self._bound_port = None
+                if self._state == STATE_STOPPING:
+                    self._state = STATE_STOPPED
+                    self._stop_transitions += 1
+                self._teardown_done.set()
 
 
 def _build_handlers(adapter: McpServerAdapter) -> dict:
@@ -291,7 +459,7 @@ async def _submit_tool(adapter: McpServerAdapter, name: Any, arguments: Any = No
         outcome = await asyncio.to_thread(
             adapter.dispatcher.submit, name, arguments,
             timeout_s=adapter.submit_timeout_s, kind="tool")
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001 -- dispatcher isolation boundary
         _log.emit_line(adapter.stderr, "mcp internal error: " + type(exc).__name__)
         raise SdkError(error_object(_internal_envelope())) from None
     if isinstance(outcome, dict) and outcome.get("ok"):
@@ -312,7 +480,7 @@ async def _submit_resource(adapter: McpServerAdapter, uri: Any) -> dict:
         outcome = await asyncio.to_thread(
             adapter.dispatcher.submit, uri, None,
             timeout_s=adapter.submit_timeout_s, kind="resource")
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001 -- dispatcher isolation boundary
         _log.emit_line(adapter.stderr, "mcp internal error: " + type(exc).__name__)
         raise SdkError(error_object(_internal_envelope())) from None
     if isinstance(outcome, dict) and outcome.get("ok"):
@@ -334,7 +502,7 @@ def _build_sdk_app(adapter: McpServerAdapter) -> Any:
     import mcp.server as _mcp_server
     from mcp.server.mcpserver.resources.types import FunctionResource
 
-    server_cls = getattr(_mcp_server, "MCPServer", None) or getattr(_mcp_server, "Server")
+    server_cls = getattr(_mcp_server, "MCPServer", None) or _mcp_server.Server
 
     class _AdapterServer(server_cls):  # type: ignore[valid-type,misc]
         """SDK server routing every call through the adapter submit path."""

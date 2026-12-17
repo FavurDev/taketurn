@@ -10,6 +10,7 @@ import errno
 import io
 import pathlib
 import re
+import threading
 
 import pytest
 
@@ -127,9 +128,12 @@ def _make_adapter(host="127.0.0.1", port=0, sock_factory=None, thread_factory=No
     dispatcher = dispatcher if dispatcher is not None else FakeDispatcher()
     stdout = stdout if stdout is not None else io.StringIO()
     stderr = stderr if stderr is not None else io.StringIO()
+    ready_event = threading.Event()
+    ready_event.set()
     adapter = server_mod.McpServerAdapter(
         dispatcher, host=host, port=port, stdout=stdout, stderr=stderr,
         socket_factory=sock_factory, thread_factory=tfactory, app_factory=app_factory,
+        ready_event=ready_event,
     )
     return adapter, server_mod, sock_factory, threads, app_factory, stdout, stderr
 
@@ -148,7 +152,7 @@ def test_start_free_port_prints_one_port_line_and_binds_loopback():
     assert sock.bind_calls == [("127.0.0.1", 0)]
     assert sock.listen_calls == [128]
     assert threads[0].name == "favur2048-mcp"
-    assert threads[0].daemon is False
+    assert threads[0].daemon is True
 
 
 def test_start_bind_host_is_loopback_only():
