@@ -44,9 +44,25 @@ from harness.script import (
     parse_args,
     run_script,
 )
+from harness.secret_scan import (
+    DEFAULT_KNOWN_SECRET_ENV,
+    DEFAULT_ROOTS,
+    EXIT_CLEAN,
+    EXIT_CONTROL_MISSED,
+    EXIT_HIT,
+    ScanHit,
+    ScanReport,
+    mask_value,
+    scan_outputs,
+)
 from harness.teardown import TeardownReport, bounded_teardown
 
 __all__ = [
+    "DEFAULT_KNOWN_SECRET_ENV",
+    "DEFAULT_ROOTS",
+    "EXIT_CLEAN",
+    "EXIT_CONTROL_MISSED",
+    "EXIT_HIT",
     "LABEL_ACHIEVEMENT",
     "LABEL_FINAL",
     "LABEL_GAME_OVER",
@@ -67,6 +83,8 @@ __all__ = [
     "LaunchMode",
     "PortLineError",
     "RunRecord",
+    "ScanHit",
+    "ScanReport",
     "ScriptContext",
     "TeardownReport",
     "TticPrep",
@@ -79,12 +97,14 @@ __all__ = [
     "label_undo",
     "launch_game",
     "load_config",
+    "mask_value",
     "mcp_connect",
     "parse_args",
     "parse_port_line",
     "print_run_lines",
     "require_interactive_desktop",
     "run_script",
+    "scan_outputs",
     "ttic_prepare",
     "write_run_record",
 ]
