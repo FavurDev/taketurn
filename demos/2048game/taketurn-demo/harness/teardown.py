@@ -1,7 +1,7 @@
 """Bounded, never-raising teardown for TakeTurn sessions and game processes.
 
-Executes ``sessions.list`` (pre-shutdown snapshot) -> per-session ``detach``
-and ``close`` -> ``shutdown(timeout_s=5.0)`` -> per-game ``reap`` and
+Executes per-session ``detach`` and ``close`` -> ``sessions.list`` (pre-shutdown
+leftover snapshot) -> ``shutdown(timeout_s=5.0)`` -> per-game ``reap`` and
 ``alive`` check, recording any swallowed errors in :class:`TeardownReport`.
 """
 
@@ -52,12 +52,6 @@ def bounded_teardown(
     errors: list[str] = []
 
     try:
-        try:
-            summaries = turn.sessions.list()
-            leftover_sessions = [str(getattr(s, "session_id", s)) for s in summaries]
-        except Exception as exc:
-            errors.append(f"sessions.list: {exc}")
-
         for sid in session_list:
             try:
                 turn.instrument.detach(sid)
@@ -68,6 +62,12 @@ def bounded_teardown(
                 closed.append(str(sid))
             except Exception as exc:
                 errors.append(f"sessions.close({sid}): {exc}")
+
+        try:
+            summaries = turn.sessions.list()
+            leftover_sessions = [str(getattr(s, "session_id", s)) for s in summaries]
+        except Exception as exc:
+            errors.append(f"sessions.list: {exc}")
 
         try:
             turn.shutdown(timeout_s=5.0)

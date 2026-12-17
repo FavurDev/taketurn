@@ -24,6 +24,7 @@ markers = [
   "linux: Linux/X11 spike runs (tt-x11 container)",
   "contract_live: live provider contract runs requiring external toolchains",
   "provenance: hermetic evidence-provenance logic pins (no live workspace reads)",
+  "game_seed: optional deterministic seed integer for the harness game fixture",
 ]
 # R8/AC-22 rationale: contract_live stays deselected from the default run because
 # contract_live tests require live external toolchains/TTIC fixtures; the default

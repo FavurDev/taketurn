@@ -12,6 +12,7 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
+from taketurn.instrument.models import HttpEndpoint
 
 import harness
 from harness.attach import attach_game
@@ -76,6 +77,7 @@ class StubWindow:
         *,
         title_contains: str | None = None,
         process_id: int | None = None,
+        assume_ownership: bool | None = None,
     ) -> str:
         self._calls.append("window.attach_window")
         self.attach_calls.append((title_contains, process_id))
@@ -111,7 +113,7 @@ class StubInstrument:
         self._await_ttic_raises = await_ttic_raises
         self._detach_raises = detach_raises
         self._raise_all = raise_all
-        self.attach_mcp_calls: list[tuple[str, str | None, int]] = []
+        self.attach_mcp_calls: list[tuple[str, Any, int]] = []
         self.await_ttic_calls: list[tuple[str, int]] = []
 
     def start_ttic_listener(self, *, host: str = "127.0.0.1", port: int = 0) -> Any:
@@ -492,7 +494,9 @@ def test_mcp_connect_builds_endpoint_and_returns_binding() -> None:
     assert binding.endpoint_url == "http://127.0.0.1:54321/mcp"
     assert binding.instrument_id == "mcp"
     assert binding.handshake is handshake
-    assert turn.instrument.attach_mcp_calls == [("s1", "http://127.0.0.1:54321/mcp", 1234)]
+    assert turn.instrument.attach_mcp_calls == [
+        ("s1", HttpEndpoint(url="http://127.0.0.1:54321/mcp"), 1234),
+    ]
 
 
 def test_mcp_connect_requires_port() -> None:
@@ -561,11 +565,11 @@ def test_bounded_teardown_calls_detach_close_shutdown_in_order() -> None:
 
     # Assert
     assert turn.calls == [
-        "sessions.list",
         "instrument.detach:s1",
         "sessions.close:s1",
         "instrument.detach:s2",
         "sessions.close:s2",
+        "sessions.list",
         "shutdown:5.0",
     ]
     assert game.calls == ["reap", "alive"]

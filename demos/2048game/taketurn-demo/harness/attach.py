@@ -10,7 +10,27 @@ import time
 from collections.abc import Callable
 from typing import Any
 
+import psutil
+
 from harness.errors import AttachError
+
+
+def _candidate_pids(root_pid: int) -> list[int]:
+    """Return ``root_pid`` followed by any live descendant PIDs.
+
+    On Windows a venv ``python.exe`` launcher stub spawns the real interpreter
+    as a child process, so the game window may be owned by a descendant PID
+    rather than ``Popen.pid``.
+    """
+    pids: list[int] = [root_pid]
+    try:
+        proc = psutil.Process(root_pid)
+        for child in proc.children(recursive=True):
+            if child.pid not in pids:
+                pids.append(child.pid)
+    except psutil.Error:
+        pass
+    return pids
 
 
 def attach_game(
@@ -43,25 +63,36 @@ def attach_game(
     """
     deadline = clock() + timeout_s
     while True:
-        try:
-            matches = turn.window.find_windows(title_contains=title, process_id=game.pid)
-        except Exception as exc:
-            raise AttachError(
-                f"window discovery failed: {exc}",
-                reason="window_not_found",
-            ) from exc
+        matched_pairs: list[tuple[int, Any]] = []
+        for candidate_pid in _candidate_pids(game.pid):
+            try:
+                found = turn.window.find_windows(
+                    title_contains=title,
+                    process_id=candidate_pid,
+                )
+            except Exception as exc:
+                raise AttachError(
+                    f"window discovery failed: {exc}",
+                    reason="window_not_found",
+                ) from exc
+            for window in found:
+                matched_pairs.append((candidate_pid, window))
+            if matched_pairs:
+                break
 
-        count = len(matches)
+        count = len(matched_pairs)
         if count > 1:
             raise AttachError(
                 f"ambiguous window: {count} windows match title={title!r} pid={game.pid}",
                 reason="ambiguous_window",
             )
         if count == 1:
+            owner_pid = matched_pairs[0][0]
             try:
                 session_id: str = turn.window.attach_window(
                     title_contains=title,
-                    process_id=game.pid,
+                    process_id=owner_pid,
+                    assume_ownership=True,
                 )
             except Exception as exc:
                 raise AttachError(
