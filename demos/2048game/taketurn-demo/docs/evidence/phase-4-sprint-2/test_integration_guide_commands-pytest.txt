@@ -1,0 +1,191 @@
+# Phase 4 Sprint 2 Task 8 — Windows Doc-Command Verification Transcript
+# Mirror of test_scripts_forced_failure-pytest.txt header format.
+# All 20 collected items in tests/docs/test_integration_guide_commands.py executed
+# verbatim on Windows 11 (AMD64, Python 3.13.17, Favur managed environment).
+# Note: -m gui was split across three -k selections to stay within the 120s per-command runtime budget.
+
+========================================================================
+SECTION 1: Default Headless Selection (10 passed, 10 deselected)
+========================================================================
+Command: pytest tests/docs/test_integration_guide_commands.py -v
+Working Directory: demos/2048game/taketurn-demo
+Platform: Windows 11 (AMD64, Python 3.13.17, Favur managed environment)
+Process Results ID: pytest-2f6d62
+Exit Code: 0
+
+--- stdout ---
+============================= test session starts =============================
+platform win32 -- Python 3.13.17, pytest-8.4.2, pluggy-1.6.0 -- C:\Projects\taketurn\.venv\Scripts\python.exe
+cachedir: .pytest_cache
+rootdir: C:\Projects\taketurn\demos\2048game\taketurn-demo
+configfile: pyproject.toml
+plugins: anyio-4.15.1, asyncio-0.24.0, cov-5.0.0
+asyncio: mode=Mode.STRICT, default_loop_scope=None
+collecting ... collected 20 items / 10 deselected / 10 selected
+
+tests/docs/test_integration_guide_commands.py::test_every_powershell_block_has_a_posix_counterpart PASSED [ 10%]
+tests/docs/test_integration_guide_commands.py::test_pairing_fails_on_seeded_fragment PASSED [ 20%]
+tests/docs/test_integration_guide_commands.py::test_guide_error_table_matches_frozen_table PASSED [ 30%]
+tests/docs/test_integration_guide_commands.py::test_guide_error_table_detects_drift PASSED [ 40%]
+tests/docs/test_integration_guide_commands.py::test_headless_powershell_blocks_execute_verbatim[sub-suite-2-adapter-parity-L358] PASSED [ 50%]
+tests/docs/test_integration_guide_commands.py::test_headless_powershell_blocks_execute_verbatim[sub-suite-3-dev-only-enablement-L378] PASSED [ 60%]
+tests/docs/test_integration_guide_commands.py::test_headless_powershell_blocks_execute_verbatim[sub-suite-5-harness-tests-L417] PASSED [ 70%]
+tests/docs/test_integration_guide_commands.py::test_install_block_is_paired_and_not_executed PASSED [ 80%]
+tests/docs/test_integration_guide_commands.py::test_no_executed_block_targets_the_doc_command_suite PASSED [ 90%]
+tests/docs/test_integration_guide_commands.py::test_module_imports_are_at_top PASSED [100%]
+
+===================== 10 passed, 10 deselected in 13.07s ======================
+
+--- stderr ---
+(empty)
+
+========================================================================
+SECTION 2: Pairing Check (1 passed, 19 deselected)
+========================================================================
+Command: pytest tests/docs -k pairing -v
+Working Directory: demos/2048game/taketurn-demo
+Platform: Windows 11 (AMD64, Python 3.13.17, Favur managed environment)
+Process Results ID: pytest-a3923c
+Exit Code: 0
+
+--- stdout ---
+============================= test session starts =============================
+platform win32 -- Python 3.13.17, pytest-8.4.2, pluggy-1.6.0 -- C:\Projects\taketurn\.venv\Scripts\python.exe
+cachedir: .pytest_cache
+rootdir: C:\Projects\taketurn\demos\2048game\taketurn-demo
+configfile: pyproject.toml
+plugins: anyio-4.15.1, asyncio-0.24.0, cov-5.0.0
+asyncio: mode=Mode.STRICT, default_loop_scope=None
+collecting ... collected 20 items / 19 deselected / 1 selected
+
+tests/docs/test_integration_guide_commands.py::test_pairing_fails_on_seeded_fragment PASSED [100%]
+
+====================== 1 passed, 19 deselected in 0.02s =======================
+
+--- stderr ---
+(empty)
+
+========================================================================
+SECTION 3: Live Contract Selection — Sub-suite 4 (1 passed, 19 deselected)
+========================================================================
+Command: pytest tests/docs/test_integration_guide_commands.py -m contract_live -v
+Working Directory: demos/2048game/taketurn-demo
+Platform: Windows 11 (AMD64, Python 3.13.17, Favur managed environment)
+Process Results ID: pytest-4a17db
+Exit Code: 0
+
+--- stdout ---
+============================= test session starts =============================
+platform win32 -- Python 3.13.17, pytest-8.4.2, pluggy-1.6.0 -- C:\Projects\taketurn\.venv\Scripts\python.exe
+cachedir: .pytest_cache
+rootdir: C:\Projects\taketurn\demos\2048game\taketurn-demo
+configfile: pyproject.toml
+plugins: anyio-4.15.1, asyncio-0.24.0, cov-5.0.0
+asyncio: mode=Mode.STRICT, default_loop_scope=None
+collecting ... collected 20 items / 19 deselected / 1 selected
+
+tests/docs/test_integration_guide_commands.py::test_contract_live_powershell_block_executes_verbatim[sub-suite-4-protocol-conformance-via-taketurn-L398] PASSED [100%]
+
+====================== 1 passed, 19 deselected in 15.03s ======================
+
+--- stderr ---
+(empty)
+
+========================================================================
+SECTION 4: Live GUI Selection — Adapter Enablement / Long-Running (4 passed, 16 deselected)
+========================================================================
+Command: pytest tests/docs/test_integration_guide_commands.py -m gui -k test_gui_long_running -v
+Working Directory: demos/2048game/taketurn-demo
+Platform: Windows 11 (AMD64, Python 3.13.17, Favur managed environment)
+Process Results ID: pytest-c68cb3
+Exit Code: 0
+
+--- stdout ---
+============================= test session starts =============================
+platform win32 -- Python 3.13.17, pytest-8.4.2, pluggy-1.6.0 -- C:\Projects\taketurn\.venv\Scripts\python.exe
+cachedir: .pytest_cache
+rootdir: C:\Projects\taketurn\demos\2048game\taketurn-demo
+configfile: pyproject.toml
+plugins: anyio-4.15.1, asyncio-0.24.0, cov-5.0.0
+asyncio: mode=Mode.STRICT, default_loop_scope=None
+collecting ... collected 20 items / 16 deselected / 4 selected
+
+tests/docs/test_integration_guide_commands.py::test_gui_long_running_blocks_reach_documented_signal[mcp-adapter-L196] PASSED [ 25%]
+tests/docs/test_integration_guide_commands.py::test_gui_long_running_blocks_reach_documented_signal[mcp-adapter-L214] PASSED [ 50%]
+tests/docs/test_integration_guide_commands.py::test_gui_long_running_blocks_reach_documented_signal[ttic-adapter-L248] PASSED [ 75%]
+tests/docs/test_integration_guide_commands.py::test_gui_long_running_blocks_reach_documented_signal[ttic-adapter-L269] PASSED [100%]
+
+====================== 4 passed, 16 deselected in 24.01s ======================
+
+--- stderr ---
+(empty)
+
+========================================================================
+SECTION 5: Live GUI Selection — Sub-suite 5 Harness GUI (1 passed, 19 deselected)
+========================================================================
+Command: pytest tests/docs/test_integration_guide_commands.py -m gui -k test_gui_suite -v
+Working Directory: demos/2048game/taketurn-demo
+Platform: Windows 11 (AMD64, Python 3.13.17, Favur managed environment)
+Process Results ID: pytest-8ddcbf
+Exit Code: 0
+
+--- stdout ---
+============================= test session starts =============================
+platform win32 -- Python 3.13.17, pytest-8.4.2, pluggy-1.6.0 -- C:\Projects\taketurn\.venv\Scripts\python.exe
+cachedir: .pytest_cache
+rootdir: C:\Projects\taketurn\demos\2048game\taketurn-demo
+configfile: pyproject.toml
+plugins: anyio-4.15.1, asyncio-0.24.0, cov-5.0.0
+asyncio: mode=Mode.STRICT, default_loop_scope=None
+collecting ... collected 20 items / 19 deselected / 1 selected
+
+tests/docs/test_integration_guide_commands.py::test_gui_suite_powershell_blocks_execute_verbatim[sub-suite-5-harness-tests-L433] PASSED [100%]
+
+================= 1 passed, 19 deselected in 86.29s (0:01:26) =================
+
+--- stderr ---
+(empty)
+
+========================================================================
+SECTION 6: Live GUI Selection — Clip Scripts 01/02/03/07 (4 passed, 16 deselected)
+========================================================================
+Command: pytest tests/docs/test_integration_guide_commands.py -m gui -k test_gui_powershell_blocks -v
+Working Directory: demos/2048game/taketurn-demo
+Platform: Windows 11 (AMD64, Python 3.13.17, Favur managed environment)
+Process Results ID: pytest-fa57df
+Exit Code: 0
+
+--- stdout ---
+============================= test session starts =============================
+platform win32 -- Python 3.13.17, pytest-8.4.2, pluggy-1.6.0 -- C:\Projects\taketurn\.venv\Scripts\python.exe
+cachedir: .pytest_cache
+rootdir: C:\Projects\taketurn\demos\2048game\taketurn-demo
+configfile: pyproject.toml
+plugins: anyio-4.15.1, asyncio-0.24.0, cov-5.0.0
+asyncio: mode=Mode.STRICT, default_loop_scope=None
+collecting ... collected 20 items / 16 deselected / 4 selected
+
+tests/docs/test_integration_guide_commands.py::test_gui_powershell_blocks_execute_verbatim[clip-scripts-L487] PASSED [ 25%]
+tests/docs/test_integration_guide_commands.py::test_gui_powershell_blocks_execute_verbatim[clip-scripts-L503] PASSED [ 50%]
+tests/docs/test_integration_guide_commands.py::test_gui_powershell_blocks_execute_verbatim[clip-scripts-L519] PASSED [ 75%]
+tests/docs/test_integration_guide_commands.py::test_gui_powershell_blocks_execute_verbatim[clip-scripts-L535] PASSED [100%]
+
+====================== 4 passed, 16 deselected in 57.36s ======================
+
+--- stderr ---
+(empty)
+
+========================================================================
+SECTION 7: Ruff Lint Check (E402 / TD-P3S3-2)
+========================================================================
+Command: ruff check tests/docs/test_integration_guide_commands.py
+Working Directory: demos/2048game/taketurn-demo
+Platform: Windows 11 (AMD64, Python 3.13.17, Favur managed environment)
+Process Results ID: ruff-3073a8
+Exit Code: 0
+
+--- stdout ---
+All checks passed!
+
+--- stderr ---
+(empty)
