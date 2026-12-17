@@ -2,7 +2,9 @@
 
 ## Overview
 
-Favur 2048 is a shipped 5x5 2048 game. Launch it from the repo root with `python -m src.game.main` to open the titled Favur 2048 window at 700x800. Slide tiles with the arrow keys, merge equal tiles, spawn a new tile after every board-changing move, build score with persistent high score, undo with U or Z, reach game over on a dead board, chase 10 achievements, and watch the spawn preview of the next tile.
+Favur 2048 is a shipped 4×4 2048 game. Launch it from the repo root with `python -m src.game.main` to open the titled Favur 2048 window at 700x800. Slide tiles with the arrow keys, merge equal tiles, spawn a new tile after every board-changing move, build score with persistent high score, undo with U or Z, reach game over on a dead board, chase 10 achievements, and watch the spawn preview of the next tile.
+
+The game ships with an opt-in instrumentation surface (an MCP server adapter and a TTIC bridge, both off by default) that exposes read and setup tools without moving tiles. See the [instrumentation integration guide](taketurn-demo/docs/integration-guide.md) for enablement, the tool/resource catalog, frozen error codes, limits and timeouts, Sub-suite commands, and the harness and clip-script commands.
 
 ## Table of Contents
 
@@ -116,7 +118,7 @@ Expected: arrow KEYDOWN dispatches move the tiles; illegal keys print a console 
 
 ## Rules
 
-- Board is a 5x5 grid of integers (0 = empty) per SOW-REQ-001.
+- Board is a 4×4 grid of integers (0 = empty) per SOW-REQ-001.
 - Tiles slide maximally; equal tiles merge into the next power of two with at most one merge per tile per move (e.g. `[4,4,8,8,0]` left resolves to `[8,16,0,0,0]`, never `[16,0,0,0,0]`).
 - After each board-changing move exactly one tile spawns: 2 at 90%, 4 at 10% (seeded 1000-spawn tolerance 870-930 twos / 70-130 fours) per SOW-REQ-002.
 - Score increases by the value of each merged tile; high score persists in a single-integer text file (missing/empty/corrupt loads as 0, next save overwrites atomically) per SOW-REQ-003.
@@ -245,7 +247,7 @@ Phase 2 `twist.py` will implement the committed identity string `spawn preview` 
 
 Scale 1 (weak) to 5 (strong) per criterion; total is the sum of four scores.
 Commit rule: highest total wins; ties broken by preserves-core first, then consistent-tension.
-Invariant gate: any candidate violating one-merge-per-tile or the 5x5 shape is rejected regardless of score.
+Invariant gate: any candidate violating one-merge-per-tile or the 4×4 shape is rejected regardless of score.
 
 | candidate | preserves-core | consistent-tension | unconventional-mechanic | distinct-identity | total | verdict |
 |---|---|---|---|---|---|---|
@@ -264,7 +266,7 @@ Invariant gate: any candidate violating one-merge-per-tile or the 5x5 shape is r
 
 ## Invariant gate
 
-All candidates were gated against proven slide/merge semantics: one-merge-per-tile (canonical row [4,4,8,8,0] resolves to [8,16,0,0,0], never a double-merge) and 5x5 shape preserved. The committed `spawn preview` only previews the next spawn and preserves both invariants.
+All candidates were gated against proven slide/merge semantics: one-merge-per-tile (canonical row [4,4,8,8,0] resolves to [8,16,0,0,0], never a double-merge) and 4×4 shape preserved. The committed `spawn preview` only previews the next spawn and preserves both invariants.
 
 ## Provenance
 
@@ -282,7 +284,7 @@ Packaging plus CI ship in Phase 6: per-OS builds plus PyInstaller artifacts plus
 
 ## Twist Playable Rules
 
-The committed twist identity is `spawn preview`: a single next-spawn value-plus-position preview advanced after every board-changing move. Viewing the preview via peek never mutates the queue; undo rewinds preview plus board one step in lockstep; a full board or a non-changing move generates no preview and changes nothing. The twist preserves the 5x5 shape and one-merge-per-tile invariant.
+The committed twist identity is `spawn preview`: a single next-spawn value-plus-position preview advanced after every board-changing move. Viewing the preview via peek never mutates the queue; undo rewinds preview plus board one step in lockstep; a full board or a non-changing move generates no preview and changes nothing. The twist preserves the 4×4 shape and one-merge-per-tile invariant.
 
 ## High-Score Path and Corrupt-Save Recovery
 

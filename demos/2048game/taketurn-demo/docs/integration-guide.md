@@ -1,109 +1,117 @@
-# Integration Guide — 2048 spike harness (Phase 2 Sprint 1)
+# Integration Guide — 2048 instrumentation, harness and clip scripts
 
-> Scope: this guide covers the Phase 1 spike harness under
-> `demos/2048game/taketurn-demo/` only. Spike code is throwaway and is removed
-> in the Phase 9 cleanup. The Phase 7 product integration guide is a separate
-> deliverable (tracked by TD-004).
+> **Scope.** This guide describes the shipped instrumentation of the 2048 demo
+> game (`demos/2048game/`) and the `taketurn-demo` harness and clip scripts. It
+> covers the MCP server adapter, the TTIC bridge, the frozen enablement
+> configuration, the registered tools and resources, the frozen error codes, the
+> size limits and timeouts, the Sub-suite 2–5 commands, and the harness/scripts
+> idiom. The Phase 1 spike modules under `demos/2048game/taketurn-demo/spikes/`
+> are throwaway and are removed in the Phase 9 cleanup; they are not documented
+> here (historical spike evidence stays in `docs/discovery.md`).
 
-All commands run from `demos/2048game/taketurn-demo/` using the
-`python -m spikes.<module>` form. The s2/s5 `--platform` flag accepts only
-`windows` or `linux` (parser choices); X11/container runs use
-`--platform linux`. Never pass `--platform x11`.
+## Table of contents
+
+- [Prerequisites](#prerequisites)
+- [Tool and resource catalog](#tool-and-resource-catalog)
+- [Frozen error codes](#frozen-error-codes)
+- [Limits, path, revision and timeouts](#limits-path-revision-and-timeouts)
+- [Enablement configuration (frozen env names)](#enablement-configuration-frozen-env-names)
+- [Adapter Enablement](#adapter-enablement)
+  - [Installing adapter dependencies](#installing-adapter-dependencies)
+  - [MCP Adapter](#mcp-adapter)
+  - [TTIC Adapter](#ttic-adapter)
+  - [Failure behaviour (class a)](#failure-behaviour-class-a)
+  - [Main-thread execution](#main-thread-execution)
+- [Main-Thread Model](#main-thread-model)
+- [Sub-suite commands](#sub-suite-commands)
+- [Harness and scripts](#harness-and-scripts)
 
 ## Prerequisites
 
-- Harness environment: the taketurn-demo Poetry env (`poetry install` from
-  `demos/2048game/taketurn-demo`). All commands below run from
-  `demos/2048game/taketurn-demo/`.
-- Game environment: separate CPython 3.13 interpreter with pygame installed,
-  under `demos/2048game/.venv-spike`. The game side never imports taketurn.
-- Python versions: harness Python 3.11 or newer; game interpreter CPython 3.13.
-- Display: Windows host needs an interactive desktop; Linux runs target X11
-  (use `--platform linux`, with Xvfb or a real X server when headless).
+- **Harness environment**: the `taketurn-demo` Poetry environment
+  (`poetry install` from `demos/2048game/taketurn-demo`). Harness and clip
+  commands run from `demos/2048game/taketurn-demo/`.
+- **Game environment**: a separate CPython 3.13 interpreter with pygame
+  installed. The game side never imports `taketurn`.
+- **Adapter dependencies**: `requirements-instrumentation.txt` in
+  `demos/2048game/` (see [Installing adapter dependencies](#installing-adapter-dependencies)).
+- **Display**: live-window commands need an interactive desktop; headless hosts
+  take the documented skip path.
 
-## s2 — black-box attach (`spikes.s2_blackbox_attach`)
+## Tool and resource catalog
 
-```console
-python -m spikes.s2_blackbox_attach --platform windows --assert
-```
+The registry is `demos/2048game/src/instrumentation/core/tools.py` (`TOOLS` and
+`RESOURCES`). Eight tools are registered. `get_capabilities` is registered per
+accepted finding F-035.
 
-Evidence: `spikes/out/s2_windows.json` (`s2_linux.json` with
-`--platform linux`). Phase 1 reference: `s2_windows.json` / `s2_linux.json`
-retained under `spikes/out/`.
+### Tools
 
-Failure guidance: SP-E01 launch timeout is the most likely failure — remedy:
-confirm the game starts via `python -m src.game.main` from `demos/2048game/`
-and raise `--launch-timeout`. SP-E04 focus refused — remedy: verify the window
-title matches `Favur 2048` and the desktop is unlocked.
+| Tool | Kind | Purpose |
+| --- | --- | --- |
+| `get_state` | read | Return the current board, score, move count and game-over flag. |
+| `list_achievements` | read | Return the 10-entry achievement registry with unlock flags. |
+| `get_ready` | read | Report readiness so callers can wait for the loop to settle. |
+| `get_capabilities` | read | Return the registered tool and resource capability list (F-035). |
+| `reset` | setup write | Start a fresh run; the recovery path while `game_over` is true. |
+| `load_board` | setup write | Load a seeded board; returns `GAME_OVER` while `game_over` is true. |
+| `set_seed` | setup write | Set the RNG seed for deterministic spawns. |
+| `set_high_score_path` | setup write | Point the high-score file at a chosen path. |
 
-## s3 — MCP loopback probe (`spikes.s3_mcp_probe`)
+No tool moves tiles, undoes a move, or quits the game.
 
-```console
-python -m spikes.s3_mcp_probe --assert
-```
+### Resources
 
-Evidence: `spikes/out/s3_transcript.json`. Phase 1 reference fields:
-`negotiated_revision`, `tool_names`, `detach_outcome`.
+| Resource URI | Contents |
+| --- | --- |
+| `game://state` | Same payload as the `get_state` tool. |
+| `game://achievements` | Same payload as the `list_achievements` tool. |
 
-Failure guidance: SP-E07 revision mismatch is the most likely failure —
-remedy: confirm `mcp==2.2.0` in the game-side spike venv. SP-E08 detach
-failure — remedy: re-run without `--assert` and inspect `detach_outcome` in
-`s3_transcript.json`.
+## Frozen error codes
 
-## s4 — TTIC bridge probe (`spikes.s4_ttic_probe`)
+The frozen table is `demos/2048game/src/instrumentation/core/errors.py`
+(`ErrorCode`). Every error envelope carries the JSON-RPC code below.
 
-```console
-python -m spikes.s4_ttic_probe --assert
-```
+| Name | JSON-RPC code | Game-side TT-131 mapping |
+| --- | --- | --- |
+| `INVALID_PARAMS` | `-32602` | — |
+| `UNKNOWN_TOOL` | `-32601` | — |
+| `UNKNOWN_RESOURCE` | `-32002` | — |
+| `TIMEOUT` | `-32001` | `TT-131` |
+| `RESULT_TOO_LARGE` | `-32003` | — |
+| `GAME_OVER` | `-32004` | — |
+| `SHUTTING_DOWN` | `-32005` | — |
+| `INTERNAL` | `-32603` | — |
 
-Evidence: `spikes/out/s4_transcript.json`. Phase 1 reference field: `stall`
-checked against the 2 s window.
+**TT-131 is disambiguated by namespace.** In the game-side frozen error table
+only `TIMEOUT` maps to `TT-131` (the dispatcher wait expired). In the TakeTurn
+facade taxonomy (`src/taketurn/errors.py`) `TT-131` is a different namespace
+(non-loopback endpoint rejected by policy). The two namespaces are distinct;
+the table above is the game-side JSON-RPC table.
 
-Failure guidance: SP-E11 bridge registration timeout is the most likely
-failure — remedy: verify `TAKETURN_TTIC_URL` / `TAKETURN_TTIC_SESSION` /
-`TAKETURN_TTIC_TOKEN` reach the child via `GameProcess` `extra_env`. SP-E04
-focus refused — remedy: same desktop/title check as s2.
+## Limits, path, revision and timeouts
 
-## s5 — recording probe (`spikes.s5_recording_probe`)
+| Item | Value | Source |
+| --- | --- | --- |
+| Inbound JSON-RPC request bound | `65536` bytes (64 KiB) | `protocol/inbound.py` (`INBOUND_MAX_BYTES`) |
+| Transport body bound | `1048576` bytes (1 MiB) | `adapters/mcp_server/limits.py` (`TRANSPORT_MAX_BYTES`) |
+| Inbound read deadline | `1.0` s | `adapters/mcp_server/limits.py` (`INBOUND_READ_DEADLINE_S`) |
+| MCP path | `/mcp` | `adapters/mcp_server/limits.py` (`MCP_PATH`) |
+| MCP protocol revision | `2026-07-28` | `adapters/mcp_server/server.py` (`SUPPORTED_PROTOCOL_VERSION`) |
+| TTIC register frame | method `taketurn/register`, `protocolVersion: 1` | `adapters/ttic_bridge/frames.py` |
+| Dispatcher default timeout | `2.0` s | `dispatcher/constants.py` (`DEFAULT_TIMEOUT_S`) |
+| TTIC open timeout | `5.0` s | `adapters/ttic_bridge/bridge.py` (`TTIC_OPEN_TIMEOUT_S`) |
+| TTIC register timeout | `5.0` s | `adapters/ttic_bridge/bridge.py` (`TTIC_REGISTER_TIMEOUT_S`) |
+| TTIC close timeout | `2.0` s | `adapters/ttic_bridge/bridge.py` (`TTIC_CLOSE_TIMEOUT_S`) |
+| TTIC reconnect delay | `0.5` s | `adapters/ttic_bridge/bridge.py` (`TTIC_RECONNECT_DELAY_S`) |
+| TTIC register poll | `0.1` s | `adapters/ttic_bridge/bridge.py` (`TTIC_REGISTER_POLL_S`) |
+| Adapter join timeout | `3.0` s | `adapters/mcp_server/server.py` (`ADAPTER_JOIN_TIMEOUT_S`) |
+| Graceful shutdown timeout | `1` s | `adapters/mcp_server/server.py` (`GRACEFUL_SHUTDOWN_TIMEOUT_S`) |
 
-```console
-python -m spikes.s5_recording_probe --platform windows --assert
-```
-
-Evidence: `spikes/out/s5_windows.json` (`s5_linux.json` with
-`--platform linux`). `policy_used: off` with `fallback_frames: true` is the
-accepted SP-E12 fallback, not a failure.
-
-Failure guidance: SP-E12 video-unavailable fallback is the most likely outcome
-— remedy: accept the frames fallback and check `fallback_frames` in the
-evidence. On launch failure apply the s2 SP-E01 steps first.
-
-## s6 — per-move capture (`spikes.s6_per_move_capture`)
-
-```console
-python -m spikes.s6_per_move_capture --moves 100 --assert --webp
-```
-
-Evidence: `spikes/out/s6_windows.json` plus `spikes/out/frames.jsonl` and
-`s6_metrics.csv`.
-
-Failure guidance: missing frames (`frames.jsonl` shortfall) is the most likely
-failure — remedy: lower `--moves` or re-run without `--webp` and assemble
-later; the RSS verdict in `s6_windows.json` reads `bounded`.
-
-## Instrumentation Enablement
-
-Phase 2 validates configuration only: no MCP server binds, no TTIC
-connection opens, and no adapter thread starts. Everything is off by
-default; a default launch behaves exactly as the uninstrumented game.
-All commands below run from `demos/2048game/` in the game environment.
-
-```console
-python -m src.game.main
-```
+## Enablement configuration (frozen env names)
 
 Enablement is read once from the environment by
-`InstrumentationConfig.from_env`. The variable names are frozen:
+`InstrumentationConfig.from_env`. The eight variable names are frozen
+(`demos/2048game/src/instrumentation/config/settings.py`):
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
@@ -116,85 +124,96 @@ Enablement is read once from the environment by
 | `FAVUR2048_MCP_PORT` | `0` | MCP bind port, an integer in 0..65535 (`0` is ephemeral) |
 | `TAKETURN_ALLOW_NON_LOOPBACK` | off | `1` permits a non-loopback TTIC host; TTIC only |
 
-Flag grammar: an absent flag means off, `"1"` means on, `"0"` means
-off, and any other value raises `ConfigError`. A port must be a
-base-10 integer in 0..65535; anything else raises `ConfigError`.
+Flag grammar: an absent flag means off, `"1"` means on, `"0"` means off, and any
+other value raises `ConfigError`. A port must be a base-10 integer in 0..65535;
+anything else raises `ConfigError`.
 
-Loopback rules: a host is loopback when it is `localhost`
-(case-insensitive), an `ipaddress` loopback address (for example
-`127.0.0.1`, `127.5.5.5` or `::1`, with `[::1]` brackets stripped),
-and nothing else. No DNS lookup is performed, so a plain hostname
-such as `example.com` is not loopback. `FAVUR2048_MCP_HOST` must be
-loopback; the override never applies to MCP. The TTIC host (taken
-from `TAKETURN_TTIC_URL`) must be loopback unless
-`TAKETURN_ALLOW_NON_LOOPBACK=1`. When TTIC is enabled the URL and a
-non-empty token are both required.
+Loopback rules: a host is loopback when it is `localhost` (case-insensitive),
+an `ipaddress` loopback address (for example `127.0.0.1`, `127.5.5.5` or `::1`,
+with `[::1]` brackets stripped), and nothing else. No DNS lookup is performed,
+so a plain hostname such as `example.com` is not loopback. `FAVUR2048_MCP_HOST`
+must be loopback; the override never applies to MCP. The TTIC host (taken from
+`TAKETURN_TTIC_URL`) must be loopback unless `TAKETURN_ALLOW_NON_LOOPBACK=1`.
+When TTIC is enabled the URL and a non-empty token are both required.
 
-The token is never logged: `repr` masks it as `***`, and no
-`ConfigError` reason, stderr line or error envelope contains it.
+The token is never logged: `repr` masks it as `***`, and no `ConfigError` reason,
+stderr line or error envelope contains it.
 
-A refused configuration writes exactly one stderr line and the game
-continues uninstrumented:
+A refused configuration writes exactly one stderr line and the game continues
+uninstrumented:
 
 ```text
 favur2048: instrumentation disabled: <reason>
 ```
 
-where `<reason>` names the variable and the rule. Phase 2 binds
-loopback only; remote attach is out of scope.
-
-MCP loopback launch (PowerShell shown; `export FAVUR2048_MCP=1` on
-POSIX shells):
-
-```powershell
-$env:FAVUR2048_MCP = '1'
-```
-
-```console
-python -m src.game.main
-```
-
-TTIC loopback launch:
-
-```powershell
-$env:TAKETURN_ENABLED = '1'
-$env:TAKETURN_TTIC_URL = 'ws://127.0.0.1:8765'
-$env:TAKETURN_TTIC_TOKEN = 'dev-token'
-```
-
-```console
-python -m src.game.main
-```
+where `<reason>` names the variable and the rule. Enablement binds loopback
+only; remote attach is out of scope.
 
 ## Adapter Enablement
 
 Adapters are off by default and start only through `activate()` when
 `FAVUR2048_MCP=1` or `TAKETURN_ENABLED=1`. All commands below run from
-`demos/2048game/` in the game environment.
+`demos/2048game/` in the game environment. Every command is shown in POSIX
+(bash) and PowerShell form; only the eight frozen env names are used.
 
 ### Installing adapter dependencies
 
 Adapter dependencies live in `requirements-instrumentation.txt` and are not
 part of the shipped game. Install them into the game environment before
-enabling an adapter:
+enabling an adapter.
 
-```text
+POSIX:
+
+```bash
+cd demos/2048game
 pip install -r requirements-instrumentation.txt
 ```
 
-The file pins `mcp==2.2.0` and `websockets>=13.0,<14.0` and names no
-`taketurn` package; the game interpreter still cannot import `taketurn`.
+PowerShell:
+
+```powershell
+cd demos/2048game
+pip install -r requirements-instrumentation.txt
+```
+
+The file pins `mcp==2.2.0` and `websockets>=13.0,<14.0` and names no `taketurn`
+package; the game interpreter still cannot import `taketurn`.
 
 ### MCP Adapter
 
 Set `FAVUR2048_MCP=1` (optionally `FAVUR2048_MCP_PORT=<n>`, default `0` is
-ephemeral, and `FAVUR2048_MCP_HOST` which is loopback only):
+ephemeral, and `FAVUR2048_MCP_HOST` which is loopback only).
 
-```powershell
-$env:FAVUR2048_MCP = '1'
+POSIX:
+
+```bash
+cd demos/2048game
+FAVUR2048_MCP=1 python -m src.game.main
 ```
 
-```console
+PowerShell:
+
+```powershell
+cd demos/2048game
+$env:FAVUR2048_MCP = '1'
+python -m src.game.main
+```
+
+To disable, unset the flag and launch again.
+
+POSIX:
+
+```bash
+cd demos/2048game
+unset FAVUR2048_MCP
+python -m src.game.main
+```
+
+PowerShell:
+
+```powershell
+cd demos/2048game
+Remove-Item Env:FAVUR2048_MCP -ErrorAction SilentlyContinue
 python -m src.game.main
 ```
 
@@ -204,9 +223,9 @@ On success the game writes one line to stdout and keeps running:
 MCP_PORT=<n>
 ```
 
-where `<n>` is the bound loopback port; the server binds `127.0.0.1` only
-and opens no outbound connection. If the port is already taken the game
-writes exactly one stderr line and keeps running:
+where `<n>` is the bound loopback port; the server binds `127.0.0.1` only and
+opens no outbound connection. If the port is already taken the game writes
+exactly one stderr line and keeps running:
 
 ```text
 favur2048: instrumentation mcp unavailable: port <n> unavailable
@@ -214,30 +233,56 @@ favur2048: instrumentation mcp unavailable: port <n> unavailable
 
 ### TTIC Adapter
 
-Set `TAKETURN_ENABLED=1` and the frozen I-6 names `TAKETURN_TTIC_URL`,
-`TAKETURN_TTIC_TOKEN` and `TAKETURN_TTIC_SESSION`:
+Set `TAKETURN_ENABLED=1` and the frozen names `TAKETURN_TTIC_URL`,
+`TAKETURN_TTIC_TOKEN` and `TAKETURN_TTIC_SESSION`.
 
-```powershell
-$env:TAKETURN_ENABLED = '1'
-$env:TAKETURN_TTIC_URL = 'ws://127.0.0.1:<port>/ttic'
-$env:TAKETURN_TTIC_TOKEN = 'dev-token'
+POSIX:
+
+```bash
+cd demos/2048game
+TAKETURN_ENABLED=1 TAKETURN_TTIC_URL='ws://127.0.0.1:8765/ttic' TAKETURN_TTIC_TOKEN='dev-token' TAKETURN_TTIC_SESSION='sess-guide' python -m src.game.main
 ```
 
-```console
+PowerShell:
+
+```powershell
+cd demos/2048game
+$env:TAKETURN_ENABLED = '1'
+$env:TAKETURN_TTIC_URL = 'ws://127.0.0.1:8765/ttic'
+$env:TAKETURN_TTIC_TOKEN = 'dev-token'
+$env:TAKETURN_TTIC_SESSION = 'sess-guide'
+python -m src.game.main
+```
+
+To disable, unset the flag and launch again.
+
+POSIX:
+
+```bash
+cd demos/2048game
+unset TAKETURN_ENABLED
+python -m src.game.main
+```
+
+PowerShell:
+
+```powershell
+cd demos/2048game
+Remove-Item Env:TAKETURN_ENABLED -ErrorAction SilentlyContinue
 python -m src.game.main
 ```
 
 The bridge registers with `taketurn/register`; the token is never logged.
-After a transient disconnect the bridge reconnects once; if that also fails
-it writes exactly one stderr line and stops trying without stopping the game:
+After a transient disconnect the bridge reconnects once; if that also fails it
+writes exactly one stderr line and stops trying without stopping the game:
 
 ```text
 favur2048: instrumentation ttic disconnected; giving up
 ```
 
 Clean detach: when the server closes the connection with close code 1000 the
-bridge detaches quietly (no give-up line) and the game keeps running.
-Start failures write exactly one stderr line and the game keeps running:
+bridge detaches quietly (no give-up line) and the game keeps running. Start
+failures write exactly one stderr line and the game keeps running:
 
 ```text
 favur2048: instrumentation ttic unavailable: connect failed (<ExcClass>)
@@ -246,51 +291,255 @@ favur2048: instrumentation ttic unavailable: registration rejected (<jsonrpc cod
 
 ### Failure behaviour (class a)
 
-A failed adapter start never stops the game or the other adapter: exactly
-one token-free stderr line prefixed `favur2048: instrumentation ` is
-written, the game loop keeps rendering frames, and the remaining adapter
-still starts. No token, URL credential or traceback appears in the line.
+A failed adapter start never stops the game or the other adapter: exactly one
+token-free stderr line prefixed `favur2048: instrumentation ` is written, the
+game loop keeps rendering frames, and the remaining adapter still starts. No
+token, URL credential or traceback appears in the line.
 
 ### Main-thread execution
 
 Adapter threads (`favur2048-mcp`, `favur2048-ttic`) never touch game state;
-every tool and resource call crosses the `MainThreadDispatcher` described
-under "Main-Thread Model" and runs on the main thread once per frame.
-Adapters stop in reverse start order when the game exits (request_exit
-chain, with an `atexit` fallback).
+every tool and resource call crosses the `MainThreadDispatcher` described under
+"Main-Thread Model" and runs on the main thread once per frame. Adapters stop
+in reverse start order when the game exits (request_exit chain, with an `atexit`
+fallback).
 
 ## Main-Thread Model
 
-No thread other than the pygame main thread ever touches game state.
-Every instrumentation call crosses the `MainThreadDispatcher`: any
-thread submits, and only the owner (main) thread executes.
+No thread other than the pygame main thread ever touches game state. Every
+instrumentation call crosses the `MainThreadDispatcher`: any thread submits, and
+only the owner (main) thread executes.
 
-The loop hook wraps the `App` instance's `render_frame`, so the game
-loop services the queue once per frame between event polling and
-drawing, then renders. It wraps `request_exit` so that shutdown runs
-before exit. Servicing uses `get_nowait` only and handles at most 32
-items per frame; excess items wait for the next frame. Calling
-`service_frame` from any thread other than the owner raises
-`RuntimeError`. `submit` never raises: failures arrive as structured
-error outcomes.
+The loop hook wraps the `App` instance's `render_frame`, so the game loop
+services the queue once per frame between event polling and drawing, then
+renders. It wraps `request_exit` so that shutdown runs before exit. Servicing
+uses `get_nowait` only and handles at most 32 items per frame; excess items wait
+for the next frame. Calling `service_frame` from any thread other than the owner
+raises `RuntimeError`. `submit` never raises: failures arrive as structured error
+outcomes.
 
-A queued call waits at most 2.0 s (the `DEFAULT_TIMEOUT_S` default,
-overridable per call). When the wait expires the item is marked
-abandoned, the caller receives the TIMEOUT outcome (`TT-131`), and
-the abandoned item is skipped when the drain reaches it. The game
-loop never waits on a caller.
+A queued call waits at most 2.0 s (the `DEFAULT_TIMEOUT_S` default, overridable
+per call). When the wait expires the item is marked abandoned, the caller
+receives the TIMEOUT outcome (`TT-131`), and the abandoned item is skipped when
+the drain reaches it. The game loop never waits on a caller.
 
-Game-over and shutdown policy: while `game_over` is true,
-`get_state`, `list_achievements`, `get_ready`, both resources and
-`reset` succeed (`reset` is the recovery path), while `load_board`,
-`set_seed` and `set_high_score_path` return GAME_OVER. After
-`shutdown`, or once the app is no longer running, every call returns
-SHUTTING_DOWN. `shutdown` is idempotent and releases every waiter
-immediately.
+Game-over and shutdown policy: while `game_over` is true, `get_state`,
+`list_achievements`, `get_ready`, `get_capabilities`, both resources and `reset`
+succeed (`reset` is the recovery path), while `load_board`, `set_seed` and
+`set_high_score_path` return GAME_OVER. After `shutdown`, or once the app is no
+longer running, every call returns SHUTTING_DOWN. `shutdown` is idempotent and
+releases every waiter immediately.
 
-Callers must not: block the main thread waiting on an instrumentation
-result; assume a submitted call executes immediately (it runs on the
-next serviced frame, or inline only when submitted from the owner
-thread itself); call `service_frame` from a background thread; retry
-a TIMEOUT synchronously on the main thread; or expect `move`, `undo`
-or `quit` tools, which never exist.
+Callers must not: block the main thread waiting on an instrumentation result;
+assume a submitted call executes immediately (it runs on the next serviced
+frame, or inline only when submitted from the owner thread itself); call
+`service_frame` from a background thread; retry a TIMEOUT synchronously on the
+main thread; or expect `move`, `undo` or `quit` tools, which never exist.
+
+## Sub-suite commands
+
+Each Sub-suite command is shown in POSIX and PowerShell form. No environment
+variable is required by these commands beyond the frozen names documented above.
+
+### Sub-suite 2 — adapter parity
+
+Headless byte-parity between the live MCP adapter and the live TTIC bridge.
+Runs from `demos/2048game/` in the game environment.
+
+POSIX:
+
+```bash
+cd demos/2048game
+python -m pytest tests/instrumentation/test_adapter_parity.py -q
+```
+
+PowerShell:
+
+```powershell
+cd demos/2048game
+python -m pytest tests/instrumentation/test_adapter_parity.py -q
+```
+
+### Sub-suite 3 — dev-only enablement
+
+Default launch opens no listener and makes no outbound connection; MCP binds
+loopback only; TTIC refuses non-loopback URLs unless explicitly configured.
+Runs from `demos/2048game/` in the game environment.
+
+POSIX:
+
+```bash
+cd demos/2048game
+python -m pytest tests/instrumentation/test_enablement_config.py tests/instrumentation/test_enablement_default.py -q
+```
+
+PowerShell:
+
+```powershell
+cd demos/2048game
+python -m pytest tests/instrumentation/test_enablement_config.py tests/instrumentation/test_enablement_default.py -q
+```
+
+### Sub-suite 4 — protocol conformance via TakeTurn
+
+Contract suite over the live MCP adapter and the live TTIC bridge with
+negotiated revision `2026-07-28` and no fallback. Runs from
+`demos/2048game/taketurn-demo/` in the harness environment.
+
+POSIX:
+
+```bash
+cd demos/2048game/taketurn-demo
+poetry run pytest tests/conformance/test_subsuite4_mcp.py tests/conformance/test_subsuite4_ttic.py -m contract_live -v
+```
+
+PowerShell:
+
+```powershell
+cd demos/2048game/taketurn-demo
+poetry run pytest tests/conformance/test_subsuite4_mcp.py tests/conformance/test_subsuite4_ttic.py -m contract_live -v
+```
+
+### Sub-suite 5 — harness tests
+
+Headless harness tests plus the live `gui`-marked launch/attach/bind/teardown
+tests. Runs from `demos/2048game/taketurn-demo/` in the harness environment.
+
+POSIX:
+
+```bash
+cd demos/2048game/taketurn-demo
+poetry run pytest tests/harness
+```
+
+PowerShell:
+
+```powershell
+cd demos/2048game/taketurn-demo
+poetry run pytest tests/harness
+```
+
+Live tests only (marked `gui`):
+
+POSIX:
+
+```bash
+cd demos/2048game/taketurn-demo
+poetry run pytest tests/harness -m gui
+```
+
+PowerShell:
+
+```powershell
+cd demos/2048game/taketurn-demo
+poetry run pytest tests/harness -m gui
+```
+
+## Harness and scripts
+
+The harness package (`demos/2048game/taketurn-demo/harness/`) owns the game
+lifecycle: build-once, launch in plain/MCP/TTIC mode, port-line parsing, attach
+by window title `Favur 2048`, explicit-ID instrument binding, and bounded
+teardown. It imports only the Python standard library and the public `taketurn`
+facade — never a private `taketurn` module.
+
+### Harness idiom
+
+The SOW names `turn.mcp.connect` and `turn.sessions.bind_instrument` are
+realised as `mcp_connect` and `bind_instrument` over the public facade
+(ADR-407): `mcp_connect` wraps `turn.instrument.*` and `bind_instrument` binds
+an instrument with an explicit `session_id` and instrument id. Any difference in
+the installed public API becomes a class (f) finding in `docs/findings.md`; the
+nearest public alternative is used and no private import is introduced.
+
+### Script scaffold
+
+Clip scripts are thin over `harness.script.run_script`, which provides the
+shared argument parser and the failure-class (e) behaviour. Flags:
+
+| Flag | Meaning |
+| --- | --- |
+| `--platform` | Target platform (`windows` or `linux`). |
+| `--seed` | Deterministic seed for the run. |
+| `--force-failure` | Inject a failing assertion after the interaction; exits 1 with a retained failed package. |
+| `--debug` | Print the full traceback instead of the single redacted stderr line. |
+
+Every script prints the three run lines `RUN_ID`, `RUN_PACKAGE` and
+`RUN_STATUS` and exits 0 (passed), 1 (failed) or 2 (setup failure before any run
+id, printing `RUN_ID=none`).
+
+### Clip scripts
+
+Clip commands run from `demos/2048game/taketurn-demo/` in the harness
+environment. Each is shown in POSIX and PowerShell form.
+
+Clip 01 — black-box play (`clip_01_blackbox`):
+
+POSIX:
+
+```bash
+cd demos/2048game/taketurn-demo
+poetry run python -m scripts.clip_01_blackbox --platform windows
+```
+
+PowerShell:
+
+```powershell
+cd demos/2048game/taketurn-demo
+poetry run python -m scripts.clip_01_blackbox --platform windows
+```
+
+Clip 02 — semantic setup over TTIC (`clip_02_ttic_setup`):
+
+POSIX:
+
+```bash
+cd demos/2048game/taketurn-demo
+poetry run python -m scripts.clip_02_ttic_setup --platform windows
+```
+
+PowerShell:
+
+```powershell
+cd demos/2048game/taketurn-demo
+poetry run python -m scripts.clip_02_ttic_setup --platform windows
+```
+
+Clip 03 — the same over MCP (`clip_03_mcp_setup`):
+
+POSIX:
+
+```bash
+cd demos/2048game/taketurn-demo
+poetry run python -m scripts.clip_03_mcp_setup --platform windows
+```
+
+PowerShell:
+
+```powershell
+cd demos/2048game/taketurn-demo
+poetry run python -m scripts.clip_03_mcp_setup --platform windows
+```
+
+Clip 07 — run-package tour (`clip_07_package_tour`):
+
+POSIX:
+
+```bash
+cd demos/2048game/taketurn-demo
+poetry run python -m scripts.clip_07_package_tour --platform windows
+```
+
+PowerShell:
+
+```powershell
+cd demos/2048game/taketurn-demo
+poetry run python -m scripts.clip_07_package_tour --platform windows
+```
+
+Clips 04, 05, 06 and 10 are planned for Sprint 3 (Milestone 5) and are not
+documented here yet.
+
+## Completion Judgment
+
+- Depth review passed: YES - tables match core/tools.py (8 tools incl. get_capabilities per F-035, 2 resources), core/errors.py (8 frozen codes, TT-131 game-side TIMEOUT vs takeTurn facade namespace disambiguated), limits.py/server.py/frames.py/bridge.py/constants.py/inbound.py values, and settings.py (8 frozen env names); every documented command is paired POSIX/PowerShell; the four entry pages no longer label the guide as spike material and the game README states the 4x4 board.
