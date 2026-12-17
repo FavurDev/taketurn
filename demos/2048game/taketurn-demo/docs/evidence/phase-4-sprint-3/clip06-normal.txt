@@ -1,0 +1,7 @@
+$ poetry run python -m scripts.clip_06_undo_gameover --platform windows
+exit_code=0
+--- stdout ---
+RUN_ID=run_b7b3e46860ca5ee2
+RUN_PACKAGE=C:\Projects\taketurn\demos\2048game\taketurn-demo\.taketurn\runs\run_b7b3e46860ca5ee2
+RUN_STATUS=passed
+--- stderr ---

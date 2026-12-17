@@ -1,10 +1,12 @@
 """Windows Win32 input submodule (Phase 4 Sprint 1 Task 5).
 
 Single-attempt foreground acquisition, virtual-key resolution, keyboard
-SendInput, and mouse SendInput moved byte-identically from
-taketurn.window.adapters.windows (focus_once, send_key,
-_send_key_input, _resolve_vk, send_pointer, _client_to_screen,
-_send_mouse_input).
+SendInput, and mouse SendInput moved from taketurn.window.adapters.windows
+(focus_once, send_key, _send_key_input, _resolve_vk, send_pointer,
+_client_to_screen, _send_mouse_input). The keyboard SendInput path was
+later amended (Phase 4 Sprint 3 Task 6) to populate wScan via
+MapVirtualKeyW and set KEYEVENTF_EXTENDEDKEY for navigation keys, so it
+is no longer byte-identical to the original move.
 
 Terminal leaf: stdlib + allowed taketurn roots only; sibling helpers via
 relative `from . import` (scanner-skipped). All ctypes loads stay inside
@@ -16,6 +18,8 @@ function bodies.
 
 # CHANGELOG:
 # - Phase 4 Sprint 3 Task 3: TD-404/405/406 polish with dispatch-equivalence tests (5f23c5e).
+# - Phase 4 Sprint 3 Task 6: _resolve_scan_and_flags populates wScan via MapVirtualKeyW and sets
+#   KEYEVENTF_EXTENDEDKEY for navigation VKs so SDL2/Pygame receives the physical key.
 
 from __future__ import annotations
 
@@ -268,6 +272,40 @@ def resolve_vk(user32: Any, key: str) -> int | None:
     return None
 
 
+def _resolve_scan_and_flags(user32: Any, vk: int) -> tuple[int, int]:
+    """Resolve hardware scan code and extended-key flag for a virtual key.
+
+    Args:
+        user32: Loaded user32 library.
+        vk: Win32 virtual-key code.
+
+    Returns:
+        Tuple of ``(wScan, dwFlags_ext)`` where ``dwFlags_ext`` is
+        ``KEYEVENTF_EXTENDEDKEY`` (``0x0001``) for ``0xE0``/``0xE1`` prefixed
+        ``MapVirtualKeyW`` results and for the navigation virtual keys
+        (arrows ``0x25``-``0x28`` and Delete ``0x2E``) whose result omits the
+        prefix, and ``0`` otherwise.
+    """
+    map_fn = getattr(user32, "MapVirtualKeyW", None)
+    if map_fn is None:
+        return (0, 0)
+    try:
+        # MAPVK_VK_TO_VSC_EX (4) preserves 0xE0/0xE1 extended-key prefixes.
+        raw = int(map_fn(vk, 4))
+        if raw == 0:
+            raw = int(map_fn(vk, 0))
+    except (OSError, TypeError, ValueError):
+        return (0, 0)
+    scan = raw & 0xFF
+    # Win32 MapVirtualKeyW returns 0x4B/0x48/0x4D/0x50/0x53 without the 0xE0
+    # prefix for navigation VKs; without KEYEVENTF_EXTENDEDKEY, SDL2 decodes
+    # those scan codes as numpad keys instead of arrow/delete keys.
+    extended_vks = {0x25, 0x26, 0x27, 0x28, 0x2E}
+    is_extended = vk in extended_vks or (raw & 0xFF00) in (0xE000, 0xE100)
+    ext_flag = 0x0001 if is_extended else 0
+    return (scan, ext_flag)
+
+
 def _send_key_input_impl(user32: Any, key: str, action: KeyAction) -> None:
     """Dispatch key INPUT records via SendInput.
 
@@ -303,12 +341,13 @@ def _send_key_input_impl(user32: Any, key: str, action: KeyAction) -> None:
     unicode_flag = 0x0004
     steps: list[tuple[int, int, int]] = []
     if vk is not None:
+        scan, ext_flag = _resolve_scan_and_flags(user32, vk)
         if action is KeyAction.PRESS:
-            steps = [(vk, 0, 0), (vk, 0, key_up_flag)]
+            steps = [(vk, scan, ext_flag), (vk, scan, ext_flag | key_up_flag)]
         elif action is KeyAction.DOWN:
-            steps = [(vk, 0, 0)]
+            steps = [(vk, scan, ext_flag)]
         else:
-            steps = [(vk, 0, key_up_flag)]
+            steps = [(vk, scan, ext_flag | key_up_flag)]
         for code, scan, flags in steps:
             record = _Input()
             record.type = 1

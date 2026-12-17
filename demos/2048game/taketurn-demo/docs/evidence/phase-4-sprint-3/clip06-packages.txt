@@ -1,0 +1,32 @@
+RunRecord: C:\Projects\taketurn\demos\2048game\taketurn-demo\.taketurn\harness-records\run_b7b3e46860ca5ee2.json
+{
+  "schema": "taketurn-demo/run-record/1",
+  "script": "clip_06_undo_gameover",
+  "clip": "06",
+  "platform": "windows",
+  "run_id": "run_b7b3e46860ca5ee2",
+  "package_path": "C:\\Projects\\taketurn\\demos\\2048game\\taketurn-demo\\.taketurn\\runs\\run_b7b3e46860ca5ee2",
+  "status": "passed",
+  "exit_code": 0,
+  "failure": null,
+  "recording": {
+    "requested": "video",
+    "used": "frames",
+    "frame_count": 5
+  },
+  "seed": null,
+  "started_utc": "2026-12-17T23:10:45.844585Z",
+  "finished_utc": "2026-12-17T23:10:50.546408Z",
+  "taketurn_version": "unknown"
+}
+
+Package dir: C:\Projects\taketurn\demos\2048game\taketurn-demo\.taketurn\runs\run_b7b3e46860ca5ee2
+Root files: ['diagnostics.json', 'frames', 'instrumentation.json', 'manifest.json', 'observations', 'operations.json', 'steps.json', 'timeline.json']
+Frames (6): ['frame_000001_115.png', 'frame_000002_443.png', 'frame_000003_664.png', 'frame_000004_787.png', 'frame_000005_2914.png', 'index.json']
+
+=== Verified Capture Labels (from operations.json) ===
+run_b7b3e46860ca5ee2/operations.json (Interaction 3: seeded game-over):
+  - op_0001 observe.screenshot: setup
+  - op_0002 window.key(down):   move-00001
+  - op_0003 observe.screenshot: game-over
+  - op_0004 timing.wait(2000):  null

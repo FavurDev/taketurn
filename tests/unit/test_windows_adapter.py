@@ -233,3 +233,52 @@ def test_windows_input_focus_acquisition_order_td_406() -> None:
     assert "focus_once_impl" in names
     assert "send_key_impl" in names
     assert "send_pointer_impl" in names
+
+
+def test_send_key_input_populates_wscan_for_alphanumeric_key() -> None:
+    """_send_key_input_impl populates wScan via MapVirtualKeyW so SDL2 accepts alphanumeric keys."""
+    # Arrange
+    from unittest import mock
+
+    from taketurn.window.adapters import windows_input
+    from taketurn.window.adapters.base import KeyAction
+
+    user32 = mock.MagicMock()
+    user32.VkKeyScanW.return_value = 0x55
+    user32.MapVirtualKeyW.side_effect = lambda vk, map_type: 0x16 if (vk == 0x55 and map_type == 4) else 0
+    captured: list[tuple[int, int, int]] = []
+
+    def _capture(_u32: Any, record: Any, _op: str, _handle: Any) -> None:
+        ki = record.u.ki
+        captured.append((int(ki.wVk), int(ki.wScan), int(ki.dwFlags)))
+
+    # Act
+    with mock.patch.object(windows_input, "_emit_input", side_effect=_capture):
+        windows_input._send_key_input_impl(user32, "u", KeyAction.PRESS)
+
+    # Assert
+    assert captured == [(0x55, 0x16, 0x0000), (0x55, 0x16, 0x0002)]
+
+
+def test_send_key_input_sets_extended_flag_for_arrow_key() -> None:
+    """_send_key_input_impl sets KEYEVENTF_EXTENDEDKEY for arrow keys even when MapVirtualKeyW omits 0xE0."""
+    # Arrange
+    from unittest import mock
+
+    from taketurn.window.adapters import windows_input
+    from taketurn.window.adapters.base import KeyAction
+
+    user32 = mock.MagicMock()
+    user32.MapVirtualKeyW.side_effect = lambda vk, map_type: 0x004B if (vk == 0x25 and map_type == 4) else 0
+    captured: list[tuple[int, int, int]] = []
+
+    def _capture(_u32: Any, record: Any, _op: str, _handle: Any) -> None:
+        ki = record.u.ki
+        captured.append((int(ki.wVk), int(ki.wScan), int(ki.dwFlags)))
+
+    # Act
+    with mock.patch.object(windows_input, "_emit_input", side_effect=_capture):
+        windows_input._send_key_input_impl(user32, "left", KeyAction.PRESS)
+
+    # Assert
+    assert captured == [(0x25, 0x4B, 0x0001), (0x25, 0x4B, 0x0003)]
