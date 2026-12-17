@@ -173,6 +173,7 @@ def iter_scan_files(roots: Iterable[str | Path]) -> list[Path]:
     """Expand files, directories, and glob roots into a de-duplicated sorted list.
 
     Missing roots and unreadable directories are skipped without raising.
+    A glob that matches a directory is walked recursively.
 
     Args:
         roots: Iterable of file paths, directory paths, or glob patterns.
