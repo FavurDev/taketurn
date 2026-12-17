@@ -89,13 +89,13 @@ Boxes were ticked only where the cited evidence exists; no box was ticked on ass
 
 ## 6. Tree hygiene
 
-- `demos/2048game/taketurn-demo/docs/evidence/phase-3-sprint-3/run-5940-1/` (untracked, unreferenced T7 per-launch capture, MCP_PORT=51171) was removed. It is not cited by any report or register row.
-- Committed evidence directories `run-25132-*`, `run-9048-*`, `run-33352-1` and all other `run-*` directories under `phase-3-sprint-3/` were preserved.
+- The untracked capture directories under `demos/2048game/taketurn-demo/docs/evidence/phase-3-sprint-3/` were removed at Phase 4 Sprint 1 Task 5 (measured with `git ls-files --others --exclude-standard` before removal): `run-14628-1`, `run-33944-1`, `run-35972-1`, `run-36676-1`, `run-40836-1`, `run-40836-2`, `run-40836-3`, `run-40836-4`, `run-40836-5`, `run-5940-1`. None is cited by any report or register row.
+- Committed evidence directories `run-25132-*`, `run-9048-*`, `run-33352-1` and all other tracked `run-*` directories under `phase-3-sprint-3/` were preserved.
 
 ## 7. Limitations
 
 - The TD-GP2-3 gate could not be run: `verify_target_delivery` is not a registered command and no in-repo implementation exists. The disposition is recorded in section 3.
-- `ruff check` and `ruff format --check` exit 1 on carried debt (4 E402 + 18 format drifts). These are pre-existing and not regressions from this pass.
+- `ruff check` and `ruff format --check` exit 1 on carried debt (4 E402 + 30 format drifts across `src tests`, matching section 1). These are pre-existing and not regressions from this pass.
 - The T3 MEDIUM findings (RF-89a8b22e, RF-fcd4f72a) and the E402 items are not repaired here; they stay open for sprint review.
 - The `git ls-files` output was truncated by the tool (exit -1 is a template artifact, not a git failure); the visible portion lists no `.spec` file, and the project map lists none either.
 

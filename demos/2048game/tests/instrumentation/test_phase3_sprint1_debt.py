@@ -6,7 +6,7 @@ import threading
 
 import pytest
 
-from src.instrumentation.core.errors import ErrorCode
+from src.instrumentation.core.errors import CoreError, ErrorCode
 from src.instrumentation.core.tools import CoreTools
 from src.instrumentation.dispatcher import dispatcher as disp_mod
 from src.instrumentation.dispatcher.dispatcher import MainThreadDispatcher
@@ -143,20 +143,22 @@ def test_core_tools_game_over_propagates_port_exception():
 
     core = CoreTools(RaisingPort())
     # Act / Assert
-    with pytest.raises(ValueError):
+    with pytest.raises(CoreError) as exc_info:
         core.game_over()
+    assert exc_info.value.code is ErrorCode.INTERNAL
+    assert "ValueError" in exc_info.value.message
 
 
-def test_core_tools_game_over_returns_false_without_probe():
+def test_core_tools_game_over_raises_internal_without_probe():
     # Arrange
     class NoProbePort:
         pass
 
     core = CoreTools(NoProbePort())
-    # Act
-    result = core.game_over()
-    # Assert
-    assert result is False
+    # Act / Assert
+    with pytest.raises(CoreError) as exc_info:
+        core.game_over()
+    assert exc_info.value.code is ErrorCode.INTERNAL
 
 
 def test_owner_and_queued_submit_copy_params_identically():

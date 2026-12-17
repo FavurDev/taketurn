@@ -163,7 +163,8 @@ def test_child_env_scrubbed_of_parent_secrets(tmp_path, monkeypatch):
     monkeypatch.setenv("FAVUR_TEST_SECRET", "x")
     factory = _FakePopenFactory()
     gp = _make_gp(
-        factory, True,
+        factory,
+        True,
         extra_env={"EXTRA_OK": "1", "HOME": "/tmp/evil", "USERPROFILE": "/tmp/evil"},
         out_dir=str(tmp_path),
     )
@@ -319,6 +320,7 @@ def test_signal_process_tree_uses_taskkill_on_windows(tmp_path, monkeypatch):
     # Assert
     assert runs[0] == ["taskkill", "/PID", "4242", "/T"]
     assert runs[1] == ["taskkill", "/PID", "4242", "/T", "/F"]
+
     # Act: OSError swallowed
     def boom(argv, **kwargs):
         raise OSError("missing")
@@ -444,3 +446,88 @@ def test_write_evidence_non_serialisable_still_raises_type_error(tmp_path):
         write_evidence(target, {"bad": object()})
     # Assert
     assert target.read_text(encoding="utf-8") == "old"
+
+
+class _RecordingProto:
+    """Callable Win32 prototype double that records argtypes/restype assignment."""
+
+    def __init__(self, return_value=1):
+        self.argtypes = None
+        self.restype = None
+        self.return_value = return_value
+        self.calls = []
+
+    def __call__(self, *args):
+        self.calls.append(args)
+        return self.return_value
+
+
+class _ProtoKernel32:
+    """Kernel32 double exposing the five Job Object prototypes as recording objects."""
+
+    def __init__(self):
+        self.CreateJobObjectW = _RecordingProto(777)
+        self.SetInformationJobObject = _RecordingProto(1)
+        self.AssignProcessToJobObject = _RecordingProto(1)
+        self.OpenProcess = _RecordingProto(999)
+        self.CloseHandle = _RecordingProto(1)
+
+
+def test_child_env_retains_xdg_runtime_dir_and_excludes_non_allowlisted(monkeypatch):
+    # Arrange
+    monkeypatch.setenv("DISPLAY", ":99")
+    monkeypatch.setenv("WAYLAND_DISPLAY", "wayland-0")
+    monkeypatch.setenv("XAUTHORITY", "/tmp/xauth")
+    monkeypatch.setenv("XDG_RUNTIME_DIR", "/run/user/1000")
+    monkeypatch.setenv("SECRET_TOKEN", "x")
+    # Act
+    env = common._build_child_env({}, home="/tmp/home")
+    # Assert
+    assert env["DISPLAY"] == ":99"
+    assert env["WAYLAND_DISPLAY"] == "wayland-0"
+    assert env["XAUTHORITY"] == "/tmp/xauth"
+    assert env["XDG_RUNTIME_DIR"] == "/run/user/1000"
+    assert "SECRET_TOKEN" not in env
+    assert "XDG_RUNTIME_DIR" in common._ALLOW_ENV_EXACT
+
+
+def test_job_object_prototypes_declare_argtypes_and_restype():
+    # Arrange
+    proc = _FakeProc()
+    fake = _ProtoKernel32()
+    # Act
+    result = common._assign_job_object(proc, kernel32=fake)
+    # Assert
+    assert result == 777
+    for name in (
+        "CreateJobObjectW",
+        "SetInformationJobObject",
+        "AssignProcessToJobObject",
+        "OpenProcess",
+        "CloseHandle",
+    ):
+        proto = getattr(fake, name)
+        assert proto.argtypes is not None, name + " argtypes not declared"
+        assert proto.restype is not None, name + " restype not declared"
+    assert len(fake.CreateJobObjectW.argtypes) == 2
+    assert len(fake.SetInformationJobObject.argtypes) == 4
+    assert len(fake.AssignProcessToJobObject.argtypes) == 2
+    assert len(fake.OpenProcess.argtypes) == 3
+    assert len(fake.CloseHandle.argtypes) == 1
+
+
+def test_interrupted_atomic_write_leaves_previous_content_intact(tmp_path, monkeypatch):
+    # Arrange
+    target = tmp_path / "ev.json"
+    target.write_text("old", encoding="utf-8")
+
+    def boom_replace(src, dst):
+        raise OSError("simulated replace failure")
+
+    monkeypatch.setattr(os, "replace", boom_replace)
+    # Act
+    with pytest.raises(OSError):
+        write_evidence(target, {"a": 1})
+    # Assert
+    assert target.read_text(encoding="utf-8") == "old"
+    assert list(tmp_path.glob("*.tmp")) == []

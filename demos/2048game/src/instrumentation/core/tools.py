@@ -394,13 +394,19 @@ class CoreTools:
     def game_over(self) -> bool:
         """Return the live game-over flag via the bound port.
 
-        Raises whatever the bound port's game_over probe raises (fail-closed
-        policy is applied by the dispatcher).
+        Fails closed: when the bound port's game_over probe is absent or raises,
+        raises CoreError(ErrorCode.INTERNAL, ...) instead of returning False or
+        letting the raw exception escape.
         """
         method = getattr(self._port, "game_over", None)
-        if callable(method):
+        if not callable(method):
+            raise CoreError(ErrorCode.INTERNAL, "game_over: probe unavailable")
+        try:
             return bool(method())
-        return False
+        except CoreError:
+            raise
+        except Exception as exc:
+            raise CoreError(ErrorCode.INTERNAL, "game_over: " + type(exc).__name__) from exc
 
     def call(self, name: str, params: object = None) -> dict:
         """Dispatch a named tool with bound enforcement.
