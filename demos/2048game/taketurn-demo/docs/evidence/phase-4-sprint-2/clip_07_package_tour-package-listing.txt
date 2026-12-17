@@ -1,0 +1,23 @@
+RUN_ID: run_afa312a8c125c19c
+RUN_PACKAGE: C:\Projects\taketurn\demos\2048game\taketurn-demo\.taketurn\runs\run_afa312a8c125c19c
+Process Results ID: python-af0a68
+Load path: PACKAGE_LOADED=run_afa312a8c125c19c (manifest.json present on Windows; TT-144 fallback for frames-only packages citing F-033 implemented in scripts/clip_07_package_tour.py::_tour_package)
+
+Recursive listing (17 entries):
+diagnostics.json (107 bytes)
+frames/
+frames/frame_000001_135.png (23581 bytes)
+frames/frame_000002_471.png (24245 bytes)
+frames/frame_000003_801.png (23401 bytes)
+frames/frame_000004_1040.png (23401 bytes)
+frames/frame_000005_1171.png (23401 bytes)
+frames/frame_000006_1790.png (23401 bytes)
+frames/index.json (1070 bytes)
+instrumentation.json (19 bytes)
+manifest.json (1338 bytes)
+observations/
+observations/op_0001.png (22746 bytes)
+observations/op_0004.png (23401 bytes)
+operations.json (1526 bytes)
+steps.json (6251 bytes)
+timeline.json (19 bytes)

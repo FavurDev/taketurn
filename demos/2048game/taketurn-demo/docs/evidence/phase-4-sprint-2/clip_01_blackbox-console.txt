@@ -1,0 +1,13 @@
+Command: python -m scripts.clip_01_blackbox
+Working Directory: demos/2048game/taketurn-demo
+Platform: Windows 11 (AMD64, Python 3.13.17, Favur managed environment; poetry unavailable on host)
+Process Results ID: python-78559a
+Exit Code: 0
+
+--- stdout ---
+RUN_ID=run_3f71aabf72bcd870
+RUN_PACKAGE=C:\Projects\taketurn\demos\2048game\taketurn-demo\.taketurn\runs\run_3f71aabf72bcd870
+RUN_STATUS=passed
+
+--- stderr ---
+(empty)

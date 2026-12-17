@@ -1,0 +1,62 @@
+Command: python -m scripts.clip_07_package_tour
+Working Directory: demos/2048game/taketurn-demo
+Platform: Windows 11 (AMD64, Python 3.13.17, Favur managed environment; poetry unavailable on host)
+Process Results ID: python-af0a68
+Exit Code: 0
+
+--- stdout ---
+RUNS_LISTED=27
+RUN_SUMMARY=run_7e324403cac6c727 status=failed
+RUN_SUMMARY=run_f707b11d74a84aab status=failed
+RUN_SUMMARY=run_ae4dfaf40d297f50 status=failed
+RUN_SUMMARY=run_815d6c285156b96b status=failed
+RUN_SUMMARY=run_6e0c105cb1cd589b status=failed
+RUN_SUMMARY=run_f9dd69ac5f4707f7 status=completed
+RUN_SUMMARY=run_14fb3047a9c74c5b status=completed
+RUN_SUMMARY=run_71538c74ee35a90d status=completed
+RUN_SUMMARY=run_1a74a464dfb22605 status=completed
+RUN_SUMMARY=run_b3832ee477787a9c status=completed
+RUN_SUMMARY=run_8450e1c42c1218e5 status=completed
+RUN_SUMMARY=run_4996cf43642ce133 status=completed
+RUN_SUMMARY=run_5a85eaa33c126b1f status=completed
+RUN_SUMMARY=run_4aa3d32c33773b51 status=completed
+RUN_SUMMARY=run_9da27abf95f825df status=completed
+RUN_SUMMARY=run_babd5027be5b412c status=completed
+RUN_SUMMARY=run_8ec6a6827c04bed4 status=completed
+RUN_SUMMARY=run_5d1da616dfb06f39 status=completed
+RUN_SUMMARY=run_4eaebf08a74c67ba status=completed
+RUN_SUMMARY=run_06613aa684101f12 status=completed
+RUN_SUMMARY=run_0b92bc63a76a36ae status=completed
+RUN_SUMMARY=run_83bcfdfc401ea366 status=completed
+RUN_SUMMARY=run_dc19ef4db5d327a9 status=completed
+RUN_SUMMARY=run_60b75a976e068cf5 status=completed
+RUN_SUMMARY=run_af9e7bb66e9aa15c status=completed
+RUN_SUMMARY=run_3f71aabf72bcd870 status=completed
+RUN_SUMMARY=run_afa312a8c125c19c status=completed
+PACKAGE_LOADED=run_afa312a8c125c19c
+PACKAGE_STATUS=completed
+PACKAGE_DIR=C:\Projects\taketurn\demos\2048game\taketurn-demo\.taketurn\runs\run_afa312a8c125c19c
+PACKAGE_ENTRY_COUNT=17
+PACKAGE_ENTRY=diagnostics.json (107 bytes)
+PACKAGE_ENTRY=frames/
+PACKAGE_ENTRY=frames/frame_000001_135.png (23581 bytes)
+PACKAGE_ENTRY=frames/frame_000002_471.png (24245 bytes)
+PACKAGE_ENTRY=frames/frame_000003_801.png (23401 bytes)
+PACKAGE_ENTRY=frames/frame_000004_1040.png (23401 bytes)
+PACKAGE_ENTRY=frames/frame_000005_1171.png (23401 bytes)
+PACKAGE_ENTRY=frames/frame_000006_1790.png (23401 bytes)
+PACKAGE_ENTRY=frames/index.json (1070 bytes)
+PACKAGE_ENTRY=instrumentation.json (19 bytes)
+PACKAGE_ENTRY=manifest.json (1338 bytes)
+PACKAGE_ENTRY=observations/
+PACKAGE_ENTRY=observations/op_0001.png (22746 bytes)
+PACKAGE_ENTRY=observations/op_0004.png (23401 bytes)
+PACKAGE_ENTRY=operations.json (1526 bytes)
+PACKAGE_ENTRY=steps.json (6251 bytes)
+PACKAGE_ENTRY=timeline.json (19 bytes)
+RUN_ID=run_afa312a8c125c19c
+RUN_PACKAGE=C:\Projects\taketurn\demos\2048game\taketurn-demo\.taketurn\runs\run_afa312a8c125c19c
+RUN_STATUS=passed
+
+--- stderr ---
+(empty)

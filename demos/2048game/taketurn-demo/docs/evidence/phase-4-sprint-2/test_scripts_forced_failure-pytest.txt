@@ -1,0 +1,12 @@
+Command: pytest tests/harness/test_scripts_forced_failure.py -m gui -x -q
+Working Directory: demos/2048game/taketurn-demo
+Platform: Windows 11 (AMD64, Python 3.13.17, Favur managed environment; poetry unavailable on host)
+Process Results ID: pytest-2750eb
+Exit Code: 0
+
+--- stdout ---
+............                                                             [100%]
+12 passed in 76.75s (0:01:16)
+
+--- stderr ---
+(empty)
