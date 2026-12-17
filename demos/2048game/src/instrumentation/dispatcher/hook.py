@@ -21,6 +21,8 @@ class HookHandle:
         self._had_instance_exit = "request_exit" in vars(app)
         self._original_render = app.render_frame
         self._original_exit = app.request_exit
+        self._exit_callbacks: list = []
+        self.adapters: object | None = None
 
         def render_wrapper() -> None:
             try:
@@ -36,12 +38,28 @@ class HookHandle:
             # Catch-all is deliberate (I-5): a failing shutdown must never skip the original exit.
             except Exception as exc:  # noqa: BLE001
                 _log.emit_line(sys.stderr, "hook: shutdown failed: " + type(exc).__name__)
+            for cb in tuple(self._exit_callbacks):
+                try:
+                    cb()
+                # Catch-all is deliberate (ADR-403): a failing callback must never skip later callbacks or original exit.
+                except Exception as exc:  # noqa: BLE001
+                    _log.emit_line(sys.stderr, "hook: exit callback failed: " + type(exc).__name__)
             self._original_exit()
 
         render_wrapper._favur_handle = self  # type: ignore[attr-defined]
         exit_wrapper._favur_handle = self  # type: ignore[attr-defined]
         self._render_wrapper = render_wrapper
         self._exit_wrapper = exit_wrapper
+
+    def add_exit_callback(self, cb: object) -> None:
+        """Register an exit callback to run after dispatcher shutdown and before original exit.
+
+        Args:
+            cb: Zero-argument callable; non-callables are ignored silently.
+        """
+        if not callable(cb):
+            return
+        self._exit_callbacks.append(cb)
 
     def uninstall(self) -> None:
         """Delete instance overrides or restore originals captured at install."""

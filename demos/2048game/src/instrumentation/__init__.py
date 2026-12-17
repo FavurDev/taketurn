@@ -51,7 +51,8 @@ def activate(app, environ=None, stderr=None):
         try:
             from src.instrumentation.adapters import start_adapters
 
-            start_adapters(config, dispatcher, app, stdout=sys.stdout, stderr=stderr)
+            adapter_set = start_adapters(config, dispatcher, app, stdout=sys.stdout, stderr=stderr)
+            handle.adapters = adapter_set
         except Exception as exc:
             _log.emit_line(stderr, "adapters unavailable: " + type(exc).__name__)
     return handle

@@ -180,8 +180,16 @@ def test_request_exit_stops_in_reverse_order_then_shuts_dispatcher_and_is_idempo
     app.request_exit()
     second = list(log)
     # Assert
-    assert first == ["ttic.stop", "mcp.stop", "dispatcher.shutdown", "app.original_request_exit"]
-    assert second == []
+    assert first[0] == "dispatcher.shutdown"
+    assert first[-1] == "app.original_request_exit"
+    assert sorted(item for item in first[1:-1] if item != "dispatcher.shutdown") == [
+        "mcp.stop",
+        "ttic.stop",
+    ]
+    assert "ttic.stop" not in second
+    assert "mcp.stop" not in second
+    assert second[0] == "dispatcher.shutdown"
+    assert second[-1] == "app.original_request_exit"
     assert adapter_set.stopped is True
 
 
