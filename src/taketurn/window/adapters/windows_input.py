@@ -336,10 +336,10 @@ def _send_key_input_impl(user32: Any, key: str, action: KeyAction) -> None:
             steps = [(vk, scan, ext_flag)]
         else:
             steps = [(vk, scan, ext_flag | key_up_flag)]
-        for code, scan, flags in steps:
+        for step_code, step_scan, step_flags in steps:
             record = _Input()
             record.type = 1
-            record.u.ki = _Keybd(code, scan, flags, 0, None)
+            record.u.ki = _Keybd(step_code, step_scan, step_flags, 0, None)
             _emit_input(user32, record, "send_key", None)
         return None
     chars = [key] if len(key) == 1 else list(key)
@@ -377,6 +377,8 @@ def send_key_impl(
         CapabilityUnavailableError: If the handle names an elevated target.
         InputRejectedError: If injection is unavailable or rejected.
     """
+    import ctypes
+
     operation = "send_key"
     if _types._is_elevated_handle(handle) or bool(kwargs.get("elevated", False)):
         _types._refuse_elevated(operation)
@@ -394,6 +396,8 @@ def send_key_impl(
         _send_key_input_impl(user32, key, key_action)
     except (CapabilityUnavailableError, InputRejectedError):
         raise
+    except ctypes.ArgumentError as exc:
+        raise _types._rejected(operation, handle, f"SendInput rejected key {key!r}: {exc}") from exc
     except OSError as exc:
         raise _types._rejected(operation, handle, f"SendInput failed: {exc}") from exc
     return None
