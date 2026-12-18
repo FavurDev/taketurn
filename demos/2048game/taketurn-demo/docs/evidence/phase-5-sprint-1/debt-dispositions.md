@@ -97,3 +97,10 @@ All eight clips were run sequentially from `demos/2048game/taketurn-demo` on Win
   - `green_run`: `pytest-f6a12c` (39 passed across `tests/harness/test_script_facade_shutdown.py`, `tests/harness/test_script_signals.py`, and `tests/harness/test_failure_class_e.py`)
   - `behavioural_test`: `demos/2048game/taketurn-demo/tests/harness/test_script_facade_shutdown.py`; shared live proof via `clip_10_concurrency` (`poetry-b18628`, `RUN_ID=run_79bb7a941ec55b3d`, `RUN_STATUS=passed`) and the other seven Windows clip re-runs above.
 - **notes**: `ScriptContext` tracks facade ownership (`_turn_owned`) and `_shutdown_owned_facade(ctx)` runs in `__exit__` `finally` on every exit path; `_resolve_package_path` short-circuits for session-less synthetic records.
+
+## Regression suites
+
+| Suite | Working directory | Command | Exit | Passed | Failed | Skipped / Deselected | process_results_id |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Harness headless suite | `demos/2048game/taketurn-demo` | `pytest tests/harness -q -m "not gui"` | 0 | 280 | 0 | 0 skipped (39 deselected) | `pytest-aeea67` |
+| Game suite | `demos/2048game` | `pytest tests -q` | 0 | 976 | 0 | 0 skipped | `pytest-e4e000` |
