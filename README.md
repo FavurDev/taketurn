@@ -4,6 +4,8 @@ Programmatic interaction, observation, instrumentation, and regression testing f
 
 Python 3.13 | Poetry | MIT License | Windows 10/11 verified; Linux X11 ENVIRONMENT_LIMITED (see Platform Support)
 
+Status: Phase 4 in progress.
+
 ## What is TakeTurn?
 
 TakeTurn is a standalone Python 3.13 library that interacts with, observes, instruments, records, and regression-tests running desktop applications through one synchronous facade (`TakeTurn` in `src/taketurn/__init__.py`).
@@ -234,7 +236,9 @@ rejected). See [Troubleshooting](docs/troubleshooting.md) for recovery hints.
 
 ## 2048 demo integration guide
 
+- [2048 demo harness README](demos/2048game/taketurn-demo/README.md) — `taketurn-demo` package overview, setup, test suites, clip scripts, and Phase 4 secret scan.
 - [2048 instrumentation integration guide](demos/2048game/taketurn-demo/docs/integration-guide.md) — shipped MCP adapter and TTIC bridge enablement, tool/resource catalog, frozen error codes, limits and timeouts, Sub-suite 2–5 commands, and the harness and clip-script commands (POSIX and PowerShell).
+- [2048 demo findings](demos/2048game/taketurn-demo/docs/findings.md) — observed platform and instrumentation findings.
 - [2048 demo harness docs](demos/2048game/taketurn-demo/docs/) — the integration guide plus the historical Phase 1 spike discovery notes: [Discovery](demos/2048game/taketurn-demo/docs/discovery.md).
 
 ## See Also

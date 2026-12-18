@@ -18,29 +18,51 @@ The game-side interpreter is separate and must not contain `taketurn`.
 
 ## Harness setup
 
-```text
+From the repository root, change into `demos/2048game/taketurn-demo` (where this
+package's `pyproject.toml` lives) and install the harness dependencies:
+
+```bash
 cd demos/2048game/taketurn-demo
 poetry install
+poetry run python -c "import taketurn"
 ```
 
-Verify that `poetry run python -c "import taketurn"` succeeds from this directory.
+Run `poetry run python -c "import taketurn"` from `demos/2048game/taketurn-demo`
+to confirm the harness environment imports `taketurn`.
 
 ## Game-side venv (separate, gitignored)
 
-```text
-py -3.13 -m venv demos/2048game/.venv-spike
-demos/2048game/.venv-spike/Scripts/python -m pip install -r demos/2048game/requirements-instrumentation.txt
+Create the game-side virtual environment from `demos/2048game` and install
+**both** `requirements.txt` (which provides `pygame`) and
+`requirements-instrumentation.txt` (which holds only the instrumentation adapter
+dependencies: `mcp`, `uvicorn`, `starlette`, `sse-starlette`, `python-multipart`,
+and `websockets`).
+
+Windows (PowerShell), run from `demos/2048game`:
+
+```powershell
+cd demos/2048game
+py -3.13 -m venv .venv-spike
+.venv-spike/Scripts/python -m pip install -r requirements.txt
+.venv-spike/Scripts/python -m pip install -r requirements-instrumentation.txt
 ```
 
-POSIX equivalent: `demos/2048game/.venv-spike/bin/python`.
+POSIX (bash/zsh), run from `demos/2048game`:
 
-The game-side venv installs from `demos/2048game/requirements-instrumentation.txt`
-(which references the base `demos/2048game/requirements.txt` plus the
-instrumentation adapter dependencies). The harness resolves the game interpreter
-in order: explicit `FAVUR2048_GAME_PYTHON` environment variable, then
-`demos/2048game/.venv-spike/Scripts/python.exe` (Windows) or
-`demos/2048game/.venv-spike/bin/python` (POSIX), then `demos/2048game/.venv`.
-Note: `import taketurn` must fail from the game-side interpreter.
+```bash
+cd demos/2048game
+python3 -m venv .venv-spike
+.venv-spike/bin/python -m pip install -r requirements.txt
+.venv-spike/bin/python -m pip install -r requirements-instrumentation.txt
+```
+
+The harness (`harness/config.py`) resolves the game interpreter in order:
+1. Explicit `FAVUR2048_GAME_PYTHON` environment variable.
+2. `demos/2048game/.venv-spike/Scripts/python.exe` (Windows) or
+   `demos/2048game/.venv-spike/bin/python` (POSIX).
+
+No other fallback exists. Note: `import taketurn` must fail from the game-side
+interpreter.
 
 ## Tests
 
@@ -83,11 +105,21 @@ PowerShell forms of every command, `--force-failure`, and the harness idiom.
 
 ## Secret scan
 
-Run the Phase 4 secret scanner across the repository and evidence tree:
+Run the Phase 4 secret scanner from `demos/2048game/taketurn-demo`:
 
-```text
+```bash
 poetry run python -m harness.secret_scan --phase4
 ```
+
+`--phase4` scans the five `DEFAULT_ROOTS` defined in `harness/secret_scan.py`
+(relative to `demos/2048game/taketurn-demo`), alongside any explicit `--root`
+paths passed on the command line:
+
+- `.taketurn/runs`
+- `.taketurn/harness-records`
+- `.taketurn/clip10-*`
+- `docs/evidence/phase-4-*`
+- `docs/img`
 
 The scanner exits `0` only when its in-run positive control is detected
 (`control_detected: true`) and zero real secret hits are found.

@@ -4,7 +4,7 @@
 
 Favur 2048 is a shipped 4×4 2048 game. Launch it from the repo root with `python -m src.game.main` to open the titled Favur 2048 window at 700x800. Slide tiles with the arrow keys, merge equal tiles, spawn a new tile after every board-changing move, build score with persistent high score, undo with U or Z, reach game over on a dead board, chase 10 achievements, and watch the spawn preview of the next tile.
 
-The game ships with an opt-in instrumentation surface (an MCP server adapter and a TTIC bridge, both off by default) that exposes read and setup tools without moving tiles. See the [instrumentation integration guide](taketurn-demo/docs/integration-guide.md) for enablement, the tool/resource catalog, frozen error codes, limits and timeouts, Sub-suite commands, and the harness and clip-script commands.
+The game ships with an opt-in instrumentation surface (an MCP server adapter and a TTIC bridge, both off by default) that exposes read and setup tools without moving tiles. See the [taketurn-demo README](taketurn-demo/README.md) for harness setup and clip scripts, the [instrumentation integration guide](taketurn-demo/docs/integration-guide.md) for enablement, the tool/resource catalog, frozen error codes, limits and timeouts, and Sub-suite commands, and [findings](taketurn-demo/docs/findings.md) for observed platform and instrumentation findings.
 
 ## Table of Contents
 
@@ -21,6 +21,7 @@ The game ships with an opt-in instrumentation surface (an MCP server adapter and
 - [Achievements](#achievements)
 - [CI and Packaging](#ci-and-packaging)
 - [Per-OS Setup](#per-os-setup)
+- [Instrumentation setup (dev-only, not shipped)](#instrumentation-setup-dev-only-not-shipped)
 - [Visual-Proof Manifest](#visual-proof-manifest)
 - [Twist Commitment (Phase 1 Sprint 2 Task 3)](#twist-commitment-phase-1-sprint-2-task-3)
 - [Scoring table](#scoring-table)
@@ -222,9 +223,31 @@ python spikes/spike_pygame_window.py
 
 Prerequisites per OS: Python 3.11+, pip, a display server for the window spike (headless hosts take the documented SKIP exit 2 path).
 
+## Instrumentation setup (dev-only, not shipped)
+
+To run the game with its opt-in MCP or TTIC instrumentation adapters, create the gitignored game-side venv (`.venv-spike`) from `demos/2048game` and install **both** `requirements.txt` (which provides `pygame`) and `requirements-instrumentation.txt` (which provides only the instrumentation adapter dependencies: `mcp`, `uvicorn`, `starlette`, `sse-starlette`, `python-multipart`, and `websockets`).
+
+Run from `demos/2048game` (Windows PowerShell):
+
+```powershell
+cd demos/2048game
+py -3.13 -m venv .venv-spike
+.venv-spike/Scripts/python -m pip install -r requirements.txt
+.venv-spike/Scripts/python -m pip install -r requirements-instrumentation.txt
+```
+
+Run from `demos/2048game` (POSIX):
+
+```bash
+cd demos/2048game
+python3 -m venv .venv-spike
+.venv-spike/bin/python -m pip install -r requirements.txt
+.venv-spike/bin/python -m pip install -r requirements-instrumentation.txt
+```
+
 ## Visual-Proof Manifest
 
-Launch the game from the repo root with `python -m src.game.main`. The canonical capture table lives in [visual-proof/README.md](visual-proof/README.md).
+Launch the game from `demos/2048game` with `python -m src.game.main`. Visual-proof PNG captures are stored under `visual-proof/`.
 
 | File | Status |
 |---|---|
@@ -235,7 +258,7 @@ Launch the game from the repo root with `python -m src.game.main`. The canonical
 | visual-proof/achievement_toast.png | Current |
 | visual-proof/game_over.png | Current |
 
-Five captures are current plus the trial capture is historical; see the canonical table in [visual-proof/README.md](visual-proof/README.md) for launch plus replay steps.
+Five captures are current plus the trial capture is historical (under `visual-proof/`).
 
 ## Twist Commitment (Phase 1 Sprint 2 Task 3)
 
