@@ -282,3 +282,334 @@ def test_send_key_input_sets_extended_flag_for_arrow_key() -> None:
 
     # Assert
     assert captured == [(0x25, 0x4B, 0x0001), (0x25, 0x4B, 0x0003)]
+
+
+# ---------------------------------------------------------------------------
+# Gauntlet 166eeb33.1.2 — behavioural Win32 prototype and 64-bit HWND tests
+# ---------------------------------------------------------------------------
+
+
+class _FakeWin32Func:
+    """Plain callable stand-in for a ctypes Win32 function recording calls and prototypes."""
+
+    def __init__(self, return_value: Any = 0, side_effect: Any = None) -> None:
+        self.calls: list[tuple[Any, ...]] = []
+        self.return_value = return_value
+        self.side_effect = side_effect
+        self.argtypes: Any = None
+        self.restype: Any = None
+
+    def __call__(self, *args: Any) -> Any:
+        self.calls.append(args)
+        if self.side_effect is not None:
+            return self.side_effect(*args)
+        return self.return_value
+
+
+def _make_fake_user32(
+    *,
+    fg_return: Any = 0,
+    ancestor_side_effect: Any = None,
+    fg_side_effect: Any = None,
+) -> Any:
+    """Build a fake user32 namespace with callable Win32 recorders."""
+
+    class _FakeUser32:
+        pass
+
+    u32 = _FakeUser32()
+    u32.GetForegroundWindow = _FakeWin32Func(return_value=fg_return, side_effect=fg_side_effect)
+    u32.GetAncestor = _FakeWin32Func(return_value=0, side_effect=ancestor_side_effect)
+    u32.GetWindowThreadProcessId = _FakeWin32Func(return_value=42)
+    u32.AllowSetForegroundWindow = _FakeWin32Func(return_value=1)
+    u32.ShowWindow = _FakeWin32Func(return_value=1)
+    u32.SetWindowPos = _FakeWin32Func(return_value=1)
+    u32.AttachThreadInput = _FakeWin32Func(return_value=1)
+    u32.BringWindowToTop = _FakeWin32Func(return_value=1)
+    u32.SetForegroundWindow = _FakeWin32Func(return_value=1)
+    u32.SetActiveWindow = _FakeWin32Func(return_value=1)
+    u32.SetFocus = _FakeWin32Func(return_value=1)
+    u32.SwitchToThisWindow = _FakeWin32Func(return_value=None)
+    u32.SendInput = _FakeWin32Func(return_value=1)
+    u32.SystemParametersInfoW = _FakeWin32Func(return_value=1)
+    u32.keybd_event = _FakeWin32Func(return_value=None)
+    return u32
+
+
+def test_apply_prototypes_sets_argtypes_and_restype() -> None:
+    # Arrange
+    from ctypes import wintypes
+
+    from taketurn.window.adapters import windows_types
+
+    fake = _make_fake_user32()
+    # Act
+    windows_types._apply_prototypes(fake, windows_types._USER32_PROTOTYPES)
+    # Assert
+    assert fake.GetForegroundWindow.argtypes == []
+    assert fake.GetForegroundWindow.restype is wintypes.HWND
+    assert fake.GetAncestor.argtypes == [wintypes.HWND, wintypes.UINT]
+    assert fake.GetAncestor.restype is wintypes.HWND
+    assert fake.SendInput.restype is wintypes.UINT
+
+
+def test_apply_prototypes_skips_missing_functions_and_dummy_dll() -> None:
+    # Arrange
+    from ctypes import wintypes
+
+    from taketurn.window.adapters import windows_types
+
+    class _PartialLib:
+        def __init__(self) -> None:
+            self.GetForegroundWindow = _FakeWin32Func(return_value=0)
+
+    partial = _PartialLib()
+    dummy = windows_types._DummyDLL()
+    # Act
+    windows_types._apply_prototypes(partial, windows_types._USER32_PROTOTYPES)
+    windows_types._apply_prototypes(dummy, windows_types._USER32_PROTOTYPES)
+    # Assert
+    assert partial.GetForegroundWindow.restype is wintypes.HWND
+    assert isinstance(dummy, windows_types._DummyDLL)
+
+
+def test_apply_prototypes_is_idempotent() -> None:
+    # Arrange
+    from taketurn.window.adapters import windows_types
+
+    fake = _make_fake_user32()
+    # Act
+    windows_types._apply_prototypes(fake, windows_types._USER32_PROTOTYPES)
+    first_argtypes = fake.GetAncestor.argtypes
+    first_restype = fake.GetAncestor.restype
+    windows_types._apply_prototypes(fake, windows_types._USER32_PROTOTYPES)
+    # Assert
+    assert fake.GetAncestor.argtypes == first_argtypes
+    assert fake.GetAncestor.restype is first_restype
+
+
+def test_parse_hwnd_accepts_64_bit_value() -> None:
+    # Arrange
+    from taketurn.window.adapters import windows_types
+
+    hwnd = (2**32) + 0x3039
+    # Act
+    parsed = windows_types._parse_hwnd(str(hwnd))
+    # Assert
+    assert parsed == hwnd
+
+
+def test_focus_once_passes_64_bit_hwnd_to_getancestor_without_truncation(monkeypatch: Any) -> None:
+    # Arrange
+    import ctypes
+    import time
+
+    from taketurn.window.adapters import windows_input, windows_types
+
+    hwnd = (2**32) + 0x3039
+    fg_calls = {"n": 0}
+
+    def _fg_side_effect() -> int:
+        fg_calls["n"] += 1
+        return 0 if fg_calls["n"] <= 2 else hwnd
+
+    fake_u32 = _make_fake_user32(
+        fg_side_effect=_fg_side_effect,
+        ancestor_side_effect=lambda h, _flag: hwnd if h == hwnd else 0,
+    )
+
+    class _FakeKernel32:
+        GetCurrentThreadId = _FakeWin32Func(return_value=7)
+
+    monkeypatch.setattr(windows_types, "_load_user32", lambda: fake_u32)
+    monkeypatch.setattr(ctypes, "WinDLL", lambda *_a, **_kw: _FakeKernel32(), raising=False)
+    monkeypatch.setattr(time, "sleep", lambda _s: None)
+    # Act
+    result = windows_input.focus_once_impl(str(hwnd))
+    # Assert
+    assert result is True
+    assert fake_u32.GetAncestor.calls
+    for call_hwnd, _flag in fake_u32.GetAncestor.calls:
+        assert call_hwnd == hwnd
+
+
+def test_focus_once_does_not_call_systemparametersinfo_or_keybd_event(monkeypatch: Any) -> None:
+    # Arrange
+    import ctypes
+    import time
+
+    from taketurn.window.adapters import windows_input, windows_types
+
+    hwnd = 0x12345
+    fg_calls = {"n": 0}
+
+    def _fg_side_effect() -> int:
+        fg_calls["n"] += 1
+        return 0 if fg_calls["n"] <= 2 else hwnd
+
+    fake_u32 = _make_fake_user32(
+        fg_side_effect=_fg_side_effect,
+        ancestor_side_effect=lambda h, _flag: h,
+    )
+
+    class _FakeKernel32:
+        GetCurrentThreadId = _FakeWin32Func(return_value=7)
+
+    monkeypatch.setattr(windows_types, "_load_user32", lambda: fake_u32)
+    monkeypatch.setattr(ctypes, "WinDLL", lambda *_a, **_kw: _FakeKernel32(), raising=False)
+    monkeypatch.setattr(time, "sleep", lambda _s: None)
+    # Act
+    windows_input.focus_once_impl(str(hwnd))
+    # Assert
+    assert fake_u32.SystemParametersInfoW.calls == []
+    assert fake_u32.keybd_event.calls == []
+
+
+def test_focus_once_handles_none_hwnd_returns(monkeypatch: Any) -> None:
+    # Arrange
+    import ctypes
+    import time
+
+    from taketurn.window.adapters import windows_input, windows_types
+
+    hwnd = 0x12345
+    fake_u32 = _make_fake_user32(
+        fg_return=None,
+        ancestor_side_effect=lambda _h, _flag: None,
+    )
+
+    class _FakeKernel32:
+        GetCurrentThreadId = _FakeWin32Func(return_value=7)
+
+    monkeypatch.setattr(windows_types, "_load_user32", lambda: fake_u32)
+    monkeypatch.setattr(ctypes, "WinDLL", lambda *_a, **_kw: _FakeKernel32(), raising=False)
+    monkeypatch.setattr(time, "sleep", lambda _s: None)
+    # Act
+    result = windows_input.focus_once_impl(str(hwnd))
+    # Assert
+    assert isinstance(result, bool)
+    assert result is False
+
+
+def test_resolve_scan_and_flags_extended_keys_unchanged() -> None:
+    # Arrange
+    from taketurn.window.adapters import windows_input
+
+    class _FakeUser32:
+        MapVirtualKeyW = _FakeWin32Func(side_effect=lambda vk, _mt: 0x4B if vk == 0x25 else 0)
+
+    # Act
+    scan, flags = windows_input._resolve_scan_and_flags(_FakeUser32(), 0x25)
+    # Assert
+    assert (scan, flags) == (0x4B, 0x0001)
+
+
+def test_client_to_screen_prototype_uses_c_void_p_for_point_param() -> None:
+    # Arrange
+    import ctypes
+    from ctypes import wintypes
+
+    from taketurn.window.adapters import windows_types
+
+    class _FakeUser32:
+        ClientToScreen = _FakeWin32Func(return_value=1)
+
+    fake = _FakeUser32()
+    # Act
+    windows_types._apply_prototypes(fake, windows_types._USER32_PROTOTYPES)
+    # Assert
+    assert fake.ClientToScreen.argtypes == [wintypes.HWND, ctypes.c_void_p]
+    assert fake.ClientToScreen.restype is wintypes.BOOL
+
+
+def test_window_text_prototypes_are_set_by_user32_prototypes() -> None:
+    # Arrange
+    import ctypes
+    from ctypes import wintypes
+
+    from taketurn.window.adapters import windows_types
+
+    class _FakeUser32:
+        GetWindowTextLengthW = _FakeWin32Func(return_value=5)
+        GetWindowTextW = _FakeWin32Func(return_value=5)
+
+    fake = _FakeUser32()
+    # Act
+    windows_types._apply_prototypes(fake, windows_types._USER32_PROTOTYPES)
+    # Assert
+    assert fake.GetWindowTextLengthW.argtypes == [wintypes.HWND]
+    assert fake.GetWindowTextLengthW.restype is ctypes.c_int
+    assert fake.GetWindowTextW.argtypes == [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
+    assert fake.GetWindowTextW.restype is ctypes.c_int
+
+
+def test_resolve_vk_uses_wchar_compatible_with_real_vkkeyscanw_prototype() -> None:
+    # Arrange: bind a real ctypes prototype from windows_types._USER32_PROTOTYPES.
+    import ctypes
+
+    import pytest
+
+    from taketurn.window.adapters import windows_input, windows_types
+
+    proto_map = {name: (argtypes, restype) for name, argtypes, restype in windows_types._USER32_PROTOTYPES}
+    argtypes, restype = proto_map["VkKeyScanW"]
+    functype = getattr(ctypes, "WINFUNCTYPE", ctypes.CFUNCTYPE)
+    received: list[str] = []
+
+    @functype(restype, *argtypes)
+    def _vk_key_scan_w(ch: str) -> int:
+        received.append(ch)
+        return ord(ch.upper())
+
+    class _RealProtoUser32:
+        VkKeyScanW = _vk_key_scan_w
+
+    # Act
+    vk_u = windows_input.resolve_vk(_RealProtoUser32(), "u")
+    vk_r = windows_input.resolve_vk(_RealProtoUser32(), "r")
+
+    # Assert: single-char strings pass real WCHAR conversion; int raises ArgumentError/TypeError.
+    assert vk_u == ord("U")
+    assert vk_r == ord("R")
+    assert received == ["u", "r"]
+    with pytest.raises((ctypes.ArgumentError, TypeError)):
+        _vk_key_scan_w(ord("u"))
+
+
+def test_setwindowpos_and_allowsetforegroundwindow_accept_sentinel_constants_under_real_prototypes() -> None:
+    # Arrange: bind real ctypes prototypes for SetWindowPos and AllowSetForegroundWindow.
+    import ctypes
+
+    from taketurn.window.adapters import windows_types
+
+    proto_map = {name: (argtypes, restype) for name, argtypes, restype in windows_types._USER32_PROTOTYPES}
+    functype = getattr(ctypes, "WINFUNCTYPE", ctypes.CFUNCTYPE)
+
+    swp_args, swp_res = proto_map["SetWindowPos"]
+    swp_calls: list[tuple[Any, ...]] = []
+
+    @functype(swp_res, *swp_args)
+    def _set_window_pos(*args: Any) -> int:
+        swp_calls.append(args)
+        return 1
+
+    asfw_args, asfw_res = proto_map["AllowSetForegroundWindow"]
+    asfw_calls: list[int] = []
+
+    @functype(asfw_res, *asfw_args)
+    def _allow_set_fg(pid: int) -> int:
+        asfw_calls.append(pid)
+        return 1
+
+    # Act: exercise the exact sentinel constants used in focus_once_impl (-1, -2, -1).
+    hwnd = (2**32) + 0x1234
+    res_topmost = _set_window_pos(hwnd, -1, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0040)
+    res_notopmost = _set_window_pos(hwnd, -2, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0040)
+    res_asfw = _allow_set_fg(-1)
+
+    # Assert
+    assert res_topmost == 1
+    assert res_notopmost == 1
+    assert res_asfw == 1
+    assert len(swp_calls) == 2
+    assert asfw_calls == [0xFFFFFFFF]

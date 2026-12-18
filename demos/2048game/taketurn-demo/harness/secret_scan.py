@@ -108,6 +108,27 @@ def mask_value(value: str | None) -> str:
     return f"{value[:4]}{_ELLIPSIS}{value[-4:]}"
 
 
+def _is_ttic_token_candidate(value: str) -> bool:
+    """Return True if *value* is a 43-char base64url token with digit and uppercase.
+
+    URL-safe base64 tokens of 32 random bytes contain both ASCII digits and
+    uppercase letters, whereas lowercase ``snake_case`` identifiers (such as
+    43-character pytest node names) do not.
+
+    Args:
+        value: Candidate matched by ``TTIC_TOKEN_PATTERN``.
+
+    Returns:
+        ``True`` when *value* has length 43 and contains at least one ASCII
+        digit and at least one ASCII uppercase letter.
+    """
+    if len(value) != TTIC_TOKEN_LENGTH:
+        return False
+    has_digit = any("0" <= ch <= "9" for ch in value)
+    has_upper = any("A" <= ch <= "Z" for ch in value)
+    return has_digit and has_upper
+
+
 def detect_line(line: str, known_secrets: Sequence[str]) -> list[tuple[str, str]]:
     """Run all four detectors over one line and return de-duplicated raw pairs.
 
@@ -129,7 +150,9 @@ def detect_line(line: str, known_secrets: Sequence[str]) -> list[tuple[str, str]
             candidates.append(("known_secret", secret))
 
     for match in TTIC_TOKEN_PATTERN.finditer(line):
-        candidates.append(("ttic_token", match.group(0)))
+        candidate = match.group(0)
+        if _is_ttic_token_candidate(candidate):
+            candidates.append(("ttic_token", candidate))
 
     for match in BEARER_PATTERN.finditer(line):
         candidates.append(("auth_header", match.group(1)))
@@ -316,9 +339,7 @@ def run_positive_control(control_token: str, known_secrets: Sequence[str]) -> bo
             hits, _counted = scan_file(control_path, known_secrets)
         except OSError:
             return False
-        return any(
-            hit.detector == "ttic_token" and hit.masked == expected_masked for hit in hits
-        )
+        return any(hit.detector == "ttic_token" and hit.masked == expected_masked for hit in hits)
 
 
 def scan_outputs(

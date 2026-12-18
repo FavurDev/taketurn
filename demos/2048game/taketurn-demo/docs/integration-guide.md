@@ -176,7 +176,9 @@ cd demos/2048game
 pip install -r requirements-instrumentation.txt
 ```
 
-The file pins `mcp==2.2.0` and `websockets>=13.0,<14.0` and names no `taketurn`
+The file specifies `mcp>=2.2.0,<3.0`, `uvicorn>=0.31.1,<1.0`, `starlette>=0.27`
+(Python < 3.14) / `starlette>=0.48.0` (Python >= 3.14), `sse-starlette>=3.0.0`,
+`python-multipart>=0.0.9`, and `websockets>=13.0,<14.0`, and names no `taketurn`
 package; the game interpreter still cannot import `taketurn`.
 
 ### MCP Adapter
@@ -480,7 +482,7 @@ POSIX:
 
 ```bash
 cd demos/2048game/taketurn-demo
-poetry run python -m scripts.clip_01_blackbox --platform windows
+poetry run python -m scripts.clip_01_blackbox --platform linux
 ```
 
 PowerShell:
@@ -496,7 +498,7 @@ POSIX:
 
 ```bash
 cd demos/2048game/taketurn-demo
-poetry run python -m scripts.clip_02_ttic_setup --platform windows
+poetry run python -m scripts.clip_02_ttic_setup --platform linux
 ```
 
 PowerShell:
@@ -512,7 +514,7 @@ POSIX:
 
 ```bash
 cd demos/2048game/taketurn-demo
-poetry run python -m scripts.clip_03_mcp_setup --platform windows
+poetry run python -m scripts.clip_03_mcp_setup --platform linux
 ```
 
 PowerShell:
@@ -520,22 +522,6 @@ PowerShell:
 ```powershell
 cd demos/2048game/taketurn-demo
 poetry run python -m scripts.clip_03_mcp_setup --platform windows
-```
-
-Clip 07 — run-package tour (`clip_07_package_tour`):
-
-POSIX:
-
-```bash
-cd demos/2048game/taketurn-demo
-poetry run python -m scripts.clip_07_package_tour --platform windows
-```
-
-PowerShell:
-
-```powershell
-cd demos/2048game/taketurn-demo
-poetry run python -m scripts.clip_07_package_tour --platform windows
 ```
 
 Clip 04 — achievement unlock (`clip_04_achievement`):
@@ -544,7 +530,7 @@ POSIX:
 
 ```bash
 cd demos/2048game/taketurn-demo
-poetry run python -m scripts.clip_04_achievement --platform windows
+poetry run python -m scripts.clip_04_achievement --platform linux
 ```
 
 PowerShell:
@@ -560,7 +546,7 @@ POSIX:
 
 ```bash
 cd demos/2048game/taketurn-demo
-poetry run python -m scripts.clip_05_twist --platform windows
+poetry run python -m scripts.clip_05_twist --platform linux
 ```
 
 PowerShell:
@@ -576,7 +562,7 @@ POSIX:
 
 ```bash
 cd demos/2048game/taketurn-demo
-poetry run python -m scripts.clip_06_undo_gameover --platform windows
+poetry run python -m scripts.clip_06_undo_gameover --platform linux
 ```
 
 PowerShell:
@@ -584,6 +570,22 @@ PowerShell:
 ```powershell
 cd demos/2048game/taketurn-demo
 poetry run python -m scripts.clip_06_undo_gameover --platform windows
+```
+
+Clip 07 — run-package tour (`clip_07_package_tour`):
+
+POSIX:
+
+```bash
+cd demos/2048game/taketurn-demo
+poetry run python -m scripts.clip_07_package_tour --platform linux
+```
+
+PowerShell:
+
+```powershell
+cd demos/2048game/taketurn-demo
+poetry run python -m scripts.clip_07_package_tour --platform windows
 ```
 
 Clip 10 — concurrency and safe cleanup (`clip_10_concurrency`):
@@ -592,7 +594,7 @@ POSIX:
 
 ```bash
 cd demos/2048game/taketurn-demo
-poetry run python -m scripts.clip_10_concurrency --platform windows
+poetry run python -m scripts.clip_10_concurrency --platform linux
 ```
 
 PowerShell:
@@ -602,6 +604,155 @@ cd demos/2048game/taketurn-demo
 poetry run python -m scripts.clip_10_concurrency --platform windows
 ```
 
-## Completion Judgment
+## Game interpreter discovery
 
-- Depth review passed: YES - tables match core/tools.py (8 tools incl. get_capabilities per F-035, 2 resources), core/errors.py (8 frozen codes, TT-131 game-side TIMEOUT vs takeTurn facade namespace disambiguated), limits.py/server.py/frames.py/bridge.py/constants.py/inbound.py values, and settings.py (8 frozen env names); every documented command is paired POSIX/PowerShell; the four entry pages no longer label the guide as spike material and the game README states the 4x4 board.
+`harness.config.load_config` resolves the separate game-side Python interpreter
+in the following precedence order:
+
+1. Explicit `FAVUR2048_GAME_PYTHON` environment variable (must point to an
+   existing executable).
+2. `demos/2048game/.venv-spike/Scripts/python.exe` (Windows) or
+   `demos/2048game/.venv-spike/bin/python` (POSIX).
+3. `demos/2048game/.venv/Scripts/python.exe` (Windows) or
+   `demos/2048game/.venv/bin/python` (POSIX).
+
+If none exists, `load_config` raises `HarnessConfigError(reason="missing_game_python")`.
+The game interpreter must never have `taketurn` installed.
+
+## MCP tool JSON schemas
+
+The 8 tools registered in `demos/2048game/src/instrumentation/core/tools.py`
+accept the following JSON input schemas:
+
+```json
+{
+  "get_state": {"type": "object", "properties": {}, "additionalProperties": false},
+  "list_achievements": {"type": "object", "properties": {}, "additionalProperties": false},
+  "get_ready": {"type": "object", "properties": {}, "additionalProperties": false},
+  "reset": {
+    "type": "object",
+    "properties": {"seed": {"type": "integer"}},
+    "additionalProperties": false
+  },
+  "load_board": {
+    "type": "object",
+    "properties": {
+      "board": {
+        "type": "array",
+        "items": {"type": "array", "items": {"type": "integer"}}
+      },
+      "score": {"type": "integer"}
+    },
+    "required": ["board", "score"],
+    "additionalProperties": false
+  },
+  "set_seed": {
+    "type": "object",
+    "properties": {"seed": {"type": "integer"}},
+    "required": ["seed"],
+    "additionalProperties": false
+  },
+  "set_high_score_path": {
+    "type": "object",
+    "properties": {"path": {"type": "string"}},
+    "required": ["path"],
+    "additionalProperties": false
+  },
+  "get_capabilities": {"type": "object", "properties": {}, "additionalProperties": false}
+}
+```
+
+## Secret scanner
+
+Run the Phase 4 secret scanner to verify that no leaked tokens or credentials
+appear in the repository or evidence tree:
+
+POSIX:
+
+```bash
+cd demos/2048game/taketurn-demo
+poetry run python -m harness.secret_scan --phase4
+```
+
+PowerShell:
+
+```powershell
+cd demos/2048game/taketurn-demo
+poetry run python -m harness.secret_scan --phase4
+```
+
+The scanner injects an in-run positive control (`control_detected: true`) and
+exits `0` only when the control is detected and zero real hits are found.
+
+## Public harness API and pytest fixtures
+
+Key public symbols exported by `harness` (with lazy PEP 562 access for
+`secret_scan` symbols):
+
+- `load_config(platform=None, storage_root=None)` — resolves host platform,
+  game interpreter, and storage root.
+- `launch_game(config, mode, ...)` — context manager spawning the 2048 game
+  under OS-enforced containment (Win32 Job Object on Windows; new session and
+  process-group termination on POSIX).
+- `attach_game(turn, game, ...)` — discovers and attaches to the game window.
+- `prepare_ttic(turn, session, ...)` / `bind_instrument(turn, session, ...)` —
+  prepares TTIC listener tokens or binds MCP/TTIC instrumentation.
+- `bounded_teardown(turn=..., sessions=..., games=...)` — bounded, never-raising
+  cleanup invoked on normal exit and on `SIGTERM`/`SIGINT`.
+- `run_script(name, clip, config, ...)` — shared clip-script scaffold with
+  `--force-failure`, signal trapping, and atomic `RunRecord` persistence.
+- `require_interactive_desktop()` — skips live GUI tests cleanly when no
+  interactive desktop (Windows `UserObjectInformation` or Linux
+  `DISPLAY`/`WAYLAND_DISPLAY`) is available.
+
+Shared pytest fixtures in `tests/harness/conftest.py` expose `harness_config`,
+`taketurn_facade`, and `launched_game` for Sub-suite 5 tests.
+
+## Per-clip behaviour
+
+- **Clip 01 (`clip_01_blackbox`)**: Launches an uninstrumented game, sends
+  physical arrow keys, and asserts a pixel-diff board change.
+- **Clip 02 (`clip_02_ttic_setup`)**: Seeds a deterministic board over TTIC,
+  sends physical arrow moves, and verifies the resulting state.
+- **Clip 03 (`clip_03_mcp_setup`)**: Performs the same seeded setup and
+  physical-move verification over the MCP Streamable HTTP adapter.
+- **Clip 04 (`clip_04_achievement`)**: Seeds a near-unlock board over TTIC and
+  triggers an achievement unlock with one physical move.
+- **Clip 05 (`clip_05_twist`)**: Seeds a board and next-spawn preview over TTIC
+  and verifies deterministic spawn placement after one physical move.
+- **Clip 06 (`clip_06_undo_gameover`)**: Exercises seeded undo restoration and
+  seeded game-over detection over TTIC.
+- **Clip 07 (`clip_07_package_tour`)**: Inspects persisted run-package artifacts
+  with TT-144 frames-only fallback when video encoding is unavailable.
+- **Clip 10 (`clip_10_concurrency`)**: Runs two concurrent plain game instances
+  and verifies bounded, leak-free teardown.
+
+## Worked Python example
+
+```python
+from harness import attach_game, launch_game, load_config, run_script
+
+config = load_config()
+with run_script("custom_demo", "01", config) as ctx:
+    with launch_game(config, "plain") as game:
+        session = attach_game(ctx.turn, game)
+        with ctx.turn.sessions.interact(session.session_id) as builder:
+            builder.press_key("right")
+            result = builder.execute()
+        ctx.set_run(result)
+```
+
+## Troubleshooting
+
+- **`HarnessConfigError(reason="platform_mismatch")`**: Passed `--platform linux`
+  on Windows or `--platform windows` on Linux. Use the host's platform flag or
+  omit `--platform` for auto-detection.
+- **`HarnessConfigError(reason="missing_game_python")`**: Set
+  `FAVUR2048_GAME_PYTHON` to the game venv Python or create
+  `demos/2048game/.venv-spike`.
+- **Skipped GUI tests (`no_interactive_desktop`)**: Live GUI tests require an
+  unlocked Windows interactive desktop or a Linux X11/Wayland session with
+  `DISPLAY` or `WAYLAND_DISPLAY` set.
+- **Secret scanner non-zero exit**: Inspect the JSON report printed by
+  `python -m harness.secret_scan --phase4` for the offending file path and line
+  number, redact or remove the token, and re-run.

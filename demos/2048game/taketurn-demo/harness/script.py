@@ -12,6 +12,7 @@ from __future__ import annotations
 import argparse
 import importlib
 import logging
+import signal
 import sys
 import traceback
 from collections.abc import Callable, Sequence
@@ -23,6 +24,42 @@ from typing import Any, TextIO
 from harness.config import HarnessConfig
 from harness.errors import HarnessError
 from harness.runrecord import RunRecord, print_run_lines, write_run_record
+from harness.teardown import bounded_teardown
+
+
+class ScriptTerminated(BaseException):
+    """Raised by the clip-script signal handler so teardown and RunRecord finalise."""
+
+    def __init__(self, signum: int) -> None:
+        self.signum = signum
+        super().__init__(f"terminated by signal {signum}")
+
+
+def _install_signal_handlers() -> dict[int, Any]:
+    """Install SIGTERM and SIGINT handlers on the main thread; return previous handlers."""
+    previous: dict[int, Any] = {}
+
+    def _handler(signum: int, _frame: Any) -> None:
+        raise ScriptTerminated(signum)
+
+    for sig in (signal.SIGTERM, signal.SIGINT):
+        try:
+            prev = signal.getsignal(sig)
+            signal.signal(sig, _handler)
+            previous[int(sig)] = prev
+        except (ValueError, OSError, AttributeError):
+            continue
+    return previous
+
+
+def _restore_signal_handlers(previous: dict[int, Any]) -> None:
+    """Restore previously installed signal handlers. Never raises."""
+    for sig, prev in previous.items():
+        try:
+            signal.signal(sig, prev)
+        except (ValueError, OSError, AttributeError):
+            continue
+
 
 LABEL_START: str = "start"
 LABEL_SETUP: str = "setup"
@@ -218,7 +255,9 @@ def _resolve_package_path(result: Any, config: HarnessConfig, context: ScriptCon
         turn = context.turn
         entries = turn.runs.list()
         for entry in entries:
-            entry_id = entry.get("run_id") if isinstance(entry, dict) else getattr(entry, "run_id", None)
+            entry_id = (
+                entry.get("run_id") if isinstance(entry, dict) else getattr(entry, "run_id", None)
+            )
             if entry_id == run_id:
                 pkg = (
                     entry.get("package_path")
@@ -468,12 +507,14 @@ class _ScriptRun:
         self._redact = redact
         self._started_utc: str = ""
         self._context: ScriptContext | None = None
+        self._previous_handlers: dict[int, Any] = {}
 
     def __enter__(self) -> ScriptContext:
         if self._debug:
             logging.getLogger("harness").setLevel(logging.DEBUG)
         self._started_utc = _utc_now()
         self._context = ScriptContext(self._config, self._turn_factory, self._name, self._clip)
+        self._previous_handlers = _install_signal_handlers()
         return self._context
 
     def __exit__(
@@ -482,69 +523,90 @@ class _ScriptRun:
         exc: BaseException | None,
         tb: TracebackType | None,
     ) -> bool:
-        assert self._context is not None
-        ctx = self._context
+        try:
+            assert self._context is not None
+            ctx = self._context
 
-        failure, exit_code = _classify_failure(exc, ctx, self._force_failure)
-        status = "failed" if failure is not None else "passed"
-        if failure is not None:
-            ctx._record_failure(failure["step"], failure["error_type"], failure["message"])
-
-        print_run_lines(
-            run_id=ctx.run_id,
-            package_path=ctx.package_path,
-            status=status,
-            stream=self._stdout,
-        )
-
-        if ctx.run_id is not None:
-            record_failure: dict[str, str] | None = None
-            if failure is not None:
-                record_failure = {
-                    "step": failure["step"],
-                    "error_type": failure["error_type"],
-                    "message": self._redact(failure["message"]),
+            if isinstance(exc, ScriptTerminated):
+                failure: dict[str, str] | None = {
+                    "step": ctx.current_step or "signal",
+                    "error_type": "SignalTerminated",
+                    "message": f"terminated by signal {exc.signum}",
                 }
-            try:
-                record = RunRecord(
-                    script=self._name,
-                    clip=self._clip,
-                    platform=_platform_label(self._config),
-                    run_id=ctx.run_id,
-                    package_path=ctx.package_path or "",
-                    status=status,
-                    exit_code=exit_code,
-                    failure=record_failure,
-                    recording=_recording_summary(ctx._result),
-                    seed=getattr(ctx._result, "seed", None),
-                    started_utc=self._started_utc,
-                    finished_utc=_utc_now(),
-                    taketurn_version=_library_version(ctx._turn) if ctx._turn is not None else "unknown",
-                )
-                write_run_record(record, self._config.storage_root, redact=self._redact)
-            except HarnessError as write_err:
-                sys.stderr.write(
-                    f"harness: {type(write_err).__name__}({write_err.reason}): "
-                    f"{self._redact(str(write_err))}\n"
-                )
-                if status == "passed":
-                    exit_code = EXIT_FAILED
-            except OSError as os_err:
-                sys.stderr.write(f"harness: {type(os_err).__name__}: {self._redact(str(os_err))}\n")
-                if status == "passed":
-                    exit_code = EXIT_FAILED
+                exit_code = 128 + exc.signum
+            else:
+                failure, exit_code = _classify_failure(exc, ctx, self._force_failure)
+            status = "failed" if failure is not None else "passed"
+            if failure is not None:
+                ctx._record_failure(failure["step"], failure["error_type"], failure["message"])
 
-        if failure is not None:
-            reason = getattr(exc, "reason", None) if exc is not None else None
-            reason_part = f"({reason})" if reason else ""
-            sys.stderr.write(
-                f"harness: {failure['error_type']}{reason_part}: {self._redact(failure['message'])}\n"
+            print_run_lines(
+                run_id=ctx.run_id,
+                package_path=ctx.package_path,
+                status=status,
+                stream=self._stdout,
             )
-            if self._debug and exc is not None:
-                sys.stderr.write("".join(traceback.format_exception(exc_type, exc, tb)))
 
-        self._exit(exit_code)
-        return True
+            try:
+                bounded_teardown(turn=ctx.turn, sessions=[], games=[])
+            except BaseException:
+                pass
+
+            if ctx.run_id is not None:
+                record_failure: dict[str, str] | None = None
+                if failure is not None:
+                    record_failure = {
+                        "step": failure["step"],
+                        "error_type": failure["error_type"],
+                        "message": self._redact(failure["message"]),
+                    }
+                try:
+                    record = RunRecord(
+                        script=self._name,
+                        clip=self._clip,
+                        platform=_platform_label(self._config),
+                        run_id=ctx.run_id,
+                        package_path=ctx.package_path or "",
+                        status=status,
+                        exit_code=exit_code,
+                        failure=record_failure,
+                        recording=_recording_summary(ctx._result),
+                        seed=getattr(ctx._result, "seed", None),
+                        started_utc=self._started_utc,
+                        finished_utc=_utc_now(),
+                        taketurn_version=(
+                            _library_version(ctx._turn) if ctx._turn is not None else "unknown"
+                        ),
+                    )
+                    write_run_record(record, self._config.storage_root, redact=self._redact)
+                except HarnessError as write_err:
+                    sys.stderr.write(
+                        f"harness: {type(write_err).__name__}({write_err.reason}): "
+                        f"{self._redact(str(write_err))}\n"
+                    )
+                    if status == "passed":
+                        exit_code = EXIT_FAILED
+                except OSError as os_err:
+                    sys.stderr.write(
+                        f"harness: {type(os_err).__name__}: {self._redact(str(os_err))}\n"
+                    )
+                    if status == "passed":
+                        exit_code = EXIT_FAILED
+
+            if failure is not None:
+                reason = getattr(exc, "reason", None) if exc is not None else None
+                reason_part = f"({reason})" if reason else ""
+                sys.stderr.write(
+                    f"harness: {failure['error_type']}{reason_part}: "
+                    f"{self._redact(failure['message'])}\n"
+                )
+                if self._debug and exc is not None:
+                    sys.stderr.write("".join(traceback.format_exception(exc_type, exc, tb)))
+
+            self._exit(exit_code)
+            return True
+        finally:
+            _restore_signal_handlers(self._previous_handlers)
 
 
 def run_script(

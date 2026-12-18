@@ -2,17 +2,19 @@
 
 This package holds the TakeTurn harness for the 2048 demo game: the `harness/`
 package (game lifecycle, port-line parsing, attach, instrument binding, bounded
-teardown, and the shared script scaffold), the Sub-suite 4 and Sub-suite 5
-tests, and the clip scripts under `scripts/`. The game-side interpreter is
-separate and must not contain `taketurn`.
+teardown, process containment, secret scanner, and the shared script scaffold),
+the Sub-suite 4 and Sub-suite 5 tests, and the 8 clip scripts under `scripts/`.
+The game-side interpreter is separate and must not contain `taketurn`.
 
-The full reference — enablement env names, tool/resource catalog, frozen error
-codes, limits and timeouts, Sub-suite commands, and the harness and clip-script
-commands — is the [integration guide](docs/integration-guide.md).
+## Related documentation
 
-The Phase 1 spike modules under `spikes/` are throwaway and are removed in the
-Phase 9 cleanup; their historical evidence stays in
-[docs/discovery.md](docs/discovery.md).
+- [Integration guide](docs/integration-guide.md) — full reference for enablement
+  env vars, MCP tool JSON schemas, frozen error codes, public harness API, and
+  per-clip commands
+- [Findings](docs/findings.md) — observed platform and instrumentation findings
+- [2048 game README](../README.md) — game rules, build, and runtime overview
+- [TakeTurn repository README](../../../README.md) — top-level project overview
+- [TakeTurn docs index](../../../docs/index.md) — library architecture and guides
 
 ## Harness setup
 
@@ -21,33 +23,37 @@ cd demos/2048game/taketurn-demo
 poetry install
 ```
 
-Note: `poetry run python -c "import taketurn"` must succeed here.
+Verify that `poetry run python -c "import taketurn"` succeeds from this directory.
 
 ## Game-side venv (separate, gitignored)
 
 ```text
 py -3.13 -m venv demos/2048game/.venv-spike
-demos/2048game/.venv-spike/Scripts/python -m pip install -r demos/2048game/taketurn-demo/spikes/game_side/requirements-spike.txt
+demos/2048game/.venv-spike/Scripts/python -m pip install -r demos/2048game/requirements-instrumentation.txt
 ```
 
 POSIX equivalent: `demos/2048game/.venv-spike/bin/python`.
 
-The game-side venv installs from `spikes/game_side/requirements-spike.txt`,
-which references the frozen `demos/2048game/requirements.txt` (never edited)
-plus `mcp==2.2.0` and `websockets>=13,<14`. Rebuild after any pin change by
-re-running the pip install line above. Note: `import taketurn` must FAIL from
-this interpreter.
+The game-side venv installs from `demos/2048game/requirements-instrumentation.txt`
+(which references the base `demos/2048game/requirements.txt` plus the
+instrumentation adapter dependencies). The harness resolves the game interpreter
+in order: explicit `FAVUR2048_GAME_PYTHON` environment variable, then
+`demos/2048game/.venv-spike/Scripts/python.exe` (Windows) or
+`demos/2048game/.venv-spike/bin/python` (POSIX), then `demos/2048game/.venv`.
+Note: `import taketurn` must fail from the game-side interpreter.
 
 ## Tests
 
+Headless harness and doc-command tests:
+
 ```text
-poetry run pytest tests/
+poetry run pytest tests/harness tests/docs
 ```
 
-Sub-suite 5 (harness tests, including the live `gui`-marked tests):
+Sub-suite 5 (harness tests including live `gui`-marked tests):
 
 ```text
-poetry run pytest tests/harness
+poetry run pytest tests/harness -o addopts="" -q
 ```
 
 Sub-suite 4 (protocol conformance over the live adapters):
@@ -58,26 +64,30 @@ poetry run pytest tests/conformance/test_subsuite4_mcp.py tests/conformance/test
 
 ## Clip scripts
 
+All 8 shipped clip scripts (use `--platform linux` on Linux X11, or omit
+`--platform` for host auto-detection):
+
 ```text
 poetry run python -m scripts.clip_01_blackbox --platform windows
 poetry run python -m scripts.clip_02_ttic_setup --platform windows
 poetry run python -m scripts.clip_03_mcp_setup --platform windows
+poetry run python -m scripts.clip_04_achievement --platform windows
+poetry run python -m scripts.clip_05_twist --platform windows
+poetry run python -m scripts.clip_06_undo_gameover --platform windows
 poetry run python -m scripts.clip_07_package_tour --platform windows
+poetry run python -m scripts.clip_10_concurrency --platform windows
 ```
 
-Clips 04, 05, 06 and 10 are planned for Sprint 3. See the
-[integration guide](docs/integration-guide.md) for the POSIX and PowerShell
-forms of every command, the script flags, and the harness idiom.
+See the [integration guide](docs/integration-guide.md) for the POSIX and
+PowerShell forms of every command, `--force-failure`, and the harness idiom.
 
-## Dependency-range notes
+## Secret scan
 
-No ranges were adjusted.
+Run the Phase 4 secret scanner across the repository and evidence tree:
 
-## .venv-spike gitignore note
+```text
+poetry run python -m harness.secret_scan --phase4
+```
 
-The `.venv-spike/` pattern in this project's `.gitignore` targets
-`demos/2048game/taketurn-demo/.venv-spike/` only; git applies a `.gitignore`
-solely to paths below its own directory, so the real sibling
-`demos/2048game/.venv-spike/` may NOT be ignored from here. Verified with
-`git check-ignore -v` (see task report). If uncovered, the gap is recorded
-here for Task 7 — do NOT edit game-level ignore files (SOW-REQ-015).
+The scanner exits `0` only when its in-run positive control is detected
+(`control_detected: true`) and zero real secret hits are found.

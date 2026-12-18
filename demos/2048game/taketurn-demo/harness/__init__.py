@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import importlib
+import sys
+
 from harness.attach import attach_game
 from harness.build import GameEnv, ensure_game_env
 from harness.config import HarnessConfig, load_config
@@ -44,18 +47,31 @@ from harness.script import (
     parse_args,
     run_script,
 )
-from harness.secret_scan import (
-    DEFAULT_KNOWN_SECRET_ENV,
-    DEFAULT_ROOTS,
-    EXIT_CLEAN,
-    EXIT_CONTROL_MISSED,
-    EXIT_HIT,
-    ScanHit,
-    ScanReport,
-    mask_value,
-    scan_outputs,
-)
 from harness.teardown import TeardownReport, bounded_teardown
+
+_LAZY_EXPORTS: dict[str, str] = {
+    "DEFAULT_KNOWN_SECRET_ENV": "harness.secret_scan",
+    "DEFAULT_ROOTS": "harness.secret_scan",
+    "EXIT_CLEAN": "harness.secret_scan",
+    "EXIT_CONTROL_MISSED": "harness.secret_scan",
+    "EXIT_HIT": "harness.secret_scan",
+    "ScanHit": "harness.secret_scan",
+    "ScanReport": "harness.secret_scan",
+    "mask_value": "harness.secret_scan",
+    "scan_outputs": "harness.secret_scan",
+}
+
+
+def __getattr__(name: str) -> object:
+    """Lazily resolve secret-scanner exports so ``python -m harness.secret_scan`` emits no runpy warning."""
+    module_name = _LAZY_EXPORTS.get(name)
+    if module_name is None:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    module = importlib.import_module(module_name)
+    value: object = getattr(module, name)
+    setattr(sys.modules[__name__], name, value)
+    return value
+
 
 __all__ = [
     "DEFAULT_KNOWN_SECRET_ENV",

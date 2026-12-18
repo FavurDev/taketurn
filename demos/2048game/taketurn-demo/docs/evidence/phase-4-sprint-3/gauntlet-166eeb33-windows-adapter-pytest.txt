@@ -1,0 +1,4 @@
+$ pytest tests/unit/test_windows_adapter.py -q
+exit_code=0
+......................                                                   [100%]
+22 passed in 0.14s

@@ -27,6 +27,8 @@ from pathlib import Path
 import psutil
 import pytest
 
+from harness.config import load_config
+from harness.errors import HarnessConfigError
 from harness.portline import parse_port_line
 
 GUIDE_RELATIVE_PATH = "docs/integration-guide.md"
@@ -242,7 +244,28 @@ def normalize_block(
                 continue
             commands.append(line)
 
-    return (tuple(cds), tuple(sorted(env_set)), tuple(sorted(env_unset)), tuple(commands))
+    normalized_commands = tuple(
+        re.sub(r"--platform\s+\S+", "--platform <PLATFORM>", cmd) for cmd in commands
+    )
+    return (tuple(cds), tuple(sorted(env_set)), tuple(sorted(env_unset)), normalized_commands)
+
+
+def posix_clip_blocks(guide_text: str) -> list[CodeBlock]:
+    """Return all fenced bash clip-script blocks from the integration guide."""
+    return [
+        block
+        for block in command_blocks(guide_text)
+        if block.language == "bash" and "scripts.clip_" in block.body
+    ]
+
+
+def powershell_clip_blocks(guide_text: str) -> list[CodeBlock]:
+    """Return all fenced powershell clip-script blocks from the integration guide."""
+    return [
+        block
+        for block in command_blocks(guide_text)
+        if block.language == "powershell" and "scripts.clip_" in block.body
+    ]
 
 
 def expected_signal(block: CodeBlock) -> str:
@@ -782,3 +805,117 @@ def test_module_imports_are_at_top() -> None:
             late_imports.append(node.lineno)
     # Assert
     assert late_imports == [], f"late top-level imports at lines: {late_imports}"
+
+
+# ---------------------------------------------------------------------------
+# Gauntlet 166eeb33.1.3 — platform-aware pairing, clip order, dependency prose
+# ---------------------------------------------------------------------------
+
+
+def test_posix_clip_blocks_use_platform_linux() -> None:
+    # Arrange
+    text = guide_path().read_text(encoding="utf-8")
+    # Act
+    blocks = posix_clip_blocks(text)
+    # Assert
+    assert len(blocks) == 8
+    for block in blocks:
+        assert "--platform linux" in block.body, f"missing --platform linux in {block.heading!r}"
+        assert "--platform windows" not in block.body, (
+            f"unexpected --platform windows in POSIX block {block.heading!r}"
+        )
+
+
+def test_powershell_clip_blocks_use_platform_windows() -> None:
+    # Arrange
+    text = guide_path().read_text(encoding="utf-8")
+    # Act
+    blocks = powershell_clip_blocks(text)
+    # Assert
+    assert len(blocks) == 8
+    for block in blocks:
+        assert "--platform windows" in block.body, f"missing --platform windows in {block.heading!r}"
+
+
+def test_clip_blocks_are_ordered_01_to_07_then_10() -> None:
+    # Arrange
+    text = guide_path().read_text(encoding="utf-8")
+    expected = [
+        "clip_01_blackbox",
+        "clip_02_ttic_setup",
+        "clip_03_mcp_setup",
+        "clip_04_achievement",
+        "clip_05_twist",
+        "clip_06_undo_gameover",
+        "clip_07_package_tour",
+        "clip_10_concurrency",
+    ]
+    # Act
+    modules: list[str] = []
+    for block in posix_clip_blocks(text):
+        match = re.search(r"scripts\.(clip_[0-9a-z_]+)", block.body)
+        assert match is not None, f"no clip module in block {block.heading!r}"
+        modules.append(match.group(1))
+    # Assert
+    assert modules == expected
+
+
+def test_pairing_accepts_platform_token_difference() -> None:
+    # Arrange
+    fragment = (
+        "## Clip 01\n\n"
+        "```bash\n"
+        "cd demos/2048game/taketurn-demo\n"
+        "poetry run python -m scripts.clip_01_blackbox --platform linux\n"
+        "```\n\n"
+        "```powershell\n"
+        "cd demos/2048game/taketurn-demo\n"
+        "poetry run python -m scripts.clip_01_blackbox --platform windows\n"
+        "```\n"
+    )
+    # Act
+    violations = find_unpaired_blocks(fragment)
+    # Assert
+    assert violations == []
+
+
+def test_linux_platform_request_on_windows_raises_platform_mismatch(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Arrange
+    monkeypatch.setattr(sys, "platform", "win32")
+    # Act / Assert
+    with pytest.raises(HarnessConfigError) as excinfo:
+        load_config(platform="linux")
+    assert excinfo.value.reason == "platform_mismatch"
+
+
+def test_guide_has_no_completion_judgment_section() -> None:
+    # Arrange
+    text = guide_path().read_text(encoding="utf-8")
+    # Act
+    headings = [
+        line.lstrip("#").strip() for line in text.splitlines() if line.lstrip().startswith("#")
+    ]
+    # Assert
+    assert "Completion Judgment" not in headings
+
+
+def test_guide_dependency_prose_matches_requirements_instrumentation() -> None:
+    # Arrange
+    text = guide_path().read_text(encoding="utf-8")
+    manifest = (repo_root() / "demos/2048game/requirements-instrumentation.txt").read_text(
+        encoding="utf-8"
+    )
+    # Act
+    specifiers = [
+        line.split(";", 1)[0].strip()
+        for line in manifest.splitlines()
+        if line.strip() and not line.strip().startswith("#")
+    ]
+    # Assert
+    assert specifiers
+    for spec in specifiers:
+        assert spec in text, f"missing manifest specifier {spec!r} in integration-guide.md"
+    assert "requirements-spike.txt" not in text
+    assert "pins `mcp==2.2.0`" not in text

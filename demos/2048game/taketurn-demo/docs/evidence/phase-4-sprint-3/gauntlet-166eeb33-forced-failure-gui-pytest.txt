@@ -1,0 +1,4 @@
+$ pytest tests/harness/test_scripts_forced_failure.py -m gui -k clip_06 -q
+exit_code=0
+...                                                                      [100%]
+3 passed, 22 deselected in 6.47s

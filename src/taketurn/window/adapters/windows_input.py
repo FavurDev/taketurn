@@ -53,7 +53,7 @@ def focus_once_impl(handle: str) -> bool:
 
         def _is_foreground() -> bool:
             try:
-                fg = int(user32.GetForegroundWindow())
+                fg = _types._as_hwnd(user32.GetForegroundWindow())
             except OSError:
                 return False
             if fg == 0:
@@ -61,21 +61,19 @@ def focus_once_impl(handle: str) -> bool:
             if fg == int(hwnd):
                 return True
             try:
-                hwnd_root = int(user32.GetAncestor(int(hwnd), 2))
+                hwnd_root = _types._as_hwnd(user32.GetAncestor(int(hwnd), 2))
             except OSError:
                 hwnd_root = 0
             try:
-                fg_root = int(user32.GetAncestor(fg, 2))
+                fg_root = _types._as_hwnd(user32.GetAncestor(fg, 2))
             except OSError:
                 fg_root = 0
             if hwnd_root != 0 and (hwnd_root == fg or hwnd_root == fg_root):
                 return True
-            if fg_root != 0 and fg_root == int(hwnd):
-                return True
-            return False
+            return fg_root != 0 and fg_root == int(hwnd)
 
         try:
-            target_root = int(user32.GetAncestor(int(hwnd), 2)) or int(hwnd)
+            target_root = _types._as_hwnd(user32.GetAncestor(int(hwnd), 2)) or int(hwnd)
         except OSError:
             target_root = int(hwnd)
         if _is_foreground():
@@ -87,16 +85,12 @@ def focus_once_impl(handle: str) -> bool:
             # input to the foreground thread is the documented Win32
             # fallback on an interactive desktop. Alternatives: bare
             # SetForegroundWindow only (fails detached); SetActiveWindow
-            # only (does not confer foreground).
+            # only (does not confer foreground). Persistent HKCU
+            # ForegroundLockTimeout mutation and keybd_event Alt taps are
+            # deliberately avoided.
             try:
                 kernel32 = _ctypes.WinDLL("kernel32", use_last_error=True)
-                # Drop the system foreground lock timeout so this
-                # interactive-desktop process may take foreground
-                # (persist + broadcast the change).
-                try:
-                    user32.SystemParametersInfoW(0x2001, 0, None, 0x01 | 0x02)
-                except OSError:
-                    pass
+                _types._configure_kernel32(kernel32)
                 try:
                     user32.AllowSetForegroundWindow(-1)
                 except OSError:
@@ -106,17 +100,11 @@ def focus_once_impl(handle: str) -> bool:
                 except OSError:
                     pass
                 try:
-                    # Alt-tap unlocks the foreground queue for this thread.
-                    user32.keybd_event(0x12, 0, 0, 0)
-                    user32.keybd_event(0x12, 0, 2, 0)
-                except OSError:
-                    pass
-                try:
                     user32.SetWindowPos(target_root, -1, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0040)
                     user32.SetWindowPos(target_root, -2, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0040)
                 except OSError:
                     pass
-                fg = int(user32.GetForegroundWindow())
+                fg = _types._as_hwnd(user32.GetForegroundWindow())
                 fg_thread = int(user32.GetWindowThreadProcessId(fg, None)) if fg else 0
                 cur_thread = int(kernel32.GetCurrentThreadId())
                 if fg and fg_thread and cur_thread != fg_thread:
@@ -191,7 +179,7 @@ def _emit_input(user32: Any, record: Any, operation: str, handle: str | None) ->
 def _is_window_foreground(user32: Any, hwnd: int) -> bool:
     """Bounded helper: True when hwnd (or its root) owns the foreground (TD-404)."""
     try:
-        fg = int(user32.GetForegroundWindow())
+        fg = _types._as_hwnd(user32.GetForegroundWindow())
     except OSError:
         return False
     if fg == 0:
@@ -199,11 +187,11 @@ def _is_window_foreground(user32: Any, hwnd: int) -> bool:
     if fg == int(hwnd):
         return True
     try:
-        hwnd_root = int(user32.GetAncestor(int(hwnd), 2))
+        hwnd_root = _types._as_hwnd(user32.GetAncestor(int(hwnd), 2))
     except OSError:
         hwnd_root = 0
     try:
-        fg_root = int(user32.GetAncestor(fg, 2))
+        fg_root = _types._as_hwnd(user32.GetAncestor(fg, 2))
     except OSError:
         fg_root = 0
     if hwnd_root != 0 and (hwnd_root == fg or hwnd_root == fg_root):
@@ -263,7 +251,7 @@ def resolve_vk(user32: Any, key: str) -> int | None:
         return named[lowered]
     if len(key) == 1:
         try:
-            code = user32.VkKeyScanW(ord(key)) & 0xFF
+            code = user32.VkKeyScanW(key) & 0xFF
             if int(code) not in (0, 0xFF):
                 return int(code)
         except OSError:

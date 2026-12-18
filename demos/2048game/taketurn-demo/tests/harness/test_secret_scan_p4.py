@@ -5,6 +5,9 @@ from __future__ import annotations
 import ast
 import importlib
 import json
+import os
+import subprocess
+import sys
 from pathlib import Path
 from types import ModuleType
 
@@ -495,3 +498,150 @@ def test_cli_main_without_phase4_or_root_exits_2() -> None:
     with pytest.raises(SystemExit) as excinfo:
         mod.main([])
     assert excinfo.value.code == 2
+
+
+# ---------------------------------------------------------------------------
+# Group F — Gauntlet 166eeb33.1.1 negative corpus, error paths, repo scan
+# ---------------------------------------------------------------------------
+
+
+def test_negative_corpus_lowercase_pytest_node_ids_are_not_hits(tmp_path: Path) -> None:
+    # Arrange
+    mod = _secret_scan()
+    node_id = (
+        "tests/harness/test_integration_guide_commands.py::"
+        "test_every_powershell_block_has_a_posix_counterpart"
+    )
+    bare_lower = "a" * 43
+    target = tmp_path / "pytest_out.txt"
+    target.write_text(f"{node_id}\n{bare_lower}\n", encoding="utf-8")
+    # Act
+    hits, counted = mod.scan_file(target, ())
+    # Assert
+    assert hits == []
+    assert counted is True
+
+
+def test_negative_corpus_masked_report_lines_are_not_hits(tmp_path: Path) -> None:
+    # Arrange
+    mod = _secret_scan()
+    masked_line = f'  "masked": "abcd\u2026mnop", "note": "{"b" * 43}"\n'
+    target = tmp_path / "masked_report.txt"
+    target.write_text(masked_line, encoding="utf-8")
+    # Act
+    hits, counted = mod.scan_file(target, ())
+    # Assert
+    assert hits == []
+    assert counted is True
+
+
+def test_ttic_token_requires_digit_and_uppercase() -> None:
+    # Arrange
+    mod = _secret_scan()
+    upper_only = "A" * 43
+    digit_only = "1" * 43
+    upper_and_digit = ("A1" * 21) + "b"
+    # Act
+    hits_upper = mod.detect_line(f"token={upper_only}", ())
+    hits_digit = mod.detect_line(f"token={digit_only}", ())
+    hits_both = mod.detect_line(f"token={upper_and_digit}", ())
+    # Assert
+    assert [p for p in hits_upper if p[0] == "ttic_token"] == []
+    assert [p for p in hits_digit if p[0] == "ttic_token"] == []
+    assert hits_both == [("ttic_token", upper_and_digit)]
+
+
+def test_control_token_still_detected() -> None:
+    # Arrange
+    mod = _secret_scan()
+    token = mod.CONTROL_TOKEN
+    # Act
+    hits = mod.detect_line(f"token={token}", ())
+    # Assert
+    assert hits == [("ttic_token", token)]
+
+
+def test_unreadable_file_is_not_counted_and_does_not_crash(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Arrange
+    mod = _secret_scan()
+    target = tmp_path / "unreadable.txt"
+    target.write_text("hello\n", encoding="utf-8")
+
+    real_read_bytes = Path.read_bytes
+
+    def _raise_perm(self: Path) -> bytes:
+        if self.resolve() == target.resolve():
+            raise PermissionError(f"denied: {self}")
+        return real_read_bytes(self)
+
+    monkeypatch.setattr(Path, "read_bytes", _raise_perm)
+    # Act
+    hits, counted = mod.scan_file(target, ())
+    report = mod.scan_outputs([tmp_path], known_secrets=[])
+    # Assert
+    assert hits == []
+    assert counted is False
+    assert report.files_scanned == 0
+    assert report.control_detected is True
+
+
+def test_symlink_loop_and_dangling_symlink_are_skipped(tmp_path: Path) -> None:
+    # Arrange
+    mod = _secret_scan()
+    loop_link = tmp_path / "self_loop"
+    dangling_link = tmp_path / "dangling_target"
+    try:
+        os.symlink(tmp_path, loop_link, target_is_directory=True)
+        os.symlink(tmp_path / "does_not_exist.txt", dangling_link)
+    except OSError as exc:
+        pytest.skip(f"ENVIRONMENT_LIMITED:platform - host cannot create symlinks: {exc}")
+    # Act
+    report = mod.scan_outputs([tmp_path, dangling_link], known_secrets=[])
+    # Assert
+    assert report.control_detected is True
+    assert report.hits == ()
+
+
+def test_repo_phase4_scan_exits_0_with_zero_hits(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Arrange
+    mod = _secret_scan()
+    demo_root = Path(__file__).resolve().parents[2]
+    monkeypatch.chdir(demo_root)
+    out = tmp_path / "report.json"
+    # Act
+    code = mod.main(["--phase4", "--out", str(out)])
+    payload = json.loads(out.read_text(encoding="utf-8"))
+    # Assert
+    assert code == 0
+    assert payload["control_detected"] is True
+    assert payload["hits"] == []
+
+
+def test_module_invocation_emits_no_runpy_runtime_warning(tmp_path: Path) -> None:
+    # Arrange
+    demo_root = Path(__file__).resolve().parents[2]
+    scan_root = tmp_path / "empty_root"
+    scan_root.mkdir()
+    out = tmp_path / "report.json"
+    argv = [
+        sys.executable,
+        "-W",
+        "error::RuntimeWarning",
+        "-m",
+        "harness.secret_scan",
+        "--root",
+        str(scan_root),
+        "--out",
+        str(out),
+    ]
+    # Act
+    proc = subprocess.run(argv, cwd=demo_root, capture_output=True, text=True, check=False)
+    # Assert
+    assert proc.returncode == 0, f"stderr={proc.stderr!r} stdout={proc.stdout!r}"
+    assert "RuntimeWarning" not in proc.stderr

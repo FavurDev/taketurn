@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Any
 
 from harness.config import HarnessConfig
+from harness.containment import Containment, create_containment
 from harness.errors import HarnessConfigError, LaunchError, PortLineError
 from harness.instrument import TticPrep
 from harness.portline import parse_port_line
@@ -125,7 +126,7 @@ def _tail(lines: list[str], max_chars: int) -> str:
     return text[-max_chars:] if len(text) > max_chars else text
 
 
-def _reap_proc(proc: Any, wait_timeout: float) -> None:
+def _reap_proc(proc: Any, wait_timeout: float, containment: Containment | None = None) -> None:
     """Terminate, wait, escalate to kill, and wait again; bounded by ``2 * wait_timeout``."""
     if proc is None:
         return
@@ -134,6 +135,8 @@ def _reap_proc(proc: Any, wait_timeout: float) -> None:
             return
     except OSError:
         return
+    if containment is not None:
+        containment.terminate(proc, wait_timeout)
     try:
         proc.terminate()
     except OSError:
@@ -234,6 +237,7 @@ class GameProcess:
     _lock: threading.Lock = field(repr=False, default_factory=threading.Lock)
     _stdout_thread: Any = field(repr=False, default=None)
     _stderr_thread: Any = field(repr=False, default=None)
+    _containment: Containment | None = field(repr=False, default=None)
     _reaped: bool = field(repr=False, default=False)
 
     def alive(self) -> bool:
@@ -257,7 +261,7 @@ class GameProcess:
         if self._reaped:
             return
         self._reaped = True
-        _reap_proc(self._proc, REAP_WAIT_S)
+        _reap_proc(self._proc, REAP_WAIT_S, self._containment)
         current = threading.current_thread()
         for thread in (self._stdout_thread, self._stderr_thread):
             if thread is not None and thread is not current:
@@ -382,9 +386,7 @@ def _read_stdout(
                 line = raw_line.rstrip("\r\n")
                 with lock:
                     sink.append(line)
-                _classify_port_line(
-                    line, mode, lock, port_event, failure_event, state, secrets
-                )
+                _classify_port_line(line, mode, lock, port_event, failure_event, state, secrets)
     except (OSError, ValueError):
         pass
     finally:
@@ -430,6 +432,7 @@ def launch_game(
     ttic: TticPrep | None = None,
     popen: Callable[..., Any] = subprocess.Popen,
     clock: Callable[[], float] = time.monotonic,
+    settle_s: float | None = None,
 ) -> Iterator[GameProcess]:
     """Launch the 2048 game subprocess and guarantee bounded reaping on exit.
 
@@ -443,6 +446,8 @@ def launch_game(
             (also supplies the redaction secret if provided in other modes).
         popen: Subprocess factory seam (defaults to :class:`subprocess.Popen`).
         clock: Monotonic clock seam (defaults to :func:`time.monotonic`).
+        settle_s: Optional settle window in seconds for ``plain`` and ``ttic``
+            modes; defaults to :data:`PLAIN_SETTLE_S` when ``None``.
 
     Yields:
         Live :class:`GameProcess` handle.
@@ -464,6 +469,8 @@ def launch_game(
         )
 
     argv = [str(config.game_python), "-m", "src.game.main"]
+    containment = create_containment()
+    popen_kwargs = containment.popen_kwargs()
     try:
         proc = popen(
             argv,
@@ -475,12 +482,15 @@ def launch_game(
             encoding="utf-8",
             errors="replace",
             bufsize=1,
+            **popen_kwargs,
         )
     except OSError as exc:
+        containment.close()
         raise LaunchError(
             f"failed to spawn game interpreter: {exc}",
             reason="spawn_failed",
         ) from exc
+    containment.assign(proc.pid)
 
     stdout_lines: list[str] = []
     stderr_lines: list[str] = []
@@ -546,7 +556,8 @@ def launch_game(
                 port_event.wait(POLL_S)
             port: int | None = state["port"]
         else:
-            settle_deadline = clock() + PLAIN_SETTLE_S
+            effective_settle = PLAIN_SETTLE_S if settle_s is None else settle_s
+            settle_deadline = clock() + effective_settle
             while True:
                 if failure_event.is_set():
                     raise state["failure"]
@@ -572,6 +583,7 @@ def launch_game(
             _lock=lock,
             _stdout_thread=stdout_thread,
             _stderr_thread=stderr_thread,
+            _containment=containment,
         )
         yield game
     except BaseException:
@@ -581,8 +593,9 @@ def launch_game(
         if game is not None:
             game.reap()
         else:
-            _reap_proc(proc, REAP_WAIT_S)
+            _reap_proc(proc, REAP_WAIT_S, containment)
             stdout_thread.join(timeout=READER_JOIN_S)
             stderr_thread.join(timeout=READER_JOIN_S)
+        containment.close()
         if not raised_inside_with and failure_event.is_set() and game is not None:
             raise state["failure"]

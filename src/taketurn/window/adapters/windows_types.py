@@ -14,16 +14,103 @@ libraries load lazily inside functions.
 
 from __future__ import annotations
 
+import ctypes
 import sys
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
+from ctypes import wintypes
 from typing import Any
 
 from taketurn.capabilities import Capability
 from taketurn.errors import CapabilityUnavailableError, InputRejectedError, WindowNotFoundError
-from taketurn.window.adapters.base import KeyAction
-from taketurn.window.adapters.base import PointerAction, ScreenPoint
+from taketurn.window.adapters.base import KeyAction, PointerAction, ScreenPoint
 
 _BACKEND = "win32_gdi"
+
+_PrototypeSpec = tuple[str, tuple[Any, ...], Any]
+
+_USER32_PROTOTYPES: tuple[_PrototypeSpec, ...] = (
+    ("GetForegroundWindow", (), wintypes.HWND),
+    ("GetAncestor", (wintypes.HWND, wintypes.UINT), wintypes.HWND),
+    ("GetWindowThreadProcessId", (wintypes.HWND, ctypes.POINTER(wintypes.DWORD)), wintypes.DWORD),
+    ("AllowSetForegroundWindow", (wintypes.DWORD,), wintypes.BOOL),
+    ("ShowWindow", (wintypes.HWND, ctypes.c_int), wintypes.BOOL),
+    (
+        "SetWindowPos",
+        (
+            wintypes.HWND,
+            wintypes.HWND,
+            ctypes.c_int,
+            ctypes.c_int,
+            ctypes.c_int,
+            ctypes.c_int,
+            wintypes.UINT,
+        ),
+        wintypes.BOOL,
+    ),
+    ("AttachThreadInput", (wintypes.DWORD, wintypes.DWORD, wintypes.BOOL), wintypes.BOOL),
+    ("BringWindowToTop", (wintypes.HWND,), wintypes.BOOL),
+    ("SetForegroundWindow", (wintypes.HWND,), wintypes.BOOL),
+    ("SetActiveWindow", (wintypes.HWND,), wintypes.HWND),
+    ("SetFocus", (wintypes.HWND,), wintypes.HWND),
+    ("SwitchToThisWindow", (wintypes.HWND, wintypes.BOOL), None),
+    ("SendInput", (wintypes.UINT, ctypes.c_void_p, ctypes.c_int), wintypes.UINT),
+    ("VkKeyScanW", (wintypes.WCHAR,), ctypes.c_short),
+    ("MapVirtualKeyW", (wintypes.UINT, wintypes.UINT), wintypes.UINT),
+    ("IsWindow", (wintypes.HWND,), wintypes.BOOL),
+    ("GetWindowTextLengthW", (wintypes.HWND,), ctypes.c_int),
+    ("GetWindowTextW", (wintypes.HWND, wintypes.LPWSTR, ctypes.c_int), ctypes.c_int),
+    ("ClientToScreen", (wintypes.HWND, ctypes.c_void_p), wintypes.BOOL),
+    ("GetSystemMetrics", (ctypes.c_int,), ctypes.c_int),
+    ("GetClientRect", (wintypes.HWND, ctypes.c_void_p), wintypes.BOOL),
+    ("GetWindowRect", (wintypes.HWND, ctypes.c_void_p), wintypes.BOOL),
+    ("IsWindowVisible", (wintypes.HWND,), wintypes.BOOL),
+    ("IsIconic", (wintypes.HWND,), wintypes.BOOL),
+    ("GetDC", (wintypes.HWND,), ctypes.c_void_p),
+    ("ReleaseDC", (wintypes.HWND, ctypes.c_void_p), ctypes.c_int),
+    ("MonitorFromWindow", (wintypes.HWND, wintypes.DWORD), ctypes.c_void_p),
+    ("GetMonitorInfoW", (ctypes.c_void_p, ctypes.c_void_p), wintypes.BOOL),
+    ("PrintWindow", (wintypes.HWND, ctypes.c_void_p, wintypes.UINT), wintypes.BOOL),
+    ("GetDesktopWindow", (), wintypes.HWND),
+)
+
+_GDI32_PROTOTYPES: tuple[_PrototypeSpec, ...] = (
+    ("GetDeviceCaps", (ctypes.c_void_p, ctypes.c_int), ctypes.c_int),
+    (
+        "GetDIBits",
+        (
+            ctypes.c_void_p,
+            ctypes.c_void_p,
+            wintypes.UINT,
+            wintypes.UINT,
+            ctypes.c_void_p,
+            ctypes.c_void_p,
+            wintypes.UINT,
+        ),
+        ctypes.c_int,
+    ),
+    ("CreateCompatibleDC", (ctypes.c_void_p,), ctypes.c_void_p),
+    ("CreateCompatibleBitmap", (ctypes.c_void_p, ctypes.c_int, ctypes.c_int), ctypes.c_void_p),
+    ("SelectObject", (ctypes.c_void_p, ctypes.c_void_p), ctypes.c_void_p),
+    (
+        "BitBlt",
+        (
+            ctypes.c_void_p,
+            ctypes.c_int,
+            ctypes.c_int,
+            ctypes.c_int,
+            ctypes.c_int,
+            ctypes.c_void_p,
+            ctypes.c_int,
+            ctypes.c_int,
+            wintypes.DWORD,
+        ),
+        wintypes.BOOL,
+    ),
+    ("DeleteObject", (ctypes.c_void_p,), wintypes.BOOL),
+    ("DeleteDC", (ctypes.c_void_p,), wintypes.BOOL),
+)
+
+_KERNEL32_PROTOTYPES: tuple[_PrototypeSpec, ...] = (("GetCurrentThreadId", (), wintypes.DWORD),)
 
 
 class _DummyDLL:
@@ -36,26 +123,60 @@ class _DummyDLL:
         return _missing
 
 
+def _apply_prototypes(lib: Any, table: Sequence[_PrototypeSpec]) -> None:
+    """Apply 64-bit-safe ctypes argtypes/restype prototypes to *lib*.
+
+    No-op for ``_DummyDLL``; skips names absent from *lib*; idempotent.
+    """
+    if isinstance(lib, _DummyDLL):
+        return
+    for name, argtypes, restype in table:
+        try:
+            fn = getattr(lib, name)
+        except (AttributeError, OSError):
+            continue
+        try:
+            fn.argtypes = list(argtypes)
+            fn.restype = restype
+        except (AttributeError, TypeError, OSError):
+            continue
+
+
+def _configure_kernel32(lib: Any) -> None:
+    """Apply kernel32 Win32 prototypes to *lib*."""
+    _apply_prototypes(lib, _KERNEL32_PROTOTYPES)
+
+
+def _as_hwnd(raw: Any) -> int:
+    """Coerce a Win32 HWND return value (including ``None`` for NULL) to ``int``."""
+    if raw is None:
+        return 0
+    try:
+        return int(raw)
+    except (TypeError, ValueError):
+        return 0
+
+
 def _load_user32() -> Any:
-    """Load user32 lazily; return _DummyDLL off Windows."""
+    """Load user32 lazily with explicit Win32 prototypes; return _DummyDLL off Windows."""
     if sys.platform != "win32":
         return _DummyDLL()
     try:
-        import ctypes
-
-        return ctypes.WinDLL("user32", use_last_error=True)  # type: ignore[attr-defined, unused-ignore]
+        lib = ctypes.WinDLL("user32", use_last_error=True)  # type: ignore[attr-defined, unused-ignore]
+        _apply_prototypes(lib, _USER32_PROTOTYPES)
+        return lib
     except (OSError, AttributeError):
         return _DummyDLL()
 
 
 def _load_gdi32() -> Any:
-    """Load gdi32 lazily; return _DummyDLL off Windows."""
+    """Load gdi32 lazily with explicit Win32 prototypes; return _DummyDLL off Windows."""
     if sys.platform != "win32":
         return _DummyDLL()
     try:
-        import ctypes
-
-        return ctypes.WinDLL("gdi32", use_last_error=True)  # type: ignore[attr-defined, unused-ignore]
+        lib = ctypes.WinDLL("gdi32", use_last_error=True)  # type: ignore[attr-defined, unused-ignore]
+        _apply_prototypes(lib, _GDI32_PROTOTYPES)
+        return lib
     except (OSError, AttributeError):
         return _DummyDLL()
 

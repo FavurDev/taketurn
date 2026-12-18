@@ -19,7 +19,9 @@ from collections.abc import Iterator, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from harness.containment import create_containment
 from harness.errors import PortLineError
+from harness.launch import BASE_ENV_ALLOWLIST
 from harness.portline import parse_port_line
 
 GAME_ROOT = Path(__file__).resolve().parents[3]
@@ -116,9 +118,13 @@ def _reap(proc: subprocess.Popen | None, wait_timeout: float = REAP_WAIT_S) -> N
         pass
 
 
-def _read_stream(stream, sink: list, lock: threading.Lock,
-                 port_event: threading.Event | None,
-                 port_box: dict | None) -> None:
+def _read_stream(
+    stream,
+    sink: list,
+    lock: threading.Lock,
+    port_event: threading.Event | None,
+    port_box: dict | None,
+) -> None:
     """Drain one child pipe, recording lines and detecting the port line."""
     try:
         for raw_line in stream:
@@ -160,13 +166,24 @@ def _allocate_run_dir(parent: Path) -> Path:
             continue
 
 
+def _build_child_env(env_overrides: Mapping[str, str]) -> dict[str, str]:
+    """Build an allowlisted child environment for the conformance game subprocess."""
+    env = {name: os.environ[name] for name in BASE_ENV_ALLOWLIST if name in os.environ}
+    env["PYTHONUNBUFFERED"] = "1"
+    env["PYTHONIOENCODING"] = "utf-8"
+    env.update(env_overrides)
+    return env
+
+
 def _write_evidence(run_dir: Path, stdout_lines: list, stderr_lines: list) -> None:
-    """Persist retained stdout and stderr; never raises."""
+    """Atomically persist retained stdout and stderr via os.replace; never raises."""
     try:
         stdout_text = "\n".join(stdout_lines) + "\n" if stdout_lines else ""
         stderr_text = "\n".join(stderr_lines) + "\n" if stderr_lines else ""
-        (run_dir / "stdout.txt").write_text(stdout_text, encoding="utf-8")
-        (run_dir / "stderr.txt").write_text(stderr_text, encoding="utf-8")
+        for filename, text in (("stdout.txt", stdout_text), ("stderr.txt", stderr_text)):
+            tmp = run_dir / f"{filename}.tmp"
+            tmp.write_text(text, encoding="utf-8")
+            os.replace(tmp, run_dir / filename)
     except OSError as exc:
         print(f"warning: failed to write evidence to {run_dir}: {exc}", file=sys.stderr)
 
@@ -178,9 +195,9 @@ def _tail(lines: list, max_chars: int) -> str:
 
 
 @contextlib.contextmanager
-def launch_game(env_overrides: Mapping[str, str], *, interpreter,
-                timeout_s: float, cwd=None,
-                evidence_dir=None) -> Iterator[GameHandle]:
+def launch_game(
+    env_overrides: Mapping[str, str], *, interpreter, timeout_s: float, cwd=None, evidence_dir=None
+) -> Iterator[GameHandle]:
     """Launch the game child, parse MCP_PORT, yield handle, always reap."""
     interpreter_path = Path(interpreter)
     if not interpreter_path.exists() or not interpreter_path.is_file():
@@ -196,11 +213,8 @@ def launch_game(env_overrides: Mapping[str, str], *, interpreter,
         )
     effective_evidence_parent = Path(evidence_dir) if evidence_dir is not None else EVIDENCE_ROOT
 
-    child_env = dict(os.environ)
-    child_env.update(env_overrides)
-    if "PYTHONUNBUFFERED" not in child_env:
-        child_env["PYTHONUNBUFFERED"] = "1"
-
+    child_env = _build_child_env(env_overrides)
+    containment = create_containment()
     argv = [str(interpreter_path), "-m", "src.game.main"]
     try:
         proc = subprocess.Popen(
@@ -213,12 +227,15 @@ def launch_game(env_overrides: Mapping[str, str], *, interpreter,
             encoding="utf-8",
             errors="replace",
             bufsize=1,
+            **containment.popen_kwargs(),
         )
     except OSError as exc:
+        containment.close()
         raise LaunchError(
             f"failed to spawn game interpreter: {exc}",
             reason="spawn_failed",
         ) from exc
+    containment.assign(proc.pid)
 
     stdout_lines: list = []
     stderr_lines: list = []
@@ -283,7 +300,10 @@ def launch_game(env_overrides: Mapping[str, str], *, interpreter,
         )
         yield handle
     finally:
+        if proc.poll() is None:
+            containment.terminate(proc, REAP_WAIT_S)
         _reap(proc, REAP_WAIT_S)
+        containment.close()
         stdout_thread.join(timeout=READER_JOIN_S)
         stderr_thread.join(timeout=READER_JOIN_S)
         if run_dir is None:
