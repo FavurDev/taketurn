@@ -506,6 +506,7 @@ def test_cli_main_without_phase4_or_root_exits_2() -> None:
 
 
 def test_negative_corpus_lowercase_pytest_node_ids_are_not_hits(tmp_path: Path) -> None:
+    """ADR-503: identifier-shaped node IDs are excluded; bare 43-char lowercase without '_' is reported."""
     # Arrange
     mod = _secret_scan()
     node_id = (
@@ -513,19 +514,29 @@ def test_negative_corpus_lowercase_pytest_node_ids_are_not_hits(tmp_path: Path) 
         "test_every_powershell_block_has_a_posix_counterpart"
     )
     bare_lower = "a" * 43
-    target = tmp_path / "pytest_out.txt"
-    target.write_text(f"{node_id}\n{bare_lower}\n", encoding="utf-8")
+    node_only_file = tmp_path / "pytest_node.txt"
+    bare_file = tmp_path / "bare_lower.txt"
+    node_only_file.write_text(f"{node_id}\n", encoding="utf-8")
+    bare_file.write_text(f"{bare_lower}\n", encoding="utf-8")
     # Act
-    hits, counted = mod.scan_file(target, ())
+    hits_node, counted_node = mod.scan_file(node_only_file, ())
+    hits_bare, counted_bare = mod.scan_file(bare_file, ())
     # Assert
-    assert hits == []
-    assert counted is True
+    assert hits_node == []
+    assert counted_node is True
+    assert counted_bare is True
+    assert any(
+        hit.detector == "ttic_token" and hit.masked == mod.mask_value(bare_lower)
+        for hit in hits_bare
+    )
 
 
 def test_negative_corpus_masked_report_lines_are_not_hits(tmp_path: Path) -> None:
+    """ADR-503: masked report lines with an identifier-shaped 43-char note yield no hits."""
     # Arrange
     mod = _secret_scan()
-    masked_line = f'  "masked": "abcd\u2026mnop", "note": "{"b" * 43}"\n'
+    ident_note = ("b" * 21) + "_" + ("b" * 21)
+    masked_line = f'  "masked": "abcd\u2026mnop", "note": "{ident_note}"\n'
     target = tmp_path / "masked_report.txt"
     target.write_text(masked_line, encoding="utf-8")
     # Act
@@ -535,7 +546,8 @@ def test_negative_corpus_masked_report_lines_are_not_hits(tmp_path: Path) -> Non
     assert counted is True
 
 
-def test_ttic_token_requires_digit_and_uppercase() -> None:
+def test_ttic_token_reports_non_identifier_shaped_43_char_runs() -> None:
+    """ADR-503: all non-identifier-shaped 43-char runs (uppercase, digits, mixed) are reported."""
     # Arrange
     mod = _secret_scan()
     upper_only = "A" * 43
@@ -546,8 +558,8 @@ def test_ttic_token_requires_digit_and_uppercase() -> None:
     hits_digit = mod.detect_line(f"token={digit_only}", ())
     hits_both = mod.detect_line(f"token={upper_and_digit}", ())
     # Assert
-    assert [p for p in hits_upper if p[0] == "ttic_token"] == []
-    assert [p for p in hits_digit if p[0] == "ttic_token"] == []
+    assert ("ttic_token", upper_only) in hits_upper
+    assert ("ttic_token", digit_only) in hits_digit
     assert hits_both == [("ttic_token", upper_and_digit)]
 
 

@@ -1,4 +1,15 @@
-"""Phase 4 secret scanner with in-run positive control (ADR-414). Stdlib only."""
+"""Phase 4/5 secret scanner with in-run positive controls (ADR-414, ADR-503). Stdlib only.
+
+TTIC tokens are 43-character URL-safe base64 strings: the generator is
+``secrets.token_urlsafe(32)`` in ``InstrumentService.ttic_endpoint`` at
+``src/taketurn/instrument/service.py:504`` (A-P5-6).
+
+Under ADR-503, 43-character candidates matching ``^[a-z0-9_]{43}$`` with at
+least one ``_`` are excluded as lowercase identifier-shaped strings and counted
+in ``ScanReport.excluded_identifier_shaped``. Every invocation requires two
+mandatory in-run positive controls (``ttic_token`` and ``mcp_bearer``) and
+exits 3 if either control is missed.
+"""
 
 from __future__ import annotations
 
@@ -6,14 +17,16 @@ import argparse
 import json
 import os
 import re
+import subprocess
 import tempfile
-from collections.abc import Iterable, Sequence
-from dataclasses import dataclass
+from collections.abc import Callable, Iterable, Mapping, Sequence
+from dataclasses import dataclass, field
 from pathlib import Path
 
 TTIC_TOKEN_LENGTH = 43
 TTIC_TOKEN_ALPHABET = "A-Za-z0-9_-"
 TTIC_TOKEN_PATTERN = re.compile(r"(?<![A-Za-z0-9_-])[A-Za-z0-9_-]{43}(?![A-Za-z0-9_-])")
+IDENTIFIER_SHAPED_PATTERN = re.compile(r"^[a-z0-9_]{43}$")
 BEARER_PATTERN = re.compile(r"\bbearer\s+([A-Za-z0-9._~+/-]{8,})", re.IGNORECASE)
 AUTH_HEADER_PATTERN = re.compile(
     r"""authorization\s*[:=]\s*(?:bearer\s+)?["']?([^\s,;"']{8,})["']?""",
@@ -36,7 +49,9 @@ CREDENTIAL_KEYWORDS = (
 CREDENTIAL_ADJACENCY_WINDOW = 80
 PRINTABLE_RUN_MIN_LEN = 8
 MASK_MIN_LEN = 9
-CONTROL_TOKEN = "TTSCANCONTROL0123456789abcdefghijklmnopqrst"
+# Built by concatenation so --phase5 scanning of this source file does not self-hit.
+CONTROL_TOKEN = "TTSCANCONTROL0123456789" + "abcdefghijklmnopqrst"
+CONTROL_BEARER = "TTSCANBEARERCONTROL0123456789abcdef"
 DEFAULT_ROOTS = (
     ".taketurn/runs",
     ".taketurn/harness-records",
@@ -44,14 +59,28 @@ DEFAULT_ROOTS = (
     "docs/evidence/phase-4-*",
     "docs/img",
 )
+PHASE5_RUN_ROOTS = (
+    ".taketurn*",
+    "demos/2048game/taketurn-demo/.taketurn*",
+)
+PHASE5_EVIDENCE_ROOTS = (
+    "demos/2048game/taketurn-demo/docs/evidence/phase-4-*",
+    "demos/2048game/taketurn-demo/docs/evidence/phase-5-*",
+    "demos/2048game/taketurn-demo/docs/img",
+    "docs/evidence/phase-4-*",
+    "docs/evidence/phase-5-*",
+    "docs/img",
+)
 DEFAULT_KNOWN_SECRET_ENV = "TAKETURN_SCAN_SECRET"
 DEFAULT_REPORT_PATH = "docs/evidence/phase-4-sprint-3/secret-scan-report.json"
+DEFAULT_PHASE5_REPORT_PATH = "docs/evidence/phase-5-sprint-1/secret-scan-report.json"
 EXIT_CLEAN = 0
 EXIT_HIT = 1
 EXIT_CONTROL_MISSED = 3
 
 _ELLIPSIS = "\u2026"
 _GLOB_CHARS = ("*", "?", "[")
+_IDENTIFIER_CHARS = frozenset("abcdefghijklmnopqrstuvwxyz0123456789_")
 
 
 @dataclass(frozen=True)
@@ -73,6 +102,21 @@ class ScanHit:
         }
 
 
+def _default_controls() -> dict[str, bool]:
+    """Return the default v2 controls mapping."""
+    return {"ttic_token": False, "mcp_bearer": False}
+
+
+def _default_targets() -> dict[str, object]:
+    """Return the default v2 targets summary mapping."""
+    return {
+        "tracked_files": 0,
+        "run_roots": 0,
+        "evidence_roots": 0,
+        "tracked_files_source": "none",
+    }
+
+
 @dataclass(frozen=True)
 class ScanReport:
     """Summary of a completed secret scan, including positive-control status."""
@@ -80,6 +124,10 @@ class ScanReport:
     files_scanned: int
     hits: tuple[ScanHit, ...] = ()
     control_detected: bool = False
+    profile: str = "phase4"
+    controls: dict[str, bool] = field(default_factory=_default_controls)
+    excluded_identifier_shaped: int = 0
+    targets: dict[str, object] = field(default_factory=_default_targets)
 
     def to_dict(self) -> dict[str, object]:
         """Serialize the report to a JSON-compatible dictionary."""
@@ -87,6 +135,18 @@ class ScanReport:
             "files_scanned": self.files_scanned,
             "hits": [hit.to_dict() for hit in self.hits],
             "control_detected": self.control_detected,
+            "profile": self.profile,
+            "controls": {
+                "ttic_token": bool(self.controls.get("ttic_token", False)),
+                "mcp_bearer": bool(self.controls.get("mcp_bearer", False)),
+            },
+            "excluded_identifier_shaped": int(self.excluded_identifier_shaped),
+            "targets": {
+                "tracked_files": int(self.targets.get("tracked_files", 0)),
+                "run_roots": int(self.targets.get("run_roots", 0)),
+                "evidence_roots": int(self.targets.get("evidence_roots", 0)),
+                "tracked_files_source": str(self.targets.get("tracked_files_source", "none")),
+            },
         }
 
 
@@ -108,42 +168,46 @@ def mask_value(value: str | None) -> str:
     return f"{value[:4]}{_ELLIPSIS}{value[-4:]}"
 
 
-def _is_ttic_token_candidate(value: str) -> bool:
-    """Return True if *value* is a 43-char base64url token with digit and uppercase.
+def _is_identifier_shaped(value: str) -> bool:
+    """Return True if *value* is a 43-char lowercase identifier containing ``_``.
 
-    URL-safe base64 tokens of 32 random bytes contain both ASCII digits and
-    uppercase letters, whereas lowercase ``snake_case`` identifiers (such as
-    43-character pytest node names) do not.
+    Under ADR-503, candidates matching ``^[a-z0-9_]{43}$`` with at least one
+    underscore are excluded as lowercase ``snake_case`` identifiers rather than
+    TTIC tokens.
 
     Args:
         value: Candidate matched by ``TTIC_TOKEN_PATTERN``.
 
     Returns:
-        ``True`` when *value* has length 43 and contains at least one ASCII
-        digit and at least one ASCII uppercase letter.
+        ``True`` when *value* has length 43, consists solely of ``[a-z0-9_]``,
+        and contains at least one ``_``.
     """
     if len(value) != TTIC_TOKEN_LENGTH:
         return False
-    has_digit = any("0" <= ch <= "9" for ch in value)
-    has_upper = any("A" <= ch <= "Z" for ch in value)
-    return has_digit and has_upper
+    return "_" in value and all(ch in _IDENTIFIER_CHARS for ch in value)
 
 
-def detect_line(line: str, known_secrets: Sequence[str]) -> list[tuple[str, str]]:
-    """Run all four detectors over one line and return de-duplicated raw pairs.
+def detect_line_with_exclusions(
+    line: str,
+    known_secrets: Sequence[str],
+) -> tuple[list[tuple[str, str]], int]:
+    """Run all four detectors over one line and count identifier-shaped exclusions.
 
     Detector order is fixed: ``known_secret``, ``ttic_token``, ``auth_header``,
-    ``mcp_session_id``. Raw values are returned only to ``scan_file``, which
-    masks them immediately.
+    ``mcp_session_id``. Raw values are returned only to ``scan_file_with_exclusions``,
+    which masks them immediately.
 
     Args:
         line: Single text line or printable ASCII run.
         known_secrets: Known secret strings to match literally.
 
     Returns:
-        List of ``(detector_name, raw_value)`` tuples, de-duplicated per line.
+        Tuple of ``(emitted_pairs, excluded_count)`` where ``emitted_pairs`` is
+        de-duplicated per line and ``excluded_count`` counts identifier-shaped
+        43-character candidates skipped on this line.
     """
     candidates: list[tuple[str, str]] = []
+    excluded = 0
 
     for secret in known_secrets:
         if secret and secret in line:
@@ -151,8 +215,10 @@ def detect_line(line: str, known_secrets: Sequence[str]) -> list[tuple[str, str]
 
     for match in TTIC_TOKEN_PATTERN.finditer(line):
         candidate = match.group(0)
-        if _is_ttic_token_candidate(candidate):
-            candidates.append(("ttic_token", candidate))
+        if _is_identifier_shaped(candidate):
+            excluded += 1
+            continue
+        candidates.append(("ttic_token", candidate))
 
     for match in BEARER_PATTERN.finditer(line):
         candidates.append(("auth_header", match.group(1)))
@@ -174,6 +240,20 @@ def detect_line(line: str, known_secrets: Sequence[str]) -> list[tuple[str, str]
         if pair not in seen:
             seen.add(pair)
             emitted.append(pair)
+    return (emitted, excluded)
+
+
+def detect_line(line: str, known_secrets: Sequence[str]) -> list[tuple[str, str]]:
+    """Run all four detectors over one line and return de-duplicated raw pairs.
+
+    Args:
+        line: Single text line or printable ASCII run.
+        known_secrets: Known secret strings to match literally.
+
+    Returns:
+        List of ``(detector_name, raw_value)`` tuples, de-duplicated per line.
+    """
+    emitted, _excluded = detect_line_with_exclusions(line, known_secrets)
     return emitted
 
 
@@ -251,8 +331,11 @@ def iter_scan_files(roots: Iterable[str | Path]) -> list[Path]:
     return result
 
 
-def scan_file(path: Path, known_secrets: Sequence[str]) -> tuple[list[ScanHit], bool]:
-    """Scan a single text or binary file and return masked hits and counted flag.
+def scan_file_with_exclusions(
+    path: Path,
+    known_secrets: Sequence[str],
+) -> tuple[list[ScanHit], bool, int]:
+    """Scan a single text or binary file and return hits, counted flag, and exclusions.
 
     Binary files (containing a NUL byte or failing strict UTF-8 decoding) are
     scanned by extracting printable ASCII runs (0x20..0x7E) of length >= 8.
@@ -262,15 +345,16 @@ def scan_file(path: Path, known_secrets: Sequence[str]) -> tuple[list[ScanHit], 
         known_secrets: Known secret strings to match literally.
 
     Returns:
-        Tuple of ``(hits, counted)`` where ``counted`` is ``False`` if the file
-        could not be read.
+        Tuple of ``(hits, counted, excluded_count)`` where ``counted`` is
+        ``False`` if the file could not be read.
     """
     try:
         raw = path.read_bytes()
     except OSError:
-        return ([], False)
+        return ([], False, 0)
 
     hits: list[ScanHit] = []
+    excluded_total = 0
     path_str = str(path)
 
     text: str | None = None
@@ -292,7 +376,9 @@ def scan_file(path: Path, known_secrets: Sequence[str]) -> tuple[list[ScanHit], 
                 if len(run_bytes) >= PRINTABLE_RUN_MIN_LEN:
                     run_text = run_bytes.decode("ascii")
                     line_no = raw.count(b"\n", 0, run_start) + 1
-                    for detector, raw_value in detect_line(run_text, known_secrets):
+                    pairs, excluded = detect_line_with_exclusions(run_text, known_secrets)
+                    excluded_total += excluded
+                    for detector, raw_value in pairs:
                         hits.append(
                             ScanHit(
                                 path=path_str,
@@ -305,7 +391,9 @@ def scan_file(path: Path, known_secrets: Sequence[str]) -> tuple[list[ScanHit], 
                 offset += 1
     else:
         for index, line in enumerate(text.splitlines(), start=1):
-            for detector, raw_value in detect_line(line, known_secrets):
+            pairs, excluded = detect_line_with_exclusions(line, known_secrets)
+            excluded_total += excluded
+            for detector, raw_value in pairs:
                 hits.append(
                     ScanHit(
                         path=path_str,
@@ -315,7 +403,22 @@ def scan_file(path: Path, known_secrets: Sequence[str]) -> tuple[list[ScanHit], 
                     )
                 )
 
-    return (hits, True)
+    return (hits, True, excluded_total)
+
+
+def scan_file(path: Path, known_secrets: Sequence[str]) -> tuple[list[ScanHit], bool]:
+    """Scan a single text or binary file and return masked hits and counted flag.
+
+    Args:
+        path: File path to scan.
+        known_secrets: Known secret strings to match literally.
+
+    Returns:
+        Tuple of ``(hits, counted)`` where ``counted`` is ``False`` if the file
+        could not be read.
+    """
+    hits, counted, _excluded = scan_file_with_exclusions(path, known_secrets)
+    return (hits, counted)
 
 
 def run_positive_control(control_token: str, known_secrets: Sequence[str]) -> bool:
@@ -342,40 +445,91 @@ def run_positive_control(control_token: str, known_secrets: Sequence[str]) -> bo
         return any(hit.detector == "ttic_token" and hit.masked == expected_masked for hit in hits)
 
 
+def run_bearer_control(control_bearer: str, known_secrets: Sequence[str]) -> bool:
+    """Write a synthetic bearer authorization line to a temp file and verify detection.
+
+    The temp directory lives outside all scan roots so control hits never enter
+    the scan report.
+
+    Args:
+        control_bearer: Synthetic bearer credential to write and detect.
+        known_secrets: Known secrets passed through to ``scan_file_with_exclusions``.
+
+    Returns:
+        ``True`` if the ``auth_header`` detector matched the masked bearer value.
+    """
+    expected_masked = mask_value(control_bearer)
+    header_prefix = "Authorization: " + "Bearer "
+    with tempfile.TemporaryDirectory() as temp_dir:
+        try:
+            control_path = Path(temp_dir) / "bearer_control_probe.txt"
+            control_path.write_text(f"{header_prefix}{control_bearer}\n", encoding="utf-8")
+            hits, _counted, _excluded = scan_file_with_exclusions(control_path, known_secrets)
+        except OSError:
+            return False
+        return any(hit.detector == "auth_header" and hit.masked == expected_masked for hit in hits)
+
+
 def scan_outputs(
     paths: Iterable[str | Path],
     *,
     known_secrets: Iterable[str] = (),
     control_token: str | None = None,
+    control_bearer: str | None = None,
+    profile: str = "phase4",
+    targets: Mapping[str, object] | None = None,
 ) -> ScanReport:
-    """Scan the given paths and run the in-invocation positive control.
+    """Scan the given paths and run both in-invocation positive controls.
 
     Args:
         paths: Files, directories, or glob patterns to scan.
         known_secrets: Optional iterable of known secret values to match literally.
-        control_token: Optional override for the synthetic control token.
+        control_token: Optional override for the synthetic TTIC control token.
+        control_bearer: Optional override for the synthetic bearer control value.
+        profile: Scan profile label (``"phase4"`` or ``"phase5"``).
+        targets: Optional target-count summary dictionary for ``ScanReport.targets``.
 
     Returns:
-        Frozen ``ScanReport`` with masked hits and ``control_detected`` status.
+        Frozen ``ScanReport`` with masked hits, excluded count, and control status.
     """
     secrets = tuple(secret for secret in known_secrets if secret)
     files = iter_scan_files(paths)
     hits: list[ScanHit] = []
     files_scanned = 0
+    excluded_total = 0
 
     for file_path in files:
-        file_hits, counted = scan_file(file_path, secrets)
+        file_hits, counted, excluded = scan_file_with_exclusions(file_path, secrets)
         if counted:
             files_scanned += 1
         hits.extend(file_hits)
+        excluded_total += excluded
 
     token = CONTROL_TOKEN if control_token is None else control_token
-    control_detected = run_positive_control(token, secrets)
+    bearer = CONTROL_BEARER if control_bearer is None else control_bearer
+    ttic_ok = run_positive_control(token, secrets)
+    bearer_ok = run_bearer_control(bearer, secrets)
+    controls = {"ttic_token": ttic_ok, "mcp_bearer": bearer_ok}
+    control_detected = ttic_ok and bearer_ok
+
     hits.sort(key=lambda hit: (hit.path, hit.line, hit.detector))
+    if targets is None:
+        targets_map = _default_targets()
+    else:
+        targets_map = {
+            "tracked_files": int(targets.get("tracked_files", 0)),
+            "run_roots": int(targets.get("run_roots", 0)),
+            "evidence_roots": int(targets.get("evidence_roots", 0)),
+            "tracked_files_source": str(targets.get("tracked_files_source", "none")),
+        }
     return ScanReport(
         files_scanned=files_scanned,
         hits=tuple(hits),
         control_detected=control_detected,
+        profile=profile,
+        controls=controls,
+        excluded_identifier_shaped=excluded_total,
+        targets=targets_map,
     )
 
 
@@ -396,6 +550,114 @@ def exit_code_for(report: ScanReport) -> int:
     return EXIT_CLEAN
 
 
+@dataclass(frozen=True)
+class Phase5Targets:
+    """Resolved Phase 5 scan target paths and per-group file counts."""
+
+    paths: tuple[str, ...]
+    tracked_files: int
+    run_roots: int
+    evidence_roots: int
+    tracked_files_source: str
+
+    def targets_dict(self) -> dict[str, object]:
+        """Return the JSON-compatible targets summary mapping."""
+        return {
+            "tracked_files": self.tracked_files,
+            "run_roots": self.run_roots,
+            "evidence_roots": self.evidence_roots,
+            "tracked_files_source": self.tracked_files_source,
+        }
+
+
+def _default_git_runner(argv: list[str]) -> tuple[int, bytes]:
+    """Run a bounded git subprocess without a shell and return ``(returncode, stdout)``."""
+    completed = subprocess.run(argv, capture_output=True, check=False)
+    return (completed.returncode, completed.stdout)
+
+
+def _discover_repo_root() -> Path:
+    """Discover the repository root via git or upward ``.git`` traversal."""
+    try:
+        completed = subprocess.run(
+            ["git", "rev-parse", "--show-toplevel"],
+            capture_output=True,
+            check=False,
+        )
+        if completed.returncode == 0 and completed.stdout.strip():
+            return Path(completed.stdout.decode("utf-8", errors="surrogateescape").strip())
+    except OSError:
+        pass
+    start = Path.cwd().resolve()
+    for candidate in (start, *start.parents):
+        if (candidate / ".git").exists():
+            return candidate
+    return start
+
+
+def _tracked_files(
+    repo_root: Path,
+    git_runner: Callable[[list[str]], tuple[int, bytes]] | None = None,
+) -> tuple[list[Path], str]:
+    """List repository files via ``git ls-files -z`` or a filesystem walk fallback."""
+    runner = git_runner if git_runner is not None else _default_git_runner
+    try:
+        code, out = runner(["git", "-C", str(repo_root), "ls-files", "-z"])
+    except OSError:
+        code, out = (1, b"")
+    if code == 0:
+        entries = [
+            entry
+            for entry in out.decode("utf-8", errors="surrogateescape").split("\x00")
+            if entry
+        ]
+        return ([repo_root / entry for entry in entries], "git")
+    walked: list[Path] = []
+    for candidate in sorted(repo_root.rglob("*")):
+        if candidate.is_file() and ".git" not in candidate.relative_to(repo_root).parts:
+            walked.append(candidate)
+    return (walked, "walk")
+
+
+def resolve_phase5_targets(
+    repo_root: Path | None = None,
+    *,
+    git_runner: Callable[[list[str]], tuple[int, bytes]] | None = None,
+) -> Phase5Targets:
+    """Resolve the ``--phase5`` target set and per-group file counts.
+
+    Args:
+        repo_root: Optional repository root; auto-discovered when omitted.
+        git_runner: Optional injectable callable ``(argv) -> (returncode, stdout)``.
+
+    Returns:
+        Frozen ``Phase5Targets`` with de-duplicated sorted paths and counts.
+    """
+    root = repo_root if repo_root is not None else _discover_repo_root()
+    tracked, source = _tracked_files(root, git_runner=git_runner)
+    run_files = iter_scan_files([root / pattern for pattern in PHASE5_RUN_ROOTS])
+    evidence_files = iter_scan_files([root / pattern for pattern in PHASE5_EVIDENCE_ROOTS])
+
+    seen: set[str] = set()
+    merged: list[Path] = []
+    for candidate in (*tracked, *run_files, *evidence_files):
+        try:
+            key = str(candidate.resolve())
+        except OSError:
+            continue
+        if key not in seen:
+            seen.add(key)
+            merged.append(candidate)
+    merged.sort(key=str)
+    return Phase5Targets(
+        paths=tuple(str(path) for path in merged),
+        tracked_files=len(tracked),
+        run_roots=len(run_files),
+        evidence_roots=len(evidence_files),
+        tracked_files_source=source,
+    )
+
+
 def build_parser() -> argparse.ArgumentParser:
     """Build the CLI argument parser for ``python -m harness.secret_scan``."""
     parser = argparse.ArgumentParser(prog="python -m harness.secret_scan")
@@ -403,6 +665,11 @@ def build_parser() -> argparse.ArgumentParser:
         "--phase4",
         action="store_true",
         help="scan the default Phase 4 roots",
+    )
+    parser.add_argument(
+        "--phase5",
+        action="store_true",
+        help="scan the Phase 5 target set",
     )
     parser.add_argument(
         "--root",
@@ -417,8 +684,8 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--out",
-        default=DEFAULT_REPORT_PATH,
-        help="path to write the JSON ScanReport",
+        default=None,
+        help="path to write the JSON ScanReport; defaults by profile",
     )
     return parser
 
@@ -427,33 +694,52 @@ def main(
     argv: Sequence[str] | None = None,
     *,
     control_token: str | None = None,
+    control_bearer: str | None = None,
 ) -> int:
-    """CLI entry point for the Phase 4 secret scanner.
+    """CLI entry point for the Phase 4/5 secret scanner.
 
     Scans before writing the JSON report so the output file cannot self-hit.
     Never prints raw secret values to stdout, stderr, or the report.
 
     Args:
         argv: Optional argument list; defaults to ``sys.argv[1:]``.
-        control_token: Optional override for the synthetic control token.
+        control_token: Optional override for the synthetic TTIC control token.
+        control_bearer: Optional override for the synthetic bearer control value.
 
     Returns:
-        Exit code: 0 (clean with control detected), 1 (hits found), or 3
-        (positive control missed).
+        Exit code: 0 (no hits with both controls detected), 1 (hits found), or 3
+        (either positive control missed).
     """
     parser = build_parser()
     args = parser.parse_args(argv)
     roots = list(args.root)
+    phase5_targets: Phase5Targets | None = None
+    if args.phase5:
+        phase5_targets = resolve_phase5_targets()
+        roots.extend(phase5_targets.paths)
     if args.phase4:
         roots.extend(DEFAULT_ROOTS)
     if not roots:
-        parser.error("--phase4 or at least one --root is required")
+        parser.error("--phase4, --phase5 or at least one --root is required")
+
+    profile = "phase5" if args.phase5 else "phase4"
+    targets = phase5_targets.targets_dict() if phase5_targets is not None else None
 
     env_value = os.environ.get(args.known_secret_env) or ""
     secrets: tuple[str, ...] = (env_value,) if env_value else ()
-    report = scan_outputs(roots, known_secrets=secrets, control_token=control_token)
+    report = scan_outputs(
+        roots,
+        known_secrets=secrets,
+        control_token=control_token,
+        control_bearer=control_bearer,
+        profile=profile,
+        targets=targets,
+    )
 
-    out_path = Path(args.out)
+    if args.out is not None:
+        out_path = Path(args.out)
+    else:
+        out_path = Path(DEFAULT_PHASE5_REPORT_PATH if profile == "phase5" else DEFAULT_REPORT_PATH)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text(
         json.dumps(report.to_dict(), indent=2, sort_keys=True),
@@ -461,10 +747,16 @@ def main(
     )
 
     code = exit_code_for(report)
+    ttic_text = "true" if report.controls.get("ttic_token") else "false"
+    bearer_text = "true" if report.controls.get("mcp_bearer") else "false"
     control_text = "true" if report.control_detected else "false"
     print(
-        f"SECRET_SCAN files_scanned={report.files_scanned} "
+        f"SECRET_SCAN profile={report.profile} "
+        f"files_scanned={report.files_scanned} "
         f"hits={len(report.hits)} "
+        f"excluded_identifier_shaped={report.excluded_identifier_shaped} "
+        f"controls_ttic_token={ttic_text} "
+        f"controls_mcp_bearer={bearer_text} "
         f"control_detected={control_text} "
         f"exit_code={code} "
         f"report={out_path}"
