@@ -25,6 +25,13 @@
 - [Main-Thread Model](#main-thread-model)
 - [Sub-suite commands](#sub-suite-commands)
 - [Harness and scripts](#harness-and-scripts)
+- [Game interpreter discovery](#game-interpreter-discovery)
+- [MCP tool JSON schemas](#mcp-tool-json-schemas)
+- [Secret scanner](#secret-scanner)
+- [Public harness API and pytest fixtures](#public-harness-api-and-pytest-fixtures)
+- [Per-clip behaviour](#per-clip-behaviour)
+- [Worked Python example](#worked-python-example)
+- [Troubleshooting](#troubleshooting)
 
 ## Prerequisites
 
@@ -437,6 +444,16 @@ cd demos/2048game/taketurn-demo
 poetry run pytest tests/harness -m gui
 ```
 
+**Default marker deselection (`pyproject.toml`).** `demos/2048game/taketurn-demo/pyproject.toml`
+sets `addopts = "--strict-markers -m \"not linux and not gui and not contract_live\""`, so
+`gui`, `contract_live`, and `linux` tests are deselected by default. Pass `-o addopts=""` or
+an explicit marker selector (`-m gui`, `-m contract_live`) to include them.
+
+**Platform scope (Linux X11 UNVERIFIED).** All `--platform linux` clip invocations and POSIX
+guide commands remain **UNVERIFIED** on Linux X11: per
+`docs/evidence/phase-4-sprint-3/linux-x11-runs.md`, the `tt-x11` container was unavailable on
+the verification host, so no Linux X11 run was executed.
+
 ## Harness and scripts
 
 The harness package (`demos/2048game/taketurn-demo/harness/`) owns the game
@@ -610,13 +627,16 @@ poetry run python -m scripts.clip_10_concurrency --platform windows
 in the following precedence order:
 
 1. Explicit `FAVUR2048_GAME_PYTHON` environment variable (must point to an
-   existing executable).
+   existing file).
 2. `demos/2048game/.venv-spike/Scripts/python.exe` (Windows) or
    `demos/2048game/.venv-spike/bin/python` (POSIX).
-3. `demos/2048game/.venv/Scripts/python.exe` (Windows) or
-   `demos/2048game/.venv/bin/python` (POSIX).
 
-If none exists, `load_config` raises `HarnessConfigError(reason="missing_game_python")`.
+If `FAVUR2048_GAME_PYTHON` is set to a path that does not exist,
+`load_config` raises `HarnessConfigError(reason="missing_interpreter")`.
+If neither `FAVUR2048_GAME_PYTHON` nor `demos/2048game/.venv-spike` exists,
+`load_config` still returns a `HarnessConfig` pointing at the `.venv-spike`
+path, and `ensure_game_env` (`harness/build.py`) raises
+`HarnessBuildError(reason="missing_interpreter")` at launch time.
 The game interpreter must never have `taketurn` installed.
 
 ## MCP tool JSON schemas
@@ -665,7 +685,7 @@ accept the following JSON input schemas:
 ## Secret scanner
 
 Run the Phase 4 secret scanner to verify that no leaked tokens or credentials
-appear in the repository or evidence tree:
+appear in the Phase 4 output and evidence roots (`DEFAULT_ROOTS`):
 
 POSIX:
 
@@ -681,32 +701,52 @@ cd demos/2048game/taketurn-demo
 poetry run python -m harness.secret_scan --phase4
 ```
 
-The scanner injects an in-run positive control (`control_detected: true`) and
-exits `0` only when the control is detected and zero real hits are found.
+`--phase4` scans only the five `DEFAULT_ROOTS` under `demos/2048game/taketurn-demo`
+(`.taketurn/runs`, `.taketurn/harness-records`, `.taketurn/clip10-*`,
+`docs/evidence/phase-4-*`, and `docs/img`), not the entire repository.
+
+CLI flags (`harness/secret_scan.py`):
+
+- `--phase4` — scan `DEFAULT_ROOTS`.
+- `--root <path|glob>` — repeatable path, directory, or glob to scan.
+- `--known-secret-env <NAME>` — environment variable holding a known secret to
+  match (defaults to `TAKETURN_SCAN_SECRET`).
+- `--out <path>` — path to write the JSON `ScanReport` (defaults to
+  `DEFAULT_REPORT_PATH`: `docs/evidence/phase-4-sprint-3/secret-scan-report.json`).
+
+Output and exit codes: the scanner injects an in-run positive control
+(`control_detected: true`), writes the JSON `ScanReport` to the `--out` report
+file, and prints a one-line `SECRET_SCAN ...` summary to stdout (not JSON to
+stdout). Exit codes are `0` (`EXIT_CLEAN`, clean with positive control
+detected), `1` (`EXIT_HIT`, one or more secret hits found), and `3`
+(`EXIT_CONTROL_MISSED`, positive control missed).
 
 ## Public harness API and pytest fixtures
 
 Key public symbols exported by `harness` (with lazy PEP 562 access for
 `secret_scan` symbols):
 
-- `load_config(platform=None, storage_root=None)` — resolves host platform,
-  game interpreter, and storage root.
+- `load_config(*, platform=None, storage_root=None)` — keyword-only; resolves
+  host platform, game interpreter, and storage root.
 - `launch_game(config, mode, ...)` — context manager spawning the 2048 game
   under OS-enforced containment (Win32 Job Object on Windows; new session and
   process-group termination on POSIX).
-- `attach_game(turn, game, ...)` — discovers and attaches to the game window.
-- `prepare_ttic(turn, session, ...)` / `bind_instrument(turn, session, ...)` —
+- `attach_game(turn, game, ...)` — discovers and attaches to the game window,
+  returning the `str` window/session id.
+- `ttic_prepare(turn, *, session_id: str)` / `bind_instrument(turn, session_id, ...)` —
   prepares TTIC listener tokens or binds MCP/TTIC instrumentation.
 - `bounded_teardown(turn=..., sessions=..., games=...)` — bounded, never-raising
   cleanup invoked on normal exit and on `SIGTERM`/`SIGINT`.
 - `run_script(name, clip, config, ...)` — shared clip-script scaffold with
   `--force-failure`, signal trapping, and atomic `RunRecord` persistence.
 - `require_interactive_desktop()` — skips live GUI tests cleanly when no
-  interactive desktop (Windows `UserObjectInformation` or Linux
+  interactive desktop (Windows `user32.GetDesktopWindow()` or Linux
   `DISPLAY`/`WAYLAND_DISPLAY`) is available.
 
-Shared pytest fixtures in `tests/harness/conftest.py` expose `harness_config`,
-`taketurn_facade`, and `launched_game` for Sub-suite 5 tests.
+Shared pytest fixtures in `tests/harness/conftest.py` (re-exported from
+`tests/conftest.py`) expose seven fixtures for Sub-suite 5 tests:
+`harness_config`, `game_env`, `turn`, `game`, `attached`, `instrumented`, and
+`launch_game_fixture`.
 
 ## Per-clip behaviour
 
@@ -730,15 +770,21 @@ Shared pytest fixtures in `tests/harness/conftest.py` expose `harness_config`,
 ## Worked Python example
 
 ```python
-from harness import attach_game, launch_game, load_config, run_script
+from harness import LaunchMode, attach_game, launch_game, load_config, run_script
 
 config = load_config()
 with run_script("custom_demo", "01", config) as ctx:
-    with launch_game(config, "plain") as game:
-        session = attach_game(ctx.turn, game)
-        with ctx.turn.sessions.interact(session.session_id) as builder:
-            builder.press_key("right")
-            result = builder.execute()
+    turn = ctx.turn
+    with launch_game(config, LaunchMode.PLAIN) as proc:
+        window_sid = attach_game(turn, proc)
+        builder = turn.interact(
+            window_sid,
+            recording=ctx.recording_policy,
+            evidence=ctx.evidence_policy,
+        )
+        builder.window.key("right", after_ms=100, label="move_01")
+        interaction = builder.run()
+        result = turn.execute(interaction)
         ctx.set_run(result)
 ```
 
@@ -747,12 +793,17 @@ with run_script("custom_demo", "01", config) as ctx:
 - **`HarnessConfigError(reason="platform_mismatch")`**: Passed `--platform linux`
   on Windows or `--platform windows` on Linux. Use the host's platform flag or
   omit `--platform` for auto-detection.
-- **`HarnessConfigError(reason="missing_game_python")`**: Set
-  `FAVUR2048_GAME_PYTHON` to the game venv Python or create
-  `demos/2048game/.venv-spike`.
+- **`HarnessConfigError(reason="missing_interpreter")`** (from `load_config`
+  when `FAVUR2048_GAME_PYTHON` is set to a non-existent path) or
+  **`HarnessBuildError(reason="missing_interpreter")`** (from `ensure_game_env`
+  at launch time when neither `FAVUR2048_GAME_PYTHON` nor
+  `demos/2048game/.venv-spike` exists): Set `FAVUR2048_GAME_PYTHON` to an
+  existing game venv Python or create `demos/2048game/.venv-spike`.
 - **Skipped GUI tests (`no_interactive_desktop`)**: Live GUI tests require an
   unlocked Windows interactive desktop or a Linux X11/Wayland session with
   `DISPLAY` or `WAYLAND_DISPLAY` set.
-- **Secret scanner non-zero exit**: Inspect the JSON report printed by
-  `python -m harness.secret_scan --phase4` for the offending file path and line
-  number, redact or remove the token, and re-run.
+- **Secret scanner non-zero exit**: Inspect the JSON report file written to
+  `docs/evidence/phase-4-sprint-3/secret-scan-report.json` (or the `--out` path
+  named in the one-line `SECRET_SCAN ...` summary) for the offending file path
+  and line number, redact or remove the token, and re-run. Exit code `3`
+  (`EXIT_CONTROL_MISSED`) means the in-run positive control failed to trigger.
