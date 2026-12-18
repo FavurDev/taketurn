@@ -7,6 +7,7 @@ seams. No real subprocess, window, socket, or wall-clock sleep is used.
 from __future__ import annotations
 
 import dataclasses
+import inspect
 import queue
 import subprocess
 import threading
@@ -17,10 +18,36 @@ from typing import Any
 
 import pytest
 
+import harness.launch as launch_mod
 from harness.config import HarnessConfig, load_config
 from harness.errors import HarnessConfigError, LaunchError
 from harness.instrument import TticPrep
 from harness.launch import FROZEN_ENV_NAMES, LaunchMode, launch_game
+
+
+class _StubContainment:
+    """Headless containment double for FakePopen tests (fake pid 4242 has no real OS process)."""
+
+    kind: str = "job"
+
+    def popen_kwargs(self) -> dict[str, object]:
+        return {}
+
+    def assign(self, pid: int) -> bool:
+        _ = pid
+        return True
+
+    def terminate(self, proc: Any, wait_timeout: float) -> None:
+        _ = (proc, wait_timeout)
+
+    def close(self) -> None:
+        pass
+
+
+@pytest.fixture(autouse=True)
+def _stub_containment(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Patch create_containment so FakePopen pid 4242 succeeds fail-closed assign()."""
+    monkeypatch.setattr(launch_mod, "create_containment", _StubContainment)
 
 
 class FakeStream:
@@ -218,6 +245,34 @@ def test_launch_plain_unexpected_port_line_raises_and_reaps(tmp_path: Path) -> N
     assert ei.value.reason == "unexpected_port_line"
     assert "terminate" in fake.calls
     assert fake.poll() is not None
+
+
+def test_launch_game_signature_is_fully_annotated() -> None:
+    # Arrange
+    sig = inspect.signature(launch_game)
+
+    # Act
+    params = sig.parameters
+    return_annotation = sig.return_annotation
+
+    # Assert
+    for name, param in params.items():
+        assert param.annotation is not inspect.Parameter.empty, f"Parameter {name!r} is unannotated"
+    assert return_annotation is not inspect.Signature.empty
+    assert list(params.keys()) == [
+        "config",
+        "mode",
+        "seed",
+        "extra_env",
+        "ttic",
+        "popen",
+        "clock",
+        "settle_s",
+    ]
+    kw_only = [
+        name for name, param in params.items() if param.kind is inspect.Parameter.KEYWORD_ONLY
+    ]
+    assert kw_only == ["seed", "extra_env", "ttic", "popen", "clock", "settle_s"]
 
 
 def test_launch_plain_malformed_port_line_is_unexpected(tmp_path: Path) -> None:

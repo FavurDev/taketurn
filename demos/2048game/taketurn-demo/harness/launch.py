@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import Any
 
 from harness.config import HarnessConfig
-from harness.containment import Containment, create_containment
+from harness.containment import Containment, create_containment, wrap_argv
 from harness.errors import HarnessConfigError, LaunchError, PortLineError
 from harness.instrument import TticPrep
 from harness.portline import parse_port_line
@@ -455,8 +455,9 @@ def launch_game(
     Raises:
         HarnessConfigError: If ``mode``, ``extra_env``, or ``ttic`` is invalid.
         LaunchError: With reason ``missing_interpreter``, ``spawn_failed``,
-            ``early_exit``, ``port_timeout``, ``malformed_port_line``,
-            ``duplicate_port_line``, or ``unexpected_port_line``.
+            ``containment_failed``, ``early_exit``, ``port_timeout``,
+            ``malformed_port_line``, ``duplicate_port_line``, or
+            ``unexpected_port_line``.
     """
     resolved_mode = _normalize_mode(mode)
     env = build_child_env(config, resolved_mode, seed=seed, extra_env=extra_env, ttic=ttic)
@@ -471,6 +472,15 @@ def launch_game(
     argv = [str(config.game_python), "-m", "src.game.main"]
     containment = create_containment()
     popen_kwargs = containment.popen_kwargs()
+    if containment.kind == "group":
+        try:
+            argv = wrap_argv(argv)
+        except OSError as exc:
+            containment.close()
+            raise LaunchError(
+                f"parent-death shim unavailable: {exc}",
+                reason="containment_failed",
+            ) from exc
     try:
         proc = popen(
             argv,
@@ -490,7 +500,23 @@ def launch_game(
             f"failed to spawn game interpreter: {exc}",
             reason="spawn_failed",
         ) from exc
-    containment.assign(proc.pid)
+    try:
+        assigned = containment.assign(proc.pid)
+    except Exception:
+        assigned = False
+    if not assigned:
+        _reap_proc(proc, REAP_WAIT_S, containment)
+        for stream in (proc.stdout, proc.stderr):
+            if stream is not None:
+                try:
+                    stream.close()
+                except (OSError, AttributeError):
+                    pass
+        containment.close()
+        raise LaunchError(
+            f"containment not established for pid {proc.pid} (kind={containment.kind})",
+            reason="containment_failed",
+        )
 
     stdout_lines: list[str] = []
     stderr_lines: list[str] = []

@@ -11,11 +11,14 @@ import os
 import signal
 import sys
 import time
+from collections.abc import Sequence
 from ctypes import wintypes
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE = 0x00002000
+SHIM_FILENAME: str = "_pdeath_shim.py"
 JOB_OBJECT_EXTENDED_LIMIT_INFORMATION = 9
 PROCESS_ALL_ACCESS = 0x001F0FFF
 
@@ -110,7 +113,7 @@ class Containment:
                 return False
         if self.kind == "group":
             try:
-                self._pgid = os.getpgid(pid)
+                self._pgid = os.getpgid(pid)  # type: ignore[attr-defined, unused-ignore]
                 return True
             except (OSError, AttributeError):
                 return False
@@ -126,7 +129,7 @@ class Containment:
             return
         if self.kind == "group" and self._pgid is not None:
             try:
-                os.killpg(self._pgid, signal.SIGTERM)
+                os.killpg(self._pgid, signal.SIGTERM)  # type: ignore[attr-defined, unused-ignore]
             except (OSError, AttributeError):
                 pass
             deadline = time.monotonic() + max(0.0, wait_timeout)
@@ -135,7 +138,7 @@ class Containment:
             if proc.poll() is None:
                 sigkill = getattr(signal, "SIGKILL", 9)
                 try:
-                    os.killpg(self._pgid, sigkill)
+                    os.killpg(self._pgid, sigkill)  # type: ignore[attr-defined, unused-ignore]
                 except (OSError, AttributeError):
                     pass
 
@@ -176,3 +179,31 @@ def create_containment() -> Containment:
     if sys.platform.startswith("linux") or os.name == "posix":
         return Containment(kind="group")
     return Containment(kind="none")
+
+
+def default_shim_path() -> Path:
+    """Return the absolute path of ``_pdeath_shim.py`` next to this module."""
+    return Path(__file__).resolve().with_name(SHIM_FILENAME)
+
+
+def wrap_argv(argv: Sequence[str], *, shim_path: Path | None = None) -> list[str]:
+    """Wrap *argv* to launch via the Linux parent-death shim.
+
+    Args:
+        argv: Original child command argv (starting with the game interpreter).
+        shim_path: Optional override path for the shim script; defaults to
+            :func:`default_shim_path`.
+
+    Returns:
+        ``[argv[0], str(shim), "--", *argv]``, or ``[]`` when *argv* is empty.
+
+    Raises:
+        FileNotFoundError: If the resolved shim path does not refer to a regular file.
+    """
+    items = list(argv)
+    if not items:
+        return []
+    resolved = shim_path if shim_path is not None else default_shim_path()
+    if not resolved.is_file():
+        raise FileNotFoundError(f"parent-death shim not found: {resolved}")
+    return [items[0], str(resolved), "--", *items]
