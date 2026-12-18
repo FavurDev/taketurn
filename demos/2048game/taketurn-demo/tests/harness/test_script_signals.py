@@ -95,6 +95,7 @@ def test_terminated_run_writes_failed_record_and_teardown_called(
         exit=exit_codes.append,
         stdout=stream,
     ) as ctx:
+        _ = ctx.turn
         ctx.set_run(fake_result)
         raise terminated_cls(15)
     # Assert

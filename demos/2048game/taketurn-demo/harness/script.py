@@ -245,11 +245,23 @@ def _recording_summary(result: Any) -> dict[str, object]:
     return {"requested": "video", "used": used, "frame_count": frame_count}
 
 
+def _record_has_session(result: Any) -> bool:
+    """Return ``True`` when ``result`` carries a non-empty ``session_id``."""
+    if result is None:
+        return False
+    session_id = getattr(result, "session_id", None)
+    if session_id is None:
+        return False
+    return str(session_id) != ""
+
+
 def _resolve_package_path(result: Any, config: HarnessConfig, context: ScriptContext) -> str:
     """Resolve the run package directory for ``result``."""
     run_id = str(result.run_id)
     derived = Path(config.storage_root) / "runs" / run_id
     if derived.is_dir():
+        return str(derived)
+    if not _record_has_session(result):
         return str(derived)
     try:
         turn = context.turn
@@ -289,6 +301,7 @@ class ScriptContext:
         self._name = name
         self._clip = clip
         self._turn: Any = None
+        self._turn_owned: bool = False
         self._turn_error: HarnessError | None = None
         self._current_step: str | None = None
         self._failure: dict[str, str] | None = None
@@ -309,6 +322,19 @@ class ScriptContext:
         except HarnessError as err:
             self._turn_error = err
             raise
+        self._turn_owned = True
+        return self._turn
+
+    def release_owned_turn(self) -> Any | None:
+        """Return the context-created facade once and clear ownership.
+
+        Returns:
+            The owned facade on the first call after :attr:`turn` constructed it,
+            or ``None`` if no facade was constructed or ownership was already released.
+        """
+        if not self._turn_owned:
+            return None
+        self._turn_owned = False
         return self._turn
 
     @property
@@ -480,6 +506,22 @@ def _classify_failure(
     return None, EXIT_OK
 
 
+def _shutdown_owned_facade(ctx: ScriptContext | None) -> None:
+    """Shut down the facade owned by ``ctx`` in a bounded, never-raising pass."""
+    if ctx is None:
+        return
+    owned = ctx.release_owned_turn()
+    if owned is None:
+        return
+    logger = logging.getLogger("harness")
+    try:
+        report = bounded_teardown(turn=owned, sessions=[], games=[])
+        for message in report.errors:
+            logger.warning("facade shutdown error: %s", message)
+    except BaseException as exc:
+        logger.warning("facade shutdown raised: %s", exc)
+
+
 class _ScriptRun:
     """Context manager implementing the single finalization path for :func:`run_script`."""
 
@@ -547,11 +589,6 @@ class _ScriptRun:
                 stream=self._stdout,
             )
 
-            try:
-                bounded_teardown(turn=ctx.turn, sessions=[], games=[])
-            except BaseException:
-                pass
-
             if ctx.run_id is not None:
                 record_failure: dict[str, str] | None = None
                 if failure is not None:
@@ -607,6 +644,7 @@ class _ScriptRun:
             return True
         finally:
             _restore_signal_handlers(self._previous_handlers)
+            _shutdown_owned_facade(self._context)
 
 
 def run_script(
