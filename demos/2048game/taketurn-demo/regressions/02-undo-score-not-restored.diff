@@ -1,0 +1,11 @@
+diff --git a/src/game/app.py b/src/game/app.py
+--- a/src/game/app.py
++++ b/src/game/app.py
+@@ -314,7 +314,6 @@
+         for r in range(len(self.board._grid)):
+             for c in range(len(self.board._grid[r])):
+                 self.board._grid[r][c] = prior_grid[r][c]
+-        self.score.value = int(prior_score)
+         self.twist.undo()
+         self.achievements.notify_undo()
+         self.merged_cells = []

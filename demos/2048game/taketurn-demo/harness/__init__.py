@@ -48,6 +48,7 @@ from harness.script import (
     run_script,
 )
 from harness.teardown import TeardownReport, bounded_teardown
+from harness.throwaway import BuildContext, ThrowawayBuildError, prepare_build
 
 _LAZY_EXPORTS: dict[str, str] = {
     "DEFAULT_KNOWN_SECRET_ENV": "harness.secret_scan",
@@ -87,6 +88,7 @@ __all__ = [
     "RUN_RECORD_SCHEMA",
     "AssertionFailure",
     "AttachError",
+    "BuildContext",
     "GameEnv",
     "GameProcess",
     "HarnessBuildError",
@@ -103,6 +105,7 @@ __all__ = [
     "ScanReport",
     "ScriptContext",
     "TeardownReport",
+    "ThrowawayBuildError",
     "TticPrep",
     "attach_game",
     "bind_instrument",
@@ -117,6 +120,7 @@ __all__ = [
     "mcp_connect",
     "parse_args",
     "parse_port_line",
+    "prepare_build",
     "print_run_lines",
     "require_interactive_desktop",
     "run_script",
