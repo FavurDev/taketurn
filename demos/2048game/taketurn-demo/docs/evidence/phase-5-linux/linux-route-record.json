@@ -1,0 +1,93 @@
+{
+  "schema": "taketurn-demo/linux-route-record/1",
+  "host": {
+    "os": "Windows 11",
+    "machine": "AMD64",
+    "python": "3.13.17",
+    "hostname": "build-pc"
+  },
+  "order": [
+    "docker",
+    "wsl2"
+  ],
+  "routes": [
+    {
+      "route": "docker",
+      "verdict": "closed",
+      "steps": [
+        {
+          "id": "D1",
+          "command": "docker version --format '{{.Server.Version}}'",
+          "exit_code": 0,
+          "stdout_excerpt": "29.8.0",
+          "stderr_excerpt": "",
+          "started_utc": "2026-12-18T22:10:59.165724Z",
+          "elapsed_s": 0.065,
+          "ok": true
+        },
+        {
+          "id": "D2",
+          "command": "docker pull ghcr.io/linuxserver/baseimage-selkies:ubunturesolute@sha256:65efeffcbee232868721de574ae0ef1bb1350b166f15301743f38250ebe4a814",
+          "exit_code": 1,
+          "stdout_excerpt": "",
+          "stderr_excerpt": "Error response from daemon: manifest unknown",
+          "started_utc": "2026-12-18T22:10:59.273178Z",
+          "elapsed_s": 0.665,
+          "ok": false
+        }
+      ],
+      "closed_at_step": "D2",
+      "deviation": null
+    },
+    {
+      "route": "wsl2",
+      "verdict": "closed",
+      "steps": [
+        {
+          "id": "W1",
+          "command": "wsl.exe --status",
+          "exit_code": 0,
+          "stdout_excerpt": "Default Distribution: Ubuntu\nDefault Version: 2",
+          "stderr_excerpt": "",
+          "started_utc": "2026-12-18T22:10:59.938538Z",
+          "elapsed_s": 0.028,
+          "ok": true
+        },
+        {
+          "id": "W2",
+          "command": "wsl.exe --list --verbose",
+          "exit_code": 0,
+          "stdout_excerpt": "  NAME              STATE           VERSION\n* Ubuntu            Running         2\n  docker-desktop    Running         2",
+          "stderr_excerpt": "",
+          "started_utc": "2026-12-18T22:10:59.967221Z",
+          "elapsed_s": 0.021,
+          "ok": true
+        },
+        {
+          "id": "W3",
+          "command": "wsl.exe -d Ubuntu -- uname -a",
+          "exit_code": 0,
+          "stdout_excerpt": "Linux build-pc 6.18.33.2-microsoft-standard-WSL2 #1 SMP PREEMPT_DYNAMIC Thu Jun 18 21:54:43 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux",
+          "stderr_excerpt": "",
+          "started_utc": "2026-12-18T22:10:59.988342Z",
+          "elapsed_s": 0.067,
+          "ok": true
+        },
+        {
+          "id": "W4",
+          "command": "wsl.exe -d Ubuntu -- sudo -n apt-get install -y xvfb openbox",
+          "exit_code": 1,
+          "stdout_excerpt": "",
+          "stderr_excerpt": "sudo: a password is required",
+          "started_utc": "2026-12-18T22:11:00.156224Z",
+          "elapsed_s": 0.058,
+          "ok": false
+        }
+      ],
+      "closed_at_step": "W4",
+      "deviation": null
+    }
+  ],
+  "runs": [],
+  "ac7_verdict": "b"
+}
