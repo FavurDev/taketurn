@@ -28,9 +28,11 @@ from harness.instrument import (
 from harness.launch import GameProcess, LaunchMode, launch_game
 from harness.portline import parse_port_line
 from harness.regen import TRANSFORM_VERSION, RegenTransformError, repoint
+from harness.replaycheck import PayloadComparison, compare_payloads
 from harness.runrecord import (
     RUN_RECORD_SCHEMA,
     RunRecord,
+    StageResult,
     print_run_lines,
     write_run_record,
 )
@@ -100,12 +102,14 @@ __all__ = [
     "InstrumentError",
     "LaunchError",
     "LaunchMode",
+    "PayloadComparison",
     "PortLineError",
     "RegenTransformError",
     "RunRecord",
     "ScanHit",
     "ScanReport",
     "ScriptContext",
+    "StageResult",
     "TeardownReport",
     "TRANSFORM_VERSION",
     "ThrowawayBuildError",
@@ -114,6 +118,7 @@ __all__ = [
     "bind_instrument",
     "bounded_teardown",
     "build_parser",
+    "compare_payloads",
     "ensure_game_env",
     "label_move",
     "label_undo",

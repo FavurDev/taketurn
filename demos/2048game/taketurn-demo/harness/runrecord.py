@@ -22,6 +22,9 @@ RUN_RECORD_SCHEMA: str = "taketurn-demo/run-record/1"
 ALLOWED_STATUSES: tuple[str, ...] = ("passed", "failed")
 FAILURE_KEYS: frozenset[str] = frozenset(("step", "error_type", "message"))
 RECORDING_KEYS: frozenset[str] = frozenset(("requested", "used", "frame_count"))
+STAGE_VERDICTS: tuple[str, ...] = ("green", "red", "pass", "drift", "refused", "error")
+STAGE_RESULT_KEYS: tuple[str, ...] = ("stage", "run_id", "package_path", "verdict", "detail")
+BUILD_KEYS: frozenset[str] = frozenset(("build_id", "patch_sha256"))
 RECORD_FIELD_ORDER: tuple[str, ...] = (
     "schema",
     "script",
@@ -39,6 +42,80 @@ RECORD_FIELD_ORDER: tuple[str, ...] = (
     "taketurn_version",
 )
 _TMP_COUNTER = itertools.count(1)
+
+
+@dataclass(frozen=True, kw_only=True)
+class StageResult:
+    """Immutable per-stage result stored in a parent :attr:`RunRecord.stages` tuple."""
+
+    stage: str
+    run_id: str | None
+    package_path: str | None
+    verdict: str
+    detail: str = ""
+
+    def __post_init__(self) -> None:
+        """Validate stage identifier, verdict vocabulary, and field types."""
+        if not isinstance(self.stage, str) or not self.stage:
+            raise HarnessError(
+                "invalid stage result: stage must be a non-empty string",
+                reason="invalid_record",
+            )
+        if self.verdict not in STAGE_VERDICTS:
+            raise HarnessError(f"invalid stage verdict: {self.verdict}", reason="invalid_record")
+        if self.run_id is not None and not isinstance(self.run_id, str):
+            raise HarnessError(
+                "invalid stage result: run_id must be a string or None",
+                reason="invalid_record",
+            )
+        if self.package_path is not None and not isinstance(self.package_path, str):
+            raise HarnessError(
+                "invalid stage result: package_path must be a string or None",
+                reason="invalid_record",
+            )
+        if not isinstance(self.detail, str):
+            raise HarnessError(
+                "invalid stage result: detail must be a string",
+                reason="invalid_record",
+            )
+
+    def to_dict(self) -> dict[str, object]:
+        """Serialize the stage result to an ordered JSON-ready dictionary."""
+        return {
+            "stage": self.stage,
+            "run_id": self.run_id,
+            "package_path": self.package_path,
+            "verdict": self.verdict,
+            "detail": self.detail,
+        }
+
+    @classmethod
+    def from_dict(cls, data: Mapping[str, object]) -> StageResult:
+        """Construct a validated :class:`StageResult` from a JSON mapping.
+
+        Args:
+            data: Mapping containing ``stage``, ``run_id``, ``package_path``,
+                ``verdict``, and optional ``detail``.
+
+        Returns:
+            Validated :class:`StageResult` instance.
+
+        Raises:
+            HarnessError: With ``reason="invalid_record"`` if ``data`` is not
+                a mapping, is missing a required key, or fails validation.
+        """
+        if not isinstance(data, Mapping):
+            raise HarnessError("stage result data must be a mapping", reason="invalid_record")
+        for key in STAGE_RESULT_KEYS:
+            if key != "detail" and key not in data:
+                raise HarnessError(f"missing stage result field: {key}", reason="invalid_record")
+        return cls(
+            stage=cast(str, data["stage"]),
+            run_id=cast(str | None, data["run_id"]),
+            package_path=cast(str | None, data["package_path"]),
+            verdict=cast(str, data["verdict"]),
+            detail=cast(str, data.get("detail", "")),
+        )
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -60,6 +137,10 @@ class RunRecord:
     finished_utc: str
     taketurn_version: str
     children: tuple[str, ...] | None = None
+    build: dict[str, str | None] | None = None
+    environment: str | None = None
+    stages: tuple[StageResult, ...] | None = None
+    verdict: str | None = None
 
     def __post_init__(self) -> None:
         """Validate schema, status, run_id safety, and nested object shapes."""
@@ -81,6 +162,28 @@ class RunRecord:
             raise HarnessError("invalid failure object", reason="invalid_record")
         if not isinstance(self.recording, dict) or set(self.recording.keys()) != RECORDING_KEYS:
             raise HarnessError("invalid recording object", reason="invalid_record")
+        if self.seed is not None and (isinstance(self.seed, bool) or not isinstance(self.seed, int)):
+            raise HarnessError(f"invalid seed: {self.seed}", reason="invalid_record")
+        if self.build is not None:
+            if not isinstance(self.build, dict) or set(self.build.keys()) != BUILD_KEYS:
+                raise HarnessError("invalid build object", reason="invalid_record")
+            build_id = self.build.get("build_id")
+            if not isinstance(build_id, str) or not build_id:
+                raise HarnessError("invalid build object", reason="invalid_record")
+            patch_sha = self.build.get("patch_sha256")
+            if patch_sha is not None and not isinstance(patch_sha, str):
+                raise HarnessError("invalid build object", reason="invalid_record")
+        if self.environment is not None and (
+            not isinstance(self.environment, str) or not self.environment
+        ):
+            raise HarnessError("invalid environment field", reason="invalid_record")
+        if self.stages is not None:
+            if not isinstance(self.stages, (list, tuple)) or any(
+                not isinstance(item, StageResult) for item in self.stages
+            ):
+                raise HarnessError("invalid stages field", reason="invalid_record")
+        if self.verdict is not None and (not isinstance(self.verdict, str) or not self.verdict):
+            raise HarnessError("invalid verdict field", reason="invalid_record")
 
     def to_dict(
         self,
@@ -123,6 +226,14 @@ class RunRecord:
         }
         if self.children is not None:
             result["children"] = list(self.children)
+        if self.build is not None:
+            result["build"] = dict(self.build)
+        if self.environment is not None:
+            result["environment"] = self.environment
+        if self.stages is not None:
+            result["stages"] = [stage.to_dict() for stage in self.stages]
+        if self.verdict is not None:
+            result["verdict"] = self.verdict
         return result
 
     @classmethod
@@ -157,6 +268,42 @@ class RunRecord:
         else:
             raise HarnessError("invalid children field", reason="invalid_record")
 
+        raw_build = data.get("build")
+        build: dict[str, str | None] | None
+        if raw_build is None:
+            build = None
+        elif isinstance(raw_build, Mapping):
+            build = dict(raw_build)
+        else:
+            raise HarnessError("invalid build field", reason="invalid_record")
+
+        raw_environment = data.get("environment")
+        environment: str | None
+        if raw_environment is None:
+            environment = None
+        elif isinstance(raw_environment, str):
+            environment = raw_environment
+        else:
+            raise HarnessError("invalid environment field", reason="invalid_record")
+
+        raw_stages = data.get("stages")
+        stages: tuple[StageResult, ...] | None
+        if raw_stages is None:
+            stages = None
+        elif isinstance(raw_stages, (list, tuple)):
+            stages = tuple(StageResult.from_dict(item) for item in raw_stages)
+        else:
+            raise HarnessError("invalid stages field", reason="invalid_record")
+
+        raw_verdict = data.get("verdict")
+        verdict: str | None
+        if raw_verdict is None:
+            verdict = None
+        elif isinstance(raw_verdict, str):
+            verdict = raw_verdict
+        else:
+            raise HarnessError("invalid verdict field", reason="invalid_record")
+
         raw_failure = data["failure"]
         failure = dict(raw_failure) if isinstance(raw_failure, dict) else raw_failure
         raw_recording = data["recording"]
@@ -178,6 +325,10 @@ class RunRecord:
             finished_utc=cast(str, data["finished_utc"]),
             taketurn_version=cast(str, data["taketurn_version"]),
             children=children,
+            build=build,
+            environment=environment,
+            stages=stages,
+            verdict=verdict,
         )
 
 
