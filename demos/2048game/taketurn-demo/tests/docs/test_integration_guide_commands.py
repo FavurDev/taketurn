@@ -6,8 +6,9 @@ binary without injecting environment variables, asserts structural POSIX
 pairing, and compares the guide's frozen error-code table against the game-side
 frozen table.
 
-POSIX (``bash``) block execution is deferred to Sprint 3 (``tt-x11``); only
-structural pairing is asserted for POSIX blocks today.
+POSIX (``bash``) block execution is not performed on this host; the new POSIX
+blocks are marked UNVERIFIED citing the Linux route record, and only structural
+pairing is asserted for POSIX blocks.
 """
 
 from __future__ import annotations
@@ -67,6 +68,7 @@ EXPECTED_CLIP_ORDER = (
 )
 TRACKED_SIDE_EFFECT_RELPATHS = (
     "docs/evidence/phase-5-sprint-2/regression-sources.json",
+    "docs/evidence/phase-5-sprint-2/subsuite6",
     "tests/generated",
 )
 SETTLE_S = 10.0
@@ -836,6 +838,7 @@ def test_gui_long_powershell_blocks_execute_verbatim(block: CodeBlock, tmp_path:
         assert "SCENARIO=" in result.stdout, f"missing SCENARIO= in stdout\n{details}"
     if "scripts.subsuite6" in block.body:
         assert "BUILD=" in result.stdout, f"missing BUILD= in stdout\n{details}"
+        assert "SUBSUITE6=pass" in result.stdout, f"missing SUBSUITE6=pass in stdout\n{details}"
 
 
 @pytest.mark.gui
@@ -988,6 +991,7 @@ def test_module_imports_are_at_top() -> None:
 
 
 def test_posix_clip_blocks_use_platform_linux() -> None:
+    """Every POSIX clip block passes --platform linux and never --platform windows."""
     # Arrange
     text = guide_path().read_text(encoding="utf-8")
     # Act
@@ -1002,6 +1006,7 @@ def test_posix_clip_blocks_use_platform_linux() -> None:
 
 
 def test_powershell_clip_blocks_use_platform_windows() -> None:
+    """Every PowerShell clip block passes --platform windows."""
     # Arrange
     text = guide_path().read_text(encoding="utf-8")
     # Act
@@ -1013,6 +1018,7 @@ def test_powershell_clip_blocks_use_platform_windows() -> None:
 
 
 def test_clip_blocks_are_ordered_01_to_10() -> None:
+    """Clip blocks in the integration guide appear in 01-to-10 order."""
     # Arrange
     text = guide_path().read_text(encoding="utf-8")
     # Act
@@ -1024,6 +1030,7 @@ def test_clip_blocks_are_ordered_01_to_10() -> None:
 
 
 def test_clip_order_check_fails_on_seeded_out_of_order_block() -> None:
+    """Clip order checker reports a seeded out-of-order clip fragment."""
     # Arrange
     fragment = (
         "### Clip 09\n\n"
@@ -1058,6 +1065,7 @@ def test_clip_order_check_fails_on_seeded_out_of_order_block() -> None:
 
 
 def test_pairing_fails_on_seeded_clip08_clip09_fragment() -> None:
+    """Pairing check flags seeded unpaired and mismatched clip-08/clip-09 fragments."""
     # Arrange
     unpaired_fragment = (
         "### Clip 08 \u2014 green-then-red double-merge regression\n\n"
@@ -1101,6 +1109,7 @@ def test_pairing_fails_on_seeded_clip08_clip09_fragment() -> None:
 
 
 def test_no_executed_block_applies_a_patch_to_the_tracked_tree() -> None:
+    """No executed guide block mutates or patches the tracked game source tree."""
     # Arrange
     text = guide_path().read_text(encoding="utf-8")
     executed = [
@@ -1120,6 +1129,7 @@ def test_no_executed_block_applies_a_patch_to_the_tracked_tree() -> None:
 
 
 def test_patch_build_blocks_are_paired_and_not_executed() -> None:
+    """Expected-red patch-build blocks are structurally paired and excluded from execution."""
     # Arrange
     text = guide_path().read_text(encoding="utf-8")
     all_cmd = command_blocks(text)
@@ -1138,6 +1148,7 @@ def test_patch_build_blocks_are_paired_and_not_executed() -> None:
 
 
 def test_new_posix_blocks_marked_unverified_and_cite_route_record() -> None:
+    """Linux route probe section marks POSIX blocks UNVERIFIED and cites the route record."""
     # Arrange
     text = guide_path().read_text(encoding="utf-8")
     lines = text.splitlines()
@@ -1170,6 +1181,7 @@ def test_new_posix_blocks_marked_unverified_and_cite_route_record() -> None:
 
 
 def test_findings_register_covers_phase5_taketurn_defects() -> None:
+    """Findings register documents F-P5-01..F-P5-03 and states no further defects were found."""
     # Arrange
     findings_text = findings_path().read_text(encoding="utf-8")
     lines = findings_text.splitlines()
@@ -1196,6 +1208,7 @@ def test_findings_register_covers_phase5_taketurn_defects() -> None:
 
 
 def test_pairing_accepts_platform_token_difference() -> None:
+    """Pairing check treats --platform linux vs --platform windows as equivalent."""
     # Arrange
     fragment = (
         "## Clip 01\n\n"
@@ -1217,6 +1230,7 @@ def test_pairing_accepts_platform_token_difference() -> None:
 def test_linux_platform_request_on_windows_raises_platform_mismatch(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """Requesting platform='linux' on Windows raises HarnessConfigError(platform_mismatch)."""
     # Arrange
     monkeypatch.setattr(sys, "platform", "win32")
     # Act / Assert
@@ -1226,6 +1240,7 @@ def test_linux_platform_request_on_windows_raises_platform_mismatch(
 
 
 def test_guide_has_no_completion_judgment_section() -> None:
+    """Integration guide omits any agent-only Completion Judgment section."""
     # Arrange
     text = guide_path().read_text(encoding="utf-8")
     # Act
@@ -1237,6 +1252,7 @@ def test_guide_has_no_completion_judgment_section() -> None:
 
 
 def test_guide_dependency_prose_matches_requirements_instrumentation() -> None:
+    """Guide dependency prose matches requirements-instrumentation.txt specifiers."""
     # Arrange
     text = guide_path().read_text(encoding="utf-8")
     manifest = (repo_root() / "demos/2048game/requirements-instrumentation.txt").read_text(
