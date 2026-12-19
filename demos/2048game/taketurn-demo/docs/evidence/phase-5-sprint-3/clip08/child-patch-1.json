@@ -1,0 +1,29 @@
+{
+  "schema": "taketurn-demo/run-record/1",
+  "script": "clip_08_regression",
+  "clip": "08",
+  "platform": "windows",
+  "run_id": "run_fac4c94b59f88137",
+  "package_path": "C:\\Projects\\taketurn\\demos\\2048game\\taketurn-demo\\.taketurn\\runs\\run_fac4c94b59f88137",
+  "status": "failed",
+  "exit_code": 1,
+  "failure": {
+    "step": "check_expectations",
+    "error_type": "AssertionFailure",
+    "message": "Expectation failed at step 4: step 4 field '/structured/board/0/0' == 4"
+  },
+  "recording": {
+    "requested": "frames",
+    "used": "frames",
+    "frame_count": 0
+  },
+  "seed": 42,
+  "started_utc": "2026-12-19T06:59:09.905243Z",
+  "finished_utc": "2026-12-19T06:59:11.318824Z",
+  "taketurn_version": "unknown",
+  "build": {
+    "build_id": "patch-1",
+    "patch_sha256": "80e5d2b482c4ddc4a0e1d0817f2b32736f9bdf8a709f25c993c9e22472c8cb70"
+  },
+  "environment": "windows-host"
+}

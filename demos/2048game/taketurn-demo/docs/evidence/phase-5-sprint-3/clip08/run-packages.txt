@@ -1,0 +1,22 @@
+# Clip 08 Run Package & Harness Record Listing (Windows host)
+# Parent run_id: run_f671a36466c3250b
+#   status: passed
+#   verdict: green-then-red
+#   exit_code: 0
+#   stages: shipped (green), patch-1 (red)
+#   children: run_ea941541a04ec8be, run_fac4c94b59f88137
+#   record: demos/2048game/taketurn-demo/.taketurn/harness-records/run_f671a36466c3250b.json
+
+# Stage 1 (shipped):
+#   run_id: run_ea941541a04ec8be
+#   build: shipped (patch_sha256=null)
+#   status: passed
+#   package_path: C:\Projects\taketurn\demos\2048game\taketurn-demo\.taketurn\runs\run_ea941541a04ec8be (directory exists)
+#   record: demos/2048game/taketurn-demo/.taketurn/harness-records/run_ea941541a04ec8be.json
+
+# Stage 2 (patch-1):
+#   run_id: run_fac4c94b59f88137
+#   build: patch-1 (patch_sha256=80e5d2b482c4ddc4a0e1d0817f2b32736f9bdf8a709f25c993c9e22472c8cb70)
+#   status: failed
+#   package_path: C:\Projects\taketurn\demos\2048game\taketurn-demo\.taketurn\runs\run_fac4c94b59f88137 (directory exists)
+#   record: demos/2048game/taketurn-demo/.taketurn/harness-records/run_fac4c94b59f88137.json
