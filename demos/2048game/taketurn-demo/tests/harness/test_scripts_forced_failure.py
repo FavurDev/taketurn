@@ -1,4 +1,4 @@
-"""Live gui forced-failure suite for clips 01/02/03/04/05/06/07/10 (Phase 4 Sprint 3 Task 7, SOW:P4.8)."""
+"""Live gui forced-failure suite for clips 01/02/03/04/05/06/07/08/09/10 (Phase 4 Sprint 3 Task 7, SOW:P4.8; Phase 5 Sprint 3, SOW:P5.5/P5.6)."""
 
 from __future__ import annotations
 

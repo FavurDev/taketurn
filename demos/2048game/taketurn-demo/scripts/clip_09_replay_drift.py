@@ -29,6 +29,7 @@ from pathlib import Path
 from typing import Any, TextIO
 
 import taketurn
+
 from harness import (
     HarnessConfig,
     HarnessError,
@@ -97,7 +98,7 @@ def _library_version(turn: Any) -> str:
     if callable(getter):
         try:
             return str(getter())
-        except Exception:  # noqa: BLE001 — isolation point: version probe must not abort record writing
+        except Exception:  # noqa: BLE001, S110 — isolation point: version probe must not abort record writing
             pass
     try:
         return str(taketurn.get_library_version())
