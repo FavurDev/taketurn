@@ -373,3 +373,21 @@ Open items handed forward (owned phases in `docs/phase-exit.md`): TT-144 frames-
 - **Actual**: `WindowFacade` exposes no move/resize verb (`attach`, `find_windows`, `attach_window`, `bind`, `bounds`, `focus`, `key`, `type`, `hotkey`, `click`, `drag`, `scroll`, `close` only). Both windows reported `Bounds(x=0, y=0, width=700, height=800, space=CLIENT)` with `overlap=true`. Both concurrent interactions still completed and retained 8 timestamped frames each (`a/` and `b/` prefixed labels), with exit 0 and zero leaked PIDs/sessions.
 - **Severity**: info (recorded per ADR-410 Risk 3 mitigation)
 - **Workaround**: Clip 10 reports geometry/overlap on stdout (`CLIP10_WINDOWS` and `CLIP10_FINDING`) and does not fail on overlap.
+
+## F-P5-01 — SOW `turn.regression.generate_pytest(...)` does not exist; real public API is `turn.regression.generate(...)`
+- **Platform**: n/a (public API naming)
+- **Run ID**: n/a (discovered during Phase 5 Sprint 2 Task 3 facade inspection and generation)
+- **Steps**: Compare `sow.md` line 165 (`turn.regression.generate_pytest(...)`) with `src/taketurn/facades/regression_facade.py` and `src/taketurn/regression/generator.py`.
+- **Expected**: `turn.regression.generate_pytest(...)` exists on the public facade.
+- **Actual**: `RegressionFacade` exposes `generate(package, *, expectations, targets, output_path, session_mode=...)` (plus `failure_evidence(...)`); no `generate_pytest` method exists. Additionally, recorded MCP tool step results wrap game state fields under `/structured/...` and `StructuredFieldExpectation.step` is 1-based (`operations.json` position).
+- **Severity**: friction
+- **Workaround**: `scripts/generate_regressions.py` calls `turn.regression.generate(..., session_mode="create")`, maps 0-based `ScenarioAssertion.step_index` to 1-based `step_index + 1`, and prefixes state pointers with `/structured`. No `src/taketurn/` files were modified.
+
+## F-P5-02 — TakeTurn regression emitter emits `result.steps[i].result` instead of `StepResult.value` (blocker for live generated suite)
+- **Platform**: windows
+- **Run ID**: `run_afdc3950fead643b` (and sibling live runs in `docs/evidence/phase-5-sprint-2/generated-shipped-junit.xml`)
+- **Steps**: Generate the three regression modules with `python -m scripts.generate_regressions`, then run `pytest tests/generated -m gui --junit-xml docs/evidence/phase-5-sprint-2/generated-shipped-junit.xml -v` on Windows.
+- **Expected**: All three generated tests pass `check_expectations(result)` on the shipped build.
+- **Actual**: All three tests launch the 2048 game, attach, bind MCP, execute `run_regression` cleanly, record `run_id`/`build_id`/`package_path`, and then fail inside `check_expectations(result)` with `AttributeError: 'StepResult' object has no attribute 'result'`. Root cause: `src/taketurn/regression/emitter.py` lines 523–539 emit `resolve_pointer(result.steps[idx].result, ...)`, whereas `taketurn.sequence.results.StepResult` exposes `.value`, not `.result`.
+- **Severity**: blocker (TakeTurn emitter defect; `src/taketurn/regression/emitter.py` is read-only in Phase 5 Sprint 2 Task 3, and ADR-504 requires `check_expectations` to remain byte-identical to raw emitter output).
+- **Workaround**: None permitted within Task 3 scope without violating ADR-504 or editing read-only `src/taketurn/regression/emitter.py`; requires TakeTurn runtime fix in `src/taketurn/regression/emitter.py` (`.result` -> `.value`) followed by re-running `scripts.generate_regressions` and `pytest tests/generated --build shipped -m gui`.

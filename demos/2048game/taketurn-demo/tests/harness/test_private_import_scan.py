@@ -15,7 +15,8 @@ DEMO_ROOT = Path(__file__).resolve().parents[2]
 HARNESS_ROOT = DEMO_ROOT / "harness"
 SCRIPTS_ROOT = DEMO_ROOT / "scripts"
 TESTS_HARNESS_ROOT = DEMO_ROOT / "tests" / "harness"
-PUBLIC_TAKETURN_MODULES = ("errors", "models", "instrument", "window", "timing")
+TESTS_GENERATED_ROOT = DEMO_ROOT / "tests" / "generated"
+PUBLIC_TAKETURN_MODULES = ("errors", "models", "instrument", "window", "timing", "regression")
 
 
 def iter_source_files(root: Path) -> list[Path]:
@@ -91,6 +92,8 @@ def _check_module_name(
         if len(segments) > 1 and segments[1].startswith("_"):
             found.append(f"{display_path}:{lineno}: private taketurn module import: {module_name}")
         elif len(segments) > 1 and segments[1] not in PUBLIC_TAKETURN_MODULES:
+            found.append(f"{display_path}:{lineno}: non-exported taketurn submodule import: {module_name}")
+        elif len(segments) > 2 and segments[1] == "regression":
             found.append(f"{display_path}:{lineno}: non-exported taketurn submodule import: {module_name}")
     if in_harness_tree and (module_name == "tests" or module_name.startswith("tests.")):
         found.append(f"{display_path}:{lineno}: harness must not import tests: {module_name}")
@@ -304,3 +307,40 @@ def test_conformance_launcher_uses_shared_parser() -> None:
     assert "re.compile(" not in source, "_launch.py must not compile a duplicate port regex"
     assert "parse_port_line" not in function_names
     assert "_parse_port_line" not in function_names
+
+
+def test_scan_passes_on_tests_generated_tree() -> None:
+    """T11: tests/generated/ contains conftest + three generated modules and has zero private imports."""
+    # Arrange / Act
+    scanned = iter_source_files(TESTS_GENERATED_ROOT)
+    names = {path.name for path in scanned}
+    violations = scan_tree(TESTS_GENERATED_ROOT, in_harness_tree=False)
+    # Assert
+    assert "conftest.py" in names
+    assert "test_regress_double_merge.py" in names
+    assert "test_regress_undo_score.py" in names
+    assert "test_regress_achievement.py" in names
+    assert violations == []
+
+
+def test_scan_fails_on_seeded_private_import_in_generated(tmp_path: Path) -> None:
+    """T12: seeded private taketurn import in a generated module is flagged."""
+    # Arrange
+    fixture = tmp_path / "seeded_generated.py"
+    fixture.write_text("from taketurn._logging import get_logger\n", encoding="utf-8")
+    # Act
+    violations = scan_source(fixture.read_text(encoding="utf-8"), str(fixture), in_harness_tree=False)
+    # Assert
+    assert len(violations) == 1
+    assert "taketurn._logging" in violations[0]
+
+
+def test_scan_flags_non_exported_regression_submodule() -> None:
+    """T13: non-exported taketurn.regression.emitter submodule is flagged."""
+    # Arrange
+    source = "from taketurn.regression.emitter import GENERATOR_VERSION\n"
+    # Act
+    violations = scan_source(source, "seeded_emitter.py", in_harness_tree=False)
+    # Assert
+    assert len(violations) == 1
+    assert "taketurn.regression.emitter" in violations[0]

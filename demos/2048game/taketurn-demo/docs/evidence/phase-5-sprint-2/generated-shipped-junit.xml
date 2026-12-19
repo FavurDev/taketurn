@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="3" skipped="0" tests="3" time="7.573" timestamp="2026-12-18T20:12:05.035135-06:00" hostname="build-pc"><testcase classname="tests.generated.test_regress_achievement" name="test_regression_run_0f00a85ff9839118" time="4.417"><properties><property name="run_id" value="run_c7d05cbd042b68e8" /><property name="build_id" value="shipped" /><property name="package_path" value="C:\Users\Administrator\AppData\Local\Temp\pytest-of-Administrator\pytest-1263\test_regression_run_0f00a85ff90\.taketurn\runs\run_c7d05cbd042b68e8" /></properties><failure message="AttributeError: 'StepResult' object has no attribute 'result'">regression_target = RegressionTarget(turn=&lt;taketurn.TakeTurn object at 0x000001CAD80B7A10&gt;, session_id='ses_70083f2e43f04131a4fa9f48c7e70b...Users/Administrator/AppData/Local/Temp/pytest-of-Administrator/pytest-1263/test_regression_run_0f00a85ff90/.taketurn'))
+record_property = &lt;function record_property.&lt;locals&gt;.append_property at 0x000001CAD811D4E0&gt;
+
+    @pytest.mark.gui
+    @pytest.mark.game_seed(42)
+    def test_regression_run_0f00a85ff9839118(regression_target, record_property) -&gt; None:
+        result = run_regression(regression_target.turn, regression_target.session_id)
+        record_property("run_id", result.run_id)
+        record_property("build_id", regression_target.build.build_id)
+        record_property("package_path", str(regression_target.package_path_for(result.run_id)))
+&gt;       check_expectations(result)
+
+tests\generated\test_regress_achievement.py:46: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+result = SequenceResult(interaction_id='int_1845539ac337', run_id='run_c7d05cbd042b68e8', session_id='ses_70083f2e43f04131a4fa9... source_run_id=None, video=VideoOutcome(status='not_requested', backend=None, reason='', path=None), frames_captured=0)
+
+    def check_expectations(result: taketurn.SequenceResult) -&gt; None:
+&gt;       assert 'Tile 128' in str(resolve_pointer(result.steps[3].result, '/structured/achievements_unlocked')), "Expectation failed at step 4: step 4 field '/structured/achievements_unlocked' contains 'Tile 128'"
+                                                 ^^^^^^^^^^^^^^^^^^^^^^
+E       AttributeError: 'StepResult' object has no attribute 'result'
+
+tests\generated\test_regress_achievement.py:36: AttributeError</failure></testcase><testcase classname="tests.generated.test_regress_double_merge" name="test_regression_run_3ffdc236b20c9ea4" time="1.519"><properties><property name="run_id" value="run_6786add0513da276" /><property name="build_id" value="shipped" /><property name="package_path" value="C:\Users\Administrator\AppData\Local\Temp\pytest-of-Administrator\pytest-1263\test_regression_run_3ffdc236b20\.taketurn\runs\run_6786add0513da276" /></properties><failure message="AttributeError: 'StepResult' object has no attribute 'result'">regression_target = RegressionTarget(turn=&lt;taketurn.TakeTurn object at 0x000001CADA495590&gt;, session_id='ses_c2ae18c96fe74088addcd3396cdc64...Users/Administrator/AppData/Local/Temp/pytest-of-Administrator/pytest-1263/test_regression_run_3ffdc236b20/.taketurn'))
+record_property = &lt;function record_property.&lt;locals&gt;.append_property at 0x000001CAD817CD60&gt;
+
+    @pytest.mark.gui
+    @pytest.mark.game_seed(42)
+    def test_regression_run_3ffdc236b20c9ea4(regression_target, record_property) -&gt; None:
+        result = run_regression(regression_target.turn, regression_target.session_id)
+        record_property("run_id", result.run_id)
+        record_property("build_id", regression_target.build.build_id)
+        record_property("package_path", str(regression_target.package_path_for(result.run_id)))
+&gt;       check_expectations(result)
+
+tests\generated\test_regress_double_merge.py:50: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+result = SequenceResult(interaction_id='int_0602dfb81abc', run_id='run_6786add0513da276', session_id='ses_c2ae18c96fe74088addcd... source_run_id=None, video=VideoOutcome(status='not_requested', backend=None, reason='', path=None), frames_captured=0)
+
+    def check_expectations(result: taketurn.SequenceResult) -&gt; None:
+&gt;       assert resolve_pointer(result.steps[1].result, '/structured/move_count') == 0, "Expectation failed at step 2: step 2 field '/structured/move_count' == 0"
+                               ^^^^^^^^^^^^^^^^^^^^^^
+E       AttributeError: 'StepResult' object has no attribute 'result'
+
+tests\generated\test_regress_double_merge.py:36: AttributeError</failure></testcase><testcase classname="tests.generated.test_regress_undo_score" name="test_regression_run_70769f9f8d982830" time="1.540"><properties><property name="run_id" value="run_afdc3950fead643b" /><property name="build_id" value="shipped" /><property name="package_path" value="C:\Users\Administrator\AppData\Local\Temp\pytest-of-Administrator\pytest-1263\test_regression_run_70769f9f8d0\.taketurn\runs\run_afdc3950fead643b" /></properties><failure message="AttributeError: 'StepResult' object has no attribute 'result'">regression_target = RegressionTarget(turn=&lt;taketurn.TakeTurn object at 0x000001CADA57F4D0&gt;, session_id='ses_b40df4fd66b046b6aed9ae8fbd3135...Users/Administrator/AppData/Local/Temp/pytest-of-Administrator/pytest-1263/test_regression_run_70769f9f8d0/.taketurn'))
+record_property = &lt;function record_property.&lt;locals&gt;.append_property at 0x000001CAD87D76A0&gt;
+
+    @pytest.mark.gui
+    @pytest.mark.game_seed(42)
+    def test_regression_run_70769f9f8d982830(regression_target, record_property) -&gt; None:
+        result = run_regression(regression_target.turn, regression_target.session_id)
+        record_property("run_id", result.run_id)
+        record_property("build_id", regression_target.build.build_id)
+        record_property("package_path", str(regression_target.package_path_for(result.run_id)))
+&gt;       check_expectations(result)
+
+tests\generated\test_regress_undo_score.py:49: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+result = SequenceResult(interaction_id='int_2dea71ca8fff', run_id='run_afdc3950fead643b', session_id='ses_b40df4fd66b046b6aed9a... source_run_id=None, video=VideoOutcome(status='not_requested', backend=None, reason='', path=None), frames_captured=0)
+
+    def check_expectations(result: taketurn.SequenceResult) -&gt; None:
+&gt;       assert resolve_pointer(result.steps[4].result, '/structured/score') == 0, "Expectation failed at step 5: step 5 field '/structured/score' == 0"
+                               ^^^^^^^^^^^^^^^^^^^^^^
+E       AttributeError: 'StepResult' object has no attribute 'result'
+
+tests\generated\test_regress_undo_score.py:37: AttributeError</failure></testcase></testsuite></testsuites>
