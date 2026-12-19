@@ -2,7 +2,7 @@
 
 Scenario: achievement
 Catches: patch-3
-Assertions: step 3 /achievements_unlocked
+Assertions: step 4 /achievements_unlocked
 """
 
 # taketurn-regression: version=1
@@ -33,7 +33,7 @@ def run_regression(tt: taketurn.TakeTurn, session_id: str) -> taketurn.SequenceR
 
 
 def check_expectations(result: taketurn.SequenceResult) -> None:
-    assert 'Tile 128' in str(resolve_pointer(result.steps[3].result, '/structured/achievements_unlocked')), "Expectation failed at step 4: step 4 field '/structured/achievements_unlocked' contains 'Tile 128'"
+    assert 'Tile 128' in str(resolve_pointer(result.steps[3].value, '/structured/achievements_unlocked')), "Expectation failed at step 4: step 4 field '/structured/achievements_unlocked' contains 'Tile 128'"
 
 
 @pytest.mark.gui

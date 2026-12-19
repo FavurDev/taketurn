@@ -113,7 +113,7 @@ def test_repoint_docstring_names_source_run_id_and_all_pointers() -> None:
     assert scenario.name in doc
     assert scenario.catches in doc
     for assertion in scenario.assertions:
-        assert assertion.pointer in doc
+        assert f"step {assertion.step_index + 1} {assertion.pointer}" in doc
 
 
 def test_repoint_is_idempotent() -> None:

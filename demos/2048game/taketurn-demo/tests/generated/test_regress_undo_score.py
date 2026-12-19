@@ -2,7 +2,7 @@
 
 Scenario: undo_score
 Catches: patch-2
-Assertions: step 4 /score, step 4 /board, step 4 /history_depth
+Assertions: step 5 /score, step 5 /board, step 5 /history_depth
 """
 
 # taketurn-regression: version=1
@@ -34,9 +34,9 @@ def run_regression(tt: taketurn.TakeTurn, session_id: str) -> taketurn.SequenceR
 
 
 def check_expectations(result: taketurn.SequenceResult) -> None:
-    assert resolve_pointer(result.steps[4].result, '/structured/score') == 0, "Expectation failed at step 5: step 5 field '/structured/score' == 0"
-    assert resolve_pointer(result.steps[4].result, '/structured/board') == [[2, 2, 0, 0], [0, 4, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]], "Expectation failed at step 5: step 5 field '/structured/board' == [[2, 2, 0, 0], [0, 4, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]]"
-    assert resolve_pointer(result.steps[4].result, '/structured/history_depth') == 0, "Expectation failed at step 5: step 5 field '/structured/history_depth' == 0"
+    assert resolve_pointer(result.steps[4].value, '/structured/score') == 0, "Expectation failed at step 5: step 5 field '/structured/score' == 0"
+    assert resolve_pointer(result.steps[4].value, '/structured/board') == [[2, 2, 0, 0], [0, 4, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]], "Expectation failed at step 5: step 5 field '/structured/board' == [[2, 2, 0, 0], [0, 4, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]]"
+    assert resolve_pointer(result.steps[4].value, '/structured/history_depth') == 0, "Expectation failed at step 5: step 5 field '/structured/history_depth' == 0"
 
 
 @pytest.mark.gui

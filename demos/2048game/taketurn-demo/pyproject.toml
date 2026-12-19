@@ -45,6 +45,9 @@ extend-exclude = ["**/.venv-spike/**", "**/.venv/**", "**/.taketurn/**", "spikes
 [tool.ruff.lint.per-file-ignores]
 "spikes/**" = ["BLE001", "S110", "S112", "PLW1510", "I001", "FLY002", "SIM114", "RUF100"]
 "tests/spikes/**" = ["BLE001", "S110", "S112", "PLW1510", "I001", "FLY002", "SIM114", "RUF100"]
+# Generated regression modules emitted by TakeTurn (ADR-504); must stay byte-identical
+# to emitter output (unused os/tempfile imports are emitted by the generator).
+"tests/generated/test_regress_*.py" = ["F401"]
 
 [tool.mypy]
 python_version = "3.13"

@@ -82,7 +82,9 @@ def _extract_test_func_name(line: str) -> str:
 
 def _build_docstring_lines(source_run_id: str, scenario: _ScenarioLike) -> list[str]:
     """Build E1 module docstring lines including the idempotency sentinel."""
-    pointers = ", ".join(f"step {item.step_index} {item.pointer}" for item in scenario.assertions)
+    pointers = ", ".join(
+        f"step {item.step_index + 1} {item.pointer}" for item in scenario.assertions
+    )
     return [
         f'{_SENTINEL_PREFIX} v{TRANSFORM_VERSION} source_run_id={source_run_id}',
         "",
@@ -121,6 +123,9 @@ def repoint(raw_source: str, scenario: _ScenarioLike) -> str:
 
     Returns:
         Re-pointed Python source with LF line endings and trailing newline.
+        Already re-pointed input (identified by the E1 sentinel header) is
+        returned unchanged, so the LF/trailing-newline guarantee applies to
+        the transform path only.
 
     Raises:
         RegenTransformError: If any expected emitter anchor is missing or an

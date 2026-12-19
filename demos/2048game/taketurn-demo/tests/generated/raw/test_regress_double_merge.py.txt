@@ -25,11 +25,11 @@ def run_regression(tt: taketurn.TakeTurn, session_id: str) -> taketurn.SequenceR
 
 
 def check_expectations(result: taketurn.SequenceResult) -> None:
-    assert resolve_pointer(result.steps[1].result, '/structured/move_count') == 0, "Expectation failed at step 2: step 2 field '/structured/move_count' == 0"
-    assert resolve_pointer(result.steps[3].result, '/structured/board/0/0') == 4, "Expectation failed at step 4: step 4 field '/structured/board/0/0' == 4"
-    assert resolve_pointer(result.steps[3].result, '/structured/board/0/1') == 4, "Expectation failed at step 4: step 4 field '/structured/board/0/1' == 4"
-    assert resolve_pointer(result.steps[3].result, '/structured/score') == 4, "Expectation failed at step 4: step 4 field '/structured/score' == 4"
-    assert resolve_pointer(result.steps[3].result, '/structured/move_count') == 1, "Expectation failed at step 4: step 4 field '/structured/move_count' == 1"
+    assert resolve_pointer(result.steps[1].value, '/structured/move_count') == 0, "Expectation failed at step 2: step 2 field '/structured/move_count' == 0"
+    assert resolve_pointer(result.steps[3].value, '/structured/board/0/0') == 4, "Expectation failed at step 4: step 4 field '/structured/board/0/0' == 4"
+    assert resolve_pointer(result.steps[3].value, '/structured/board/0/1') == 4, "Expectation failed at step 4: step 4 field '/structured/board/0/1' == 4"
+    assert resolve_pointer(result.steps[3].value, '/structured/score') == 4, "Expectation failed at step 4: step 4 field '/structured/score' == 4"
+    assert resolve_pointer(result.steps[3].value, '/structured/move_count') == 1, "Expectation failed at step 4: step 4 field '/structured/move_count' == 1"
 
 
 def test_regression_run_3ffdc236b20c9ea4() -> None:

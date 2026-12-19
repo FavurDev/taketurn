@@ -2,7 +2,7 @@
 
 Scenario: double_merge
 Catches: patch-1
-Assertions: step 1 /move_count, step 3 /board/0/0, step 3 /board/0/1, step 3 /score, step 3 /move_count
+Assertions: step 2 /move_count, step 4 /board/0/0, step 4 /board/0/1, step 4 /score, step 4 /move_count
 """
 
 # taketurn-regression: version=1
@@ -33,11 +33,11 @@ def run_regression(tt: taketurn.TakeTurn, session_id: str) -> taketurn.SequenceR
 
 
 def check_expectations(result: taketurn.SequenceResult) -> None:
-    assert resolve_pointer(result.steps[1].result, '/structured/move_count') == 0, "Expectation failed at step 2: step 2 field '/structured/move_count' == 0"
-    assert resolve_pointer(result.steps[3].result, '/structured/board/0/0') == 4, "Expectation failed at step 4: step 4 field '/structured/board/0/0' == 4"
-    assert resolve_pointer(result.steps[3].result, '/structured/board/0/1') == 4, "Expectation failed at step 4: step 4 field '/structured/board/0/1' == 4"
-    assert resolve_pointer(result.steps[3].result, '/structured/score') == 4, "Expectation failed at step 4: step 4 field '/structured/score' == 4"
-    assert resolve_pointer(result.steps[3].result, '/structured/move_count') == 1, "Expectation failed at step 4: step 4 field '/structured/move_count' == 1"
+    assert resolve_pointer(result.steps[1].value, '/structured/move_count') == 0, "Expectation failed at step 2: step 2 field '/structured/move_count' == 0"
+    assert resolve_pointer(result.steps[3].value, '/structured/board/0/0') == 4, "Expectation failed at step 4: step 4 field '/structured/board/0/0' == 4"
+    assert resolve_pointer(result.steps[3].value, '/structured/board/0/1') == 4, "Expectation failed at step 4: step 4 field '/structured/board/0/1' == 4"
+    assert resolve_pointer(result.steps[3].value, '/structured/score') == 4, "Expectation failed at step 4: step 4 field '/structured/score' == 4"
+    assert resolve_pointer(result.steps[3].value, '/structured/move_count') == 1, "Expectation failed at step 4: step 4 field '/structured/move_count' == 1"
 
 
 @pytest.mark.gui
