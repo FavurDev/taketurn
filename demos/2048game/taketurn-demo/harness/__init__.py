@@ -27,6 +27,7 @@ from harness.instrument import (
 )
 from harness.launch import GameProcess, LaunchMode, launch_game
 from harness.portline import parse_port_line
+from harness.regen import TRANSFORM_VERSION, RegenTransformError, repoint
 from harness.runrecord import (
     RUN_RECORD_SCHEMA,
     RunRecord,
@@ -100,11 +101,13 @@ __all__ = [
     "LaunchError",
     "LaunchMode",
     "PortLineError",
+    "RegenTransformError",
     "RunRecord",
     "ScanHit",
     "ScanReport",
     "ScriptContext",
     "TeardownReport",
+    "TRANSFORM_VERSION",
     "ThrowawayBuildError",
     "TticPrep",
     "attach_game",
@@ -122,6 +125,7 @@ __all__ = [
     "parse_port_line",
     "prepare_build",
     "print_run_lines",
+    "repoint",
     "require_interactive_desktop",
     "run_script",
     "scan_outputs",
