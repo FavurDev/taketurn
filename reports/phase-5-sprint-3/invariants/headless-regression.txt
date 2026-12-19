@@ -1,0 +1,16 @@
+# Regression check after Tasks 1-4 (Sprint 3 Task 5)
+
+- Command (cwd `demos/2048game/taketurn-demo`): `pytest tests/harness tests/docs -m "not gui" -q`
+- Process ID: pytest-2461fd
+- Exit code: 0
+
+## Output (tail)
+
+```
+502 passed, 65 deselected in 69.01s (0:01:09)
+```
+
+Result: 502 headless harness and docs tests passed, 0 failed. 65 tests were deselected
+by `-m "not gui"` (live GUI suites and clips); they were not run in this check and are
+not claimed here. The live clip 08/09 and doc-command GUI results are recorded under
+`docs/evidence/phase-5-sprint-3/clip08/`, `clip09/` and `doc-commands/` by Tasks 2-4.

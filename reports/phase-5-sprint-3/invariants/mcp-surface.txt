@@ -1,0 +1,32 @@
+# Invariant: live MCP tools/list + resources/list surface (SOW:P5.9)
+
+- Command (cwd `demos/2048game/taketurn-demo`): `pytest tests/conformance/test_subsuite4_mcp.py::test_list_tools_returns_exact_registry_set tests/conformance/test_subsuite4_mcp.py::test_list_resources_returns_exact_registry_uris -m contract_live -q`
+- Process ID: pytest-3b33df
+- Exit code: 0
+
+## Output
+
+```
+..                                                                       [100%]
+2 passed in 1.06s
+```
+
+## What the two tests assert (tests/conformance/test_subsuite4_mcp.py)
+
+- `test_list_tools_returns_exact_registry_set` (lines 203-215): the live `tools/list`
+  names equal exactly `EXPECTED_TOOL_NAMES` (lines 33-44), which is the 8 shipped tools:
+  get_state, list_achievements, get_ready, reset, load_board, set_seed,
+  set_high_score_path, get_capabilities. The descriptor count must also be 8.
+- `test_list_resources_returns_exact_registry_uris` (lines 216-228): the live
+  `resources/list` URIs equal exactly `EXPECTED_RESOURCE_URIS` (line 45):
+  `game://state` and `game://achievements`. The descriptor count must also be 2.
+
+Both tests run against a real launched game process (module-scoped `live_mcp_session`
+fixture, `pytest.mark.contract_live`). No new test was added in Task 5: this suite
+already asserted the shipped surface.
+
+## Deviation from the P5.9 wording
+
+P5.9 and the architecture say "7 tools". The shipped registry enumerates 8 tools
+because `get_capabilities` is shipped (F-035, docs/findings.md). This check asserts
+the shipped 8 and does not force a count of 7.
