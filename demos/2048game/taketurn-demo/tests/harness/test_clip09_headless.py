@@ -1185,3 +1185,89 @@ def test_findings_contains_fp503_with_run_id_platform_and_steps() -> None:
     assert "- **Steps**:" in block
     assert "equivalent" in block.lower()
     assert "structural" in block.lower()
+
+
+# ---------------------------------------------------------------------------
+# Review-pass regression pins — source load refusal & real library version
+# ---------------------------------------------------------------------------
+
+
+def test_source_package_load_tt142_refusal_yields_refused_and_exit_1(
+    tmp_path: Path,
+) -> None:
+    """A TT-142 refusal from load_package maps to verdict 'refused' and skips replay_run."""
+    # Arrange
+    config = _make_config(tmp_path)
+    turn = _FakeTurn()
+    replay_called = False
+
+    def _failing_load(t: Any, run_id: str) -> Any:
+        del t, run_id
+        raise _make_coded_error("TT-142", "source package schema drift")
+
+    def _unexpected_replay(t: Any, source_id: str, sid: str) -> Any:
+        nonlocal replay_called
+        del t, source_id, sid
+        replay_called = True
+        return SimpleNamespace(run_id="run_bbbbbbbbbbbbbbbb")
+
+    base_collabs = _make_collaborators(config)
+    collabs = clip09.StageCollaborators(
+        prepare_build=base_collabs.prepare_build,
+        launch_game=base_collabs.launch_game,
+        attach_game=base_collabs.attach_game,
+        bind_instrument=base_collabs.bind_instrument,
+        teardown=base_collabs.teardown,
+        now=base_collabs.now,
+        load_package=_failing_load,
+        replay_run=_unexpected_replay,
+        compare_runs=base_collabs.compare_runs,
+        compare_payloads=base_collabs.compare_payloads,
+    )
+    buf = io.StringIO()
+
+    # Act
+    stage_result, child_record = clip09._run_stage(
+        "shipped",
+        keep=False,
+        turn=turn,
+        config=config,
+        seed=42,
+        source_run_id="run_3ffdc236b20c9ea4",
+        collaborators=collabs,
+        force_failure=False,
+        stdout=buf,
+        platform_label="windows",
+        environment=None,
+    )
+    _, exit_code = clip09.decide_verdict(
+        [
+            stage_result,
+            StageResult(stage="patch-1", run_id=None, package_path=None, verdict="drift", detail="ok"),
+        ]
+    )
+
+    # Assert
+    assert not replay_called
+    assert stage_result.verdict == "refused"
+    assert "TT-142" in stage_result.detail
+    assert "source package schema drift" in stage_result.detail
+    assert child_record is not None
+    assert child_record.status == "failed"
+    assert exit_code == 1
+    assert "TAKETURN_COMPARE stage=shipped refused=true code=TT-142" in buf.getvalue()
+
+
+def test_library_version_reads_taketurn_package_version_when_turn_lacks_getter() -> None:
+    """_library_version falls back to taketurn.get_library_version() when turn lacks the method."""
+    # Arrange
+    import taketurn
+
+    turn_without_getter = SimpleNamespace()
+
+    # Act
+    version = clip09._library_version(turn_without_getter)
+
+    # Assert
+    assert version == str(taketurn.get_library_version())
+    assert version != "unknown"

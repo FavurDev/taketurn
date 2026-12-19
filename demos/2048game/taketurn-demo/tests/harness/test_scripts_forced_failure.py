@@ -28,8 +28,9 @@ SCRIPT_MODULES = (
     "clip_07_package_tour",
     "clip_10_concurrency",
     "clip_08_regression",
+    "clip_09_replay_drift",
 )
-MULTI_STAGE_MODULES = ("clip_10_concurrency", "clip_08_regression")
+MULTI_STAGE_MODULES = ("clip_10_concurrency", "clip_08_regression", "clip_09_replay_drift")
 NON_CLIP10_MODULES = tuple(m for m in SCRIPT_MODULES if m not in MULTI_STAGE_MODULES)
 SCRIPT_TIMEOUT_S = 300.0
 SCRIPT_TIMEOUTS: dict[str, float] = {

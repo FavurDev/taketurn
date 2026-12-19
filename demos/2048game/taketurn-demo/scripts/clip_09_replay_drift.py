@@ -28,6 +28,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, TextIO
 
+import taketurn
 from harness import (
     HarnessConfig,
     HarnessError,
@@ -91,10 +92,16 @@ def _utc_now() -> str:
 
 
 def _library_version(turn: Any) -> str:
-    """Read the TakeTurn library version from ``turn``, falling back to ``'unknown'``."""
+    """Read the TakeTurn library version from ``turn`` or ``taketurn``, else ``'unknown'``."""
+    getter = getattr(turn, "get_library_version", None)
+    if callable(getter):
+        try:
+            return str(getter())
+        except Exception:  # noqa: BLE001 — isolation point: version probe must not abort record writing
+            pass
     try:
-        return str(turn.get_library_version())
-    except Exception:
+        return str(taketurn.get_library_version())
+    except Exception:  # noqa: BLE001 — isolation point: version probe must not abort record writing
         return "unknown"
 
 
@@ -112,16 +119,16 @@ def _stage_teardown(
     for sid in sessions:
         try:
             turn.instrument.detach(sid)
-        except Exception:
+        except Exception:  # noqa: BLE001, S110 — isolation point: teardown must never mask stage outcome
             pass
         try:
             turn.sessions.close(sid)
-        except Exception:
+        except Exception:  # noqa: BLE001, S110 — isolation point: teardown must never mask stage outcome
             pass
     for game in games:
         try:
             game.reap()
-        except Exception:
+        except Exception:  # noqa: BLE001, S110 — isolation point: teardown must never mask stage outcome
             pass
 
 
@@ -547,22 +554,31 @@ def _run_stage(
                 session_id = collaborators.attach_game(turn, game, title=build_config.window_title)
                 collaborators.bind_instrument(turn, session_id, instrument_id="mcp", game=game)
 
-                original_pkg = collaborators.load_package(turn, source_run_id)
-
-                replay_result: Any | None = None
+                original_pkg: Any | None = None
                 try:
-                    replay_result = collaborators.replay_run(turn, source_run_id, session_id)
+                    original_pkg = collaborators.load_package(turn, source_run_id)
                 except Exception as exc:
                     code = getattr(exc, "code", None)
                     if code in REFUSAL_CODES:
                         refusal = (str(code), str(exc))
-                    elif code == TT125_CODE:
-                        error_detail = str(exc)
-                        partial = getattr(exc, "result", None)
-                        if partial is not None:
-                            replay_result = partial
                     else:
                         raise
+
+                replay_result: Any | None = None
+                if refusal is None:
+                    try:
+                        replay_result = collaborators.replay_run(turn, source_run_id, session_id)
+                    except Exception as exc:
+                        code = getattr(exc, "code", None)
+                        if code in REFUSAL_CODES:
+                            refusal = (str(code), str(exc))
+                        elif code == TT125_CODE:
+                            error_detail = str(exc)
+                            partial = getattr(exc, "result", None)
+                            if partial is not None:
+                                replay_result = partial
+                        else:
+                            raise
 
                 if refusal is None and replay_result is not None:
                     try:
