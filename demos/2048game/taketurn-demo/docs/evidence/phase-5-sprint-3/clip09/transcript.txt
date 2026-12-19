@@ -1,0 +1,14 @@
+$ python -m scripts.clip_09_replay_drift
+STAGE=shipped RUN_ID=run_226ba950ef56fa90 RUN_PACKAGE=C:\Projects\taketurn\demos\2048game\taketurn-demo\.taketurn\runs\run_226ba950ef56fa90 VERDICT=drift
+TAKETURN_COMPARE stage=shipped equivalent=true differences=0
+PAYLOAD_COMPARE stage=shipped equal=false divergences=1
+STAGE=patch-1 RUN_ID=run_9d96b1c4502cb037 RUN_PACKAGE=C:\Projects\taketurn\demos\2048game\taketurn-demo\.taketurn\runs\run_9d96b1c4502cb037 VERDICT=drift
+TAKETURN_COMPARE stage=patch-1 equivalent=true differences=0
+PAYLOAD_COMPARE stage=patch-1 equal=false divergences=2
+RUN_ID=run_a6e74016641916ee
+RUN_PACKAGE=C:\Projects\taketurn\demos\2048game\taketurn-demo\.taketurn\runs\run_a6e74016641916ee
+RUN_STATUS=failed
+
+[stderr]
+harness: AssertionFailure: clip 09 verdict drift-then-drift (expected pass-then-drift)
+[exit_code=1]

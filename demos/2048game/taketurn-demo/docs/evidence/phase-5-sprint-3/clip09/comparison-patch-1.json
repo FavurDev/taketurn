@@ -1,0 +1,92 @@
+{
+  "schema": "taketurn-demo/replay-comparison/1",
+  "stage": "patch-1",
+  "source_run_id": "run_3ffdc236b20c9ea4",
+  "replay_run_id": "run_9d96b1c4502cb037",
+  "taketurn": {
+    "equivalent": true,
+    "differences": []
+  },
+  "taketurn_refusal": null,
+  "payload": {
+    "original_run_id": "run_3ffdc236b20c9ea4",
+    "replay_run_id": "run_9d96b1c4502cb037",
+    "compared_steps": [
+      1,
+      3
+    ],
+    "pointers": [
+      "/board",
+      "/score",
+      "/move_count",
+      "/achievements_unlocked"
+    ],
+    "divergences": [
+      {
+        "step": 3,
+        "pointer": "/board",
+        "expected": [
+          [
+            4,
+            4,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            2,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0
+          ]
+        ],
+        "actual": [
+          [
+            8,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            2
+          ],
+          [
+            0,
+            0,
+            0,
+            0
+          ]
+        ]
+      },
+      {
+        "step": 3,
+        "pointer": "/score",
+        "expected": 4,
+        "actual": 12
+      }
+    ],
+    "equal": false
+  },
+  "detector": "payload",
+  "verdict": "drift"
+}
