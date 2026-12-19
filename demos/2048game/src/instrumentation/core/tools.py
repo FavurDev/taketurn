@@ -291,17 +291,29 @@ RESOURCES: dict[str, str] = {
 
 
 class CoreTools:
-    """Dispatcher binding a port, frame source, and one-shot seed."""
+    """Dispatcher binding a port, frame source, one-shot seed, and optional default seed.
 
-    def __init__(self, port: object, *, frame_source: object = lambda: 0) -> None:
-        """Bind a port, frame source, and empty one-shot seed.
+    The default seed is passed to ``install_run`` by ``load_board`` when no
+    one-shot seed is pending.
+    """
+
+    def __init__(
+        self,
+        port: object,
+        *,
+        frame_source: object = lambda: 0,
+        default_seed: int | None = None,
+    ) -> None:
+        """Bind a port, frame source, optional default seed, and empty one-shot seed.
 
         Args:
             port: ModelPort bound to a live App.
             frame_source: Callable returning the current frame counter.
+            default_seed: Optional seed passed to ``install_run`` by ``load_board``.
         """
         self._port = port
         self._frame_source = frame_source
+        self._default_seed: int | None = default_seed
         self._pending_seed: int | None = None
         self._specs: dict[str, ToolSpec] = dict(TOOLS)
         self._specs["reset"] = replace(TOOLS["reset"], handler=lambda p, pr, fs: self._do_reset(pr))
@@ -359,7 +371,7 @@ class CoreTools:
         reason = score_error(score)
         if reason is not None:
             raise CoreError(ErrorCode.INVALID_PARAMS, "load_board: score: " + reason)
-        self._port.install_run(None, board, score)
+        self._port.install_run(self._default_seed, board, score)
         return build_state(self._port)
 
     def _do_set_high_score_path(self, params: object) -> dict:

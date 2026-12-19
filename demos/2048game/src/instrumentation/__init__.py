@@ -7,7 +7,11 @@ import sys
 import threading
 
 from src.instrumentation import _log
-from src.instrumentation.config.settings import ConfigError, InstrumentationConfig
+from src.instrumentation.config.settings import (
+    ConfigError,
+    InstrumentationConfig,
+    parse_run_seed,
+)
 from src.instrumentation.core.model_port import ModelPort
 from src.instrumentation.core.tools import CoreTools
 from src.instrumentation.dispatcher.dispatcher import MainThreadDispatcher
@@ -18,6 +22,10 @@ __all__ = ["activate"]
 
 def activate(app, environ=None, stderr=None):
     """Compose off-by-default instrumentation; return HookHandle or None.
+
+    When enabled, the optional ``TAKETURN_RUN_SEED`` environment variable is
+    parsed with ``parse_run_seed`` and passed as ``CoreTools(default_seed=...)``
+    so ``load_board`` seeds its spawn deterministically.
 
     Args:
         app: Live App instance to instrument when enabled.
@@ -43,8 +51,9 @@ def activate(app, environ=None, stderr=None):
         return None
     if not config.enabled:
         return None
+    run_seed = parse_run_seed(environ)
     port = ModelPort(app)
-    core = CoreTools(port)
+    core = CoreTools(port, default_seed=run_seed)
     dispatcher = MainThreadDispatcher(core, owner_thread_id=threading.get_ident())
     handle = install(app, dispatcher)
     if config.mcp_enabled or config.ttic_enabled:

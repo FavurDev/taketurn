@@ -247,6 +247,73 @@ def test_launch_plain_unexpected_port_line_raises_and_reaps(tmp_path: Path) -> N
     assert fake.poll() is not None
 
 
+def test_launch_writes_seed_into_child_env(tmp_path: Path) -> None:
+    """Verify launch_game propagates a non-zero seed as TAKETURN_RUN_SEED."""
+    # Arrange
+    config = make_config(tmp_path)
+    fake = FakePopen(stdout_lines=["MCP_PORT=5000"])
+    popen, calls = popen_factory(fake)
+    clock = FakeClock()
+
+    # Act
+    with launch_game(config, "mcp", seed=42, popen=popen, clock=clock):
+        pass
+
+    # Assert
+    assert calls[0][1]["env"]["TAKETURN_RUN_SEED"] == "42"
+
+
+def test_launch_writes_seed_zero_as_string_zero(tmp_path: Path) -> None:
+    """Verify launch_game propagates seed=0 as '0' rather than dropping falsy zero."""
+    # Arrange
+    config = make_config(tmp_path)
+    fake = FakePopen(stdout_lines=["MCP_PORT=5000"])
+    popen, calls = popen_factory(fake)
+    clock = FakeClock()
+
+    # Act
+    with launch_game(config, "mcp", seed=0, popen=popen, clock=clock):
+        pass
+
+    # Assert
+    assert calls[0][1]["env"]["TAKETURN_RUN_SEED"] == "0"
+
+
+def test_launch_without_seed_omits_run_seed_var(tmp_path: Path) -> None:
+    """Verify launch_game omits TAKETURN_RUN_SEED when seed is None."""
+    # Arrange
+    config = make_config(tmp_path)
+    fake = FakePopen(stdout_lines=["MCP_PORT=5000"])
+    popen, calls = popen_factory(fake)
+    clock = FakeClock()
+
+    # Act
+    with launch_game(config, "mcp", popen=popen, clock=clock):
+        pass
+
+    # Assert
+    assert "TAKETURN_RUN_SEED" not in calls[0][1]["env"]
+
+
+def test_launch_extra_env_cannot_override_run_seed_var(tmp_path: Path) -> None:
+    """Verify extra_env overriding TAKETURN_RUN_SEED raises frozen_env_override before spawn."""
+    # Arrange
+    config = make_config(tmp_path)
+    fake = FakePopen(stdout_lines=["MCP_PORT=5000"])
+    popen, calls = popen_factory(fake)
+
+    # Act
+    with (
+        pytest.raises(HarnessConfigError) as ei,
+        launch_game(config, "mcp", seed=42, extra_env={"TAKETURN_RUN_SEED": "7"}, popen=popen),
+    ):
+        pass
+
+    # Assert
+    assert ei.value.reason == "frozen_env_override"
+    assert calls == []
+
+
 def test_launch_game_signature_is_fully_annotated() -> None:
     # Arrange
     sig = inspect.signature(launch_game)

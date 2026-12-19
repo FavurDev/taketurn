@@ -41,6 +41,7 @@ ENV_MCP_ENABLED: str = "FAVUR2048_MCP"
 ENV_MCP_HOST: str = "FAVUR2048_MCP_HOST"
 ENV_MCP_PORT: str = "FAVUR2048_MCP_PORT"
 ENV_ALLOW_NON_LOOPBACK: str = "TAKETURN_ALLOW_NON_LOOPBACK"
+ENV_RUN_SEED: str = "TAKETURN_RUN_SEED"
 
 FROZEN_ENV_NAMES: tuple[str, ...] = (
     ENV_TTIC_ENABLED,
@@ -169,25 +170,26 @@ def build_child_env(
     Args:
         config: Harness configuration (reserved for future platform overrides).
         mode: Launch mode (``plain``, ``mcp``, or ``ttic``).
-        seed: Optional seed metadata (not injected into env; seeded via instrument).
+        seed: Optional scenario seed propagated via :data:`ENV_RUN_SEED` when not ``None``.
         extra_env: Optional non-frozen extra environment variables.
         ttic: Required :class:`~harness.instrument.TticPrep` when ``mode`` is ``ttic``.
 
     Returns:
         Child environment mapping containing only allowlisted host variables,
-        Python I/O defaults, mode enablement variables, and ``extra_env``.
+        Python I/O defaults, mode enablement variables, optional run seed,
+        and ``extra_env``.
 
     Raises:
         HarnessConfigError: With reason ``invalid_launch_mode``,
             ``frozen_env_override``, ``invalid_env_value``, or ``missing_ttic_prep``.
     """
-    _ = (config, seed)
+    _ = config
     resolved_mode = _normalize_mode(mode)
     if extra_env is not None:
         for key, value in extra_env.items():
-            if key in FROZEN_ENV_NAMES:
+            if key in FROZEN_ENV_NAMES or key == ENV_RUN_SEED:
                 raise HarnessConfigError(
-                    f"extra_env may not override frozen enablement name: {key}",
+                    f"extra_env may not override reserved environment name: {key}",
                     reason="frozen_env_override",
                 )
             if not isinstance(value, str):
@@ -215,6 +217,9 @@ def build_child_env(
                 reason="missing_ttic_prep",
             )
         env.update(ttic.env())
+
+    if seed is not None:
+        env[ENV_RUN_SEED] = str(seed)
 
     if extra_env is not None:
         env.update(extra_env)

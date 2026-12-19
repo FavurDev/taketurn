@@ -1,4 +1,4 @@
-"""taketurn-regression-repoint: v1 source_run_id=run_3ffdc236b20c9ea4
+"""taketurn-regression-repoint: v1 source_run_id=run_718eda1ab46b6b7a
 
 Scenario: double_merge
 Catches: patch-1
@@ -6,8 +6,8 @@ Assertions: step 2 /move_count, step 4 /board/0/0, step 4 /board/0/1, step 4 /sc
 """
 
 # taketurn-regression: version=1
-# taketurn-regression: source_run_id=run_3ffdc236b20c9ea4
-# taketurn-regression: interaction_id=int_52e16e26916b
+# taketurn-regression: source_run_id=run_718eda1ab46b6b7a
+# taketurn-regression: interaction_id=int_0bad0339f341
 # taketurn-regression: package_schema_version=1
 # DO NOT EDIT BY HAND — regenerate via tt.regression.generate
 
@@ -19,7 +19,7 @@ import taketurn
 import pytest
 from taketurn.regression import resolve_pointer
 
-SOURCE_RUN_ID: str = 'run_3ffdc236b20c9ea4'
+SOURCE_RUN_ID: str = 'run_718eda1ab46b6b7a'
 
 
 def run_regression(tt: taketurn.TakeTurn, session_id: str) -> taketurn.SequenceResult:
@@ -42,7 +42,7 @@ def check_expectations(result: taketurn.SequenceResult) -> None:
 
 @pytest.mark.gui
 @pytest.mark.game_seed(42)
-def test_regression_run_3ffdc236b20c9ea4(regression_target, record_property) -> None:
+def test_regression_run_718eda1ab46b6b7a(regression_target, record_property) -> None:
     result = run_regression(regression_target.turn, regression_target.session_id)
     record_property("run_id", result.run_id)
     record_property("build_id", regression_target.build.build_id)

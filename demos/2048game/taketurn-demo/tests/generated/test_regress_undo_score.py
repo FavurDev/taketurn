@@ -1,4 +1,4 @@
-"""taketurn-regression-repoint: v1 source_run_id=run_70769f9f8d982830
+"""taketurn-regression-repoint: v1 source_run_id=run_f057a87e7b392f67
 
 Scenario: undo_score
 Catches: patch-2
@@ -6,8 +6,8 @@ Assertions: step 5 /score, step 5 /board, step 5 /history_depth
 """
 
 # taketurn-regression: version=1
-# taketurn-regression: source_run_id=run_70769f9f8d982830
-# taketurn-regression: interaction_id=int_b52c53a888b4
+# taketurn-regression: source_run_id=run_f057a87e7b392f67
+# taketurn-regression: interaction_id=int_066087cf8d8d
 # taketurn-regression: package_schema_version=1
 # DO NOT EDIT BY HAND — regenerate via tt.regression.generate
 
@@ -19,7 +19,7 @@ import taketurn
 import pytest
 from taketurn.regression import resolve_pointer
 
-SOURCE_RUN_ID: str = 'run_70769f9f8d982830'
+SOURCE_RUN_ID: str = 'run_f057a87e7b392f67'
 
 
 def run_regression(tt: taketurn.TakeTurn, session_id: str) -> taketurn.SequenceResult:
@@ -41,7 +41,7 @@ def check_expectations(result: taketurn.SequenceResult) -> None:
 
 @pytest.mark.gui
 @pytest.mark.game_seed(42)
-def test_regression_run_70769f9f8d982830(regression_target, record_property) -> None:
+def test_regression_run_f057a87e7b392f67(regression_target, record_property) -> None:
     result = run_regression(regression_target.turn, regression_target.session_id)
     record_property("run_id", result.run_id)
     record_property("build_id", regression_target.build.build_id)

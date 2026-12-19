@@ -1,6 +1,6 @@
 # taketurn-regression: version=1
-# taketurn-regression: source_run_id=run_3ffdc236b20c9ea4
-# taketurn-regression: interaction_id=int_52e16e26916b
+# taketurn-regression: source_run_id=run_718eda1ab46b6b7a
+# taketurn-regression: interaction_id=int_0bad0339f341
 # taketurn-regression: package_schema_version=1
 # DO NOT EDIT BY HAND — regenerate via tt.regression.generate
 
@@ -11,7 +11,7 @@ import tempfile
 import taketurn
 from taketurn.regression import resolve_pointer
 
-SOURCE_RUN_ID: str = 'run_3ffdc236b20c9ea4'
+SOURCE_RUN_ID: str = 'run_718eda1ab46b6b7a'
 
 
 def run_regression(tt: taketurn.TakeTurn, session_id: str) -> taketurn.SequenceResult:
@@ -32,7 +32,7 @@ def check_expectations(result: taketurn.SequenceResult) -> None:
     assert resolve_pointer(result.steps[3].value, '/structured/move_count') == 1, "Expectation failed at step 4: step 4 field '/structured/move_count' == 1"
 
 
-def test_regression_run_3ffdc236b20c9ea4() -> None:
+def test_regression_run_718eda1ab46b6b7a() -> None:
     storage_root = os.environ.get("TAKETURN_STORAGE_ROOT") or tempfile.mkdtemp(prefix="tt-regression-")
     tt = taketurn.TakeTurn(taketurn.RuntimeConfig(storage_root=storage_root))
     session_id = tt.sessions.create()

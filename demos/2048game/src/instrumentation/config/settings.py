@@ -20,6 +20,7 @@ ENV_MCP_ENABLED: str = "FAVUR2048_MCP"
 ENV_MCP_HOST: str = "FAVUR2048_MCP_HOST"
 ENV_MCP_PORT: str = "FAVUR2048_MCP_PORT"
 ENV_ALLOW_NON_LOOPBACK: str = "TAKETURN_ALLOW_NON_LOOPBACK"
+ENV_RUN_SEED: str = "TAKETURN_RUN_SEED"
 
 
 @dataclass(frozen=True)
@@ -85,6 +86,26 @@ def _split_ws_url(url: str) -> tuple[str, str | None]:
     """Split a TTIC URL into (scheme, hostname) via urlsplit."""
     parsed = urlsplit(url)
     return (parsed.scheme.lower(), parsed.hostname)
+
+
+def parse_run_seed(environ: Mapping[str, str]) -> int | None:
+    """Parse the optional non-negative decimal integer run seed from ``environ``.
+
+    Args:
+        environ: Environment mapping to inspect for :data:`ENV_RUN_SEED`.
+
+    Returns:
+        Non-negative integer seed when present and valid, otherwise ``None``.
+    """
+    if ENV_RUN_SEED not in environ:
+        return None
+    raw = environ[ENV_RUN_SEED]
+    if not isinstance(raw, str):
+        return None
+    stripped = raw.strip()
+    if not stripped or not (stripped.isascii() and stripped.isdigit()):
+        return None
+    return int(stripped, 10)
 
 
 @dataclass(frozen=True)

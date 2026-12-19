@@ -1,11 +1,11 @@
 {
   "schema": "taketurn-demo/regression-sources/1",
   "platform": "windows",
-  "recorded_utc": "2026-12-19T00:34:17Z",
+  "recorded_utc": "2026-12-19T12:43:18Z",
   "scenarios": {
     "double_merge": {
-      "run_id": "run_3ffdc236b20c9ea4",
-      "package_path": "C:\\Projects\\taketurn\\demos\\2048game\\taketurn-demo\\.taketurn\\runs\\run_3ffdc236b20c9ea4",
+      "run_id": "run_718eda1ab46b6b7a",
+      "package_path": "C:\\Projects\\taketurn\\demos\\2048game\\taketurn-demo\\.taketurn\\runs\\run_718eda1ab46b6b7a",
       "game_seed": 42,
       "taketurn_version": "0.0.1",
       "pointer_check": {
@@ -22,8 +22,8 @@
       }
     },
     "undo_score": {
-      "run_id": "run_70769f9f8d982830",
-      "package_path": "C:\\Projects\\taketurn\\demos\\2048game\\taketurn-demo\\.taketurn\\runs\\run_70769f9f8d982830",
+      "run_id": "run_f057a87e7b392f67",
+      "package_path": "C:\\Projects\\taketurn\\demos\\2048game\\taketurn-demo\\.taketurn\\runs\\run_f057a87e7b392f67",
       "game_seed": 42,
       "taketurn_version": "0.0.1",
       "pointer_check": {
@@ -39,8 +39,8 @@
       }
     },
     "achievement": {
-      "run_id": "run_0f00a85ff9839118",
-      "package_path": "C:\\Projects\\taketurn\\demos\\2048game\\taketurn-demo\\.taketurn\\runs\\run_0f00a85ff9839118",
+      "run_id": "run_21a411a79c40d89b",
+      "package_path": "C:\\Projects\\taketurn\\demos\\2048game\\taketurn-demo\\.taketurn\\runs\\run_21a411a79c40d89b",
       "game_seed": 42,
       "taketurn_version": "0.0.1",
       "pointer_check": {

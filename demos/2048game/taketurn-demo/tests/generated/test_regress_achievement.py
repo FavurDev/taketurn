@@ -1,4 +1,4 @@
-"""taketurn-regression-repoint: v1 source_run_id=run_0f00a85ff9839118
+"""taketurn-regression-repoint: v1 source_run_id=run_21a411a79c40d89b
 
 Scenario: achievement
 Catches: patch-3
@@ -6,8 +6,8 @@ Assertions: step 4 /achievements_unlocked
 """
 
 # taketurn-regression: version=1
-# taketurn-regression: source_run_id=run_0f00a85ff9839118
-# taketurn-regression: interaction_id=int_aa46864b0e34
+# taketurn-regression: source_run_id=run_21a411a79c40d89b
+# taketurn-regression: interaction_id=int_f2712e9e69c9
 # taketurn-regression: package_schema_version=1
 # DO NOT EDIT BY HAND — regenerate via tt.regression.generate
 
@@ -19,7 +19,7 @@ import taketurn
 import pytest
 from taketurn.regression import resolve_pointer
 
-SOURCE_RUN_ID: str = 'run_0f00a85ff9839118'
+SOURCE_RUN_ID: str = 'run_21a411a79c40d89b'
 
 
 def run_regression(tt: taketurn.TakeTurn, session_id: str) -> taketurn.SequenceResult:
@@ -38,7 +38,7 @@ def check_expectations(result: taketurn.SequenceResult) -> None:
 
 @pytest.mark.gui
 @pytest.mark.game_seed(42)
-def test_regression_run_0f00a85ff9839118(regression_target, record_property) -> None:
+def test_regression_run_21a411a79c40d89b(regression_target, record_property) -> None:
     result = run_regression(regression_target.turn, regression_target.session_id)
     record_property("run_id", result.run_id)
     record_property("build_id", regression_target.build.build_id)
