@@ -501,8 +501,8 @@ def test_structural_assertion_lines() -> None:
     source = emit_module(spec)
     # Assert
     assert "assert result.steps[0].status == 'succeeded'" in source
-    assert "assert resolve_pointer(result.steps[1].result, '/data/id') == 42" in source
-    assert "assert 'Alice' in str(resolve_pointer(result.steps[1].result, '/data/name'))" in source
+    assert "assert resolve_pointer(result.steps[1].value, '/data/id') == 42" in source
+    assert "assert 'Alice' in str(resolve_pointer(result.steps[1].value, '/data/name'))" in source
     assert "assert result.steps[2].observation is not None" in source
     assert "assert result.steps[2].observation.width == 1920" in source
     assert "assert result.steps[2].observation.height == 1080" in source
@@ -527,3 +527,43 @@ def test_emitter_rejects_connection_name_in_emitted_source() -> None:
     source = emit_module(spec)
     # Assert
     assert "connection_name=" not in source
+
+
+def test_emitted_check_expectations_executes_against_real_step_result() -> None:
+    """Regression (F-P5-02): emitted check_expectations reads StepResult.value."""
+    # Arrange
+    from types import SimpleNamespace
+
+    from taketurn.sequence.results import StepResult
+
+    expectations: tuple[Any, ...] = (
+        _StructuredFieldExpectation(step=1, pointer="/data/id", equals=42),
+        _StructuredFieldExpectation(step=1, pointer="/data/name", contains="Alice"),
+    )
+    base = sample_spec()
+    spec = GenerationSpec(
+        run_id=base.run_id,
+        interaction_id=base.interaction_id,
+        package_schema_version=base.package_schema_version,
+        provenance=base.provenance,
+        steps=base.steps,
+        expectations=expectations,
+        targets=base.targets,
+        session_mode="create",
+        test_name=base.test_name,
+    )
+    source = emit_module(spec)
+    namespace: dict[str, Any] = {}
+    exec(compile(source, "<emitted>", "exec"), namespace)
+    step = StepResult(
+        operation_id="op_1",
+        index=0,
+        family="instrument",
+        verb="call_tool",
+        status="ok",
+        value={"data": {"id": 42, "name": "Alice"}},
+    )
+    fake_result = SimpleNamespace(steps=(step,))
+
+    # Act & Assert (must not raise AttributeError for .result)
+    namespace["check_expectations"](fake_result)

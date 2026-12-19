@@ -522,7 +522,7 @@ def _assertion_lines(expectations: Sequence[Any]) -> list[str]:
                 lines.append(
                     "    assert resolve_pointer(result.steps["
                     + str(idx)
-                    + "].result, "
+                    + "].value, "
                     + ptr
                     + ") == "
                     + _lit(exp.equals)
@@ -535,7 +535,7 @@ def _assertion_lines(expectations: Sequence[Any]) -> list[str]:
                     + _lit(exp.contains)
                     + " in str(resolve_pointer(result.steps["
                     + str(idx)
-                    + "].result, "
+                    + "].value, "
                     + ptr
                     + ")), "
                     + msg
