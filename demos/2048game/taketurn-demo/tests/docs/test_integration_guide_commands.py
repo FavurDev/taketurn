@@ -21,6 +21,8 @@ import subprocess
 import sys
 import threading
 import time
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -31,8 +33,10 @@ from harness.config import load_config
 from harness.errors import HarnessConfigError
 from harness.portline import parse_port_line
 
+DEMO_REPO_REL = Path("demos/2048game/taketurn-demo")
 GUIDE_RELATIVE_PATH = "docs/integration-guide.md"
-GUIDE_REPO_REL = Path("demos/2048game/taketurn-demo") / GUIDE_RELATIVE_PATH
+GUIDE_REPO_REL = DEMO_REPO_REL / GUIDE_RELATIVE_PATH
+FINDINGS_RELATIVE_PATH = "docs/findings.md"
 FROZEN_ENV_NAMES = (
     "TAKETURN_ENABLED",
     "TAKETURN_TTIC_URL",
@@ -47,7 +51,24 @@ PWSH_FLAGS = ("-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-F
 HEADLESS_TIMEOUT_S = 600.0
 CONTRACT_TIMEOUT_S = 900.0
 CLIP_TIMEOUT_S = 600.0
+GUI_LONG_TIMEOUT_S = 1800.0
 READY_TIMEOUT_S = 60.0
+EXPECTED_CLIP_ORDER = (
+    "clip_01_blackbox",
+    "clip_02_ttic_setup",
+    "clip_03_mcp_setup",
+    "clip_04_achievement",
+    "clip_05_twist",
+    "clip_06_undo_gameover",
+    "clip_07_package_tour",
+    "clip_08_regression",
+    "clip_09_replay_drift",
+    "clip_10_concurrency",
+)
+TRACKED_SIDE_EFFECT_RELPATHS = (
+    "docs/evidence/phase-5-sprint-2/regression-sources.json",
+    "tests/generated",
+)
 SETTLE_S = 10.0
 TERMINATE_WAIT_S = 5.0
 STREAM_TAIL_CHARS = 4000
@@ -71,7 +92,14 @@ REQUIRED_COMMAND_TOKENS = (
     "scripts.clip_05_twist",
     "scripts.clip_06_undo_gameover",
     "scripts.clip_07_package_tour",
+    "scripts.clip_08_regression",
+    "scripts.clip_09_replay_drift",
     "scripts.clip_10_concurrency",
+    "scripts.record_regression_sources",
+    "scripts.generate_regressions",
+    "scripts.subsuite6",
+    "scripts.linux_route_probe",
+    "tests/generated",
 )
 
 
@@ -120,9 +148,19 @@ def repo_root() -> Path:
     raise AssertionError(f"repository root containing {GUIDE_REPO_REL} not found from {resolved}")
 
 
+def demo_root() -> Path:
+    """Return the absolute path to demos/2048game/taketurn-demo."""
+    return repo_root() / DEMO_REPO_REL
+
+
 def guide_path() -> Path:
     """Return the absolute path to docs/integration-guide.md."""
     return repo_root() / GUIDE_REPO_REL
+
+
+def findings_path() -> Path:
+    """Return the absolute path to docs/findings.md."""
+    return demo_root() / FINDINGS_RELATIVE_PATH
 
 
 def pwsh_executable() -> str | None:
@@ -195,10 +233,19 @@ def classify_block(block: CodeBlock) -> str:
         return "INSTALL"
     if any("-m contract_live" in line for line in lines):
         return "CONTRACT_LIVE"
+    if any("scripts.clip_09_replay_drift" in line for line in lines):
+        return "GUI_CLIP_KNOWN_DRIFT"
+    if any("--build patch-" in line and "pytest" in line for line in lines):
+        return "EXPECTED_RED"
     if any("-m gui" in line for line in lines):
         return "GUI_SUITE"
     if any("scripts.clip_" in line for line in lines):
         return "GUI_CLIP"
+    if any(
+        "scripts.record_regression_sources" in line or "scripts.subsuite6" in line
+        for line in lines
+    ):
+        return "GUI_LONG"
     if lines and lines[-1] == "python -m src.game.main":
         return "LONG_RUNNING"
     return "HEADLESS"
@@ -266,6 +313,68 @@ def powershell_clip_blocks(guide_text: str) -> list[CodeBlock]:
         for block in command_blocks(guide_text)
         if block.language == "powershell" and "scripts.clip_" in block.body
     ]
+
+
+def clip_module_order(guide_text: str) -> list[str]:
+    """Return the ordered clip module names extracted from POSIX clip blocks."""
+    modules: list[str] = []
+    for block in posix_clip_blocks(guide_text):
+        match = re.search(r"scripts\.(clip_[0-9a-z_]+)", block.body)
+        if match is None:
+            modules.append("<no-clip-module>")
+            continue
+        modules.append(match.group(1))
+    return modules
+
+
+def find_clip_order_violations(guide_text: str, expected: Sequence[str]) -> list[str]:
+    """Return violation messages when clip blocks deviate from the expected order."""
+    blocks = posix_clip_blocks(guide_text)
+    actual = clip_module_order(guide_text)
+    violations: list[str] = []
+    if actual == list(expected):
+        return violations
+    for index, module in enumerate(expected):
+        if index >= len(actual):
+            violations.append(f"missing clip block for {module} at position {index}")
+        elif actual[index] != module:
+            heading = blocks[index].heading if index < len(blocks) else "<unknown>"
+            violations.append(
+                f"clip block out of order at position {index}: expected {module}, "
+                f"found {actual[index]} (heading {heading!r})"
+            )
+    for extra in actual[len(expected) :]:
+        violations.append(f"unexpected extra clip block {extra}")
+    return violations
+
+
+@contextmanager
+def preserve_tracked_paths(root: Path, relpaths: Sequence[str]) -> Iterator[None]:
+    """Snapshot tracked files/directories before a block runs and restore them afterwards."""
+    snapshot: dict[Path, bytes] = {}
+    snapshotted_dirs: list[Path] = []
+    for relpath in relpaths:
+        target = root / relpath
+        if target.is_file():
+            snapshot[target] = target.read_bytes()
+        elif target.is_dir():
+            snapshotted_dirs.append(target)
+            for file_path in sorted(target.rglob("*")):
+                if file_path.is_file():
+                    snapshot[file_path] = file_path.read_bytes()
+    try:
+        yield
+    finally:
+        for file_path, original in snapshot.items():
+            file_path.parent.mkdir(parents=True, exist_ok=True)
+            if not file_path.is_file() or file_path.read_bytes() != original:
+                file_path.write_bytes(original)
+        for directory in snapshotted_dirs:
+            if not directory.is_dir():
+                continue
+            for file_path in sorted(directory.rglob("*")):
+                if file_path.is_file() and file_path not in snapshot:
+                    file_path.unlink()
 
 
 def expected_signal(block: CodeBlock) -> str:
@@ -655,11 +764,22 @@ def test_headless_powershell_blocks_execute_verbatim(block: CodeBlock, tmp_path:
     # Arrange
     _require_windows_pwsh()
     # Act
-    result = run_pwsh_block(block, cwd=repo_root(), timeout_s=HEADLESS_TIMEOUT_S, tmp_dir=tmp_path)
+    with preserve_tracked_paths(demo_root(), TRACKED_SIDE_EFFECT_RELPATHS):
+        result = run_pwsh_block(
+            block,
+            cwd=repo_root(),
+            timeout_s=HEADLESS_TIMEOUT_S,
+            tmp_dir=tmp_path,
+        )
     # Assert
     details = _format_tails(block, result.stdout, result.stderr)
     assert result.timed_out is False, f"timed out after {HEADLESS_TIMEOUT_S}s\n{details}"
     assert result.exit_code == 0, f"exit_code={result.exit_code}\n{details}"
+    if "scripts.generate_regressions" in block.body:
+        assert "GENERATED=" in result.stdout, f"missing GENERATED= in stdout\n{details}"
+    if "scripts.linux_route_probe" in block.body:
+        assert "ROUTE=" in result.stdout, f"missing ROUTE= in stdout\n{details}"
+        assert "DRY_RUN=1" in result.stdout, f"missing DRY_RUN=1 in stdout\n{details}"
 
 
 @pytest.mark.contract_live
@@ -686,11 +806,66 @@ def test_gui_suite_powershell_blocks_execute_verbatim(block: CodeBlock, tmp_path
     # Arrange
     _require_windows_pwsh()
     # Act
-    result = run_pwsh_block(block, cwd=repo_root(), timeout_s=CLIP_TIMEOUT_S, tmp_dir=tmp_path)
+    with preserve_tracked_paths(demo_root(), TRACKED_SIDE_EFFECT_RELPATHS):
+        result = run_pwsh_block(block, cwd=repo_root(), timeout_s=CLIP_TIMEOUT_S, tmp_dir=tmp_path)
     # Assert
     details = _format_tails(block, result.stdout, result.stderr)
     assert result.timed_out is False, f"timed out after {CLIP_TIMEOUT_S}s\n{details}"
     assert result.exit_code == 0, f"exit_code={result.exit_code}\n{details}"
+
+
+@pytest.mark.gui
+@pytest.mark.parametrize("block", _blocks_by_class("GUI_LONG"), ids=block_id)
+def test_gui_long_powershell_blocks_execute_verbatim(block: CodeBlock, tmp_path: Path) -> None:
+    """Long-running Phase 5 GUI blocks (recorder, Sub-suite 6) execute verbatim and exit 0."""
+    # Arrange
+    _require_windows_pwsh()
+    # Act
+    with preserve_tracked_paths(demo_root(), TRACKED_SIDE_EFFECT_RELPATHS):
+        result = run_pwsh_block(
+            block,
+            cwd=repo_root(),
+            timeout_s=GUI_LONG_TIMEOUT_S,
+            tmp_dir=tmp_path,
+        )
+    # Assert
+    details = _format_tails(block, result.stdout, result.stderr)
+    assert result.timed_out is False, f"timed out after {GUI_LONG_TIMEOUT_S}s\n{details}"
+    assert result.exit_code == 0, f"exit_code={result.exit_code}\n{details}"
+    if "scripts.record_regression_sources" in block.body:
+        assert "SCENARIO=" in result.stdout, f"missing SCENARIO= in stdout\n{details}"
+    if "scripts.subsuite6" in block.body:
+        assert "BUILD=" in result.stdout, f"missing BUILD= in stdout\n{details}"
+
+
+@pytest.mark.gui
+@pytest.mark.parametrize("block", _blocks_by_class("GUI_CLIP_KNOWN_DRIFT"), ids=block_id)
+def test_gui_clip_known_drift_powershell_blocks_execute_verbatim(
+    block: CodeBlock,
+    tmp_path: Path,
+) -> None:
+    """Clip 09 executes verbatim and matches its documented current behaviour (exit 0 or 1)."""
+    # Arrange
+    _require_windows_pwsh()
+    # Act
+    with preserve_tracked_paths(demo_root(), TRACKED_SIDE_EFFECT_RELPATHS):
+        result = run_pwsh_block(block, cwd=repo_root(), timeout_s=CLIP_TIMEOUT_S, tmp_dir=tmp_path)
+    # Assert
+    details = _format_tails(block, result.stdout, result.stderr)
+    assert result.timed_out is False, f"timed out after {CLIP_TIMEOUT_S}s\n{details}"
+    assert result.exit_code in (0, 1), f"exit_code={result.exit_code}\n{details}"
+    out_lines = result.stdout.splitlines()
+    assert "STAGE=shipped" in result.stdout, f"missing STAGE=shipped\n{details}"
+    assert "STAGE=patch-1" in result.stdout, f"missing STAGE=patch-1\n{details}"
+    assert "TAKETURN_COMPARE" in result.stdout, f"missing TAKETURN_COMPARE\n{details}"
+    assert "PAYLOAD_COMPARE" in result.stdout, f"missing PAYLOAD_COMPARE\n{details}"
+    assert any(line.startswith("RUN_ID=") for line in out_lines), f"missing RUN_ID=\n{details}"
+    assert any(
+        line.startswith("RUN_PACKAGE=") for line in out_lines
+    ), f"missing RUN_PACKAGE=\n{details}"
+    assert any(
+        line.startswith("RUN_STATUS=") for line in out_lines
+    ), f"missing RUN_STATUS=\n{details}"
 
 
 @pytest.mark.gui
@@ -764,7 +939,7 @@ def test_no_executed_block_targets_the_doc_command_suite() -> None:
     executed = [
         b
         for b in command_blocks(text)
-        if b.language == "powershell" and classify_block(b) != "INSTALL"
+        if b.language == "powershell" and classify_block(b) not in ("INSTALL", "EXPECTED_RED")
     ]
     # Act
     targets: list[str] = []
@@ -818,7 +993,7 @@ def test_posix_clip_blocks_use_platform_linux() -> None:
     # Act
     blocks = posix_clip_blocks(text)
     # Assert
-    assert len(blocks) == 8
+    assert len(blocks) == 10
     for block in blocks:
         assert "--platform linux" in block.body, f"missing --platform linux in {block.heading!r}"
         assert "--platform windows" not in block.body, (
@@ -832,32 +1007,192 @@ def test_powershell_clip_blocks_use_platform_windows() -> None:
     # Act
     blocks = powershell_clip_blocks(text)
     # Assert
-    assert len(blocks) == 8
+    assert len(blocks) == 10
     for block in blocks:
         assert "--platform windows" in block.body, f"missing --platform windows in {block.heading!r}"
 
 
-def test_clip_blocks_are_ordered_01_to_07_then_10() -> None:
+def test_clip_blocks_are_ordered_01_to_10() -> None:
     # Arrange
     text = guide_path().read_text(encoding="utf-8")
-    expected = [
-        "clip_01_blackbox",
-        "clip_02_ttic_setup",
-        "clip_03_mcp_setup",
-        "clip_04_achievement",
-        "clip_05_twist",
-        "clip_06_undo_gameover",
-        "clip_07_package_tour",
-        "clip_10_concurrency",
-    ]
     # Act
-    modules: list[str] = []
-    for block in posix_clip_blocks(text):
-        match = re.search(r"scripts\.(clip_[0-9a-z_]+)", block.body)
-        assert match is not None, f"no clip module in block {block.heading!r}"
-        modules.append(match.group(1))
+    actual = clip_module_order(text)
+    violations = find_clip_order_violations(text, EXPECTED_CLIP_ORDER)
     # Assert
-    assert modules == expected
+    assert actual == list(EXPECTED_CLIP_ORDER)
+    assert violations == [], "clip order violations:\n" + "\n".join(violations)
+
+
+def test_clip_order_check_fails_on_seeded_out_of_order_block() -> None:
+    # Arrange
+    fragment = (
+        "### Clip 09\n\n"
+        "```bash\n"
+        "cd demos/2048game/taketurn-demo\n"
+        "poetry run python -m scripts.clip_09_replay_drift --platform linux\n"
+        "```\n\n"
+        "```powershell\n"
+        "cd demos/2048game/taketurn-demo\n"
+        "poetry run python -m scripts.clip_09_replay_drift --platform windows\n"
+        "```\n\n"
+        "### Clip 08\n\n"
+        "```bash\n"
+        "cd demos/2048game/taketurn-demo\n"
+        "poetry run python -m scripts.clip_08_regression --platform linux\n"
+        "```\n\n"
+        "```powershell\n"
+        "cd demos/2048game/taketurn-demo\n"
+        "poetry run python -m scripts.clip_08_regression --platform windows\n"
+        "```\n"
+    )
+    # Act
+    violations = find_clip_order_violations(
+        fragment,
+        ("clip_08_regression", "clip_09_replay_drift"),
+    )
+    joined = "\n".join(violations)
+    # Assert
+    assert violations, "expected out-of-order clip violation"
+    assert "clip_09_replay_drift" in joined
+    assert "clip_08_regression" in joined
+
+
+def test_pairing_fails_on_seeded_clip08_clip09_fragment() -> None:
+    # Arrange
+    unpaired_fragment = (
+        "### Clip 08 \u2014 green-then-red double-merge regression\n\n"
+        "```powershell\n"
+        "cd demos/2048game/taketurn-demo\n"
+        "poetry run python -m scripts.clip_08_regression --platform windows\n"
+        "```\n"
+    )
+    mismatched_fragment = (
+        "### Clip 09 \u2014 replay pass-then-drift\n\n"
+        "```bash\n"
+        "cd demos/2048game/taketurn-demo\n"
+        "poetry run python -m scripts.clip_09_replay_drift --platform linux\n"
+        "```\n\n"
+        "```powershell\n"
+        "cd demos/2048game/taketurn-demo\n"
+        "poetry run python -m scripts.clip_08_regression --platform windows\n"
+        "```\n"
+    )
+    # Act
+    unpaired_violations = find_unpaired_blocks(unpaired_fragment)
+    mismatch_violations = find_unpaired_blocks(mismatched_fragment)
+    unpaired_ps = next(
+        b for b in command_blocks(unpaired_fragment) if b.language == "powershell"
+    )
+    mismatched_ps = next(
+        b for b in command_blocks(mismatched_fragment) if b.language == "powershell"
+    )
+    # Assert
+    assert unpaired_violations, "expected violation for unpaired clip-08 powershell block"
+    assert any(
+        "powershell block without a POSIX counterpart" in v
+        and "scripts.clip_08_regression" in v
+        and block_id(unpaired_ps) in v
+        for v in unpaired_violations
+    ), f"unexpected unpaired clip-08 violations: {unpaired_violations}"
+    assert any(
+        "not structurally paired" in v and block_id(mismatched_ps) in v
+        for v in mismatch_violations
+    ), f"unexpected mismatched clip-09/clip-08 violations: {mismatch_violations}"
+
+
+def test_no_executed_block_applies_a_patch_to_the_tracked_tree() -> None:
+    # Arrange
+    text = guide_path().read_text(encoding="utf-8")
+    executed = [
+        b
+        for b in command_blocks(text)
+        if b.language == "powershell" and classify_block(b) not in ("INSTALL", "EXPECTED_RED")
+    ]
+    forbidden = ("git apply", "git checkout", "git restore", "patch ", "demos/2048game/src/game")
+    # Act
+    offending: list[str] = []
+    for block in executed:
+        for line in block.body.splitlines():
+            if any(tok in line for tok in forbidden):
+                offending.append(f"{block_id(block)}: {line.strip()}")
+    # Assert
+    assert offending == [], f"executed block patches tracked tree: {offending}"
+
+
+def test_patch_build_blocks_are_paired_and_not_executed() -> None:
+    # Arrange
+    text = guide_path().read_text(encoding="utf-8")
+    all_cmd = command_blocks(text)
+    # Act
+    patch_blocks = [
+        b for b in all_cmd if b.language == "powershell" and classify_block(b) == "EXPECTED_RED"
+    ]
+    # Assert
+    assert patch_blocks, "expected at least one EXPECTED_RED patch-build block in guide"
+    for patch_block in patch_blocks:
+        assert "--build patch-1" in patch_block.body
+        idx = all_cmd.index(patch_block)
+        assert idx > 0 and all_cmd[idx - 1].language == "bash"
+        assert normalize_block(all_cmd[idx - 1]) == normalize_block(patch_block)
+    assert find_unpaired_blocks(text) == []
+
+
+def test_new_posix_blocks_marked_unverified_and_cite_route_record() -> None:
+    # Arrange
+    text = guide_path().read_text(encoding="utf-8")
+    lines = text.splitlines()
+    start_idx = next(
+        (i for i, line in enumerate(lines) if line.strip() == "## Linux route probe"),
+        None,
+    )
+    assert start_idx is not None, "missing '## Linux route probe' section in integration-guide.md"
+    end_idx = next(
+        (
+            i
+            for i in range(start_idx + 1, len(lines))
+            if lines[i].startswith("## ")
+        ),
+        len(lines),
+    )
+    linux_section = "\n".join(lines[start_idx:end_idx])
+    bash_blocks = [b for b in command_blocks(text) if b.language == "bash"]
+    # Act + Assert
+    assert "docs/evidence/phase-5-linux/linux-route-record.json" in linux_section
+    assert "ac7_verdict" in linux_section
+    assert "(b)" in linux_section
+    assert "UNVERIFIED" in linux_section
+    assert "passed on Linux" not in linux_section
+    assert "verified on Linux" not in linux_section
+    for block in bash_blocks:
+        assert "--platform windows" not in block.body, (
+            f"unexpected --platform windows in bash block {block_id(block)}"
+        )
+
+
+def test_findings_register_covers_phase5_taketurn_defects() -> None:
+    # Arrange
+    findings_text = findings_path().read_text(encoding="utf-8")
+    lines = findings_text.splitlines()
+    # Act + Assert
+    for defect_id in ("F-P5-01", "F-P5-02", "F-P5-03"):
+        start_idx = next(
+            (i for i, line in enumerate(lines) if line.startswith(f"## {defect_id}")),
+            None,
+        )
+        assert start_idx is not None, f"missing {defect_id} entry in docs/findings.md"
+        end_idx = next(
+            (
+                i
+                for i in range(start_idx + 1, len(lines))
+                if lines[i].startswith("## ")
+            ),
+            len(lines),
+        )
+        entry = "\n".join(lines[start_idx:end_idx])
+        assert "**Platform**" in entry, f"{defect_id} missing Platform field"
+        assert "**Run ID**" in entry, f"{defect_id} missing Run ID field"
+        assert "**Steps**" in entry, f"{defect_id} missing Steps field"
+    assert "No further Phase 5 TakeTurn defects were found" in findings_text
 
 
 def test_pairing_accepts_platform_token_difference() -> None:

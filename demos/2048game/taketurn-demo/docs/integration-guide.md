@@ -25,6 +25,10 @@
 - [Main-Thread Model](#main-thread-model)
 - [Sub-suite commands](#sub-suite-commands)
 - [Harness and scripts](#harness-and-scripts)
+- [Regression generation and re-pointing](#regression-generation-and-re-pointing)
+- [Regression patches](#regression-patches)
+- [Sub-suite 6 — shipped-vs-patch regression matrix](#sub-suite-6--shipped-vs-patch-regression-matrix)
+- [Linux route probe](#linux-route-probe)
 - [Game interpreter discovery](#game-interpreter-discovery)
 - [MCP tool JSON schemas](#mcp-tool-json-schemas)
 - [Secret scanner](#secret-scanner)
@@ -605,6 +609,47 @@ cd demos/2048game/taketurn-demo
 poetry run python -m scripts.clip_07_package_tour --platform windows
 ```
 
+Clip 08 — green-then-red double-merge regression (`clip_08_regression`):
+
+POSIX:
+
+```bash
+cd demos/2048game/taketurn-demo
+poetry run python -m scripts.clip_08_regression --platform linux
+```
+
+PowerShell:
+
+```powershell
+cd demos/2048game/taketurn-demo
+poetry run python -m scripts.clip_08_regression --platform windows
+```
+
+Clip 09 — replay pass-then-drift (`clip_09_replay_drift`):
+
+POSIX:
+
+```bash
+cd demos/2048game/taketurn-demo
+poetry run python -m scripts.clip_09_replay_drift --platform linux
+```
+
+PowerShell:
+
+```powershell
+cd demos/2048game/taketurn-demo
+poetry run python -m scripts.clip_09_replay_drift --platform windows
+```
+
+Clip 08 exits 0 only for green-then-red (shipped green, patch-1 red) and prints
+one `STAGE=` line per stage plus the three `RUN_*` lines. Clip 09 exits 0 only
+for pass-then-drift; the committed Windows evidence under
+`docs/evidence/phase-5-sprint-3/clip09/` currently records drift-then-drift with
+exit 1 because the `load_board` seeding path is unseeded (F-P5-03), and a repair
+is tracked separately. Both POSIX blocks are UNVERIFIED on this host: the Linux
+route verdict is (b) in `docs/evidence/phase-5-linux/linux-route-record.json`,
+so no Linux X11 run was executed and no Windows result is presented as Linux.
+
 Clip 10 — concurrency and safe cleanup (`clip_10_concurrency`):
 
 POSIX:
@@ -619,6 +664,158 @@ PowerShell:
 ```powershell
 cd demos/2048game/taketurn-demo
 poetry run python -m scripts.clip_10_concurrency --platform windows
+```
+
+## Regression generation and re-pointing
+
+The Phase 5 regression pipeline has four steps: record the frame-free source
+runs, generate the regression modules, re-point them, and run them against the
+shipped build. `scripts.record_regression_sources` records one frame-free run
+per scenario and writes `docs/evidence/phase-5-sprint-2/regression-sources.json`.
+`scripts.generate_regressions` loads each source run through the public facade,
+calls `turn.regression.generate(...)`, applies `harness.regen.repoint`, and
+writes `tests/generated/<module>.py` together with `tests/generated/raw/` and
+`tests/generated/EDITS.md`. The generated modules are then run with pytest
+against the shipped build.
+
+The Favur python command profile rejects `--platform` on `python -m`, so direct
+CLI invocations use the host-default form (omit `--platform`). The paired blocks
+below keep the explicit `--platform` token so the doc-command tests can pin the
+platform. The POSIX blocks are UNVERIFIED on this host (Linux route verdict (b),
+see the [Linux route probe](#linux-route-probe) section).
+
+Record the source runs:
+
+POSIX:
+
+```bash
+cd demos/2048game/taketurn-demo
+poetry run python -m scripts.record_regression_sources --platform linux
+```
+
+PowerShell:
+
+```powershell
+cd demos/2048game/taketurn-demo
+poetry run python -m scripts.record_regression_sources --platform windows
+```
+
+Generate and re-point the regression modules:
+
+POSIX:
+
+```bash
+cd demos/2048game/taketurn-demo
+poetry run python -m scripts.generate_regressions
+```
+
+PowerShell:
+
+```powershell
+cd demos/2048game/taketurn-demo
+poetry run python -m scripts.generate_regressions
+```
+
+Run the generated modules against the shipped build:
+
+POSIX:
+
+```bash
+cd demos/2048game/taketurn-demo
+poetry run pytest tests/generated --build shipped -m gui
+```
+
+PowerShell:
+
+```powershell
+cd demos/2048game/taketurn-demo
+poetry run pytest tests/generated --build shipped -m gui
+```
+
+## Regression patches
+
+The injected regression patches live in `harness/throwaway.py` (`PATCH_FILES`)
+and are applied only by `harness.prepare_build`, which copies the shipped game
+into a throwaway build directory and applies the patch there. No command in this
+guide patches the tracked tree: `demos/2048game/src/game` is never modified. The
+generated-suite option `--build` selects the build (`shipped`, `patch-1`,
+`patch-2` or `patch-3`); clips 08 and 09 and `scripts.subsuite6` check
+`git status --porcelain -- demos/2048game/src/game` before and after the patched
+stage and exit 2 if it is non-empty. The patch-1 block below is documented but
+not executed by the doc-command tests: the injected unconsumed-merge bug makes
+the generated expectation fail by design, so exit 1 is the expected outcome.
+
+Run the generated modules against the patch-1 throwaway build (expected red):
+
+POSIX:
+
+```bash
+cd demos/2048game/taketurn-demo
+poetry run pytest tests/generated --build patch-1 -m gui
+```
+
+PowerShell:
+
+```powershell
+cd demos/2048game/taketurn-demo
+poetry run pytest tests/generated --build patch-1 -m gui
+```
+
+## Sub-suite 6 — shipped-vs-patch regression matrix
+
+`scripts.subsuite6` runs the generated regression modules against the shipped
+build and the three throwaway patch builds (`shipped`, `patch-1`, `patch-2`,
+`patch-3`) through `harness.prepare_build`, parses each build's JUnit XML, and
+writes a JSON and Markdown report. It exits 0 when the matrix verdict is pass,
+1 when it is fail, 2 on a setup error and 3 when the shipped tree changed.
+`--platform` is required. The POSIX block is UNVERIFIED on this host (Linux
+route verdict (b), see the [Linux route probe](#linux-route-probe) section).
+
+POSIX:
+
+```bash
+cd demos/2048game/taketurn-demo
+poetry run python -m scripts.subsuite6 --platform linux
+```
+
+PowerShell:
+
+```powershell
+cd demos/2048game/taketurn-demo
+poetry run python -m scripts.subsuite6 --platform windows
+```
+
+## Linux route probe
+
+`scripts.linux_route_probe` probes the ordered Linux X11 routes `docker`
+(`tt-x11`) then `wsl2` (`Xvfb`) and writes `linux-route-record.json` and
+`linux-route-record.md`. The recorded verdict for AC-7 is (b): both routes are
+closed (`docker` closed at step D2, `wsl2` closed at step W4), as recorded in
+`docs/evidence/phase-5-linux/linux-route-record.json` (`ac7_verdict` `"b"`).
+Because the verdict is (b), no Linux X11 run was executed for Phase 5.
+
+Consequently every POSIX (`bash`) block in this guide is UNVERIFIED on this
+host: it is kept structurally paired with its PowerShell counterpart and is not
+executed by the doc-command tests. No Windows result is presented as a Linux
+result. The `--dry-run` form prints the ordered step plan
+(`ROUTE=<route> STEP=<id> COMMAND=<cmd>` lines followed by `DRY_RUN=1`) and
+exits 0 without executing any command; it is the only form executed by the
+doc-command tests.
+
+Print the ordered route step plan:
+
+POSIX:
+
+```bash
+cd demos/2048game/taketurn-demo
+poetry run python -m scripts.linux_route_probe --route all --dry-run
+```
+
+PowerShell:
+
+```powershell
+cd demos/2048game/taketurn-demo
+poetry run python -m scripts.linux_route_probe --route all --dry-run
 ```
 
 ## Game interpreter discovery

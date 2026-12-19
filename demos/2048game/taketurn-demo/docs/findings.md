@@ -404,3 +404,19 @@ Open items handed forward (owned phases in `docs/phase-exit.md`): TT-144 frames-
   4. Stage 2 prepares a throwaway `patch-1` build (unconsumed-merge bug: `[2, 2, 4, 0]` slid left yields `[8, 0, 0, 0]` and score `12` instead of `[4, 4, 0, 0]` and score `4`), replays `run_3ffdc236b20c9ea4` (`run_9d96b1c4502cb037`), and runs both comparisons.
 - **Observation**: On stage 2 (`patch-1`), TakeTurn's `runs.compare` (`compare_runs`) reports `equivalent=true` with `differences=[]` because its equivalence envelope is structural-only (step count, action verbs, and status codes) and does not inspect `get_state` response payloads. In the same `comparison-patch-1.json` record (`docs/evidence/phase-5-sprint-3/clip09/comparison-patch-1.json`), `compare_payloads` detects `equal=false` (`detector="payload"`) with two divergences at step 3: `/board` (`[[8,0,0,0],...]` vs `[[4,4,0,0],...]`) and `/score` (`12` vs `4`).
 - **Additional live-run observation (stage 1 spawn-tile nondeterminism)**: On stage 1 (`shipped`, `run_226ba950ef56fa90`), TakeTurn's `runs.compare` reported `equivalent=true`, and row 0 (`[4, 4, 0, 0]`), `/score` (`4`), `/move_count` (`1`), and `/achievements_unlocked` (`[]`) matched the source run, but `compare_payloads` reported `equal=false` with one `/board` divergence at step 3 because the post-move spawned `2` tile landed at `(2, 3)` instead of `(2, 1)` (`load_board` in `src/instrumentation/core/tools.py` calls `install_run(None, ...)` (`src/instrumentation/core/model_port.py`), which uses an unseeded RNG, and `harness.launch` does not inject `seed` into the child environment). Consequently, the live run recorded `drift-then-drift` and exited `1` (`RUN_STATUS=failed`), as retained in `docs/evidence/phase-5-sprint-3/clip09/transcript.txt` and `comparison-shipped.json`.
+## Phase 5 TakeTurn defect review (Sprint 3 Task 4, P5.8)
+
+Review of this register against every TakeTurn defect met in Phase 5. Each entry
+carries a run id, a platform and steps:
+
+| ID | Defect | Platform | Run ID |
+| --- | --- | --- | --- |
+| F-P5-01 | `turn.regression.generate_pytest` does not exist; the public API is `turn.regression.generate` | n/a (public API naming) | n/a (facade inspection) |
+| F-P5-02 | emitter emits `result.steps[i].result` instead of `StepResult.value` | windows | `run_afdc3950fead643b` |
+| F-P5-03 | `compare_runs` is structural-only and reports the patch-1 replay as equivalent | windows | `run_a6e74016641916ee` |
+
+No further Phase 5 TakeTurn defects were found by Sprint 3 Tasks 2 and 3 beyond
+F-P5-03. The clip-09 seeding limitation (`harness/launch.py` drops the seed;
+`install_run(None, ...)` in `src/instrumentation/core/model_port.py`) is
+recorded in F-P5-03's additional live-run observation and is a harness/game-side
+seeding gap, not a separate TakeTurn API defect.
