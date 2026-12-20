@@ -315,6 +315,7 @@ class ClosedLoopPlayer:
         force_failure: str | None = None,
         max_moves: int | None = None,
         max_runtime_s: float | None = None,
+        seed: int | None = None,
     ) -> None:
         """Initialise the closed-loop player.
 
@@ -329,6 +330,7 @@ class ClosedLoopPlayer:
             force_failure: Optional forced-failure hook (``"key-drop"`` or ``"rules-mismatch"``).
             max_moves: Optional safety cap on moves played.
             max_runtime_s: Optional safety cap on wall-clock runtime in seconds.
+            seed: Optional RNG seed forwarded to the game-side ``reset`` tool.
 
         Raises:
             PlayerError: If ``force_failure`` is invalid or ``capture`` is ``None``.
@@ -350,6 +352,7 @@ class ClosedLoopPlayer:
         self._force_failure = force_failure
         self._max_moves = max_moves
         self._max_runtime_s = max_runtime_s
+        self._seed = seed
 
     def _call_tool(self, tool_name: str, arguments: dict[str, Any] | None = None) -> dict[str, Any]:
         raw = self._turn.instrument.call(self._session_id, tool_name, arguments or {})
@@ -467,7 +470,10 @@ class ClosedLoopPlayer:
 
     def _play(self) -> GameOutcome:
         start_time = self._clock()
-        self._call_tool("reset")
+        if self._seed is not None:
+            self._call_tool("reset", {"seed": self._seed})
+        else:
+            self._call_tool("reset")
 
         try:
             spec = self._validate_rules()

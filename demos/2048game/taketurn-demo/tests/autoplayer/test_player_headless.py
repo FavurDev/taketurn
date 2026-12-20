@@ -574,3 +574,41 @@ def test_extract_screenshot_path_reads_real_image_ref_and_step_artifact_ref() ->
     )
     assert _extract_screenshot_path(obs, "start") == "runs/r1/observations/start.png"
     assert _extract_screenshot_path(seq, "move-00001") == "runs/r1/observations/move-00001.png"
+
+
+def test_seeded_player_passes_seed_to_reset(capture: GameCapture) -> None:
+    """TEST R1 (AC-8, review Fix 1): seeded ClosedLoopPlayer passes {'seed': N} to reset."""
+    # Arrange
+    game = FakeGame(_ONE_MOVE_TO_GAME_OVER_BOARD, spawn_script=_ONE_MOVE_SPAWN_SCRIPT)
+    turn = FakeTurn(game)
+    policy = ScriptedPolicy(["left", "down", "right", "up"])
+    player = ClosedLoopPlayer(turn, "sess-fake", policy=policy, capture=capture, seed=7)
+
+    # Act
+    outcome = player.run()
+
+    # Assert
+    instrument_calls = [entry for entry in turn.call_log if entry["kind"] == "instrument"]
+    reset_calls = [entry for entry in instrument_calls if entry["name"] == "reset"]
+    assert len(reset_calls) == 1
+    assert reset_calls[0]["arguments"] == {"seed": 7}
+    assert outcome.status == "completed"
+
+
+def test_unseeded_player_calls_reset_with_empty_arguments(capture: GameCapture) -> None:
+    """TEST R2 (AC-8 regression): unseeded ClosedLoopPlayer calls reset with empty arguments."""
+    # Arrange
+    game = FakeGame(_ONE_MOVE_TO_GAME_OVER_BOARD, spawn_script=_ONE_MOVE_SPAWN_SCRIPT)
+    turn = FakeTurn(game)
+    policy = ScriptedPolicy(["left", "down", "right", "up"])
+    player = ClosedLoopPlayer(turn, "sess-fake", policy=policy, capture=capture)
+
+    # Act
+    outcome = player.run()
+
+    # Assert
+    instrument_calls = [entry for entry in turn.call_log if entry["kind"] == "instrument"]
+    reset_calls = [entry for entry in instrument_calls if entry["name"] == "reset"]
+    assert len(reset_calls) == 1
+    assert reset_calls[0]["arguments"] == {}
+    assert outcome.status == "completed"

@@ -199,6 +199,7 @@ def _run_play(
                 settle_ms=args.settle_ms,
                 force_failure=args.force_failure,
                 max_moves=args.max_moves,
+                seed=args.seed,
             )
             outcome = player.play()
         game_path = game_dir / GAME_NAME
@@ -393,6 +394,7 @@ def _run_bench(
                         capture=capture,
                         settle_ms=settle_ms,
                         max_moves=max_moves,
+                        seed=seed,
                     )
                     outcome = player.play()
                 return outcome

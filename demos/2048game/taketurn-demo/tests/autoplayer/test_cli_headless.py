@@ -284,8 +284,10 @@ def test_cli_play_real_path_prints_existing_game_json(
             settle_ms: int,
             force_failure: str | None,
             max_moves: int | None,
+            seed: int | None = None,
         ) -> None:
             self._capture = capture
+            self._seed = seed
 
         def play(self) -> GameOutcome:
             self._capture.start()
