@@ -1,0 +1,327 @@
+{
+  "assumption": "A-P6-1",
+  "game_id": "seed-3-expectimax-20261220T142821Z",
+  "seed": 3,
+  "policy": "expectimax",
+  "status": "completed",
+  "moves": 60,
+  "frames_count": 62,
+  "run_ids_count": 62,
+  "unique_run_ids_count": 62,
+  "granularity": "one_run_per_move_plus_start_and_terminal",
+  "run_ids_per_move": [
+    {
+      "move": 0,
+      "label": "start",
+      "run_id": "run_bff8ad90f94803b8"
+    },
+    {
+      "move": 1,
+      "label": "move-00001",
+      "run_id": "run_c469583957072110"
+    },
+    {
+      "move": 2,
+      "label": "move-00002",
+      "run_id": "run_0444f854ab43c89a"
+    },
+    {
+      "move": 3,
+      "label": "move-00003",
+      "run_id": "run_17ced95e564385e3"
+    },
+    {
+      "move": 4,
+      "label": "move-00004",
+      "run_id": "run_b25f339b9973bfbc"
+    },
+    {
+      "move": 5,
+      "label": "move-00005",
+      "run_id": "run_9ce6637367699252"
+    },
+    {
+      "move": 6,
+      "label": "move-00006",
+      "run_id": "run_d83250ac44b18297"
+    },
+    {
+      "move": 7,
+      "label": "move-00007",
+      "run_id": "run_3a02de3963b5333d"
+    },
+    {
+      "move": 8,
+      "label": "move-00008",
+      "run_id": "run_f185053972f22f6a"
+    },
+    {
+      "move": 9,
+      "label": "move-00009",
+      "run_id": "run_1bc916488df5fa5d"
+    },
+    {
+      "move": 10,
+      "label": "move-00010",
+      "run_id": "run_0ebc536403fbddc5"
+    },
+    {
+      "move": 11,
+      "label": "move-00011",
+      "run_id": "run_d3416e7b4d4b83b0"
+    },
+    {
+      "move": 12,
+      "label": "move-00012",
+      "run_id": "run_573871e44d65b20f"
+    },
+    {
+      "move": 13,
+      "label": "move-00013",
+      "run_id": "run_c7c7721220b07ff6"
+    },
+    {
+      "move": 14,
+      "label": "move-00014",
+      "run_id": "run_2f25548219102df1"
+    },
+    {
+      "move": 15,
+      "label": "move-00015",
+      "run_id": "run_902c46f052d21e88"
+    },
+    {
+      "move": 16,
+      "label": "move-00016",
+      "run_id": "run_216caf62ebc61e86"
+    },
+    {
+      "move": 17,
+      "label": "move-00017",
+      "run_id": "run_2366dd2bce45876a"
+    },
+    {
+      "move": 18,
+      "label": "move-00018",
+      "run_id": "run_afadde074c04fcfd"
+    },
+    {
+      "move": 19,
+      "label": "move-00019",
+      "run_id": "run_5fe86c3f300d2a37"
+    },
+    {
+      "move": 20,
+      "label": "move-00020",
+      "run_id": "run_843f53eb612ff34e"
+    },
+    {
+      "move": 21,
+      "label": "move-00021",
+      "run_id": "run_a545c6a110c7ee2f"
+    },
+    {
+      "move": 22,
+      "label": "move-00022",
+      "run_id": "run_c1a0680e2c64162a"
+    },
+    {
+      "move": 23,
+      "label": "move-00023",
+      "run_id": "run_ccba2e1005af9b37"
+    },
+    {
+      "move": 24,
+      "label": "move-00024",
+      "run_id": "run_a18954f4c2b2d1fa"
+    },
+    {
+      "move": 25,
+      "label": "move-00025",
+      "run_id": "run_09578b53fbd05b20"
+    },
+    {
+      "move": 26,
+      "label": "move-00026",
+      "run_id": "run_4a6badf95d4c7a65"
+    },
+    {
+      "move": 27,
+      "label": "move-00027",
+      "run_id": "run_724fd4cb6c75e065"
+    },
+    {
+      "move": 28,
+      "label": "move-00028",
+      "run_id": "run_47996fb696cebec3"
+    },
+    {
+      "move": 29,
+      "label": "move-00029",
+      "run_id": "run_39f24ecde1786f43"
+    },
+    {
+      "move": 30,
+      "label": "move-00030",
+      "run_id": "run_2c24cc8cf45aba34"
+    },
+    {
+      "move": 31,
+      "label": "move-00031",
+      "run_id": "run_03064c38518575e0"
+    },
+    {
+      "move": 32,
+      "label": "move-00032",
+      "run_id": "run_d46526cdb4eaaee4"
+    },
+    {
+      "move": 33,
+      "label": "move-00033",
+      "run_id": "run_975a52ef374d7cdf"
+    },
+    {
+      "move": 34,
+      "label": "move-00034",
+      "run_id": "run_b890361ef9000c75"
+    },
+    {
+      "move": 35,
+      "label": "move-00035",
+      "run_id": "run_1e10bde4e7d6585a"
+    },
+    {
+      "move": 36,
+      "label": "move-00036",
+      "run_id": "run_e24f123a176e8326"
+    },
+    {
+      "move": 37,
+      "label": "move-00037",
+      "run_id": "run_5cf9d0f2676e9a17"
+    },
+    {
+      "move": 38,
+      "label": "move-00038",
+      "run_id": "run_af333a8af1efb388"
+    },
+    {
+      "move": 39,
+      "label": "move-00039",
+      "run_id": "run_9788a6c904ac9159"
+    },
+    {
+      "move": 40,
+      "label": "move-00040",
+      "run_id": "run_ea07efb1bb2c854e"
+    },
+    {
+      "move": 41,
+      "label": "move-00041",
+      "run_id": "run_52592a053ec4f871"
+    },
+    {
+      "move": 42,
+      "label": "move-00042",
+      "run_id": "run_5a8cf6adc8c266b8"
+    },
+    {
+      "move": 43,
+      "label": "move-00043",
+      "run_id": "run_dfe7df7e908f83bb"
+    },
+    {
+      "move": 44,
+      "label": "move-00044",
+      "run_id": "run_4e62606a60dd5b8a"
+    },
+    {
+      "move": 45,
+      "label": "move-00045",
+      "run_id": "run_f27615d82e5d8d39"
+    },
+    {
+      "move": 46,
+      "label": "move-00046",
+      "run_id": "run_d4d43f006f16161c"
+    },
+    {
+      "move": 47,
+      "label": "move-00047",
+      "run_id": "run_344a48591d5ab98c"
+    },
+    {
+      "move": 48,
+      "label": "move-00048",
+      "run_id": "run_17da606693666b52"
+    },
+    {
+      "move": 49,
+      "label": "move-00049",
+      "run_id": "run_2a3a52a3f5211a44"
+    },
+    {
+      "move": 50,
+      "label": "move-00050",
+      "run_id": "run_f9337493ad7ae3e3"
+    },
+    {
+      "move": 51,
+      "label": "move-00051",
+      "run_id": "run_3d2cea40d5b1b1b8"
+    },
+    {
+      "move": 52,
+      "label": "move-00052",
+      "run_id": "run_c50ef32f0eb9c2ab"
+    },
+    {
+      "move": 53,
+      "label": "move-00053",
+      "run_id": "run_57344d1244371b37"
+    },
+    {
+      "move": 54,
+      "label": "move-00054",
+      "run_id": "run_bae35064a882ff64"
+    },
+    {
+      "move": 55,
+      "label": "move-00055",
+      "run_id": "run_54d681a4930d9553"
+    },
+    {
+      "move": 56,
+      "label": "move-00056",
+      "run_id": "run_147c5471da31f78e"
+    },
+    {
+      "move": 57,
+      "label": "move-00057",
+      "run_id": "run_d19861da970acf28"
+    },
+    {
+      "move": 58,
+      "label": "move-00058",
+      "run_id": "run_30a7d742bbca8821"
+    },
+    {
+      "move": 59,
+      "label": "move-00059",
+      "run_id": "run_2d8dd49ab3e8d29b"
+    },
+    {
+      "move": 60,
+      "label": "move-00060",
+      "run_id": "run_f02c51c403d874f8"
+    },
+    {
+      "move": 60,
+      "label": "game-over",
+      "run_id": "run_9e19794d3d19046b"
+    }
+  ],
+  "settle_ms": 60,
+  "false_key_drops": 0,
+  "settle_decision": "retain_default_60ms"
+}

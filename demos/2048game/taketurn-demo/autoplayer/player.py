@@ -16,7 +16,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from autoplayer.capture import GameCapture
+from autoplayer.capture import GAME_NAME, GameCapture
 from autoplayer.engine import (
     RulesSpec,
     RulesSpecMismatch,
@@ -93,6 +93,7 @@ class GameOutcome:
     terminal_label: str = "game-over"
     terminal_path: str | None = None
     terminal_run_id: str | None = None
+    game_json: str = ""
 
 
 @dataclass(frozen=True)
@@ -354,9 +355,21 @@ class ClosedLoopPlayer:
         raw = self._turn.instrument.call(self._session_id, tool_name, arguments or {})
         return decode_tool_result(raw)
 
+    def _interact(self) -> Any:
+        """Open a TakeTurn interaction with ``retention='always'`` when supported."""
+        try:
+            import taketurn
+
+            return self._turn.interact(
+                self._session_id,
+                evidence=taketurn.EvidencePolicy(retention="always"),
+            )
+        except TypeError:
+            return self._turn.interact(self._session_id)
+
     def _capture_screenshot_interaction(self, label: str) -> tuple[str | None, str | None]:
         """Capture a screenshot inside a TakeTurn interaction so it lands in a run package."""
-        builder = self._turn.interact(self._session_id)
+        builder = self._interact()
         builder.observe.screenshot(label=label)
         seq_result = self._turn.execute(builder.run())
         run_id = getattr(seq_result, "run_id", None)
@@ -419,6 +432,7 @@ class ClosedLoopPlayer:
             terminal_label="halt",
             terminal_path=halt_path,
             terminal_run_id=halt_run_id,
+            game_json=str(self._capture.game_dir / GAME_NAME),
         )
         self._capture.finish(outcome)
         return outcome
@@ -475,18 +489,6 @@ class ClosedLoopPlayer:
         prev_move_count: int = int(state_payload["move_count"])
         max_tile = max(cell for row in board for cell in row)
 
-        start_run_id, start_path = self._capture_screenshot_interaction("start")
-        self._capture.record_frame(
-            "start",
-            run_id=start_run_id,
-            path=start_path,
-            move=0,
-            board=board,
-            score=score,
-            max_tile=max_tile,
-            move_count=prev_move_count,
-        )
-
         def _simulate(direction: str) -> dict[str, Any]:
             return self._call_tool("simulate_move", {"direction": direction})
 
@@ -511,6 +513,19 @@ class ClosedLoopPlayer:
                 actual=pre_gate.actual,
             )
 
+        start_run_id, start_path = self._capture_screenshot_interaction("start")
+        self._capture.record_frame(
+            "start",
+            run_id=start_run_id,
+            path=start_path,
+            move=0,
+            board=board,
+            score=score,
+            max_tile=max_tile,
+            move_count=prev_move_count,
+            rules_check=pre_gate.passed,
+        )
+
         moves = 0
         stop_reason: str | None = None
         while not state_payload.get("game_over", False):
@@ -531,10 +546,13 @@ class ClosedLoopPlayer:
             decision_ms = (self._clock() - decision_t0) * 1000.0
             pred_payload = _simulate(direction)
 
-            builder = self._turn.interact(self._session_id)
+            builder = self._interact()
             if self._force_failure != "key-drop":
-                builder.window.key(DIRECTION_TO_KEY[direction])
-            builder.instrument.call("get_ready", {"after_ms": self._settle_ms})
+                try:
+                    builder.window.key(DIRECTION_TO_KEY[direction], after_ms=self._settle_ms)
+                except TypeError:
+                    builder.window.key(DIRECTION_TO_KEY[direction])
+            builder.instrument.call("get_ready", {})
             builder.observe.screenshot(label=label)
             interaction = builder.run()
 
@@ -560,7 +578,9 @@ class ClosedLoopPlayer:
 
             post_state = self._call_tool("get_state")
             if int(post_state["move_count"]) == prev_move_count:
-                self._call_tool("get_ready", {"after_ms": self._settle_ms})
+                if self._settle_ms > 0:
+                    time.sleep(self._settle_ms / 1000.0)
+                self._call_tool("get_ready", {})
                 post_state = self._call_tool("get_state")
                 if int(post_state["move_count"]) == prev_move_count:
                     return self._halt(
@@ -677,6 +697,7 @@ class ClosedLoopPlayer:
             terminal_label="game-over",
             terminal_path=end_path,
             terminal_run_id=end_run_id,
+            game_json=str(self._capture.game_dir / GAME_NAME),
         )
         self._capture.finish(outcome)
         return outcome
