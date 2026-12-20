@@ -125,7 +125,10 @@ def _build_turn_facade(platform: str | None = None) -> Any:
 
 def _format_game_line(game_json_path: str | Path, outcome: Any) -> str:
     """Render the single ``GAME=`` summary line printed by ``autoplayer play``."""
-    score = getattr(outcome, "final_score", getattr(outcome, "score", 0))
+    if hasattr(outcome, "final_score"):
+        score = outcome.final_score
+    else:
+        score = getattr(outcome, "score", 0)
     return (
         f"GAME={game_json_path} STATUS={outcome.status} SCORE={score} "
         f"MAX_TILE={outcome.max_tile} MOVES={outcome.moves}"
