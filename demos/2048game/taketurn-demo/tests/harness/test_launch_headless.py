@@ -247,6 +247,28 @@ def test_launch_plain_unexpected_port_line_raises_and_reaps(tmp_path: Path) -> N
     assert fake.poll() is not None
 
 
+def test_launch_run_seed_refusal_raises_early_exit_quoting_stderr_line(tmp_path: Path) -> None:
+    """TEST L1 (AC-2 item 7, D-1): game seed refusal surfaces as LaunchError(reason='early_exit') quoting stderr."""
+    # Arrange
+    refusal_line = (
+        "instrumentation: run seed refused (TAKETURN_RUN_SEED='abc'): "
+        "must be a decimal integer in 0..4294967295"
+    )
+    fake = FakePopen(stdout_lines=[], stderr_lines=[refusal_line], exit_code=2)
+    config = make_config(tmp_path)
+    popen, _ = popen_factory(fake)
+    clock = FakeClock()
+
+    # Act
+    with pytest.raises(LaunchError) as ei:  # noqa: SIM117
+        with launch_game(config, "mcp", popen=popen, clock=clock):
+            pass
+
+    # Assert
+    assert ei.value.reason == "early_exit"
+    assert "run seed refused" in str(ei.value)
+
+
 def test_launch_writes_seed_into_child_env(tmp_path: Path) -> None:
     """Verify launch_game propagates a non-zero seed as TAKETURN_RUN_SEED."""
     # Arrange

@@ -25,19 +25,35 @@ DOUBLE_MERGE_BOARD: list[list[int]] = [
     [
         ({}, None),
         ({"TAKETURN_RUN_SEED": ""}, None),
-        ({"TAKETURN_RUN_SEED": "abc"}, None),
-        ({"TAKETURN_RUN_SEED": "-1"}, None),
         ({"TAKETURN_RUN_SEED": "0"}, 0),
         ({"TAKETURN_RUN_SEED": "42"}, 42),
+        ({"TAKETURN_RUN_SEED": "4294967295"}, 4294967295),
     ],
 )
 def test_parse_run_seed_table(environ: dict[str, str], expected: int | None) -> None:
-    """Verify parse_run_seed returns None for absent/invalid values and int otherwise."""
+    """TEST S1 (valid): parse_run_seed returns None for absent/empty and int for valid decimal seeds."""
     # Act
     result = parse_run_seed(environ)
 
     # Assert
     assert result == expected
+
+
+@pytest.mark.parametrize(
+    "raw_seed",
+    ["abc", "-1", "+1", "1.5", "0x10", "1_000", "4294967296"],
+)
+def test_parse_run_seed_rejects_invalid_values(raw_seed: str) -> None:
+    """TEST S1 (invalid): parse_run_seed raises RunSeedError (ValueError subclass) on invalid values."""
+    # Arrange
+    from src.instrumentation.config.settings import RunSeedError
+
+    environ = {"TAKETURN_RUN_SEED": raw_seed}
+
+    # Act & Assert
+    assert issubclass(RunSeedError, ValueError)
+    with pytest.raises(RunSeedError):
+        parse_run_seed(environ)
 
 
 def test_load_board_with_default_seed_is_deterministic(app_factory, tmp_path: Path) -> None:
@@ -164,3 +180,112 @@ def test_seeded_load_board_and_move_yields_identical_board_and_next_spawn(
     assert moved2 is True
     assert state1["board"] == state2["board"]
     assert state1["twist"] == state2["twist"]
+
+
+def test_activate_refuses_non_numeric_run_seed_with_single_stderr_line_and_nonzero_exit(
+    app_factory, tmp_path: Path
+) -> None:
+    """TEST S2 (AC-2 item 7): TAKETURN_RUN_SEED='abc' prints exactly one stderr line and exits non-zero."""
+    # Arrange
+    app = app_factory(1, tmp_path / "h_s2.json")
+    stderr = io.StringIO()
+    environ = {"TAKETURN_RUN_SEED": "abc"}
+
+    # Act
+    handle = None
+    try:
+        with pytest.raises(SystemExit) as excinfo:
+            handle = activate(app, environ=environ, stderr=stderr)
+    finally:
+        if handle is not None and getattr(handle, "adapters", None) is not None:
+            handle.adapters.stop_all()
+
+    # Assert
+    assert excinfo.value.code == 2
+    lines = stderr.getvalue().splitlines()
+    assert len(lines) == 1
+    assert "run seed refused" in lines[0]
+
+
+@pytest.mark.parametrize("bad_seed", ["-1", "4294967296"])
+def test_activate_refuses_negative_and_out_of_range_run_seed(
+    app_factory, tmp_path: Path, bad_seed: str
+) -> None:
+    """TEST S3 (AC-2 item 7): '-1' and '4294967296' each emit one stderr refusal line and exit 2."""
+    # Arrange
+    app = app_factory(1, tmp_path / f"h_s3_{bad_seed}.json")
+    stderr = io.StringIO()
+    environ = {"TAKETURN_RUN_SEED": bad_seed}
+
+    # Act
+    with pytest.raises(SystemExit) as excinfo:
+        activate(app, environ=environ, stderr=stderr)
+
+    # Assert
+    assert excinfo.value.code == 2
+    lines = stderr.getvalue().splitlines()
+    assert len(lines) == 1
+    assert "run seed refused" in lines[0]
+
+
+@pytest.mark.parametrize("seed_value", ["", None])
+def test_activate_accepts_empty_and_absent_run_seed(
+    app_factory, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, seed_value: str | None
+) -> None:
+    """TEST S4 (AC-2 item 7): empty or absent TAKETURN_RUN_SEED is accepted with default_seed=None."""
+    # Arrange
+    captured_seeds: list[int | None] = []
+    real_core_tools = CoreTools
+
+    def spy_core_tools(port, *, default_seed: int | None = None):
+        captured_seeds.append(default_seed)
+        return real_core_tools(port, default_seed=default_seed)
+
+    monkeypatch.setattr("src.instrumentation.CoreTools", spy_core_tools)
+    environ: dict[str, str] = {
+        "TAKETURN_ENABLED": "1",
+        "TAKETURN_TTIC_URL": "ws://127.0.0.1:1",
+        "TAKETURN_TTIC_TOKEN": "test-token",
+        "FAVUR2048_MCP": "0",
+    }
+    if seed_value is not None:
+        environ["TAKETURN_RUN_SEED"] = seed_value
+    app = app_factory(1, tmp_path / "h_s4.json")
+    stderr = io.StringIO()
+
+    # Act
+    handle = activate(app, environ=environ, stderr=stderr)
+
+    # Assert
+    try:
+        assert handle is not None
+        assert captured_seeds == [None]
+    finally:
+        if handle is not None and getattr(handle, "adapters", None) is not None:
+            handle.adapters.stop_all()
+
+
+def test_activate_refuses_invalid_run_seed_when_instrumentation_enabled(
+    app_factory, tmp_path: Path
+) -> None:
+    """TEST S5 (AC-2 item 7): enabled instrumentation with TAKETURN_RUN_SEED='abc' refuses and exits 2."""
+    # Arrange
+    app = app_factory(1, tmp_path / "h_s5.json")
+    stderr = io.StringIO()
+    environ = {
+        "TAKETURN_ENABLED": "1",
+        "TAKETURN_TTIC_URL": "ws://127.0.0.1:1",
+        "TAKETURN_TTIC_TOKEN": "test-token",
+        "TAKETURN_RUN_SEED": "abc",
+        "FAVUR2048_MCP": "0",
+    }
+
+    # Act
+    with pytest.raises(SystemExit) as excinfo:
+        activate(app, environ=environ, stderr=stderr)
+
+    # Assert
+    assert excinfo.value.code == 2
+    lines = stderr.getvalue().splitlines()
+    assert len(lines) == 1
+    assert "run seed refused" in lines[0]

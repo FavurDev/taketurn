@@ -385,3 +385,152 @@ def test_harness_exports_new_names_additively() -> None:
     assert harness.PayloadComparison is replaycheck.PayloadComparison
     assert harness.StageResult is runrecord.StageResult
     assert _PHASE4_EXPORTS.issubset(exported)
+
+
+def test_compare_payloads_step_count_mismatch_returns_equal_false() -> None:
+    """TEST R1 (AC-2 item 3): 5 vs 3 get_state steps returns equal=False with step_count_mismatch."""
+    # Arrange
+    from harness.replaycheck import compare_payloads
+
+    board = [[2, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]]
+    original = _make_package("run_aaaaaaaaaaaa", None, [{"board": board} for _ in range(5)])
+    replay = _make_package("run_bbbbbbbbbbbb", "run_aaaaaaaaaaaa", [{"board": board} for _ in range(3)])
+
+    # Act
+    result = compare_payloads(original, replay, pointers=("/board",))
+
+    # Assert
+    assert result.equal is False
+    assert {
+        "step": None,
+        "pointer": None,
+        "reason": "step_count_mismatch",
+        "expected": 5,
+        "actual": 3,
+    } in result.divergences
+
+
+def test_compare_payloads_zero_comparable_steps_both_empty_returns_equal_false() -> None:
+    """TEST R2 (AC-2 item 3): 0 vs 0 get_state steps returns equal=False with no_comparable_steps."""
+    # Arrange
+    from harness.replaycheck import compare_payloads
+
+    original = _make_package("run_aaaaaaaaaaaa", None, [])
+    replay = _make_package("run_bbbbbbbbbbbb", "run_aaaaaaaaaaaa", [])
+
+    # Act
+    result = compare_payloads(original, replay, pointers=("/board",))
+
+    # Assert
+    assert result.equal is False
+    assert result.divergences == (
+        {
+            "step": None,
+            "pointer": None,
+            "reason": "no_comparable_steps",
+            "expected": 0,
+            "actual": 0,
+        },
+    )
+
+
+@pytest.mark.parametrize(("orig_count", "replay_count"), [(3, 0), (0, 3)])
+def test_compare_payloads_one_side_zero_steps_returns_no_comparable_steps(
+    orig_count: int,
+    replay_count: int,
+) -> None:
+    """TEST R3 (AC-2 item 3): one side with 0 steps returns no_comparable_steps, not step_count_mismatch."""
+    # Arrange
+    from harness.replaycheck import compare_payloads
+
+    board = [[2, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]]
+    original = _make_package("run_aaaaaaaaaaaa", None, [{"board": board} for _ in range(orig_count)])
+    replay = _make_package("run_bbbbbbbbbbbb", "run_aaaaaaaaaaaa", [{"board": board} for _ in range(replay_count)])
+
+    # Act
+    result = compare_payloads(original, replay, pointers=("/board",))
+
+    # Assert
+    assert result.equal is False
+    assert result.divergences == (
+        {
+            "step": None,
+            "pointer": None,
+            "reason": "no_comparable_steps",
+            "expected": orig_count,
+            "actual": replay_count,
+        },
+    )
+    assert all(div.get("reason") != "step_count_mismatch" for div in result.divergences)
+
+
+def test_compare_payloads_invalid_pointer_raises_value_error_before_comparison() -> None:
+    """TEST R4 (AC-2 item 3): non-RFC 6901 pointer 'a/b' raises ValueError even on zero-step pair."""
+    # Arrange
+    from harness.replaycheck import compare_payloads
+
+    original = _make_package("run_aaaaaaaaaaaa", None, [])
+    replay = _make_package("run_bbbbbbbbbbbb", "run_aaaaaaaaaaaa", [])
+
+    # Act & Assert
+    with pytest.raises(ValueError, match="invalid pointer"):
+        compare_payloads(original, replay, pointers=("a/b",))
+
+
+@pytest.mark.parametrize("bad_pointer", ["a/b", "/a~", "/a~2b", "/~x", "board"])
+def test_compare_payloads_rejects_invalid_rfc6901_pointers(bad_pointer: str) -> None:
+    """TEST R5 (invalid pointers): malformed RFC 6901 pointers raise ValueError('invalid pointer: ...')."""
+    # Arrange
+    from harness.replaycheck import compare_payloads
+
+    original = _make_package("run_aaaaaaaaaaaa", None, [{"board": [[0]]}])
+    replay = _make_package("run_bbbbbbbbbbbb", "run_aaaaaaaaaaaa", [{"board": [[0]]}])
+
+    # Act & Assert
+    with pytest.raises(ValueError, match="invalid pointer"):
+        compare_payloads(original, replay, pointers=(bad_pointer,))
+
+
+@pytest.mark.parametrize(
+    ("pointer", "payload"),
+    [
+        ("", {"board": [[2]]}),
+        ("/board", {"board": [[2]]}),
+        ("/a~0b", {"a~b": 1}),
+        ("/a~1b", {"a/b": 2}),
+    ],
+)
+def test_compare_payloads_accepts_valid_rfc6901_pointers(
+    pointer: str,
+    payload: dict[str, object],
+) -> None:
+    """TEST R5 (valid pointers): valid RFC 6901 pointers are accepted and compare cleanly."""
+    # Arrange
+    from harness.replaycheck import compare_payloads
+
+    original = _make_package("run_aaaaaaaaaaaa", None, [payload])
+    replay = _make_package("run_bbbbbbbbbbbb", "run_aaaaaaaaaaaa", [payload])
+
+    # Act
+    result = compare_payloads(original, replay, pointers=(pointer,))
+
+    # Assert
+    assert result.equal is True
+    assert result.divergences == ()
+
+
+def test_compare_payloads_equal_length_identical_packages_returns_equal_true() -> None:
+    """TEST R6 (regression): equal-length identical packages yield equal=True and empty divergences."""
+    # Arrange
+    from harness.replaycheck import compare_payloads
+
+    board = [[2, 4, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]]
+    original = _make_package("run_aaaaaaaaaaaa", None, [{"board": board, "score": i} for i in range(3)])
+    replay = _make_package("run_bbbbbbbbbbbb", "run_aaaaaaaaaaaa", [{"board": board, "score": i} for i in range(3)])
+
+    # Act
+    result = compare_payloads(original, replay, pointers=("/board", "/score"))
+
+    # Assert
+    assert result.equal is True
+    assert result.divergences == ()

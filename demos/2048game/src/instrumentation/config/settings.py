@@ -21,6 +21,11 @@ ENV_MCP_HOST: str = "FAVUR2048_MCP_HOST"
 ENV_MCP_PORT: str = "FAVUR2048_MCP_PORT"
 ENV_ALLOW_NON_LOOPBACK: str = "TAKETURN_ALLOW_NON_LOOPBACK"
 ENV_RUN_SEED: str = "TAKETURN_RUN_SEED"
+MAX_RUN_SEED: int = 4294967295
+
+
+class RunSeedError(ValueError):
+    """Refusal raised when ``TAKETURN_RUN_SEED`` is non-empty and malformed or out of range."""
 
 
 @dataclass(frozen=True)
@@ -88,6 +93,11 @@ def _split_ws_url(url: str) -> tuple[str, str | None]:
     return (parsed.scheme.lower(), parsed.hostname)
 
 
+def _single_line(text: str) -> str:
+    """Collapse CR/LF into spaces so refusal messages stay on a single line."""
+    return text.replace("\r", " ").replace("\n", " ")
+
+
 def parse_run_seed(environ: Mapping[str, str]) -> int | None:
     """Parse the optional non-negative decimal integer run seed from ``environ``.
 
@@ -95,17 +105,36 @@ def parse_run_seed(environ: Mapping[str, str]) -> int | None:
         environ: Environment mapping to inspect for :data:`ENV_RUN_SEED`.
 
     Returns:
-        Non-negative integer seed when present and valid, otherwise ``None``.
+        Non-negative integer seed in ``0..MAX_RUN_SEED`` when present and
+        non-empty, or ``None`` when absent or empty/whitespace-only.
+
+    Raises:
+        RunSeedError: If ``TAKETURN_RUN_SEED`` is non-empty and not a decimal
+            integer in ``0..MAX_RUN_SEED``.
     """
     if ENV_RUN_SEED not in environ:
         return None
     raw = environ[ENV_RUN_SEED]
     if not isinstance(raw, str):
-        return None
+        raise RunSeedError(
+            f"{ENV_RUN_SEED} must be a decimal integer in 0..{MAX_RUN_SEED} "
+            f"(got {_single_line(repr(raw))})"
+        )
     stripped = raw.strip()
-    if not stripped or not (stripped.isascii() and stripped.isdigit()):
+    if not stripped:
         return None
-    return int(stripped, 10)
+    if not (stripped.isascii() and stripped.isdigit()):
+        raise RunSeedError(
+            f"{ENV_RUN_SEED} must be a decimal integer in 0..{MAX_RUN_SEED} "
+            f"(got '{_single_line(raw)}')"
+        )
+    value = int(stripped, 10)
+    if value > MAX_RUN_SEED:
+        raise RunSeedError(
+            f"{ENV_RUN_SEED} must be a decimal integer in 0..{MAX_RUN_SEED} "
+            f"(got '{_single_line(raw)}')"
+        )
+    return value
 
 
 @dataclass(frozen=True)

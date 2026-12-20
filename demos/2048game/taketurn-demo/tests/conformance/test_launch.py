@@ -413,3 +413,56 @@ def test_resolve_game_interpreter_honours_env_override(
     assert resolved_override == override
     assert resolved_missing == expected_default
     assert resolved_unset == expected_default
+
+
+def test_launch_fails_closed_when_containment_assign_returns_false(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """TEST C1 (RF-7e4f0747): _launch.py fails closed when containment.assign() returns False."""
+    # Arrange
+    stub_root = _stub_root(
+        tmp_path,
+        ["import time", "print('MCP_PORT=54321', flush=True)", "time.sleep(30)"],
+    )
+    assigned_pids: list[int] = []
+    closed_calls: list[bool] = []
+
+    class _FailingContainment:
+        kind: str = "job"
+
+        def popen_kwargs(self) -> dict[str, object]:
+            return {}
+
+        def assign(self, pid: int) -> bool:
+            assigned_pids.append(pid)
+            return False
+
+        def terminate(self, proc: subprocess.Popen[str], wait_timeout: float) -> None:
+            proc.terminate()
+            try:
+                proc.wait(timeout=wait_timeout)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.wait(timeout=2.0)
+
+        def close(self) -> None:
+            closed_calls.append(True)
+
+    monkeypatch.setattr(_launch, "create_containment", _FailingContainment)
+
+    # Act
+    with pytest.raises(LaunchError) as excinfo:  # noqa: SIM117
+        with launch_game(
+            {},
+            interpreter=sys.executable,
+            timeout_s=5.0,
+            cwd=stub_root,
+            evidence_dir=tmp_path / "evidence",
+        ):
+            pass
+
+    # Assert
+    assert excinfo.value.reason == "containment_failed"
+    assert len(assigned_pids) == 1
+    assert _wait_pid_dead(assigned_pids[0]) is True
+    assert closed_calls == [True]

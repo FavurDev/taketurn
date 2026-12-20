@@ -88,6 +88,26 @@ def _get_state_steps(
     ]
 
 
+def _is_valid_rfc6901_pointer(pointer: object) -> bool:
+    """Return True iff ``pointer`` is a syntactically valid RFC 6901 JSON Pointer."""
+    if not isinstance(pointer, str):
+        return False
+    if pointer == "":
+        return True
+    if not pointer.startswith("/"):
+        return False
+    index = 0
+    length = len(pointer)
+    while index < length:
+        if pointer[index] == "~":
+            if index + 1 >= length or pointer[index + 1] not in ("0", "1"):
+                return False
+            index += 2
+        else:
+            index += 1
+    return True
+
+
 def _resolve_step_pointer(step_value: object, pointer: str) -> object:
     """Resolve ``pointer`` against ``step_value``, defaulting into ``/structured`` when present."""
     if (
@@ -129,6 +149,9 @@ class PayloadComparison:
     Note:
         The dataclass is frozen, while each entry in ``divergences`` is a plain
         dictionary with keys ``step``, ``pointer``, ``expected``, ``actual``.
+        Count-level divergences (``step_count_mismatch`` and
+        ``no_comparable_steps``) additionally carry a ``reason`` key and use
+        ``step=None`` and ``pointer=None``.
     """
 
     original_run_id: str
@@ -151,17 +174,20 @@ class PayloadComparison:
                 :func:`harness.secret_scan.mask_value`.
 
         Returns:
-            Ordered dictionary suitable for ``json.dumps``.
+            Ordered dictionary suitable for ``json.dumps``. Each divergence
+            entry forwards the optional ``reason`` key when present.
         """
-        masked_divergences: list[dict[str, object]] = [
-            {
+        masked_divergences: list[dict[str, object]] = []
+        for divergence in self.divergences:
+            entry: dict[str, object] = {
                 "step": divergence["step"],
                 "pointer": divergence["pointer"],
                 "expected": _mask_leaf(divergence["expected"], redact),
                 "actual": _mask_leaf(divergence["actual"], redact),
             }
-            for divergence in self.divergences
-        ]
+            if "reason" in divergence:
+                entry["reason"] = divergence["reason"]
+            masked_divergences.append(entry)
         return {
             "original_run_id": self.original_run_id,
             "replay_run_id": self.replay_run_id,
@@ -190,7 +216,9 @@ def compare_payloads(
 
     Raises:
         ValueError: If ``replay.source_run_id`` is ``None`` or does not match
-            ``original.run_id``, or if a pointer is not a string.
+            ``original.run_id``, or if any pointer is not a syntactically valid
+            RFC 6901 JSON Pointer (raised as ``invalid pointer: ...`` before
+            any comparison).
         KeyError: If a pointer resolves on neither side of a compared step pair.
     """
     if replay.source_run_id is None or replay.source_run_id != original.run_id:
@@ -200,8 +228,30 @@ def compare_payloads(
         )
 
     pointer_list = tuple(pointers)
+    for pointer in pointer_list:
+        if not _is_valid_rfc6901_pointer(pointer):
+            raise ValueError(f"invalid pointer: {pointer}")
+
     original_steps = _get_state_steps(original, _operation_names(original))
     replay_steps = _get_state_steps(replay, _operation_names(replay))
+
+    if len(original_steps) == 0 or len(replay_steps) == 0:
+        return PayloadComparison(
+            original_run_id=original.run_id,
+            replay_run_id=replay.run_id,
+            compared_steps=(),
+            pointers=pointer_list,
+            divergences=(
+                {
+                    "step": None,
+                    "pointer": None,
+                    "reason": "no_comparable_steps",
+                    "expected": len(original_steps),
+                    "actual": len(replay_steps),
+                },
+            ),
+            equal=False,
+        )
 
     pair_count = min(len(original_steps), len(replay_steps))
     compared_steps: list[int] = []
@@ -239,6 +289,17 @@ def compare_payloads(
                         "actual": actual,
                     }
                 )
+
+    if len(original_steps) != len(replay_steps):
+        divergences.append(
+            {
+                "step": None,
+                "pointer": None,
+                "reason": "step_count_mismatch",
+                "expected": len(original_steps),
+                "actual": len(replay_steps),
+            }
+        )
 
     return PayloadComparison(
         original_run_id=original.run_id,

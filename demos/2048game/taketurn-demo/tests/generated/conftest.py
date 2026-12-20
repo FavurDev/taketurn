@@ -102,10 +102,11 @@ def regression_target(
     storage_root = tmp_path / ".taketurn"
 
     with launch_game(regression_build.config, LaunchMode.MCP, seed=seed) as proc:
-        session_id = attach_game(turn, proc)
-        binding = bind_instrument(turn, session_id, instrument_id="mcp", game=proc)
-        turn.window.focus(session_id)
+        session_id: str | None = None
         try:
+            session_id = attach_game(turn, proc)
+            binding = bind_instrument(turn, session_id, instrument_id="mcp", game=proc)
+            turn.window.focus(session_id)
             yield RegressionTarget(
                 turn=turn,
                 session_id=session_id,
@@ -115,4 +116,5 @@ def regression_target(
                 storage_root=storage_root,
             )
         finally:
-            bounded_teardown(turn, [session_id], [proc])
+            sessions = [session_id] if session_id is not None else []
+            bounded_teardown(turn, sessions, [proc])

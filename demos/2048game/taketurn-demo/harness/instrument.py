@@ -157,7 +157,7 @@ def bind_instrument(
         instrument_id: Either ``"mcp"`` or ``"ttic"``.
         game: Live :class:`~harness.launch.GameProcess`.
         prep: Required :class:`TticPrep` when ``instrument_id == "ttic"``.
-        timeout_ms: TTIC handshake timeout in milliseconds.
+        timeout_ms: MCP connection or TTIC handshake timeout in milliseconds.
 
     Returns:
         :class:`InstrumentBinding` describing the bound provider.
@@ -167,7 +167,7 @@ def bind_instrument(
             ``unknown_instrument``, or any :func:`mcp_connect` error.
     """
     if instrument_id == "mcp":
-        return mcp_connect(turn, session_id, game)
+        return mcp_connect(turn, session_id, game, timeout_ms=timeout_ms)
     if instrument_id == "ttic":
         if prep is None:
             raise InstrumentError(

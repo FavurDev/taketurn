@@ -10,6 +10,7 @@ from src.instrumentation import _log
 from src.instrumentation.config.settings import (
     ConfigError,
     InstrumentationConfig,
+    RunSeedError,
     parse_run_seed,
 )
 from src.instrumentation.core.model_port import ModelPort
@@ -23,9 +24,10 @@ __all__ = ["activate"]
 def activate(app, environ=None, stderr=None):
     """Compose off-by-default instrumentation; return HookHandle or None.
 
-    When enabled, the optional ``TAKETURN_RUN_SEED`` environment variable is
-    parsed with ``parse_run_seed`` and passed as ``CoreTools(default_seed=...)``
-    so ``load_board`` seeds its spawn deterministically.
+    ``TAKETURN_RUN_SEED`` is parsed with ``parse_run_seed`` on every call,
+    before the enablement check; when enabled, the parsed seed is passed as
+    ``CoreTools(default_seed=...)`` so ``load_board`` seeds its spawn
+    deterministically.
 
     Args:
         app: Live App instance to instrument when enabled.
@@ -36,6 +38,10 @@ def activate(app, environ=None, stderr=None):
         HookHandle when enabled, otherwise None.
 
     Raises:
+        SystemExit: Code 2 when a non-empty ``TAKETURN_RUN_SEED`` is not a
+            decimal integer in range; exactly one refusal line is written to
+            ``stderr``. ``SystemExit`` is not an ``Exception``, so it escapes
+            the ``main.py`` guard and terminates the process.
         Exception: Any failure in ModelPort, CoreTools, MainThreadDispatcher,
             or install propagates to the caller; the main.py guard catches it
             and the game continues to app.run().
@@ -45,13 +51,17 @@ def activate(app, environ=None, stderr=None):
     if stderr is None:
         stderr = sys.stderr
     try:
+        run_seed = parse_run_seed(environ)
+    except RunSeedError as exc:
+        _log.emit_line(stderr, "run seed refused: " + str(exc))
+        raise SystemExit(2) from None
+    try:
         config = InstrumentationConfig.from_env(environ)
     except ConfigError as exc:
         _log.emit_line(stderr, "disabled: " + str(exc))
         return None
     if not config.enabled:
         return None
-    run_seed = parse_run_seed(environ)
     port = ModelPort(app)
     core = CoreTools(port, default_seed=run_seed)
     dispatcher = MainThreadDispatcher(core, owner_thread_id=threading.get_ident())

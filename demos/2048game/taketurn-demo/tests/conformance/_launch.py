@@ -235,7 +235,6 @@ def launch_game(
             f"failed to spawn game interpreter: {exc}",
             reason="spawn_failed",
         ) from exc
-    containment.assign(proc.pid)
 
     stdout_lines: list = []
     stderr_lines: list = []
@@ -258,6 +257,11 @@ def launch_game(
     run_dir = None
     handle = None
     try:
+        if not containment.assign(proc.pid):
+            raise LaunchError(
+                f"containment.assign failed for pid={proc.pid}",
+                reason="containment_failed",
+            )
         deadline = time.monotonic() + timeout_s
         failure = None
         while True:
