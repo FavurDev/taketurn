@@ -2,6 +2,11 @@
 
 from __future__ import annotations
 
+from .heuristic import (
+    HeuristicWeights,
+    evaluate,
+    four_spawn_probability,
+)
 from .model import (
     ROW_TABLE,
     RulesCheck,
@@ -20,15 +25,30 @@ from .rules_spec import (
     RulesSpecMismatch,
     require_canonical,
 )
+from .search import (
+    TIE_ORDER,
+    Decision,
+    EngineSettings,
+    NoLegalMove,
+    choose_move,
+)
 
 __all__ = [
     "CANONICAL_SPEC",
+    "Decision",
+    "EngineSettings",
+    "HeuristicWeights",
+    "NoLegalMove",
     "ROW_TABLE",
     "RulesCheck",
     "RulesSpec",
     "RulesSpecMismatch",
+    "TIE_ORDER",
     "apply_spawn",
     "check_against",
+    "choose_move",
+    "evaluate",
+    "four_spawn_probability",
     "from_board",
     "is_game_over",
     "legal_moves",
