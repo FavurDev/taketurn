@@ -182,7 +182,7 @@ def _audit_one_game(
                     )
             elif family == "window" and verb == "key":
                 key = args.get("key")
-                if key not in ARROW_KEYS:
+                if not isinstance(key, str) or key.lower() not in ARROW_KEYS:
                     non_arrow_inputs.append(
                         {"run_id": run_id, "op_index": op_global_index, "key": key}
                     )

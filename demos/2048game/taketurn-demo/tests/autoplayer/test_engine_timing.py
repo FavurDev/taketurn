@@ -2,8 +2,11 @@
 
 Generates a deterministic 200-position set using a seeded pure-model playout
 generator (never reads Task 2 corpus files), measures ``Decision.elapsed_ms``
-over all 200 positions, writes ``docs/evidence/phase-6-sprint-2/engine-timing.json``
-atomically, and validates the retained record against ``EngineSettings()``.
+over all 200 positions in memory, asserts the 250 ms decision budget, and
+validates the retained record against ``EngineSettings()``.
+
+Regenerating ``docs/evidence/phase-6-sprint-2/engine-timing.json`` is opt-in
+only: set ``AUTOPLAYER_REGENERATE_TIMING=1`` in the environment.
 """
 
 from __future__ import annotations
@@ -14,7 +17,7 @@ import platform
 import random
 import statistics
 import tempfile
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 from autoplayer.engine import (
@@ -30,6 +33,7 @@ from autoplayer.engine import (
 POSITION_COUNT = 200
 TIMING_SEED = 6
 BUDGET_MS = 250.0
+REGENERATE_ENV = "AUTOPLAYER_REGENERATE_TIMING"
 RECORD_PATH = (
     Path(__file__).resolve().parents[2]
     / "docs"
@@ -110,16 +114,98 @@ def _bucket(empties: int) -> str:
     return "4"
 
 
-def _write_record(payload: dict[str, object]) -> None:
-    """Write ``payload`` atomically to ``RECORD_PATH`` via temp file + fsync + replace."""
-    RECORD_PATH.parent.mkdir(parents=True, exist_ok=True)
+def _regeneration_requested() -> bool:
+    """Return True only when the opt-in regeneration env var is set to ``"1"``."""
+    return os.environ.get(REGENERATE_ENV, "") == "1"
+
+
+def assert_within_budget(max_ms: float, *, budget_ms: float = BUDGET_MS) -> None:
+    """Assert that ``max_ms`` does not exceed ``budget_ms``.
+
+    Args:
+        max_ms: Observed maximum decision time in milliseconds.
+        budget_ms: Maximum allowed decision time in milliseconds.
+
+    Raises:
+        AssertionError: If ``max_ms > budget_ms``.
+    """
+    if max_ms > budget_ms:
+        raise AssertionError(f"max_ms={max_ms:.3f} exceeded budget {budget_ms}")
+
+
+def measure_timing_payload(
+    positions: list[tuple[int, ...]] | None = None,
+    settings: EngineSettings | None = None,
+) -> dict[str, object]:
+    """Measure decision timing over ``positions`` in memory and return the payload dict.
+
+    Args:
+        positions: Optional list of 16-tuple exponent states; defaults to
+            ``generate_positions()``.
+        settings: Optional :class:`EngineSettings`; defaults to ``EngineSettings()``.
+
+    Returns:
+        Timing payload dictionary matching ``taketurn-demo/engine-timing/1``.
+    """
+    resolved_positions = generate_positions() if positions is None else positions
+    resolved_settings = EngineSettings() if settings is None else settings
+    _warmup = choose_move(resolved_positions[0], CANONICAL_SPEC, resolved_settings)
+
+    samples: list[float] = []
+    depth_counts: dict[str, int] = {"2": 0, "3": 0, "4": 0}
+    for state in resolved_positions:
+        decision = choose_move(state, CANONICAL_SPEC, resolved_settings)
+        samples.append(decision.elapsed_ms)
+        depth_counts[_bucket(state.count(0))] += 1
+
+    max_ms = max(samples)
+    median_ms = statistics.median(samples)
+    mean_ms = statistics.fmean(samples)
+    p95_ms = sorted(samples)[int(0.95 * (len(samples) - 1))]
+    weights = resolved_settings.weights
+    return {
+        "schema": "taketurn-demo/engine-timing/1",
+        "measured_utc": datetime.now(UTC).isoformat(),
+        "host": {
+            "os": platform.platform(),
+            "python": platform.python_version(),
+            "machine": platform.machine(),
+        },
+        "positions": len(samples),
+        "seed": TIMING_SEED,
+        "budget_ms": BUDGET_MS,
+        "max_ms": max_ms,
+        "median_ms": median_ms,
+        "mean_ms": mean_ms,
+        "p95_ms": p95_ms,
+        "met": max_ms <= BUDGET_MS,
+        "depth_counts": depth_counts,
+        "settings_hash": resolved_settings.settings_hash,
+        "depth_schedule": [[min_e, depth] for min_e, depth in resolved_settings.depth_schedule],
+        "chance_cutoff": resolved_settings.chance_cutoff,
+        "terminal_value": resolved_settings.terminal_value,
+        "weights": {
+            "empty_weight": weights.empty_weight,
+            "monotonicity_weight": weights.monotonicity_weight,
+            "smoothness_weight": weights.smoothness_weight,
+            "merge_weight": weights.merge_weight,
+            "corner_weight": weights.corner_weight,
+            "twist_weight": weights.twist_weight,
+        },
+        "adjustments": list(ADJUSTMENTS),
+    }
+
+
+def _write_record(payload: dict[str, object], target: Path) -> None:
+    """Write ``payload`` atomically to ``target`` via temp file + fsync + replace."""
+    target.parent.mkdir(parents=True, exist_ok=True)
     text = json.dumps(payload, indent=2, sort_keys=True) + "\n"
     temp_path: Path | None = None
     try:
         with tempfile.NamedTemporaryFile(
             mode="w",
             encoding="utf-8",
-            dir=RECORD_PATH.parent,
+            dir=target.parent,
             prefix="engine-timing-",
             suffix=".tmp",
             delete=False,
@@ -128,7 +214,7 @@ def _write_record(payload: dict[str, object]) -> None:
             handle.write(text)
             handle.flush()
             os.fsync(handle.fileno())
-        os.replace(temp_path, RECORD_PATH)
+        os.replace(temp_path, target)
         temp_path = None
     finally:
         if temp_path is not None and temp_path.exists():
@@ -152,66 +238,19 @@ def test_generate_positions_is_deterministic_and_covers_buckets() -> None:
     assert any(e <= 3 for e in empty_counts)
 
 
-def test_timing_200_positions_within_budget_and_record_written() -> None:
-    # Arrange
-    positions = generate_positions()
-    settings = EngineSettings()
-    _warmup = choose_move(positions[0], CANONICAL_SPEC, settings)
-
-    # Act
-    samples: list[float] = []
-    depth_counts: dict[str, int] = {"2": 0, "3": 0, "4": 0}
-    for state in positions:
-        decision = choose_move(state, CANONICAL_SPEC, settings)
-        samples.append(decision.elapsed_ms)
-        depth_counts[_bucket(state.count(0))] += 1
-
-    max_ms = max(samples)
-    median_ms = statistics.median(samples)
-    mean_ms = statistics.fmean(samples)
-    p95_ms = sorted(samples)[int(0.95 * (len(samples) - 1))]
-    weights = settings.weights
-    payload: dict[str, object] = {
-        "schema": "taketurn-demo/engine-timing/1",
-        "measured_utc": datetime.now(timezone.utc).isoformat(),
-        "host": {
-            "os": platform.platform(),
-            "python": platform.python_version(),
-            "machine": platform.machine(),
-        },
-        "positions": POSITION_COUNT,
-        "seed": TIMING_SEED,
-        "budget_ms": BUDGET_MS,
-        "max_ms": max_ms,
-        "median_ms": median_ms,
-        "mean_ms": mean_ms,
-        "p95_ms": p95_ms,
-        "met": max_ms <= BUDGET_MS,
-        "depth_counts": depth_counts,
-        "settings_hash": settings.settings_hash,
-        "depth_schedule": [[min_e, depth] for min_e, depth in settings.depth_schedule],
-        "chance_cutoff": settings.chance_cutoff,
-        "terminal_value": settings.terminal_value,
-        "weights": {
-            "empty_weight": weights.empty_weight,
-            "monotonicity_weight": weights.monotonicity_weight,
-            "smoothness_weight": weights.smoothness_weight,
-            "merge_weight": weights.merge_weight,
-            "corner_weight": weights.corner_weight,
-            "twist_weight": weights.twist_weight,
-        },
-        "adjustments": list(ADJUSTMENTS),
-    }
-    _write_record(payload)
+def test_timing_200_positions_within_budget() -> None:
+    # Arrange & Act
+    payload = measure_timing_payload()
+    max_ms = float(payload["max_ms"])  # type: ignore[arg-type]
+    median_ms = float(payload["median_ms"])  # type: ignore[arg-type]
 
     # Assert
-    assert len(samples) == POSITION_COUNT
+    assert payload["positions"] == POSITION_COUNT
     assert median_ms >= 0.0
-    assert RECORD_PATH.exists()
-    assert max_ms <= BUDGET_MS, (
-        f"max_ms={max_ms:.3f} exceeded budget {BUDGET_MS} "
-        f"(median_ms={median_ms:.3f}, settings_hash={settings.settings_hash})"
-    )
+    assert_within_budget(max_ms)
+
+    if _regeneration_requested():
+        _write_record(payload, RECORD_PATH)
 
 
 def test_retained_timing_record_is_valid() -> None:

@@ -81,7 +81,9 @@ def _write_game_bundle(
         json.dumps({"index": idx, "label": f"frame-{idx}", "run_id": run_ids[0] if run_ids else ""})
         for idx in range(frames_count)
     ]
-    frames_path.write_text("\n".join(frames_lines) + ("\n" if frames_lines else ""), encoding="utf-8")
+    frames_path.write_text(
+        "\n".join(frames_lines) + ("\n" if frames_lines else ""), encoding="utf-8"
+    )
     game_path = game_dir / "game.json"
     game_payload = {
         "schema": "taketurn-demo/game/1",
@@ -117,7 +119,7 @@ def test_audit_reports_one_violation_and_exits_1_for_load_board_after_reset(tmp_
     # Act
     report = audit_games([game_path], turn=fake_turn)
     exit_code = _run_audit(
-        argparse.Namespace(results=[game_path], debug=False),
+        argparse.Namespace(results=[game_path], debug=False, out=tmp_path / "audit.json"),
         turn=fake_turn,
     )
 
@@ -253,7 +255,7 @@ def test_audit_clean_game_has_zero_violations_and_exits_0(tmp_path: Path) -> Non
     # Act
     report = audit_games([game_path], turn=fake_turn)
     exit_code = _run_audit(
-        argparse.Namespace(results=[game_path], debug=False),
+        argparse.Namespace(results=[game_path], debug=False, out=tmp_path / "audit.json"),
         turn=fake_turn,
     )
 
