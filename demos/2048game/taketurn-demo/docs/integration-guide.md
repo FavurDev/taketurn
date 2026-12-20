@@ -35,6 +35,10 @@
 - [Public harness API and pytest fixtures](#public-harness-api-and-pytest-fixtures)
 - [Per-clip behaviour](#per-clip-behaviour)
 - [Worked Python example](#worked-python-example)
+- [TAKETURN_RUN_SEED](#taketurn_run_seed)
+- [Secret scan (Phase 5)](#secret-scan-phase-5)
+- [Clip 08 and clip 09 behaviour](#clip-08-and-clip-09-behaviour)
+- [Phase 5 harness APIs, fixtures and CLI flags](#phase-5-harness-apis-fixtures-and-cli-flags)
 - [Troubleshooting](#troubleshooting)
 
 ## Prerequisites
@@ -840,7 +844,7 @@ The game interpreter must never have `taketurn` installed.
 
 ## MCP tool JSON schemas
 
-The 8 tools registered in `demos/2048game/src/instrumentation/core/tools.py`
+The 10 tools registered in `demos/2048game/src/instrumentation/core/tools.py`
 accept the following JSON input schemas:
 
 ```json
@@ -875,6 +879,13 @@ accept the following JSON input schemas:
     "type": "object",
     "properties": {"path": {"type": "string"}},
     "required": ["path"],
+    "additionalProperties": false
+  },
+  "get_rules": {"type": "object", "properties": {}, "additionalProperties": false},
+  "simulate_move": {
+    "type": "object",
+    "properties": {"direction": {"type": "string", "enum": ["up", "down", "left", "right"]}},
+    "required": ["direction"],
     "additionalProperties": false
   },
   "get_capabilities": {"type": "object", "properties": {}, "additionalProperties": false}
