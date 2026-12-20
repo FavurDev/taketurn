@@ -110,6 +110,12 @@ def build_parser() -> argparse.ArgumentParser:
     bench_parser.add_argument("--out", type=Path, default=None)
     bench_parser.add_argument("--platform", default="windows")
     bench_parser.add_argument("--settle-ms", type=int, default=60)
+    bench_parser.add_argument(
+        "--max-moves",
+        type=int,
+        default=None,
+        help="Maximum moves per game (optional move cap for bounded runs)",
+    )
     bench_parser.add_argument("--unattended", action="store_true")
     bench_parser.add_argument("--debug", action="store_true")
     return parser
@@ -330,6 +336,12 @@ def _run_bench(
         print(f"autoplayer: invalid --seeds: {exc}", file=sys.stderr)
         return 2
 
+    max_moves = getattr(args, "max_moves", None)
+    if max_moves is not None and max_moves < 1:
+        print(f"autoplayer: invalid --max-moves: {max_moves} (must be >= 1)", file=sys.stderr)
+        return 2
+
+    settle_ms = int(getattr(args, "settle_ms", 60))
     out_arg = getattr(args, "out", None)
     out_path = (
         Path(out_arg)
@@ -379,13 +391,13 @@ def _run_bench(
                         session_id,
                         policy,
                         capture=capture,
-                        settle_ms=args.settle_ms,
-                        max_moves=None,
+                        settle_ms=settle_ms,
+                        max_moves=max_moves,
                     )
                     outcome = player.play()
                 return outcome
             finally:
-                harness.bounded_teardown(active_turn, sessions, games)
+                harness.bounded_teardown(active_turn, sessions, games, shutdown=False)
 
     def _print_game(entry: dict[str, Any]) -> None:
         print(
@@ -403,7 +415,12 @@ def _run_bench(
             turn=active_turn,
             unattended=bool(getattr(args, "unattended", False)),
             on_game=_print_game,
+            max_moves=max_moves,
+            settle_ms=settle_ms,
         )
+    except KeyboardInterrupt:
+        print("INTERRUPTED=1")
+        return 130
     except BenchError as exc:
         print(f"autoplayer: BenchError({exc.reason}): {exc}", file=sys.stderr)
         return 2

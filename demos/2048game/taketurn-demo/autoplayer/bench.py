@@ -150,13 +150,20 @@ def _taketurn_version() -> str:
     return "unknown"
 
 
-def _host_block(unattended: bool) -> dict[str, Any]:
+def _host_block(
+    unattended: bool,
+    *,
+    max_moves: int | None = None,
+    settle_ms: int | None = None,
+) -> dict[str, Any]:
     """Build the ``host`` metadata block for a benchmark results file."""
     return {
         "os": platform.platform(),
         "python": platform.python_version(),
         "cpu": platform.processor() or f"{os.cpu_count()} cores",
         "no_sleep_no_lock": bool(unattended),
+        "max_moves": max_moves,
+        "settle_ms": settle_ms,
     }
 
 
@@ -212,12 +219,15 @@ def _load_results(out_path: Path) -> dict[str, Any]:
 def _check_resume_compatible(
     existing: dict[str, Any],
     current_versions: dict[str, Any],
+    *,
+    max_moves: int | None = None,
+    settle_ms: int | None = None,
 ) -> None:
-    """Verify that an existing results file matches current engine and corpus hashes.
+    """Verify that an existing results file matches current hashes and run parameters.
 
     Raises:
-        BenchError: With ``reason="resume_mismatch"`` if ``engine_settings_hash``
-            or ``corpus_sha256`` differs.
+        BenchError: With ``reason="resume_mismatch"`` if ``engine_settings_hash``,
+            ``corpus_sha256``, ``max_moves``, or ``settle_ms`` differs.
     """
     old_versions = existing.get("versions") or {}
     for key in ("engine_settings_hash", "corpus_sha256"):
@@ -227,6 +237,19 @@ def _check_resume_compatible(
                 f"current={current_versions.get(key)!r}",
                 reason="resume_mismatch",
             )
+    old_host = existing.get("host") or {}
+    if old_host.get("max_moves") != max_moves:
+        raise BenchError(
+            f"resume mismatch on max_moves: file={old_host.get('max_moves')!r} "
+            f"current={max_moves!r}",
+            reason="resume_mismatch",
+        )
+    old_settle = old_host.get("settle_ms", 60)
+    if settle_ms is not None and old_settle != settle_ms:
+        raise BenchError(
+            f"resume mismatch on settle_ms: file={old_settle!r} current={settle_ms!r}",
+            reason="resume_mismatch",
+        )
 
 
 def _terminal_pairs(games: Sequence[dict[str, Any]]) -> set[tuple[int, str]]:
@@ -244,7 +267,11 @@ def _game_entry_from_outcome(
     outcome: GameOutcome,
 ) -> dict[str, Any]:
     """Convert a :class:`GameOutcome` into a benchmark results game entry."""
-    game_path = Path(outcome.terminal_path) if outcome.terminal_path else None
+    game_path = (
+        Path(outcome.game_json)
+        if outcome.game_json
+        else (Path(outcome.terminal_path) if outcome.terminal_path else None)
+    )
     index = _read_game_index(game_path) if game_path is not None else None
     game_id = game_path.parent.name if game_path is not None else f"seed-{seed}-{policy_name}"
     decisions = index.get("decisions") if isinstance(index, dict) else None
@@ -264,6 +291,11 @@ def _game_entry_from_outcome(
         "median_decision_ms": median_ms,
         "max_decision_ms": max_ms,
         "run_ids_sha256": _sha256_run_ids(run_ids),
+        "game_json": (
+            outcome.game_json
+            if getattr(outcome, "game_json", None)
+            else (str(game_path) if game_path is not None else None)
+        ),
         "replay": None,
     }
 
@@ -288,6 +320,7 @@ def _error_game_entry(
         "median_decision_ms": 0.0,
         "max_decision_ms": 0.0,
         "run_ids_sha256": _sha256_run_ids([]),
+        "game_json": None,
         "replay": None,
     }
 
@@ -299,7 +332,11 @@ def _attach_replay(
     turn: Any | None,
 ) -> dict[str, Any]:
     """Invoke the replay assembler for a completed/halted game and record its result."""
-    game_path = Path(outcome.terminal_path) if outcome.terminal_path else None
+    game_path = (
+        Path(outcome.game_json)
+        if outcome.game_json
+        else (Path(outcome.terminal_path) if outcome.terminal_path else None)
+    )
     if game_path is None or not game_path.exists():
         entry["replay"] = {"error": "no_game_index"}
         return entry
@@ -317,10 +354,12 @@ def _attach_replay(
         entry["replay"] = {"error": reason}
         return entry
     entry["replay"] = {
-        "webp": record.webp,
-        "poster": record.poster,
+        "webp": str(record.webp),
+        "poster": str(record.poster),
         "bytes": int(record.bytes),
         "frames": int(record.frames),
+        "width": int(getattr(record, "width", 0)),
+        "height": int(getattr(record, "height", 0)),
     }
     return entry
 
@@ -399,12 +438,15 @@ def _build_results(
     games: Sequence[dict[str, Any]],
     versions: dict[str, Any],
     unattended: bool,
+    *,
+    max_moves: int | None = None,
+    settle_ms: int | None = None,
 ) -> dict[str, Any]:
     """Assemble the complete ``taketurn-demo/autoplayer-bench/1`` results payload."""
     return {
         "schema": BENCH_SCHEMA_ID,
         "date": datetime.now(UTC).strftime("%Y-%m-%d"),
-        "host": _host_block(unattended),
+        "host": _host_block(unattended, max_moves=max_moves, settle_ms=settle_ms),
         "versions": versions,
         "seeds": list(seeds),
         "games": list(games),
@@ -428,6 +470,8 @@ def run_benchmark(
     turn: Any | None = None,
     unattended: bool = False,
     on_game: Callable[[dict[str, Any]], None] | None = None,
+    max_moves: int | None = None,
+    settle_ms: int = 60,
 ) -> dict[str, Any]:
     """Run the expectimax-vs-baseline benchmark across ``seeds`` and persist results atomically.
 
@@ -445,15 +489,21 @@ def run_benchmark(
         unattended: Whether the host no-sleep/no-lock precondition flag is set.
         on_game: Optional callback invoked with each newly recorded game entry after
             the results file has been atomically written.
+        max_moves: Optional move cap per game (must be >= 1 when set).
+        settle_ms: Post-key settle time in milliseconds recorded in host metadata.
 
     Returns:
         The final ``taketurn-demo/autoplayer-bench/1`` results dictionary.
 
     Raises:
-        BenchError: With ``reason="results_unreadable"`` if an existing resume file is
-            corrupt or has an unexpected schema, or ``reason="resume_mismatch"`` if
-            ``engine_settings_hash`` or ``corpus_sha256`` differs.
+        BenchError: With ``reason="invalid_max_moves"`` if ``max_moves < 1``,
+            ``reason="results_unreadable"`` if an existing resume file is corrupt or
+            has an unexpected schema, or ``reason="resume_mismatch"`` if hashes or
+            run parameters differ.
     """
+    if max_moves is not None and max_moves < 1:
+        raise BenchError(f"max_moves must be >= 1, got {max_moves}", reason="invalid_max_moves")
+
     out_path = Path(out)
     seeds_list = [int(s) for s in seeds]
 
@@ -468,7 +518,12 @@ def run_benchmark(
     existing_games: list[dict[str, Any]] = []
     if resume and out_path.exists():
         existing = _load_results(out_path)
-        _check_resume_compatible(existing, current_versions)
+        _check_resume_compatible(
+            existing,
+            current_versions,
+            max_moves=max_moves,
+            settle_ms=settle_ms,
+        )
         existing_games = list(existing.get("games", []))
 
     games: list[dict[str, Any]] = existing_games
@@ -499,12 +554,26 @@ def run_benchmark(
             games.append(entry)
             done_pairs.add((seed, policy_name))
             executed += 1
-            results = _build_results(seeds_list, games, current_versions, unattended)
+            results = _build_results(
+                seeds_list,
+                games,
+                current_versions,
+                unattended,
+                max_moves=max_moves,
+                settle_ms=settle_ms,
+            )
             _write_results(out_path, results)
             if on_game is not None:
                 on_game(entry)
 
-    results = _build_results(seeds_list, games, current_versions, unattended)
+    results = _build_results(
+        seeds_list,
+        games,
+        current_versions,
+        unattended,
+        max_moves=max_moves,
+        settle_ms=settle_ms,
+    )
     if executed == 0 and not out_path.exists():
         _write_results(out_path, results)
     return results

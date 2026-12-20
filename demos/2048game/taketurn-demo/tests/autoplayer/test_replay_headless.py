@@ -160,6 +160,8 @@ def test_assemble_replay_halted_game_produces_real_webp_with_stop_card_and_updat
         "poster": str(poster_out),
         "bytes": info.bytes,
         "frames": 3,
+        "width": 0,
+        "height": 0,
     }
 
 
@@ -248,3 +250,60 @@ def test_assemble_replay_writes_portable_relative_paths_under_demo_root(
     assert info.poster == "autoplayer/replays/42-run_aabbccddeeff-poster.png"
     assert saved["replay"]["webp"] == "autoplayer/replays/42-run_aabbccddeeff.webp"
     assert saved["replay"]["poster"] == "autoplayer/replays/42-run_aabbccddeeff-poster.png"
+
+# --- Phase 6 Sprint 3 Task 5: ReplayRecord and game.json['replay'] width/height ---
+
+
+def test_assemble_replay_copies_width_and_height_into_record_and_game_json(
+    tmp_path: Path,
+) -> None:
+    """TEST C2: assemble_replay copies width and height into ReplayRecord and game.json."""
+    # Arrange
+    export_dir = tmp_path / "export"
+    export_dir.mkdir(parents=True, exist_ok=True)
+    webp_src = export_dir / "animation.webp"
+    poster_src = export_dir / "animation_poster.png"
+    webp_src.write_bytes(b"RIFFWEBP")
+    poster_src.write_bytes(b"PNG")
+
+    @dataclass(frozen=True)
+    class _SizedExport:
+        webp_path: Path
+        poster_path: Path
+        bytes: int
+        frames: int
+        width: int
+        height: int
+
+    class _SizedRuns:
+        def export_animation(self, *args: Any, **kwargs: Any) -> _SizedExport:
+            return _SizedExport(
+                webp_path=webp_src,
+                poster_path=poster_src,
+                bytes=1000,
+                frames=5,
+                width=700,
+                height=800,
+            )
+
+    class _SizedTurn:
+        runs = _SizedRuns()
+
+    game_path = _write_game(tmp_path, status="completed")
+
+    # Act
+    record = assemble_replay(
+        game_path,
+        turn=_SizedTurn(),
+        replays_dir=tmp_path / "replays",
+    )
+
+    # Assert
+    assert record.width == 700
+    assert record.height == 800
+    saved = json.loads(game_path.read_text(encoding="utf-8"))
+    assert saved["replay"]["width"] == 700
+    assert saved["replay"]["height"] == 800
+    assert saved["replay"]["poster"]
+    assert saved["replay"]["bytes"] == 1000
+    assert saved["replay"]["frames"] == 5

@@ -364,3 +364,177 @@ def test_audit_reads_real_taketurn_run_package_round_trip(tmp_path: Path) -> Non
         assert report.violations == 0
     finally:
         real_turn.shutdown()
+
+
+# --- Phase 6 Sprint 3 Task 5: replay audit poster/width/height/ok and _resolve_inputs ---
+
+
+def test_build_replay_audit_entry_ok_when_700x800_under_15mb_and_poster_exists(
+    tmp_path: Path,
+) -> None:
+    """TEST C3: _build_replay_audit_entry includes poster, width, height, poster_exists, ok=True."""
+    # Arrange
+    from autoplayer.audit import _build_replay_audit_entry
+
+    game_dir = tmp_path / "game-001"
+    game_dir.mkdir(parents=True, exist_ok=True)
+    poster_file = game_dir / "1-run_a-poster.png"
+    poster_file.write_bytes(b"PNG")
+    game_index = {
+        "game_id": "game-001",
+        "replay": {
+            "webp": str(game_dir / "1-run_a.webp"),
+            "poster": str(poster_file),
+            "bytes": 1000,
+            "frames": 5,
+            "width": 700,
+            "height": 800,
+        },
+    }
+
+    # Act
+    entry = _build_replay_audit_entry(game_index, game_dir=game_dir)
+
+    # Assert
+    assert entry["poster"] == str(poster_file)
+    assert entry["width"] == 700
+    assert entry["height"] == 800
+    assert entry["poster_exists"] is True
+    assert entry["ok"] is True
+
+
+def test_build_replay_audit_entry_not_ok_when_bytes_exceed_15mb(tmp_path: Path) -> None:
+    """TEST C4: _build_replay_audit_entry marks ok=False when bytes > 15728640."""
+    # Arrange
+    from autoplayer.audit import _build_replay_audit_entry
+
+    game_dir = tmp_path / "game-002"
+    game_dir.mkdir(parents=True, exist_ok=True)
+    poster_file = game_dir / "p.png"
+    poster_file.write_bytes(b"PNG")
+    game_index = {
+        "game_id": "game-002",
+        "replay": {
+            "webp": "a.webp",
+            "poster": str(poster_file),
+            "bytes": 15728641,
+            "frames": 5,
+            "width": 700,
+            "height": 800,
+        },
+    }
+
+    # Act
+    entry = _build_replay_audit_entry(game_index, game_dir=game_dir)
+
+    # Assert
+    assert entry["ok"] is False
+    assert entry["webp_bytes"] == 15728641
+
+
+def test_build_replay_audit_entry_not_ok_for_wrong_dimensions(tmp_path: Path) -> None:
+    """TEST C5: _build_replay_audit_entry marks ok=False for non-700x800 dimensions."""
+    # Arrange
+    from autoplayer.audit import _build_replay_audit_entry
+
+    game_dir = tmp_path / "game-003"
+    game_dir.mkdir(parents=True, exist_ok=True)
+    poster_file = game_dir / "p.png"
+    poster_file.write_bytes(b"PNG")
+    bad_w = {
+        "game_id": "g-w",
+        "replay": {"poster": str(poster_file), "bytes": 1000, "frames": 5, "width": 699, "height": 800},
+    }
+    bad_h = {
+        "game_id": "g-h",
+        "replay": {"poster": str(poster_file), "bytes": 1000, "frames": 5, "width": 700, "height": 799},
+    }
+
+    # Act / Assert
+    assert _build_replay_audit_entry(bad_w, game_dir=game_dir)["ok"] is False
+    assert _build_replay_audit_entry(bad_h, game_dir=game_dir)["ok"] is False
+
+
+def test_build_replay_audit_entry_not_ok_when_poster_missing_or_none(tmp_path: Path) -> None:
+    """TEST C6: _build_replay_audit_entry marks ok=False when poster is None or absent."""
+    # Arrange
+    from autoplayer.audit import _build_replay_audit_entry
+
+    game_dir = tmp_path / "game-004"
+    game_dir.mkdir(parents=True, exist_ok=True)
+    none_poster = {
+        "game_id": "g-none",
+        "replay": {"poster": None, "bytes": 1000, "frames": 5, "width": 700, "height": 800},
+    }
+    missing_poster = {
+        "game_id": "g-miss",
+        "replay": {"poster": "missing.png", "bytes": 1000, "frames": 5, "width": 700, "height": 800},
+    }
+
+    # Act
+    entry_none = _build_replay_audit_entry(none_poster, game_dir=game_dir)
+    entry_miss = _build_replay_audit_entry(missing_poster, game_dir=game_dir)
+
+    # Assert
+    assert entry_none["poster_exists"] is False
+    assert entry_none["ok"] is False
+    assert entry_miss["poster_exists"] is False
+    assert entry_miss["ok"] is False
+
+
+def test_build_replay_audit_entry_handles_missing_replay_block(tmp_path: Path) -> None:
+    """TEST C7: _build_replay_audit_entry handles a missing replay block without raising."""
+    # Arrange
+    from autoplayer.audit import _build_replay_audit_entry
+
+    # Act
+    entry = _build_replay_audit_entry({"game_id": "g-empty"}, game_dir=tmp_path)
+
+    # Assert
+    assert entry["ok"] is False
+    assert entry["width"] is None
+    assert entry["height"] is None
+    assert entry["poster"] is None
+
+
+def test_resolve_inputs_follows_game_json_and_skips_none(tmp_path: Path) -> None:
+    """TEST D1: _resolve_inputs follows game_json from bench results and skips None."""
+    # Arrange
+    from autoplayer.audit import _resolve_inputs
+
+    g1 = tmp_path / "g1" / "game.json"
+    g1.parent.mkdir(parents=True, exist_ok=True)
+    g1.write_text("{}", encoding="utf-8")
+    results_file = tmp_path / "r.json"
+    results_file.write_text(
+        json.dumps({"games": [{"game_json": str(g1)}, {"game_json": None}]}),
+        encoding="utf-8",
+    )
+
+    # Act
+    resolved = _resolve_inputs([results_file])
+
+    # Assert
+    assert resolved == [g1]
+
+
+def test_resolve_inputs_resolves_relative_game_json_against_results_parent(tmp_path: Path) -> None:
+    """TEST D2: _resolve_inputs resolves relative game_json against results file parent."""
+    # Arrange
+    from autoplayer.audit import _resolve_inputs
+
+    results_dir = tmp_path / "results"
+    g1 = results_dir / "g1" / "game.json"
+    g1.parent.mkdir(parents=True, exist_ok=True)
+    g1.write_text("{}", encoding="utf-8")
+    results_file = results_dir / "r.json"
+    results_file.write_text(
+        json.dumps({"games": [{"game_json": "g1/game.json"}]}),
+        encoding="utf-8",
+    )
+
+    # Act
+    resolved = _resolve_inputs([results_file])
+
+    # Assert
+    assert resolved == [g1]

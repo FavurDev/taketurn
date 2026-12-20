@@ -92,8 +92,11 @@ def _resolve_inputs(results_or_games: Sequence[Path | str]) -> list[Path]:
                 for entry in payload["games"]:
                     if isinstance(entry, str):
                         resolved.append(Path(entry))
-                    elif isinstance(entry, dict) and "game_json" in entry:
-                        resolved.append(Path(str(entry["game_json"])))
+                    elif isinstance(entry, dict) and entry.get("game_json"):
+                        candidate = Path(str(entry["game_json"]))
+                        if not candidate.is_absolute():
+                            candidate = path.parent / candidate
+                        resolved.append(candidate)
                 continue
         resolved.append(path)
     return resolved
@@ -124,15 +127,42 @@ def _count_violations(game_audit: GameAudit) -> int:
     )
 
 
-def _build_replay_audit_entry(game_json: dict[str, Any]) -> dict[str, object]:
-    """Extract replay metadata from ``game.json['replay']`` when present."""
+def _build_replay_audit_entry(
+    game_json: dict[str, Any],
+    *,
+    game_dir: Path | None = None,
+) -> dict[str, object]:
+    """Extract replay metadata and poster/dimension/size checks from ``game.json['replay']``."""
     replay = game_json.get("replay") or {}
+    webp_bytes = replay.get("bytes")
+    width = replay.get("width")
+    height = replay.get("height")
+    poster = replay.get("poster")
+    poster_exists = False
+    if isinstance(poster, str) and poster:
+        poster_path = Path(poster)
+        if poster_path.is_absolute():
+            poster_exists = poster_path.exists()
+        else:
+            poster_exists = poster_path.exists() or (
+                game_dir is not None and (game_dir / poster_path).exists()
+            )
+    ok = (
+        webp_bytes is not None
+        and int(webp_bytes) <= 15728640
+        and width == 700
+        and height == 800
+        and poster_exists
+    )
     return {
         "game_id": str(game_json.get("game_id", "")),
-        "webp_bytes": replay.get("bytes"),
-        "width": replay.get("width"),
-        "height": replay.get("height"),
+        "webp_bytes": webp_bytes,
+        "width": width,
+        "height": height,
         "frames": replay.get("frames"),
+        "poster": poster,
+        "poster_exists": poster_exists,
+        "ok": ok,
     }
 
 
@@ -261,7 +291,7 @@ def audit_games(results_or_games: Sequence[Path | str], *, turn: Any) -> FairPla
         games.append(game_audit)
         violations_total += _count_violations(game_audit)
         if game_json.get("replay") is not None:
-            replay_audit.append(_build_replay_audit_entry(game_json))
+            replay_audit.append(_build_replay_audit_entry(game_json, game_dir=game_path.parent))
 
     logger.info("audit complete games=%d violations=%d", len(games), violations_total)
     return FairPlayAuditReport(

@@ -83,6 +83,9 @@ def _make_outcome(
         ),
         encoding="utf-8",
     )
+    screenshot_name = "game-over.png" if status == "completed" else "halt.png"
+    screenshot_path = game_dir / screenshot_name
+    screenshot_path.write_bytes(b"\x89PNG\r\n\x1a\n")
     exit_code = 0 if status == "completed" else 1
     return GameOutcome(
         status=status,
@@ -94,8 +97,9 @@ def _make_outcome(
         halt=None,
         stop_reason=stop_reason,
         terminal_label="game-over" if status == "completed" else "halt",
-        terminal_path=str(game_json),
+        terminal_path=str(screenshot_path),
         terminal_run_id=run_ids[-1] if run_ids else None,
+        game_json=str(game_json),
     )
 
 
@@ -495,6 +499,8 @@ def test_replay_success_recorded_in_game_entry(tmp_path: Path) -> None:
         "poster": "replays/1-run_a-poster.png",
         "bytes": 1234,
         "frames": 10,
+        "width": 0,
+        "height": 0,
     }
 
 
@@ -770,3 +776,340 @@ def test_git_head_returns_none_for_non_repo_path(tmp_path: Path) -> None:
 
     # Assert
     assert head is None
+
+
+# --- Phase 6 Sprint 3 Task 5: bounded bench, host cap/settle, resume mismatch, game_json, interrupt ---
+
+
+def test_bench_cli_parses_max_moves_and_defaults_to_none(tmp_path: Path) -> None:
+    """TEST A1: bench CLI parses --max-moves and defaults to None."""
+    # Arrange
+    parser = build_parser()
+    out = tmp_path / "r.json"
+
+    # Act
+    args_capped = parser.parse_args(
+        ["bench", "--seeds", "1-1", "--max-moves", "60", "--out", str(out)]
+    )
+    args_default = parser.parse_args(["bench", "--seeds", "1-1", "--out", str(out)])
+
+    # Assert
+    assert args_capped.max_moves == 60
+    assert args_default.max_moves is None
+    assert args_capped.seeds == "1-1"
+    assert args_capped.settle_ms == 60
+
+
+def test_run_bench_passes_max_moves_through_factory_to_closed_loop_player(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """TEST A2: _run_bench passes max_moves through inner factory into ClosedLoopPlayer."""
+    # Arrange
+    from contextlib import contextmanager
+
+    import autoplayer.__main__ as cli_mod
+
+    recorded_player_kwargs: list[dict[str, Any]] = []
+
+    class _FakeClosedLoopPlayer:
+        def __init__(self, *args: Any, **kwargs: Any) -> None:
+            recorded_player_kwargs.append(dict(kwargs))
+            self._seed = kwargs["capture"]._seed
+            self._policy = kwargs["capture"]._policy_name
+
+        def play(self) -> GameOutcome:
+            return _make_outcome(tmp_path, self._seed, self._policy, moves=60)
+
+    class _FakeTurn:
+        def shutdown(self) -> None:
+            pass
+
+    @contextmanager
+    def _fake_launch_game(*args: Any, **kwargs: Any) -> Any:
+        yield object()
+
+    monkeypatch.setattr(cli_mod, "ClosedLoopPlayer", _FakeClosedLoopPlayer)
+    monkeypatch.setattr(cli_mod, "_GAMES_DIR", tmp_path / "games")
+    monkeypatch.setattr(cli_mod, "_build_turn_facade", lambda platform=None: _FakeTurn())
+    monkeypatch.setattr(cli_mod.harness, "load_config", lambda platform=None: object())
+    monkeypatch.setattr(cli_mod.harness, "ensure_game_env", lambda cfg: None)
+    monkeypatch.setattr(cli_mod.harness, "launch_game", _fake_launch_game)
+    monkeypatch.setattr(cli_mod.harness, "attach_game", lambda turn, proc: "sess_1")
+    monkeypatch.setattr(cli_mod.harness, "bind_instrument", lambda *a, **kw: None)
+    monkeypatch.setattr(cli_mod.harness, "bounded_teardown", lambda *a, **kw: None)
+
+    out = tmp_path / "r.json"
+    args = build_parser().parse_args(
+        ["bench", "--seeds", "1-1", "--max-moves", "60", "--settle-ms", "60", "--out", str(out)]
+    )
+
+    # Act
+    code = _run_bench(args)
+
+    # Assert
+    assert code == 0
+    assert len(recorded_player_kwargs) == 2
+    assert all(kw.get("max_moves") == 60 for kw in recorded_player_kwargs)
+    assert all(kw.get("settle_ms") == 60 for kw in recorded_player_kwargs)
+    saved = json.loads(out.read_text(encoding="utf-8"))
+    assert saved["host"]["max_moves"] == 60
+    assert saved["host"]["settle_ms"] == 60
+
+
+@pytest.mark.parametrize("bad_cap", ["0", "-5"])
+def test_run_bench_rejects_non_positive_max_moves_with_exit_2(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    bad_cap: str,
+) -> None:
+    """TEST A3: _run_bench rejects --max-moves <= 0 with exit code 2."""
+    # Arrange
+    out = tmp_path / "r.json"
+    args = build_parser().parse_args(
+        ["bench", "--seeds", "1-1", "--max-moves", bad_cap, "--out", str(out)]
+    )
+
+    # Act
+    code = _run_bench(args)
+
+    # Assert
+    assert code == 2
+    assert not out.exists()
+    assert "max-moves" in capsys.readouterr().err
+
+
+def test_run_bench_exits_130_on_keyboard_interrupt_and_keeps_valid_results(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """TEST A4: _run_bench catches KeyboardInterrupt, prints INTERRUPTED=1, exits 130."""
+    # Arrange
+    out = tmp_path / "r.json"
+    calls: list[tuple[int, str]] = []
+
+    def _interrupting_factory(seed: int, policy: str) -> GameOutcome:
+        calls.append((seed, policy))
+        if len(calls) == 2:
+            raise KeyboardInterrupt
+        return _make_outcome(tmp_path, seed, policy, moves=60)
+
+    args = build_parser().parse_args(
+        ["bench", "--seeds", "1-1", "--max-moves", "60", "--out", str(out)]
+    )
+
+    # Act
+    code = _run_bench(args, player_factory=_interrupting_factory)
+
+    # Assert
+    assert code == 130
+    assert "INTERRUPTED=1" in capsys.readouterr().out
+    assert out.exists()
+    saved = json.loads(out.read_text(encoding="utf-8"))
+    assert len(saved["games"]) == 1
+    assert saved["games"][0]["status"] == "completed"
+
+
+def test_host_block_records_max_moves_and_settle_ms() -> None:
+    """TEST B1/B2: _host_block records max_moves and settle_ms and keeps 1-arg call."""
+    # Act
+    block_with_cap = _host_block(True, max_moves=60, settle_ms=60)
+    block_default = _host_block(False)
+
+    # Assert
+    assert block_with_cap["max_moves"] == 60
+    assert block_with_cap["settle_ms"] == 60
+    assert block_with_cap["no_sleep_no_lock"] is True
+    assert block_default["max_moves"] is None
+    assert block_default["settle_ms"] is None
+    assert block_default["no_sleep_no_lock"] is False
+
+
+def test_run_benchmark_records_max_moves_and_settle_ms_in_host_block(tmp_path: Path) -> None:
+    """TEST B3: results file host block carries max_moves and settle_ms."""
+    # Arrange
+    out = tmp_path / "r.json"
+
+    def _factory(seed: int, policy: str) -> GameOutcome:
+        return _make_outcome(tmp_path, seed, policy, moves=60)
+
+    # Act
+    results = run_benchmark(
+        [1],
+        out,
+        resume=False,
+        player_factory=_factory,
+        max_moves=60,
+        settle_ms=60,
+    )
+
+    # Assert
+    assert results["host"]["max_moves"] == 60
+    assert results["host"]["settle_ms"] == 60
+    saved = json.loads(out.read_text(encoding="utf-8"))
+    assert saved["host"]["max_moves"] == 60
+    assert saved["host"]["settle_ms"] == 60
+
+
+def test_resume_with_different_max_moves_raises_resume_mismatch(tmp_path: Path) -> None:
+    """TEST B4: resume with differing max_moves raises BenchError(resume_mismatch)."""
+    # Arrange
+    out = tmp_path / "r.json"
+    run_benchmark(
+        [1],
+        out,
+        resume=False,
+        player_factory=lambda s, p: _make_outcome(tmp_path, s, p),
+        max_moves=60,
+        settle_ms=60,
+    )
+    called = False
+
+    def _never_called(seed: int, policy: str) -> GameOutcome:
+        nonlocal called
+        called = True
+        return _make_outcome(tmp_path, seed, policy)
+
+    # Act / Assert
+    with pytest.raises(BenchError) as exc_info:
+        run_benchmark(
+            [1],
+            out,
+            resume=True,
+            player_factory=_never_called,
+            max_moves=120,
+            settle_ms=60,
+        )
+    assert exc_info.value.reason == "resume_mismatch"
+    assert not called
+
+
+def test_resume_with_different_settle_ms_raises_resume_mismatch(tmp_path: Path) -> None:
+    """TEST B5: resume with differing settle_ms raises BenchError(resume_mismatch)."""
+    # Arrange
+    out = tmp_path / "r.json"
+    run_benchmark(
+        [1],
+        out,
+        resume=False,
+        player_factory=lambda s, p: _make_outcome(tmp_path, s, p),
+        max_moves=60,
+        settle_ms=60,
+    )
+
+    # Act / Assert
+    with pytest.raises(BenchError) as exc_info:
+        run_benchmark(
+            [1],
+            out,
+            resume=True,
+            player_factory=lambda s, p: _make_outcome(tmp_path, s, p),
+            max_moves=60,
+            settle_ms=30,
+        )
+    assert exc_info.value.reason == "resume_mismatch"
+
+
+def test_resume_against_legacy_file_without_host_cap_treats_as_none(tmp_path: Path) -> None:
+    """TEST B6: resume against legacy file lacking host.max_moves/settle_ms treats as None/60."""
+    # Arrange
+    out = tmp_path / "r.json"
+    results = run_benchmark(
+        [1],
+        out,
+        resume=False,
+        player_factory=lambda s, p: _make_outcome(tmp_path, s, p),
+    )
+    results["host"].pop("max_moves", None)
+    results["host"].pop("settle_ms", None)
+    out.write_text(json.dumps(results), encoding="utf-8")
+
+    # Act
+    resumed = run_benchmark(
+        [1],
+        out,
+        resume=True,
+        player_factory=lambda s, p: _make_outcome(tmp_path, s, p),
+        max_moves=None,
+        settle_ms=60,
+    )
+
+    # Assert
+    assert len(resumed["games"]) == 2
+
+
+def test_game_entry_carries_game_json_and_error_entry_carries_none(tmp_path: Path) -> None:
+    """TEST B7: _game_entry_from_outcome carries game_json; _error_game_entry carries None."""
+    # Arrange
+    from autoplayer.bench import _error_game_entry, _game_entry_from_outcome
+
+    outcome = _make_outcome(tmp_path, 1, "expectimax")
+    exc = PlayerError("setup failed", reason="setup_error")
+
+    # Act
+    entry = _game_entry_from_outcome(1, "expectimax", outcome)
+    err_entry = _error_game_entry(1, "expectimax", exc)
+
+    # Assert
+    assert entry["game_json"] == outcome.game_json
+    assert entry["median_decision_ms"] == 12.5
+    assert entry["max_decision_ms"] == 45.0
+    assert err_entry["game_json"] is None
+
+
+def test_attach_replay_records_width_and_height(tmp_path: Path) -> None:
+    """TEST B8: _attach_replay records width and height in entry['replay']."""
+    # Arrange
+    @dataclass(frozen=True)
+    class _SizedFakeReplay:
+        webp: str = "replays/1-run_a.webp"
+        poster: str = "replays/1-run_a-poster.png"
+        bytes: int = 1000
+        frames: int = 5
+        width: int = 700
+        height: int = 800
+
+    outcome = _make_outcome(tmp_path, 1, "expectimax")
+    entry: dict[str, Any] = {"game_id": "seed-1-expectimax", "replay": None}
+
+    # Act
+    updated = _attach_replay(entry, outcome, lambda _p: _SizedFakeReplay(), None)
+
+    # Assert
+    assert updated["replay"]["width"] == 700
+    assert updated["replay"]["height"] == 800
+    assert updated["replay"]["poster"] == "replays/1-run_a-poster.png"
+    assert updated["replay"]["bytes"] == 1000
+    assert updated["replay"]["frames"] == 5
+
+
+def test_bench_reads_game_index_from_game_json_not_terminal_path(tmp_path: Path) -> None:
+    """RF-d2115dfa017a125368e7: bench reads decision timings and replay index from game_json."""
+    # Arrange
+    from autoplayer.bench import _game_entry_from_outcome
+
+    outcome = _make_outcome(
+        tmp_path,
+        1,
+        "expectimax",
+        median_ms=14.2,
+        max_ms=51.8,
+    )
+    assert outcome.terminal_path is not None and outcome.terminal_path.endswith(".png")
+    assert outcome.game_json.endswith("game.json")
+    seen_replay_paths: list[Path] = []
+
+    def _recording_replay(game_path: Path) -> _FakeReplay:
+        seen_replay_paths.append(game_path)
+        return _FakeReplay()
+
+    # Act
+    entry = _game_entry_from_outcome(1, "expectimax", outcome)
+    updated = _attach_replay(entry, outcome, _recording_replay, None)
+
+    # Assert
+    assert entry["median_decision_ms"] == 14.2
+    assert entry["max_decision_ms"] == 51.8
+    assert entry["game_json"] == outcome.game_json
+    assert seen_replay_paths == [Path(outcome.game_json)]
+    assert updated["replay"]["webp"] == "replays/1-run_a.webp"

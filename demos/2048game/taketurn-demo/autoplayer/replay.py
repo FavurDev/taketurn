@@ -36,6 +36,8 @@ class ReplayRecord:
     poster: str
     bytes: int
     frames: int
+    width: int = 0
+    height: int = 0
 
 
 def assemble_replay(
@@ -104,18 +106,24 @@ def assemble_replay(
         getattr(export, "bytes", webp_dest.stat().st_size),
     )
     frame_count = getattr(export, "frame_count", getattr(export, "frames", 0))
+    width = int(getattr(export, "width", 0))
+    height = int(getattr(export, "height", 0))
 
     record = ReplayRecord(
         webp=_portable_path(webp_dest),
         poster=_portable_path(poster_dest),
         bytes=int(webp_bytes),
         frames=int(frame_count),
+        width=width,
+        height=height,
     )
     game_json["replay"] = {
         "webp": record.webp,
         "poster": record.poster,
         "bytes": record.bytes,
         "frames": record.frames,
+        "width": record.width,
+        "height": record.height,
     }
     _atomic_write_json(resolved_game_path, game_json)
     logger.info(

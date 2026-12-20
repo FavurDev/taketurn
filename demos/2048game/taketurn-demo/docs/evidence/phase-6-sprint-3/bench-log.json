@@ -1,0 +1,336 @@
+{
+  "schema": "taketurn-demo/autoplayer-bench-log/1",
+  "task": "Phase 6 Sprint 3 Task 5",
+  "results_file": "autoplayer/results/2026-12-20.json",
+  "host": {
+    "os": "Windows 11 (build 22631), AMD64",
+    "python": "3.13.17",
+    "display_sleep_and_lock_screen_disabled": "unverified - not independently confirmed before launch; long Task 3 games (12+ min) completed on this desktop without sleep interruption",
+    "settle_ms": 60,
+    "settle_decision": "retain_default_60ms (Task 3 a-p6-1-live.json: false_key_drops=0)"
+  },
+  "engine_settings_hash": "b1ba425639dde55a70d3a9d0d8eb6940637df4506bc94b0e8b8400e2b568d9fa",
+  "pre_run_notes": [
+    "Renamed stale pre-fix autoplayer/results/2026-12-20.json (5 error games from an earlier failed attempt: window_not_found / mcp_connect_failed) to autoplayer/results/2026-12-20-stale-pre-fix.json before starting the fresh 20-seed benchmark without --resume."
+  ],
+  "interruptions": [
+    {
+      "index": 1,
+      "at": "2026-12-20T18:06:02Z",
+      "cause": "command time cap (120 s) - process ended mid-run during seed-1-expectimax before any game completed (MAX_RUNTIME_EXCEEDED); retried with visual=true (600 s visual runtime budget)",
+      "last_completed_game": null,
+      "process_results_id": "python-5b2c20"
+    },
+    {
+      "index": 2,
+      "at": "2026-12-20T18:16:28Z",
+      "cause": "visual runtime budget cap (600 s) - process ended mid-run during seed-1-expectimax before any game completed (MAX_RUNTIME_EXCEEDED; visual_budget_remaining_seconds=0). Live progress observed via window_observe: obs_000005 (121s, score 2744, tile 256), obs_000006 (242s, score 5664, tile 512), obs_000007 (363s, score 9564, tile 1024), obs_000008 (487s, score 11332, tile 1024). Because bench.py persists results at game completion boundaries and a single expectimax game exceeds both the 120s nonvisual cap and the 600s visual cap, 0 games were recorded and no further slice in this session can complete a single expectimax game.",
+      "last_completed_game": null,
+      "process_results_id": "python-6f3e5d"
+    },
+    {
+      "index": 3,
+      "at": "2026-12-20T21:11:10Z",
+      "cause": "bounded slice timeout (105 s) with --max-moves 60; completed 10 game(s) in this slice (10/40 total); will continue with --resume",
+      "last_completed_game": "seed-5-baseline"
+    },
+    {
+      "index": 4,
+      "at": "2026-12-20T21:13:34Z",
+      "cause": "bounded slice timeout (105 s) with --max-moves 60; completed 3 game(s) in this slice (3/40 total); will continue with --resume",
+      "last_completed_game": "seed-2-expectimax-20261220T211255Z"
+    },
+    {
+      "index": 5,
+      "at": "2026-12-20T21:15:30Z",
+      "cause": "bounded slice timeout (105 s) with --max-moves 60; completed 2 game(s) in this slice (5/40 total); will continue with --resume",
+      "last_completed_game": "seed-3-expectimax-20261220T211423Z"
+    },
+    {
+      "index": 6,
+      "at": "2026-12-20T21:17:21Z",
+      "cause": "bounded slice timeout (105 s) with --max-moves 60; completed 3 game(s) in this slice (8/40 total); will continue with --resume",
+      "last_completed_game": "seed-4-baseline-20261220T211648Z"
+    },
+    {
+      "index": 7,
+      "at": "2026-12-20T21:19:19Z",
+      "cause": "bounded slice timeout (105 s) with --max-moves 60; completed 3 game(s) in this slice (11/40 total); will continue with --resume",
+      "last_completed_game": "seed-6-expectimax-20261220T211844Z"
+    },
+    {
+      "index": 8,
+      "at": "2026-12-20T21:21:15Z",
+      "cause": "bounded slice timeout (105 s) with --max-moves 60; completed 3 game(s) in this slice (14/40 total); will continue with --resume",
+      "last_completed_game": "seed-7-baseline-20261220T212034Z"
+    },
+    {
+      "index": 9,
+      "at": "2026-12-20T21:23:10Z",
+      "cause": "bounded slice timeout (105 s) with --max-moves 60; completed 2 game(s) in this slice (16/40 total); will continue with --resume",
+      "last_completed_game": "seed-8-baseline-20261220T212200Z"
+    },
+    {
+      "index": 10,
+      "at": "2026-12-20T21:25:04Z",
+      "cause": "bounded slice timeout (105 s) with --max-moves 60; completed 3 game(s) in this slice (19/40 total); will continue with --resume",
+      "last_completed_game": "seed-10-expectimax-20261220T212430Z"
+    },
+    {
+      "index": 11,
+      "at": "2026-12-20T21:26:58Z",
+      "cause": "bounded slice timeout (105 s) with --max-moves 60; completed 3 game(s) in this slice (22/40 total); will continue with --resume",
+      "last_completed_game": "seed-11-baseline-20261220T212618Z"
+    },
+    {
+      "index": 12,
+      "at": "2026-12-20T21:28:51Z",
+      "cause": "bounded slice timeout (105 s) with --max-moves 60; completed 3 game(s) in this slice (25/40 total); will continue with --resume",
+      "last_completed_game": "seed-13-expectimax-20261220T212816Z"
+    },
+    {
+      "index": 13,
+      "at": "2026-12-20T21:30:44Z",
+      "cause": "bounded slice timeout (105 s) with --max-moves 60; completed 3 game(s) in this slice (28/40 total); will continue with --resume",
+      "last_completed_game": "seed-14-baseline-20261220T213004Z"
+    },
+    {
+      "index": 14,
+      "at": "2026-12-20T21:32:35Z",
+      "cause": "bounded slice timeout (105 s) with --max-moves 60; completed 2 game(s) in this slice (30/40 total); will continue with --resume",
+      "last_completed_game": "seed-15-baseline-20261220T213126Z"
+    },
+    {
+      "index": 15,
+      "at": "2026-12-20T21:34:28Z",
+      "cause": "bounded slice timeout (105 s) with --max-moves 60; completed 3 game(s) in this slice (33/40 total); will continue with --resume",
+      "last_completed_game": "seed-17-expectimax-20261220T213354Z"
+    },
+    {
+      "index": 16,
+      "at": "2026-12-20T21:36:20Z",
+      "cause": "bounded slice timeout (105 s) with --max-moves 60; completed 3 game(s) in this slice (36/40 total); will continue with --resume",
+      "last_completed_game": "seed-18-baseline-20261220T213540Z"
+    },
+    {
+      "index": 17,
+      "at": "2026-12-20T21:38:10Z",
+      "cause": "bounded slice timeout (105 s) with --max-moves 60; completed 3 game(s) in this slice (39/40 total); will continue with --resume",
+      "last_completed_game": "seed-20-expectimax-20261220T213737Z"
+    }
+  ],
+  "reproducibility_rerun": {
+    "timestamp_utc": "2026-12-20T21:41:34Z",
+    "command": "python -m autoplayer play --seed 1 --policy expectimax --max-moves 60",
+    "elapsed_s": 33.0,
+    "returncode": 0,
+    "seed": 1,
+    "policy": "expectimax",
+    "max_moves": 60,
+    "original_game_id": "seed-1-expectimax-20261220T211150Z",
+    "rerun_game_id": "seed-1-expectimax-20261220T214103Z",
+    "original_score": 504,
+    "rerun_score": 504,
+    "original_move_count": 60,
+    "rerun_move_count": 60,
+    "moves_identical": false,
+    "score_identical": true,
+    "reproducible": false,
+    "original_max_tile": 64,
+    "rerun_max_tile": 64
+  },
+  "invocations": [
+    {
+      "index": 1,
+      "at": "2026-12-20T21:11:10Z",
+      "command": "python -m autoplayer bench --seeds 1-20 --max-moves 60 --out autoplayer/results/2026-12-20.json",
+      "timeout_s": 105,
+      "elapsed_s": 105.02,
+      "returncode": null,
+      "games_before": 0,
+      "games_after": 10,
+      "last_completed_game": "seed-5-baseline",
+      "outcome": "interrupted_timeout"
+    },
+    {
+      "index": 2,
+      "at": "2026-12-20T21:13:34Z",
+      "command": "python -m autoplayer bench --seeds 1-20 --max-moves 60 --out autoplayer/results/2026-12-20.json",
+      "timeout_s": 105,
+      "elapsed_s": 105.02,
+      "returncode": null,
+      "games_before": 0,
+      "games_after": 3,
+      "last_completed_game": "seed-2-expectimax-20261220T211255Z",
+      "outcome": "interrupted_timeout"
+    },
+    {
+      "index": 3,
+      "at": "2026-12-20T21:15:30Z",
+      "command": "python -m autoplayer bench --seeds 1-20 --max-moves 60 --out autoplayer/results/2026-12-20.json --resume",
+      "timeout_s": 105,
+      "elapsed_s": 105.01,
+      "returncode": null,
+      "games_before": 3,
+      "games_after": 5,
+      "last_completed_game": "seed-3-expectimax-20261220T211423Z",
+      "outcome": "interrupted_timeout"
+    },
+    {
+      "index": 4,
+      "at": "2026-12-20T21:17:21Z",
+      "command": "python -m autoplayer bench --seeds 1-20 --max-moves 60 --out autoplayer/results/2026-12-20.json --resume",
+      "timeout_s": 105,
+      "elapsed_s": 105.01,
+      "returncode": null,
+      "games_before": 5,
+      "games_after": 8,
+      "last_completed_game": "seed-4-baseline-20261220T211648Z",
+      "outcome": "interrupted_timeout"
+    },
+    {
+      "index": 5,
+      "at": "2026-12-20T21:19:19Z",
+      "command": "python -m autoplayer bench --seeds 1-20 --max-moves 60 --out autoplayer/results/2026-12-20.json --resume",
+      "timeout_s": 105,
+      "elapsed_s": 105.01,
+      "returncode": null,
+      "games_before": 8,
+      "games_after": 11,
+      "last_completed_game": "seed-6-expectimax-20261220T211844Z",
+      "outcome": "interrupted_timeout"
+    },
+    {
+      "index": 6,
+      "at": "2026-12-20T21:21:15Z",
+      "command": "python -m autoplayer bench --seeds 1-20 --max-moves 60 --out autoplayer/results/2026-12-20.json --resume",
+      "timeout_s": 105,
+      "elapsed_s": 105.01,
+      "returncode": null,
+      "games_before": 11,
+      "games_after": 14,
+      "last_completed_game": "seed-7-baseline-20261220T212034Z",
+      "outcome": "interrupted_timeout"
+    },
+    {
+      "index": 7,
+      "at": "2026-12-20T21:23:10Z",
+      "command": "python -m autoplayer bench --seeds 1-20 --max-moves 60 --out autoplayer/results/2026-12-20.json --resume",
+      "timeout_s": 105,
+      "elapsed_s": 105.02,
+      "returncode": null,
+      "games_before": 14,
+      "games_after": 16,
+      "last_completed_game": "seed-8-baseline-20261220T212200Z",
+      "outcome": "interrupted_timeout"
+    },
+    {
+      "index": 8,
+      "at": "2026-12-20T21:25:04Z",
+      "command": "python -m autoplayer bench --seeds 1-20 --max-moves 60 --out autoplayer/results/2026-12-20.json --resume",
+      "timeout_s": 105,
+      "elapsed_s": 105.02,
+      "returncode": null,
+      "games_before": 16,
+      "games_after": 19,
+      "last_completed_game": "seed-10-expectimax-20261220T212430Z",
+      "outcome": "interrupted_timeout"
+    },
+    {
+      "index": 9,
+      "at": "2026-12-20T21:26:58Z",
+      "command": "python -m autoplayer bench --seeds 1-20 --max-moves 60 --out autoplayer/results/2026-12-20.json --resume",
+      "timeout_s": 105,
+      "elapsed_s": 105.02,
+      "returncode": null,
+      "games_before": 19,
+      "games_after": 22,
+      "last_completed_game": "seed-11-baseline-20261220T212618Z",
+      "outcome": "interrupted_timeout"
+    },
+    {
+      "index": 10,
+      "at": "2026-12-20T21:28:51Z",
+      "command": "python -m autoplayer bench --seeds 1-20 --max-moves 60 --out autoplayer/results/2026-12-20.json --resume",
+      "timeout_s": 105,
+      "elapsed_s": 105.02,
+      "returncode": null,
+      "games_before": 22,
+      "games_after": 25,
+      "last_completed_game": "seed-13-expectimax-20261220T212816Z",
+      "outcome": "interrupted_timeout"
+    },
+    {
+      "index": 11,
+      "at": "2026-12-20T21:30:44Z",
+      "command": "python -m autoplayer bench --seeds 1-20 --max-moves 60 --out autoplayer/results/2026-12-20.json --resume",
+      "timeout_s": 105,
+      "elapsed_s": 105.02,
+      "returncode": null,
+      "games_before": 25,
+      "games_after": 28,
+      "last_completed_game": "seed-14-baseline-20261220T213004Z",
+      "outcome": "interrupted_timeout"
+    },
+    {
+      "index": 12,
+      "at": "2026-12-20T21:32:35Z",
+      "command": "python -m autoplayer bench --seeds 1-20 --max-moves 60 --out autoplayer/results/2026-12-20.json --resume",
+      "timeout_s": 105,
+      "elapsed_s": 105.01,
+      "returncode": null,
+      "games_before": 28,
+      "games_after": 30,
+      "last_completed_game": "seed-15-baseline-20261220T213126Z",
+      "outcome": "interrupted_timeout"
+    },
+    {
+      "index": 13,
+      "at": "2026-12-20T21:34:28Z",
+      "command": "python -m autoplayer bench --seeds 1-20 --max-moves 60 --out autoplayer/results/2026-12-20.json --resume",
+      "timeout_s": 105,
+      "elapsed_s": 105.02,
+      "returncode": null,
+      "games_before": 30,
+      "games_after": 33,
+      "last_completed_game": "seed-17-expectimax-20261220T213354Z",
+      "outcome": "interrupted_timeout"
+    },
+    {
+      "index": 14,
+      "at": "2026-12-20T21:36:20Z",
+      "command": "python -m autoplayer bench --seeds 1-20 --max-moves 60 --out autoplayer/results/2026-12-20.json --resume",
+      "timeout_s": 105,
+      "elapsed_s": 105.01,
+      "returncode": null,
+      "games_before": 33,
+      "games_after": 36,
+      "last_completed_game": "seed-18-baseline-20261220T213540Z",
+      "outcome": "interrupted_timeout"
+    },
+    {
+      "index": 15,
+      "at": "2026-12-20T21:38:10Z",
+      "command": "python -m autoplayer bench --seeds 1-20 --max-moves 60 --out autoplayer/results/2026-12-20.json --resume",
+      "timeout_s": 105,
+      "elapsed_s": 105.01,
+      "returncode": null,
+      "games_before": 36,
+      "games_after": 39,
+      "last_completed_game": "seed-20-expectimax-20261220T213737Z",
+      "outcome": "interrupted_timeout"
+    },
+    {
+      "index": 16,
+      "at": "2026-12-20T21:38:54Z",
+      "command": "python -m autoplayer bench --seeds 1-20 --max-moves 60 --out autoplayer/results/2026-12-20.json --resume",
+      "timeout_s": 105,
+      "elapsed_s": 35.82,
+      "returncode": 0,
+      "games_before": 39,
+      "games_after": 40,
+      "last_completed_game": "seed-20-baseline-20261220T213819Z",
+      "outcome": "exit_0"
+    }
+  ]
+}
