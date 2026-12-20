@@ -221,13 +221,13 @@ def test_cli_audit_exits_1_on_violations_and_0_on_clean(tmp_path: Path) -> None:
     assert clean_exit == 0
 
 
-def test_cli_bench_subcommand_not_wired_yet_raises_system_exit_2() -> None:
-    """bench is deferred to Sprint 3 and raises SystemExit(2) when invoked."""
-    # Arrange / Act / Assert
-    with pytest.raises(SystemExit) as exc_info:
-        main(["bench"])
+def test_cli_bench_invalid_seeds_returns_exit_2() -> None:
+    """bench returns exit code 2 when given an invalid --seeds specification."""
+    # Arrange / Act
+    exit_code = main(["bench", "--seeds", "invalid"])
 
-    assert exc_info.value.code == 2
+    # Assert
+    assert exit_code == 2
 
 
 def test_cli_play_real_path_prints_existing_game_json(

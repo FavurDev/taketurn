@@ -95,6 +95,7 @@ def _write_game(
     *,
     status: str,
     stop_reason: str | None = None,
+    halt_reason: str | None = None,
     game_id: str = "game-replay-001",
 ) -> Path:
     """Create a game.json and sibling frames.jsonl under tmp_path."""
@@ -114,6 +115,7 @@ def _write_game(
         "policy": "expectimax",
         "status": status,
         "stop_reason": stop_reason,
+        "halt_reason": halt_reason,
         "moves": 1,
         "run_ids": ["run_aabbccddeeff"],
         "frames": "frames.jsonl",
@@ -194,3 +196,55 @@ def test_assemble_replay_propagates_size_budget_error_and_leaves_game_json_repla
 
     unchanged = json.loads(game_path.read_text(encoding="utf-8"))
     assert unchanged["replay"] is None
+
+
+def test_assemble_replay_halted_game_prefers_halt_reason_over_stop_reason(
+    tmp_path: Path,
+) -> None:
+    """Halted game replay prefers halt_reason over stop_reason when halt_reason is present."""
+    # Arrange
+    game_path = _write_game(
+        tmp_path,
+        status="halted",
+        halt_reason="key_dropped",
+        stop_reason=None,
+        game_id="game-replay-004",
+    )
+    replays_dir = tmp_path / "replays"
+    fake_turn = _FakeReplayTurn(tmp_path / "exports")
+
+    # Act
+    info = assemble_replay(game_path, turn=fake_turn, replays_dir=replays_dir)
+
+    # Assert
+    assert fake_turn.runs.calls[0]["stop_reason"] == "key_dropped"
+    assert info.frames == 3
+
+
+def test_assemble_replay_writes_portable_relative_paths_under_demo_root(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Replay paths inside DEMO_ROOT are stored as POSIX relative paths in game.json."""
+    # Arrange
+    from autoplayer import replay as replay_mod
+
+    monkeypatch.setattr(replay_mod, "DEMO_ROOT", tmp_path.resolve())
+    game_path = _write_game(
+        tmp_path,
+        status="completed",
+        stop_reason="game_over",
+        game_id="game-replay-005",
+    )
+    replays_dir = tmp_path / "autoplayer" / "replays"
+    fake_turn = _FakeReplayTurn(tmp_path / "exports")
+
+    # Act
+    info = assemble_replay(game_path, turn=fake_turn, replays_dir=replays_dir)
+
+    # Assert
+    saved = json.loads(game_path.read_text(encoding="utf-8"))
+    assert info.webp == "autoplayer/replays/42-run_aabbccddeeff.webp"
+    assert info.poster == "autoplayer/replays/42-run_aabbccddeeff-poster.png"
+    assert saved["replay"]["webp"] == "autoplayer/replays/42-run_aabbccddeeff.webp"
+    assert saved["replay"]["poster"] == "autoplayer/replays/42-run_aabbccddeeff-poster.png"

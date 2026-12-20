@@ -14,8 +14,18 @@ from autoplayer.player import PlayerError
 
 logger = logging.getLogger("autoplayer.replay")
 
+DEMO_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_REPLAYS_DIR = Path(__file__).parent / "replays"
 REPLAY_PRESET_DEFAULT = "social"
+
+
+def _portable_path(path: Path) -> str:
+    """Return a POSIX path relative to ``DEMO_ROOT`` when inside the demo tree."""
+    resolved = path.resolve()
+    try:
+        return resolved.relative_to(DEMO_ROOT).as_posix()
+    except ValueError:
+        return str(path)
 
 
 @dataclass(frozen=True)
@@ -68,7 +78,9 @@ def assemble_replay(
 
     frames_path = resolved_game_path.parent / str(game_json.get("frames", "frames.jsonl"))
     stop_reason = (
-        game_json.get("stop_reason") if game_json.get("status") == "halted" else None
+        (game_json.get("halt_reason") or game_json.get("stop_reason"))
+        if game_json.get("status") == "halted"
+        else None
     )
 
     export = turn.runs.export_animation(
@@ -94,8 +106,8 @@ def assemble_replay(
     frame_count = getattr(export, "frame_count", getattr(export, "frames", 0))
 
     record = ReplayRecord(
-        webp=str(webp_dest),
-        poster=str(poster_dest),
+        webp=_portable_path(webp_dest),
+        poster=_portable_path(poster_dest),
         bytes=int(webp_bytes),
         frames=int(frame_count),
     )

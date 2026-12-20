@@ -558,7 +558,7 @@ class ClosedLoopPlayer:
 
             try:
                 seq_result = self._turn.execute(interaction)
-            except Exception as exc:  # noqa: BLE001 — classify settle timeout vs generic error
+            except Exception as exc:  # classify settle timeout vs generic error
                 if _is_settle_timeout_error(exc):
                     return self._halt(
                         reason=HALT_SETTLE_TIMEOUT,
@@ -678,6 +678,9 @@ class ClosedLoopPlayer:
                     expected=post_gate.expected,
                     actual=post_gate.actual,
                 )
+
+        if stop_reason is None and state_payload.get("game_over", False):
+            stop_reason = "game_over"
 
         end_run_id, end_path = self._capture_screenshot_interaction("game-over")
         run_ids = (

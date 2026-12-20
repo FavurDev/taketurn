@@ -115,6 +115,7 @@ def test_scripted_game_to_game_over_completed_exit_0(game_dir: Path, capture: Ga
     assert outcome.status == "completed"
     assert outcome.exit_code == 0
     assert outcome.halt is None
+    assert outcome.stop_reason == "game_over"
 
     instrument_calls = [entry for entry in turn.call_log if entry["kind"] == "instrument"]
     instrument_names = [str(entry["name"]) for entry in instrument_calls]
@@ -130,6 +131,7 @@ def test_scripted_game_to_game_over_completed_exit_0(game_dir: Path, capture: Ga
     game_index = json.loads((game_dir / "game.json").read_text(encoding="utf-8"))
     assert game_index["status"] == "completed"
     assert game_index["exit_code"] == 0
+    assert game_index["stop_reason"] == "game_over"
 
 
 def test_player_source_has_no_disallowed_tool_names() -> None:
