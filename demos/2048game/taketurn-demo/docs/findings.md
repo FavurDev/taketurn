@@ -421,17 +421,22 @@ carries a run id, a platform and steps:
 No further Phase 5 TakeTurn defects were found by Sprint 3 Tasks 2 and 3 beyond
 F-P5-03.
 
-## F-P6-01 — Intermittent TTIC bind timeout (`TT-137`) on clips 02 and 05 during sequential Windows clip sweep
+## F-P6-01 — Persistent TTIC bind timeout (`TT-137`) on clips 02 and 05 on Windows
 
-- **Status**: Open
+- **Status**: Open (confirmed persistent TTIC bind defect on this host; not shared-desktop flakiness)
 - **Origin**: Phase 6 Sprint 3 Task 6 (`docs/evidence/phase-6-sprint-3/clips-01-12-windows.json`)
 - **Platform**: windows (Windows 11, Python 3.13.17, TakeTurn `0.0.1`)
-- **Run ID**: `none` (failed during TTIC bind before a run package was created; process_results_id `python-14edf8`)
-- **Steps**: Run the documented Windows clip commands 01–10 in order from `demos/2048game/taketurn-demo` via `poetry run python -m scripts.<clip> --platform windows`.
+- **Run ID**: `none` (failed during TTIC bind before a run package was created; initial sweep `python-14edf8`, bounded clip-02 recheck `python-80c101`)
+- **Steps**:
+  1. Initial sweep (`python-14edf8`): run the documented Windows clip commands 01–10 in order from `demos/2048game/taketurn-demo` via `poetry run python -m scripts.<clip> --platform windows`.
+  2. Bounded recheck (`python-80c101`): run `scripts.clip_02_ttic_setup` independently without `--platform` (host auto-detect Windows).
 - **Expected**: Clips 02 (`scripts.clip_02_ttic_setup`) and 05 (`scripts.clip_05_twist`) bind TTIC within 10000 ms and exit `0`.
-- **Actual**: Clips 01, 03, 04, 06, 07, 08, 09, and 10 exited `0` with retained run packages, while clips 02 and 05 exited `2` with `harness: InstrumentError(ttic_bind_failed): ttic_bind_failed: ttic bind failed: [TT-137] Operation 'await_ttic' timed out after 10000.0 ms (threshold: 10000 ms)`. Neither clip was silently rerun.
+- **Actual**:
+  - Initial sweep: clips 01, 03, 04, 06, 07, 08, 09, and 10 exited `0` with retained run packages, while clips 02 and 05 exited `2` with `harness: InstrumentError(ttic_bind_failed): ttic_bind_failed: ttic bind failed: [TT-137] Operation 'await_ttic' timed out after 10000.0 ms (threshold: 10000 ms)`.
+  - Bounded clip-02 recheck (`python-80c101`): exited `1` in 11 s with stdout `RUN_ID=none` / `RUN_PACKAGE=none` / `RUN_STATUS=failed` and stderr `InstrumentError(ttic_bind_failed): ttic bind failed: [TT-137] Operation 'await_ttic' timed out after 10000.0 ms`. Reproducing `[TT-137]` on a second independent run reclassifies this from intermittent shared-desktop flakiness to a persistent TTIC bind defect on this host.
+  - Note: `scripts.clip_02_ttic_setup` has no `--settle-ms` flag and the TTIC bind timeout is fixed at 10000 ms in `harness/instrument.py`, so no settle adjustment was possible.
 - **Severity**: major
-- **Workaround**: None applied during evidence capture; recorded as failed in `clips-01-12-windows.json` for review.
+- **Workaround**: None available without modifying the fixed 10000 ms TTIC bind timeout or investigating the host TTIC bind path; recorded as failed with bounded recheck in `clips-01-12-windows.json` for review.
 
 ## F-P6-02 — Clips 11 and 12 full live expectimax runs on `--seed 7` blocked by Favur 600 s hard visual runtime budget
 

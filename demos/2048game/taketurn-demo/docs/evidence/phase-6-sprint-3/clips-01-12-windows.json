@@ -78,7 +78,18 @@
       "stage_lines": [],
       "verdict_lines": [],
       "stdout": "RUN_ID=none\nRUN_PACKAGE=none\nRUN_STATUS=failed\n",
-      "stderr": "harness: InstrumentError(ttic_bind_failed): ttic_bind_failed: ttic bind failed: [TT-137] Operation 'await_ttic' timed out after 10000.0 ms (threshold: 10000 ms)\n"
+      "stderr": "harness: InstrumentError(ttic_bind_failed): ttic_bind_failed: ttic bind failed: [TT-137] Operation 'await_ttic' timed out after 10000.0 ms (threshold: 10000 ms)\n",
+      "bounded_recheck": {
+        "process_results_id": "python-80c101",
+        "command": "python -m scripts.clip_02_ttic_setup",
+        "platform_detection": "host auto-detect Windows (omitted --platform)",
+        "exit_code": 1,
+        "duration_seconds": 11.0,
+        "stdout": "RUN_ID=none\nRUN_PACKAGE=none\nRUN_STATUS=failed\n",
+        "stderr": "InstrumentError(ttic_bind_failed): ttic bind failed: [TT-137] Operation 'await_ttic' timed out after 10000.0 ms\n",
+        "classification": "persistent TTIC bind defect on this host (reproduced F-P6-01 on second independent run; not shared-desktop flakiness)",
+        "settle_adjustment_note": "scripts.clip_02_ttic_setup has no --settle-ms flag; TTIC bind timeout is fixed at 10000 ms in harness/instrument.py, so no settle adjustment was possible."
+      }
     },
     {
       "clip_id": "03",
@@ -400,7 +411,7 @@
       "stage_lines": [],
       "verdict_lines": [],
       "stdout": "",
-      "stderr": "[helper] started clip 11: C:\\Projects\	aketurn\\.venv\\Scripts\\python.exe -m scripts.clip_11_autoplayer --platform windows --seed 7\n",
+      "stderr": "[helper] started clip 11: C:\\Projects\\taketurn\\.venv\\Scripts\\python.exe -m scripts.clip_11_autoplayer --platform windows --seed 7\n",
       "blocker_reason": "Confirmed blocked by Favur's 600s hard visual runtime budget (process_results_id=python-779e5f, kill_reason=MAX_RUNTIME_EXCEEDED). Direct .venv interpreter launch under visual=true registered win_000003 (Favur 2048) cleanly and played without key_dropped halts: obs_000009 (+106s, score 4556, max tile 512), obs_000010 (+204s, score 10120, max tile 1024), obs_000011 (+286s, score 13936), obs_000012 (+367s, score 16792), obs_000013 (+458s, score 24920, max tile 2048 with 8 empty cells). One full expectimax game on seed 7 with 60ms settle exceeds 600s. See docs/findings.md F-P6-02."
     },
     {
@@ -425,5 +436,5 @@
       "blocker_reason": "Confirmed blocked by Favur's 600s hard visual runtime budget (process_results_id=python-779e5f, visual_budget_remaining_seconds=0): clip 12 plays both a full live expectimax game on seed 7 (which alone exceeded 600s in clip 11, reaching score 24920 and the 2048 tile at +458s in obs_000013) and a full baseline game on seed 7. See docs/findings.md F-P6-02."
     }
   ],
-  "updated_utc": "2026-12-20T19:39:18Z"
+  "updated_utc": "2026-12-20T19:55:00Z"
 }
