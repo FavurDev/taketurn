@@ -1,0 +1,772 @@
+"""Headless TDD red-phase unit tests for autoplayer.bench and the `bench` CLI subcommand."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+from collections.abc import Callable
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from autoplayer.__main__ import _run_bench, build_parser
+from autoplayer.bench import (
+    BENCH_SCHEMA_ID,
+    CORPUS_PATH,
+    BenchError,
+    _attach_replay,
+    _compute_summary,
+    _git_head,
+    _host_block,
+    _read_game_index,
+    _sha256_run_ids,
+    parse_seed_range,
+    run_benchmark,
+)
+from autoplayer.player import GameOutcome, PlayerError
+from autoplayer.policy import ExpectimaxPolicy
+
+_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+
+@dataclass(frozen=True)
+class _FakeReplay:
+    """Minimal ReplayRecord-shaped stand-in for headless replay tests."""
+
+    webp: str = "replays/1-run_a.webp"
+    poster: str = "replays/1-run_a-poster.png"
+    bytes: int = 1234
+    frames: int = 10
+
+
+def _current_corpus_sha256() -> str | None:
+    """Compute the current corpus SHA-256 hex digest, or None if absent."""
+    if not CORPUS_PATH.exists():
+        return None
+    return hashlib.sha256(CORPUS_PATH.read_bytes()).hexdigest()
+
+
+def _make_outcome(
+    tmp_path: Path,
+    seed: int,
+    policy: str,
+    status: str = "completed",
+    score: int = 1000,
+    max_tile: int = 2048,
+    moves: int = 100,
+    stop_reason: str | None = None,
+    run_ids: tuple[str, ...] = ("run_a",),
+    median_ms: float = 12.5,
+    max_ms: float = 45.0,
+) -> GameOutcome:
+    """Build a GameOutcome backed by a game.json under tmp_path."""
+    game_dir = tmp_path / f"game-seed-{seed}-{policy}"
+    game_dir.mkdir(parents=True, exist_ok=True)
+    game_json = game_dir / "game.json"
+    game_json.write_text(
+        json.dumps(
+            {
+                "schema": "taketurn-demo/game/1",
+                "game_id": game_dir.name,
+                "seed": seed,
+                "policy": policy,
+                "status": status,
+                "stop_reason": stop_reason,
+                "moves": moves,
+                "run_ids": list(run_ids),
+                "decisions": {"median_ms": median_ms, "max_ms": max_ms},
+                "replay": None,
+            }
+        ),
+        encoding="utf-8",
+    )
+    exit_code = 0 if status == "completed" else 1
+    return GameOutcome(
+        status=status,
+        exit_code=exit_code,
+        moves=moves,
+        final_score=score,
+        max_tile=max_tile,
+        run_ids=run_ids,
+        halt=None,
+        stop_reason=stop_reason,
+        terminal_label="game-over" if status == "completed" else "halt",
+        terminal_path=str(game_json),
+        terminal_run_id=run_ids[-1] if run_ids else None,
+    )
+
+
+def _factory_from_table(
+    table: dict[tuple[int, str], GameOutcome | BaseException],
+    calls: list[tuple[int, str]],
+) -> Callable[[int, str], GameOutcome]:
+    """Return a fake player_factory backed by a (seed, policy) lookup table."""
+
+    def _factory(seed: int, policy: str) -> GameOutcome:
+        calls.append((seed, policy))
+        item = table[(seed, policy)]
+        if isinstance(item, BaseException):
+            raise item
+        return item
+
+    return _factory
+
+
+def _write_results_file(
+    path: Path,
+    *,
+    seeds: list[int] | None = None,
+    games: list[dict[str, Any]] | None = None,
+    engine_settings_hash: str | None = None,
+    corpus_sha256: str | None = ...,  # type: ignore[assignment]
+    schema: str = BENCH_SCHEMA_ID,
+) -> Path:
+    """Write a benchmark results JSON file with sensible defaults for resume tests."""
+    resolved_engine_hash = (
+        ExpectimaxPolicy().settings.settings_hash
+        if engine_settings_hash is None
+        else engine_settings_hash
+    )
+    resolved_corpus_sha = (
+        _current_corpus_sha256() if corpus_sha256 is ... else corpus_sha256
+    )
+    payload: dict[str, Any] = {
+        "schema": schema,
+        "date": "2026-12-20",
+        "host": {
+            "os": "test-os",
+            "python": "3.13.0",
+            "cpu": "4 cores",
+            "no_sleep_no_lock": False,
+        },
+        "versions": {
+            "taketurn": "0.1.0",
+            "game_commit": None,
+            "harness_commit": None,
+            "engine_settings_hash": resolved_engine_hash,
+            "corpus_sha256": resolved_corpus_sha,
+        },
+        "seeds": seeds if seeds is not None else [1],
+        "games": games if games is not None else [],
+        "summary": {
+            "per_seed": [],
+            "shares": {"2048": 0.0, "4096": 0.0, "8192": 0.0},
+            "targets": {
+                "2048": {"target": 0.9, "measured": 0.0, "met": False},
+                "4096": {"target": 0.5, "measured": 0.0, "met": False},
+            },
+            "all_seeds_beat_baseline": False,
+        },
+    }
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(payload), encoding="utf-8")
+    return path
+
+
+def test_parse_seed_range_accepts_range_single_and_list() -> None:
+    """parse_seed_range parses inclusive ranges, single integers, and comma-separated lists."""
+    # Arrange / Act
+    ranged = parse_seed_range("1-3")
+    single = parse_seed_range("7")
+    mixed = parse_seed_range("1-2,5")
+
+    # Assert
+    assert ranged == [1, 2, 3]
+    assert single == [7]
+    assert mixed == [1, 2, 5]
+
+
+@pytest.mark.parametrize("bad_text", ["5-3", "0-4", "abc", ""])
+def test_parse_seed_range_rejects_invalid_text(bad_text: str) -> None:
+    """parse_seed_range raises ValueError for reversed, non-positive, non-integer, or empty text."""
+    # Arrange / Act / Assert
+    with pytest.raises(ValueError):
+        parse_seed_range(bad_text)
+
+
+def test_three_seed_run_writes_schema_valid_results_after_every_game(tmp_path: Path) -> None:
+    """A 3-seed run writes a schema-valid results file after every game with host and versions."""
+    # Arrange
+    seeds = [1, 2, 3]
+    out_path = tmp_path / "results.json"
+    calls: list[tuple[int, str]] = []
+    table: dict[tuple[int, str], GameOutcome | BaseException] = {}
+    for seed in seeds:
+        table[(seed, "expectimax")] = _make_outcome(
+            tmp_path, seed, "expectimax", score=5000 + seed, max_tile=4096, moves=200
+        )
+        table[(seed, "baseline")] = _make_outcome(
+            tmp_path, seed, "baseline", score=1000 + seed, max_tile=256, moves=80
+        )
+    snapshots: list[dict[str, Any]] = []
+
+    def _on_game(_entry: dict[str, Any]) -> None:
+        assert out_path.exists(), "Results file must exist after every game"
+        snapshots.append(json.loads(out_path.read_text(encoding="utf-8")))
+
+    # Act
+    results = run_benchmark(
+        seeds,
+        out_path,
+        resume=False,
+        player_factory=_factory_from_table(table, calls),
+        replay_fn=lambda _p: _FakeReplay(),
+        on_game=_on_game,
+    )
+
+    # Assert
+    assert len(snapshots) == 6
+    for idx, snap in enumerate(snapshots, start=1):
+        assert snap["schema"] == BENCH_SCHEMA_ID
+        assert len(snap["games"]) == idx
+        assert "summary" in snap
+    assert results["seeds"] == [1, 2, 3]
+    assert _DATE_RE.match(results["date"])
+    assert set(results["host"].keys()) >= {"os", "python", "cpu", "no_sleep_no_lock"}
+    assert results["versions"]["engine_settings_hash"] == ExpectimaxPolicy().settings.settings_hash
+    assert results["versions"]["corpus_sha256"] == _current_corpus_sha256()
+
+
+def test_crash_after_game_three_leaves_valid_partial_file_and_resume_completes(
+    tmp_path: Path,
+) -> None:
+    """A crash on game 4 leaves 3 valid games on disk; --resume finishes the remaining 3 only."""
+    # Arrange
+    seeds = [1, 2, 3]
+    out_path = tmp_path / "results.json"
+    full_table: dict[tuple[int, str], GameOutcome | BaseException] = {}
+    for seed in seeds:
+        full_table[(seed, "expectimax")] = _make_outcome(
+            tmp_path, seed, "expectimax", score=4000 + seed, max_tile=2048, moves=150
+        )
+        full_table[(seed, "baseline")] = _make_outcome(
+            tmp_path, seed, "baseline", score=800 + seed, max_tile=128, moves=60
+        )
+
+    crash_table = dict(full_table)
+    crash_table[(2, "baseline")] = RuntimeError("injected crash on game 4")
+    first_calls: list[tuple[int, str]] = []
+
+    # Act — first run crashes on 4th game
+    with pytest.raises(RuntimeError, match="injected crash on game 4"):
+        run_benchmark(
+            seeds,
+            out_path,
+            resume=False,
+            player_factory=_factory_from_table(crash_table, first_calls),
+            replay_fn=lambda _p: _FakeReplay(),
+        )
+
+    partial = json.loads(out_path.read_text(encoding="utf-8"))
+    pre_resume_first_three = list(partial["games"])
+
+    resume_calls: list[tuple[int, str]] = []
+    final = run_benchmark(
+        seeds,
+        out_path,
+        resume=True,
+        player_factory=_factory_from_table(full_table, resume_calls),
+        replay_fn=lambda _p: _FakeReplay(),
+    )
+
+    # Assert
+    assert partial["schema"] == BENCH_SCHEMA_ID
+    assert len(pre_resume_first_three) == 3
+    assert resume_calls == [(2, "baseline"), (3, "expectimax"), (3, "baseline")]
+    on_disk = json.loads(out_path.read_text(encoding="utf-8"))
+    assert len(on_disk["games"]) == 6
+    pairs = [(g["seed"], g["policy"]) for g in on_disk["games"]]
+    assert len(pairs) == len(set(pairs))
+    assert on_disk["games"][:3] == pre_resume_first_three
+    assert final == on_disk
+
+
+def test_resume_with_different_engine_settings_hash_raises_resume_mismatch(
+    tmp_path: Path,
+) -> None:
+    """--resume refuses with BenchError(resume_mismatch) when engine_settings_hash differs."""
+    # Arrange
+    out_path = _write_results_file(tmp_path / "results.json", engine_settings_hash="0" * 64)
+    calls: list[tuple[int, str]] = []
+
+    def _never_called(seed: int, policy: str) -> GameOutcome:
+        calls.append((seed, policy))
+        raise AssertionError("player_factory must not be called on resume_mismatch")
+
+    # Act
+    with pytest.raises(BenchError) as exc_info:
+        run_benchmark([1], out_path, resume=True, player_factory=_never_called)
+
+    # Assert
+    assert exc_info.value.reason == "resume_mismatch"
+    assert calls == []
+
+
+def test_resume_with_different_corpus_sha256_raises_resume_mismatch(tmp_path: Path) -> None:
+    """--resume refuses with BenchError(resume_mismatch) when corpus_sha256 differs."""
+    # Arrange
+    out_path = _write_results_file(tmp_path / "results.json", corpus_sha256="f" * 64)
+    calls: list[tuple[int, str]] = []
+
+    def _never_called(seed: int, policy: str) -> GameOutcome:
+        calls.append((seed, policy))
+        raise AssertionError("player_factory must not be called on resume_mismatch")
+
+    # Act
+    with pytest.raises(BenchError) as exc_info:
+        run_benchmark([1], out_path, resume=True, player_factory=_never_called)
+
+    # Assert
+    assert exc_info.value.reason == "resume_mismatch"
+    assert calls == []
+
+
+def test_resume_with_corrupt_results_file_raises_results_unreadable(tmp_path: Path) -> None:
+    """--resume raises BenchError(results_unreadable) when the existing file is not valid JSON."""
+    # Arrange
+    out_path = tmp_path / "results.json"
+    out_path.write_text("{not valid json", encoding="utf-8")
+
+    # Act
+    with pytest.raises(BenchError) as exc_info:
+        run_benchmark(
+            [1],
+            out_path,
+            resume=True,
+            player_factory=lambda _s, _p: _make_outcome(tmp_path, 1, "expectimax"),
+        )
+
+    # Assert
+    assert exc_info.value.reason == "results_unreadable"
+
+
+def test_setup_error_game_recorded_as_error_and_next_game_runs(tmp_path: Path) -> None:
+    """A PlayerError from player_factory records status='error' and continues to the next game."""
+    # Arrange
+    out_path = tmp_path / "results.json"
+    calls: list[tuple[int, str]] = []
+    table: dict[tuple[int, str], GameOutcome | BaseException] = {
+        (1, "expectimax"): PlayerError("launch failed", reason="launch_failed"),
+        (1, "baseline"): _make_outcome(tmp_path, 1, "baseline", score=500, max_tile=128),
+    }
+
+    # Act
+    results = run_benchmark(
+        [1],
+        out_path,
+        resume=False,
+        player_factory=_factory_from_table(table, calls),
+        replay_fn=lambda _p: _FakeReplay(),
+    )
+
+    # Assert
+    assert calls == [(1, "expectimax"), (1, "baseline")]
+    assert len(results["games"]) == 2
+    err_entry = results["games"][0]
+    assert err_entry["status"] == "error"
+    assert err_entry["stop_reason"] == "launch_failed"
+    assert results["games"][1]["status"] == "completed"
+
+
+def test_halted_game_counts_as_measured_and_keeps_stop_reason(tmp_path: Path) -> None:
+    """A halted expectimax game is included in shares and per-seed comparison with stop_reason."""
+    # Arrange
+    out_path = tmp_path / "results.json"
+    calls: list[tuple[int, str]] = []
+    table: dict[tuple[int, str], GameOutcome | BaseException] = {
+        (1, "expectimax"): _make_outcome(
+            tmp_path,
+            1,
+            "expectimax",
+            status="halted",
+            stop_reason="key_dropped",
+            max_tile=4096,
+            score=5000,
+        ),
+        (1, "baseline"): _make_outcome(
+            tmp_path, 1, "baseline", status="completed", max_tile=256, score=1000
+        ),
+    }
+
+    # Act
+    results = run_benchmark(
+        [1],
+        out_path,
+        resume=False,
+        player_factory=_factory_from_table(table, calls),
+        replay_fn=lambda _p: _FakeReplay(),
+    )
+
+    # Assert
+    auto_entry = results["games"][0]
+    assert auto_entry["status"] == "halted"
+    assert auto_entry["stop_reason"] == "key_dropped"
+    assert results["summary"]["shares"]["2048"] == 1.0
+    assert results["summary"]["shares"]["4096"] == 1.0
+    assert results["summary"]["per_seed"][0]["auto_score"] == 5000
+    assert results["summary"]["per_seed"][0]["beats_baseline"] is True
+
+
+def test_shares_below_target_record_met_false_with_measured_unchanged() -> None:
+    """Shares 0.85 (2048) and 0.40 (4096) produce met=False with measured values unchanged."""
+    # Arrange — 20 measured expectimax games: 8 at 4096, 9 at 2048, 3 at 1024 -> 17/20=0.85, 8/20=0.40
+    seeds = list(range(1, 21))
+    tiles = [4096] * 8 + [2048] * 9 + [1024] * 3
+    games = [
+        {"seed": s, "policy": "expectimax", "status": "completed", "score": 1000, "max_tile": t}
+        for s, t in zip(seeds, tiles, strict=True)
+    ]
+
+    # Act
+    summary = _compute_summary(seeds, games)
+
+    # Assert
+    assert summary["targets"]["2048"] == {"target": 0.9, "measured": 0.85, "met": False}
+    assert summary["targets"]["4096"] == {"target": 0.5, "measured": 0.40, "met": False}
+
+
+def test_shares_above_target_record_met_true() -> None:
+    """Shares 0.95 (2048) and 0.55 (4096) produce met=True with measured values unchanged."""
+    # Arrange — 20 measured expectimax games: 11 at 4096, 8 at 2048, 1 at 1024 -> 19/20=0.95, 11/20=0.55
+    seeds = list(range(1, 21))
+    tiles = [4096] * 11 + [2048] * 8 + [1024] * 1
+    games = [
+        {"seed": s, "policy": "expectimax", "status": "completed", "score": 1000, "max_tile": t}
+        for s, t in zip(seeds, tiles, strict=True)
+    ]
+
+    # Act
+    summary = _compute_summary(seeds, games)
+
+    # Assert
+    assert summary["targets"]["2048"] == {"target": 0.9, "measured": 0.95, "met": True}
+    assert summary["targets"]["4096"] == {"target": 0.5, "measured": 0.55, "met": True}
+
+
+def test_zero_measured_games_gives_zero_shares_and_met_false() -> None:
+    """When all expectimax games errored, shares are 0.0 and both targets are met=False."""
+    # Arrange
+    seeds = [1, 2]
+    games = [
+        {"seed": 1, "policy": "expectimax", "status": "error", "score": 0, "max_tile": 0},
+        {"seed": 2, "policy": "expectimax", "status": "error", "score": 0, "max_tile": 0},
+    ]
+
+    # Act
+    summary = _compute_summary(seeds, games)
+
+    # Assert
+    assert summary["shares"] == {"2048": 0.0, "4096": 0.0, "8192": 0.0}
+    assert summary["targets"]["2048"]["met"] is False
+    assert summary["targets"]["4096"]["met"] is False
+
+
+def test_replay_success_recorded_in_game_entry(tmp_path: Path) -> None:
+    """A successful replay_fn records webp, poster, bytes, and frames in the game entry."""
+    # Arrange
+    out_path = tmp_path / "results.json"
+    calls: list[tuple[int, str]] = []
+    table: dict[tuple[int, str], GameOutcome | BaseException] = {
+        (1, "expectimax"): _make_outcome(tmp_path, 1, "expectimax"),
+        (1, "baseline"): _make_outcome(tmp_path, 1, "baseline"),
+    }
+    fake_rec = _FakeReplay(
+        webp="replays/1-run_a.webp",
+        poster="replays/1-run_a-poster.png",
+        bytes=1234,
+        frames=10,
+    )
+
+    # Act
+    results = run_benchmark(
+        [1],
+        out_path,
+        resume=False,
+        player_factory=_factory_from_table(table, calls),
+        replay_fn=lambda _p: fake_rec,
+    )
+
+    # Assert
+    assert results["games"][0]["replay"] == {
+        "webp": "replays/1-run_a.webp",
+        "poster": "replays/1-run_a-poster.png",
+        "bytes": 1234,
+        "frames": 10,
+    }
+
+
+def test_replay_failure_recorded_not_hidden(tmp_path: Path) -> None:
+    """A replay_fn exception is recorded under replay.error and does not abort the benchmark."""
+    # Arrange
+    out_path = tmp_path / "results.json"
+    calls: list[tuple[int, str]] = []
+    table: dict[tuple[int, str], GameOutcome | BaseException] = {
+        (1, "expectimax"): _make_outcome(tmp_path, 1, "expectimax"),
+        (1, "baseline"): _make_outcome(tmp_path, 1, "baseline"),
+    }
+
+    def _failing_replay(_path: Path) -> _FakeReplay:
+        raise PlayerError("no run ids", reason="no_run_ids")
+
+    # Act
+    results = run_benchmark(
+        [1],
+        out_path,
+        resume=False,
+        player_factory=_factory_from_table(table, calls),
+        replay_fn=_failing_replay,
+    )
+
+    # Assert
+    assert len(results["games"]) == 2
+    assert results["games"][0]["replay"] == {"error": "no_run_ids"}
+    assert results["games"][1]["replay"] == {"error": "no_run_ids"}
+
+
+def test_cli_bench_help_lists_flags(capsys: pytest.CaptureFixture[str]) -> None:
+    """`bench --help` exits 0 and lists --seeds, --resume, --out, --platform, --settle-ms."""
+    # Arrange
+    parser = build_parser()
+
+    # Act
+    with pytest.raises(SystemExit) as exc_info:
+        parser.parse_args(["bench", "--help"])
+
+    # Assert
+    assert exc_info.value.code == 0
+    out = capsys.readouterr().out
+    for flag in ("--seeds", "--resume", "--out", "--platform", "--settle-ms"):
+        assert flag in out, f"Expected {flag!r} in `bench --help` output"
+
+
+def test_cli_bench_prints_game_and_results_lines_and_exits_0(
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
+) -> None:
+    """_run_bench prints 4 GAME= lines and one RESULTS=<path> line and returns 0."""
+    # Arrange
+    out_path = tmp_path / "results.json"
+    calls: list[tuple[int, str]] = []
+    table: dict[tuple[int, str], GameOutcome | BaseException] = {
+        (1, "expectimax"): _make_outcome(tmp_path, 1, "expectimax", score=3000, max_tile=2048),
+        (1, "baseline"): _make_outcome(tmp_path, 1, "baseline", score=500, max_tile=128),
+        (2, "expectimax"): _make_outcome(tmp_path, 2, "expectimax", score=4000, max_tile=4096),
+        (2, "baseline"): _make_outcome(tmp_path, 2, "baseline", score=600, max_tile=128),
+    }
+    args = build_parser().parse_args(["bench", "--seeds", "1-2", "--out", str(out_path)])
+
+    # Act
+    exit_code = _run_bench(args, player_factory=_factory_from_table(table, calls))
+
+    # Assert
+    assert exit_code == 0
+    lines = capsys.readouterr().out.splitlines()
+    game_lines = [line for line in lines if line.startswith("GAME=")]
+    results_lines = [line for line in lines if line.startswith("RESULTS=")]
+    assert len(game_lines) == 4
+    assert results_lines == [f"RESULTS={out_path}"]
+    assert out_path.exists()
+
+
+def test_cli_bench_exits_2_on_resume_mismatch(
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
+) -> None:
+    """_run_bench exits 2 and reports resume_mismatch on stderr when versions differ."""
+    # Arrange
+    out_path = _write_results_file(tmp_path / "results.json", engine_settings_hash="0" * 64)
+    args = build_parser().parse_args(
+        ["bench", "--seeds", "1", "--resume", "--out", str(out_path)]
+    )
+
+    # Act
+    exit_code = _run_bench(
+        args,
+        player_factory=lambda _s, _p: _make_outcome(tmp_path, 1, "expectimax"),
+    )
+
+    # Assert
+    assert exit_code == 2
+    assert "resume_mismatch" in capsys.readouterr().err
+
+
+def test_cli_bench_exits_2_on_invalid_seeds(tmp_path: Path) -> None:
+    """_run_bench returns exit code 2 for an invalid --seeds range."""
+    # Arrange
+    args = build_parser().parse_args(
+        ["bench", "--seeds", "5-3", "--out", str(tmp_path / "results.json")]
+    )
+
+    # Act
+    exit_code = _run_bench(
+        args,
+        player_factory=lambda _s, _p: _make_outcome(tmp_path, 1, "expectimax"),
+    )
+
+    # Assert
+    assert exit_code == 2
+
+
+def test_sha256_run_ids_is_order_sensitive_and_deterministic() -> None:
+    """_sha256_run_ids hashes compact JSON and distinguishes order and empty lists."""
+    # Arrange / Act
+    ab = _sha256_run_ids(["a", "b"])
+    ba = _sha256_run_ids(["b", "a"])
+    empty = _sha256_run_ids([])
+
+    # Assert
+    assert ab == hashlib.sha256(b'["a","b"]').hexdigest()
+    assert ba != ab
+    assert empty == hashlib.sha256(b"[]").hexdigest()
+
+
+def test_read_game_index_returns_none_for_unreadable_file(tmp_path: Path) -> None:
+    """_read_game_index returns None for both a missing path and a non-JSON file."""
+    # Arrange
+    missing = tmp_path / "does-not-exist.json"
+    corrupt = tmp_path / "corrupt.json"
+    corrupt.write_text("{not json", encoding="utf-8")
+
+    # Act
+    missing_result = _read_game_index(missing)
+    corrupt_result = _read_game_index(corrupt)
+
+    # Assert
+    assert missing_result is None
+    assert corrupt_result is None
+
+
+def test_host_block_records_unattended_flag() -> None:
+    """_host_block records no_sleep_no_lock accurately and populates os, python, and cpu."""
+    # Arrange / Act
+    unattended_true = _host_block(True)
+    unattended_false = _host_block(False)
+
+    # Assert
+    assert unattended_true["no_sleep_no_lock"] is True
+    assert unattended_false["no_sleep_no_lock"] is False
+    for key in ("os", "python", "cpu"):
+        assert isinstance(unattended_true[key], str) and len(unattended_true[key]) > 0
+
+
+def test_attach_replay_without_terminal_path_records_no_game_index() -> None:
+    """_attach_replay records error='no_game_index' when outcome.terminal_path is None."""
+    # Arrange
+    outcome = GameOutcome(
+        status="completed",
+        exit_code=0,
+        moves=10,
+        final_score=100,
+        max_tile=64,
+        run_ids=(),
+        terminal_path=None,
+    )
+    entry: dict[str, Any] = {"game_id": "seed-1-expectimax", "replay": None}
+
+    # Act
+    updated = _attach_replay(entry, outcome, replay_fn=lambda _p: _FakeReplay(), turn=None)
+
+    # Assert
+    assert updated["replay"] == {"error": "no_game_index"}
+
+
+def test_attach_replay_without_callable_records_replay_unavailable(tmp_path: Path) -> None:
+    """_attach_replay records error='replay_unavailable' when neither replay_fn nor turn is given."""
+    # Arrange
+    outcome = _make_outcome(tmp_path, 1, "expectimax")
+    entry: dict[str, Any] = {"game_id": "game-seed-1-expectimax", "replay": None}
+
+    # Act
+    updated = _attach_replay(entry, outcome, replay_fn=None, turn=None)
+
+    # Assert
+    assert updated["replay"] == {"error": "replay_unavailable"}
+
+
+def test_resume_with_all_pairs_terminal_runs_no_games_and_rewrites_file(tmp_path: Path) -> None:
+    """--resume skips all pairs when every (seed, policy) is already terminal."""
+    # Arrange
+    existing_games = [
+        {"seed": 1, "policy": "expectimax", "status": "completed", "score": 3000, "max_tile": 2048},
+        {"seed": 1, "policy": "baseline", "status": "completed", "score": 500, "max_tile": 128},
+        {"seed": 2, "policy": "expectimax", "status": "completed", "score": 4000, "max_tile": 4096},
+        {"seed": 2, "policy": "baseline", "status": "completed", "score": 600, "max_tile": 128},
+    ]
+    out_path = _write_results_file(
+        tmp_path / "results.json",
+        seeds=[1, 2],
+        games=existing_games,
+    )
+
+    def _must_not_run(_seed: int, _policy: str) -> GameOutcome:
+        raise AssertionError("player_factory must not be called when all pairs are terminal")
+
+    # Act
+    results = run_benchmark([1, 2], out_path, resume=True, player_factory=_must_not_run)
+
+    # Assert
+    on_disk = json.loads(out_path.read_text(encoding="utf-8"))
+    assert len(results["games"]) == 4
+    assert len(on_disk["games"]) == 4
+    assert results["games"] == on_disk["games"]
+
+
+def test_duplicate_seeds_run_each_pair_once(tmp_path: Path) -> None:
+    """Duplicate seeds in the input execute each (seed, policy) pair only once."""
+    # Arrange
+    out_path = tmp_path / "results.json"
+    calls: list[tuple[int, str]] = []
+    table: dict[tuple[int, str], GameOutcome | BaseException] = {
+        (1, "expectimax"): _make_outcome(tmp_path, 1, "expectimax"),
+        (1, "baseline"): _make_outcome(tmp_path, 1, "baseline"),
+    }
+
+    # Act
+    results = run_benchmark(
+        [1, 1],
+        out_path,
+        resume=False,
+        player_factory=_factory_from_table(table, calls),
+        replay_fn=lambda _p: _FakeReplay(),
+    )
+
+    # Assert
+    assert calls == [(1, "expectimax"), (1, "baseline")]
+    assert len(results["games"]) == 2
+
+
+def test_existing_cli_subcommands_still_parse() -> None:
+    """Existing play/replay/audit/corpus subcommands still parse and bench exposes defaults."""
+    # Arrange
+    parser = build_parser()
+
+    # Act
+    play_args = parser.parse_args(["play", "--seed", "1"])
+    replay_args = parser.parse_args(["replay", "--game", "x"])
+    audit_args = parser.parse_args(["audit", "--results", "x"])
+    corpus_args = parser.parse_args(["corpus", "--out", "x"])
+    bench_args = parser.parse_args(["bench"])
+
+    # Assert
+    assert play_args.command == "play"
+    assert replay_args.command == "replay"
+    assert audit_args.command == "audit"
+    assert corpus_args.command == "corpus"
+    assert bench_args.command == "bench"
+    assert bench_args.seeds == "1-20"
+    assert bench_args.resume is False
+    assert bench_args.out is None
+    assert bench_args.platform == "windows"
+    assert bench_args.settle_ms == 60
+
+
+def test_git_head_returns_none_for_non_repo_path(tmp_path: Path) -> None:
+    """_git_head returns None without raising for a non-repository directory."""
+    # Arrange / Act
+    head = _git_head(tmp_path)
+
+    # Assert
+    assert head is None
