@@ -1,4 +1,4 @@
-"""Live gui forced-failure suite for clips 01/02/03/04/05/06/07/08/09/10 (Phase 4 Sprint 3 Task 7, SOW:P4.8; Phase 5 Sprint 3, SOW:P5.5/P5.6)."""
+"""Live gui forced-failure suite for clips 01/02/03/04/05/06/07/08/09/10/11/12 (Phase 4 Sprint 3 Task 7, SOW:P4.8; Phase 5 Sprint 3, SOW:P5.5/P5.6; Phase 6 Sprint 3 Task 6, SOW:P6.21)."""
 
 from __future__ import annotations
 
@@ -7,6 +7,7 @@ import re
 import subprocess
 import sys
 import time
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -29,13 +30,26 @@ SCRIPT_MODULES = (
     "clip_10_concurrency",
     "clip_08_regression",
     "clip_09_replay_drift",
+    "clip_11_autoplayer",
+    "clip_12_head_to_head",
 )
-MULTI_STAGE_MODULES = ("clip_10_concurrency", "clip_08_regression", "clip_09_replay_drift")
+MULTI_STAGE_MODULES = (
+    "clip_10_concurrency",
+    "clip_08_regression",
+    "clip_09_replay_drift",
+    "clip_12_head_to_head",
+)
 NON_CLIP10_MODULES = tuple(m for m in SCRIPT_MODULES if m not in MULTI_STAGE_MODULES)
 SCRIPT_TIMEOUT_S = 300.0
 SCRIPT_TIMEOUTS: dict[str, float] = {
     "clip_10_concurrency": 600.0,
     "clip_08_regression": 600.0,
+    "clip_11_autoplayer": 300.0,
+    "clip_12_head_to_head": 300.0,
+}
+SCRIPT_EXTRA_ARGS: dict[str, tuple[str, ...]] = {
+    "clip_11_autoplayer": ("--max-moves", "20"),
+    "clip_12_head_to_head": ("--max-moves", "20"),
 }
 RUN_ID_PATTERN = re.compile(r"^run_[0-9a-f]{12,32}$")
 GAME_CMDLINE_MARKER = "src.game.main"
@@ -121,6 +135,7 @@ def _run_script_subprocess(
     timeout_s: float,
     *,
     force_failure: bool = True,
+    extra_args: Sequence[str] | None = None,
 ) -> _ForcedRun:
     """Execute ``python -m scripts.<module> --platform windows`` (optionally with ``--force-failure``)."""
     before_pids = _game_pids()
@@ -133,6 +148,8 @@ def _run_script_subprocess(
     ]
     if force_failure:
         command.append("--force-failure")
+    resolved_extra = SCRIPT_EXTRA_ARGS.get(module, ()) if extra_args is None else extra_args
+    command.extend(resolved_extra)
     completed = subprocess.run(
         command,
         cwd=cwd,
@@ -647,4 +664,119 @@ def test_clip09_normal_exit_pass_then_drift() -> None:
     )
     assert (records_dir / "comparison-patch-1.json").is_file(), (
         f"Expected comparison-patch-1.json in {records_dir}.\n{diag}"
+    )
+
+
+@pytest.fixture(scope="module")
+def clip11_forced_run(_forced_run_cache: dict[str, _ForcedRun]) -> _ForcedRun:
+    """Return the cached ``--force-failure`` run for ``clip_11_autoplayer``."""
+    require_interactive_desktop()
+    module = "clip_11_autoplayer"
+    if module not in _forced_run_cache:
+        _forced_run_cache[module] = _run_script_subprocess(module, DEMO_ROOT, timeout_for(module))
+    return _forced_run_cache[module]
+
+
+@pytest.fixture(scope="module")
+def clip12_forced_run(_forced_run_cache: dict[str, _ForcedRun]) -> _ForcedRun:
+    """Return the cached ``--force-failure`` run for ``clip_12_head_to_head``."""
+    require_interactive_desktop()
+    module = "clip_12_head_to_head"
+    if module not in _forced_run_cache:
+        _forced_run_cache[module] = _run_script_subprocess(module, DEMO_ROOT, timeout_for(module))
+    return _forced_run_cache[module]
+
+
+def test_clip11_forced_failure_halts_and_retains_failed_record(
+    clip11_forced_run: _ForcedRun,
+) -> None:
+    """Clip 11 forced-failure halts on move 1, retains the package, and writes a failed RunRecord."""
+    # Arrange
+    run = clip11_forced_run
+    diag = (
+        f"module={run.module} rc={run.returncode} "
+        f"run_id={run.run_id!r} record_path={run.record_path!r}\n"
+        f"stdout:\n{run.stdout}\nstderr:\n{run.stderr}"
+    )
+    record_path = run.record_path
+    assert record_path is not None and record_path.is_file(), (
+        f"Expected RunRecord JSON at {record_path!r}.\n{diag}"
+    )
+
+    # Act
+    record = json.loads(record_path.read_text(encoding="utf-8"))
+    pkg_raw = record.get("package_path")
+
+    # Assert
+    assert run.returncode == 1, f"Expected exit code 1.\n{diag}"
+    assert run.run_status == "failed", f"Expected RUN_STATUS=failed, got {run.run_status!r}.\n{diag}"
+    assert record["status"] == "failed", f"Expected record status=='failed', got {record!r}"
+    assert record["exit_code"] == 1, f"Expected record exit_code==1, got {record!r}"
+    assert record["clip"] == "11", f"Expected record clip=='11', got {record.get('clip')!r}"
+    assert record["failure"] is not None, f"Expected non-null failure in record: {record!r}"
+    assert record["failure"].get("error_type") == "AssertionFailure", (
+        f"Expected AssertionFailure, got {record['failure']!r}"
+    )
+    msg = record["failure"].get("message", "")
+    assert "key_dropped" in msg or "did not complete" in msg, (
+        f"Expected 'key_dropped' or 'did not complete' in failure message, got {msg!r}"
+    )
+    assert pkg_raw and pkg_raw != "none", f"Missing package_path in record: {record!r}"
+    pkg_dir = Path(pkg_raw)
+    assert pkg_dir.is_dir(), f"Expected retained package dir at {pkg_dir}.\n{diag}"
+    assert _has_package_evidence(pkg_dir), f"Expected frames/ or video in {pkg_dir}.\n{diag}"
+    assert run.new_game_pids == [], (
+        f"Leftover game PIDs after {run.module} --force-failure: {run.new_game_pids}.\n{diag}"
+    )
+
+
+def test_clip12_forced_failure_fails_parent_with_two_children(
+    clip12_forced_run: _ForcedRun,
+) -> None:
+    """Clip 12 forced-failure exits 1, writes a failed parent RunRecord with two children, and leaks no PID."""
+    # Arrange
+    run = clip12_forced_run
+    diag = (
+        f"module={run.module} rc={run.returncode} "
+        f"run_id={run.run_id!r} record_path={run.record_path!r}\n"
+        f"stdout:\n{run.stdout}\nstderr:\n{run.stderr}"
+    )
+    record_path = run.record_path
+    assert record_path is not None and record_path.is_file(), (
+        f"Expected parent RunRecord JSON at {record_path!r}.\n{diag}"
+    )
+    storage_root = load_config(platform="windows").storage_root
+
+    # Act
+    parent = json.loads(record_path.read_text(encoding="utf-8"))
+    children = parent.get("children")
+    assert isinstance(children, list) and len(children) == 2, (
+        f"Expected 2 child run IDs in parent RunRecord, got {children!r}.\n{diag}"
+    )
+    child_records = []
+    for child_id in children:
+        child_path = _record_path_for(child_id, storage_root)
+        assert child_path is not None and child_path.is_file(), (
+            f"Expected child RunRecord JSON at {child_path!r}.\n{diag}"
+        )
+        child_records.append(json.loads(child_path.read_text(encoding="utf-8")))
+
+    # Assert
+    assert run.returncode == 1, f"Expected exit code 1.\n{diag}"
+    assert run.run_status == "failed", f"Expected RUN_STATUS=failed, got {run.run_status!r}.\n{diag}"
+    assert parent["status"] == "failed", f"Expected parent status=='failed', got {parent!r}"
+    assert parent["exit_code"] == 1, f"Expected parent exit_code==1, got {parent!r}"
+    assert parent["clip"] == "12", f"Expected parent clip=='12', got {parent.get('clip')!r}"
+    assert parent["failure"] is not None, f"Expected non-null parent failure: {parent!r}"
+    assert parent["failure"].get("error_type") == "AssertionFailure", (
+        f"Expected AssertionFailure, got {parent['failure']!r}"
+    )
+    assert child_records[0]["status"] == "failed", (
+        f"Expected expectimax child status=='failed', got {child_records[0]!r}"
+    )
+    assert child_records[1]["status"] in ("passed", "failed"), (
+        f"Unexpected baseline child status: {child_records[1]!r}"
+    )
+    assert run.new_game_pids == [], (
+        f"Leftover game PIDs after {run.module} --force-failure: {run.new_game_pids}.\n{diag}"
     )

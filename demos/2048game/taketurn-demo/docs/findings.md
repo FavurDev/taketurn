@@ -420,3 +420,28 @@ carries a run id, a platform and steps:
 
 No further Phase 5 TakeTurn defects were found by Sprint 3 Tasks 2 and 3 beyond
 F-P5-03.
+
+## F-P6-01 — Intermittent TTIC bind timeout (`TT-137`) on clips 02 and 05 during sequential Windows clip sweep
+
+- **Status**: Open
+- **Origin**: Phase 6 Sprint 3 Task 6 (`docs/evidence/phase-6-sprint-3/clips-01-12-windows.json`)
+- **Platform**: windows (Windows 11, Python 3.13.17, TakeTurn `0.0.1`)
+- **Run ID**: `none` (failed during TTIC bind before a run package was created; process_results_id `python-14edf8`)
+- **Steps**: Run the documented Windows clip commands 01–10 in order from `demos/2048game/taketurn-demo` via `poetry run python -m scripts.<clip> --platform windows`.
+- **Expected**: Clips 02 (`scripts.clip_02_ttic_setup`) and 05 (`scripts.clip_05_twist`) bind TTIC within 10000 ms and exit `0`.
+- **Actual**: Clips 01, 03, 04, 06, 07, 08, 09, and 10 exited `0` with retained run packages, while clips 02 and 05 exited `2` with `harness: InstrumentError(ttic_bind_failed): ttic_bind_failed: ttic bind failed: [TT-137] Operation 'await_ttic' timed out after 10000.0 ms (threshold: 10000 ms)`. Neither clip was silently rerun.
+- **Severity**: major
+- **Workaround**: None applied during evidence capture; recorded as failed in `clips-01-12-windows.json` for review.
+
+## F-P6-02 — Clips 11 and 12 full live expectimax runs on `--seed 7` blocked by Favur 600 s hard visual runtime budget
+
+- **Status**: Open (confirmed environment/harness 600 s runtime-budget ceiling; not a product defect)
+- **Origin**: Phase 6 Sprint 3 Task 6 (`docs/evidence/phase-6-sprint-3/clips-01-12-windows.json`)
+- **Platform**: windows (Windows 11, Python 3.13.17, TakeTurn `0.0.1`)
+- **Run ID**: `none` (terminated by harness at 600.0 s; process_results_id `python-779e5f`, `win_000003`, `obs_000009`..`obs_000013`; prior poetry-wrapper attempts `python-4e3285`, `python-67dad0`)
+- **Steps**:
+  1. Bypass `poetry run` by spawning `C:/Projects/taketurn/.venv/Scripts/python.exe -m scripts.clip_11_autoplayer --platform windows --seed 7` (cwd `demos/2048game/taketurn-demo`, default `--settle-ms 60`) directly via `tmp/run_clips_11_12.py` under `visual=true`, `timeout=600` (`python-779e5f`).
+- **Expected**: Clip 11 completes one full seeded expectimax game + replay within 600 s and exits `0`; clip 12 completes expectimax + baseline head-to-head on seed 7 and exits `0`.
+- **Actual**: Direct `.venv` launch registered `win_000003` (`Favur 2048`, PID 69512) cleanly and played without `key_dropped` halts for the entire 600 s visual runtime budget: `obs_000009` (+106 s, score 4,556, max tile 512), `obs_000010` (+204 s, score 10,120, max tile 1024), `obs_000011` (+286 s, score 13,936), `obs_000012` (+367 s, score 16,792), `obs_000013` (+458 s, score 24,920, max tile 2048 with 8 empty cells). At 600.0 s Favur terminated the launch with `MAX_RUNTIME_EXCEEDED` (`visual_budget_remaining_seconds=0`). Because one full expectimax game on seed 7 exceeds 600 s, both clip 11 and clip 12 (expectimax + baseline on seed 7) are confirmed blocked by Favur's 600 s hard session ceiling.
+- **Severity**: friction (execution environment budget)
+- **Workaround**: Run clips 11 and 12 directly on an interactive Windows desktop outside Favur's 600 s runtime budget; headless unit tests (`tests/harness/test_clip11_headless.py`, `tests/harness/test_clip12_headless.py`) and live GUI `--force-failure` tests (`tests/harness/test_scripts_forced_failure.py`) cover both clips.
