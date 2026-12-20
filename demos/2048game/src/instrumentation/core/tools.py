@@ -21,6 +21,7 @@ from src.instrumentation.core.schema import (
     score_error,
     seed_error,
 )
+from src.instrumentation.core.simulate import handle_get_rules, handle_simulate_move
 
 
 @dataclass(frozen=True)
@@ -282,6 +283,27 @@ TOOLS: dict[str, ToolSpec] = {
         handler=handle_get_capabilities,
         mutates=False,
     ),
+    "simulate_move": ToolSpec(
+        name="simulate_move",
+        description="Predict a slide plus the pending twist spawn on copies; never mutates live state.",
+        input_schema={
+            "type": "object",
+            "properties": {"direction": {"type": "string", "enum": ["up", "down", "left", "right"]}},
+            "required": ["direction"],
+            "additionalProperties": False,
+        },
+        handler=handle_simulate_move,
+        mutates=False,
+        refused_on_game_over=False,
+    ),
+    "get_rules": ToolSpec(
+        name="get_rules",
+        description="Return the static 2048 rules constants.",
+        input_schema={"type": "object", "properties": {}, "additionalProperties": False},
+        handler=handle_get_rules,
+        mutates=False,
+        refused_on_game_over=False,
+    ),
 }
 
 RESOURCES: dict[str, str] = {
@@ -441,7 +463,7 @@ class CoreTools:
         handler = spec.handler
         if handler is None:
             raise CoreError(ErrorCode.INTERNAL, "unbound handler: " + str(name))
-        if spec.mutates:
+        if spec.mutates or spec.input_schema.get("properties"):
             validated = validate_params(spec, params)
         else:
             validated = _read_params(name, params)

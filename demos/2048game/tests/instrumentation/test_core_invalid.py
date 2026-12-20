@@ -199,9 +199,7 @@ def test_unknown_key_message_never_echoes_value(tool_name, seeded_app, seeded_po
     assert before == after
 
 
-@pytest.mark.parametrize(
-    "name", ["move", "undo", "quit", "simulate_move", "get_rules", "definitely-not-a-tool"]
-)
+@pytest.mark.parametrize("name", ["move", "undo", "quit", "definitely-not-a-tool"])
 def test_forbidden_tools_unknown(name, seeded_app, seeded_port, snapshot):
     # Arrange
     core = CoreTools(seeded_port)

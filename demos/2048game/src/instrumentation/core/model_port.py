@@ -115,6 +115,17 @@ class ModelPort:
         """
         return self._app.twist.peek()
 
+    def twist(self) -> object:
+        """Return the live Twist object by reference (no copy, no mutation).
+
+        Callers MUST ``copy.deepcopy`` the returned object before any use and
+        must never call ``apply`` or ``undo`` on the live instance.
+
+        Returns:
+            Live ``app.twist`` instance.
+        """
+        return self._app.twist
+
     def high_score_path(self) -> object:
         """Return the high-score path the app was constructed with.
 

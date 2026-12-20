@@ -27,9 +27,10 @@ def test_reads_never_mutate(seeded_app, seeded_port, snapshot):
     assert READ_RESOURCE_URIS, "no resources registered"
     assert not ({"reset", "load_board", "set_seed", "set_high_score_path"} & set(READ_TOOL_NAMES))
     # Act: read tools
+    read_params = {"simulate_move": {"direction": "left"}}
     results = []
     for name in READ_TOOL_NAMES:
-        results.append(core.call(name))
+        results.append(core.call(name, read_params.get(name)))
     assert results, "no read results recorded"
     # Act: resources
     for uri in READ_RESOURCE_URIS:

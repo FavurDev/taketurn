@@ -10,7 +10,13 @@ from src.instrumentation.core.bound import encode_bounded
 from src.instrumentation.core.errors import CoreError, ErrorCode
 from src.instrumentation.core.model_port import ModelPort
 from src.instrumentation.core.schema import build_state
-from src.instrumentation.core.tools import RESOURCES, TOOLS, CoreTools, ToolSpec
+from src.instrumentation.core.tools import (
+    RESOURCES,
+    TOOLS,
+    CoreTools,
+    ToolSpec,
+    build_capabilities,
+)
 
 
 def test_get_state_happy_path(seeded_port):
@@ -136,16 +142,30 @@ def test_tools_registry_shape():
     assert names == [
         "get_capabilities",
         "get_ready",
+        "get_rules",
         "get_state",
         "list_achievements",
         "load_board",
         "reset",
         "set_high_score_path",
         "set_seed",
+        "simulate_move",
     ]
-    for name in ("get_ready", "get_state", "list_achievements", "get_capabilities"):
+    for name in ("get_ready", "get_rules", "get_state", "list_achievements", "get_capabilities"):
         assert TOOLS[name].mutates is False
         assert TOOLS[name].input_schema == expected_empty
+    assert TOOLS["get_rules"].refused_on_game_over is False
+    sim_spec = TOOLS["simulate_move"]
+    assert sim_spec.mutates is False
+    assert sim_spec.refused_on_game_over is False
+    assert sim_spec.input_schema["required"] == ["direction"]
+    assert sim_spec.input_schema["additionalProperties"] is False
+    assert sim_spec.input_schema["properties"]["direction"]["enum"] == [
+        "up",
+        "down",
+        "left",
+        "right",
+    ]
     for name in ("reset", "load_board", "set_seed", "set_high_score_path"):
         assert TOOLS[name].mutates is True
         assert TOOLS[name].input_schema["additionalProperties"] is False
@@ -345,7 +365,7 @@ def test_registry_has_expected_tools_and_no_move_undo_quit():
     # Act
     names = set(TOOLS.keys())
     # Assert
-    assert len(TOOLS) == 8
+    assert len(TOOLS) == 10
     assert names == {
         "get_capabilities",
         "get_state",
@@ -355,6 +375,8 @@ def test_registry_has_expected_tools_and_no_move_undo_quit():
         "load_board",
         "set_seed",
         "set_high_score_path",
+        "simulate_move",
+        "get_rules",
     }
     assert "move" not in names
     assert "undo" not in names
@@ -470,3 +492,47 @@ def test_core_never_writes_high_score_file(seeded_app, tmp_path):
     root = pathlib.Path(__file__).resolve().parents[3] / "src" / "instrumentation"
     hits = [p for p in root.rglob("*.py") if "save_high_score" in p.read_text(encoding="utf-8")]
     assert hits == []
+
+
+def test_registry_order_and_64kib_bound(seeded_app, tmp_path):
+    """U3: core registry lists 10 tools in order and every tool result stays under 64 KiB."""
+    # Arrange
+    expected_order = [
+        "get_state",
+        "list_achievements",
+        "get_ready",
+        "reset",
+        "load_board",
+        "set_seed",
+        "set_high_score_path",
+        "get_capabilities",
+        "simulate_move",
+        "get_rules",
+    ]
+    port = ModelPort(seeded_app)
+    tools = CoreTools(port, frame_source=lambda: 0, default_seed=12345)
+    hs_path = str(tmp_path / "bound_hs.json")
+    valid_calls = [
+        ("get_state", None),
+        ("list_achievements", None),
+        ("get_ready", None),
+        ("reset", {"seed": 12345}),
+        ("load_board", {"board": [row[:] for row in _LEGAL_GRID], "score": 0}),
+        ("set_seed", {"seed": 7}),
+        ("set_high_score_path", {"path": hs_path}),
+        ("get_capabilities", None),
+        ("simulate_move", {"direction": "up"}),
+        ("get_rules", None),
+    ]
+
+    # Act
+    order = list(TOOLS.keys())
+    caps = build_capabilities()
+    results = [tools.call(name, params) for name, params in valid_calls]
+
+    # Assert
+    assert order == expected_order
+    assert [entry["name"] for entry in caps["tools"]] == expected_order
+    assert len(caps["tools"]) == 10
+    for result in results:
+        assert len(encode_bounded(result)) <= 65536

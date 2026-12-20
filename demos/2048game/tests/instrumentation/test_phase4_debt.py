@@ -92,6 +92,8 @@ def test_core_tool_outputs_unchanged_after_debt_cleanup(seeded_port):
         "set_seed",
         "set_high_score_path",
         "get_capabilities",
+        "simulate_move",
+        "get_rules",
     ]
     assert capabilities["resources"] == sorted(RESOURCES)
     assert state_resource["uri"] == "game://state"

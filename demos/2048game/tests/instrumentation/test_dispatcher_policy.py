@@ -137,6 +137,8 @@ def test_i9_game_over_policy_tools(seeded_port, tmp_path, name):
         params = {"seed": 1}
     elif name == "set_high_score_path":
         params = {"path": str(tmp_path / "hs.json")}
+    elif name == "simulate_move":
+        params = {"direction": "up"}
     # Act
     outcome = dispatcher.submit(name, params, kind="tool")
     # Assert

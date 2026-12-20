@@ -5,9 +5,12 @@ from __future__ import annotations
 import os
 
 from src.game.achievements import ACHIEVEMENTS
+from src.game.board import DIRECTIONS
 from src.game.score import HighScoreError, load_high_score
 
 STATE_SCHEMA_ID: str = "favur2048.state/1"
+SIMULATE_MOVE_SCHEMA_ID: str = "favur2048/simulate-move/1"
+RULES_SCHEMA_ID: str = "favur2048/rules/1"
 
 _MAX_SEED: int = 2**63 - 1
 _MAX_TILE: int = 131072
@@ -245,3 +248,101 @@ def build_high_score_info(port: object) -> dict:
         Dict with keys "high_score_path" and "high_score" in that order.
     """
     return {"high_score_path": port.high_score_path(), "high_score": port.best()}
+
+
+def direction_error(value: object) -> str | None:
+    """Return the direction rejection reason, or None when valid.
+
+    Args:
+        value: Candidate slide direction.
+
+    Returns:
+        Reason string without echoing the value, or None when valid.
+    """
+    if not isinstance(value, str):
+        return "expected string"
+    if value not in DIRECTIONS:
+        return "expected one of up, down, left, right"
+    return None
+
+
+def validate_direction(value: object) -> bool:
+    """Validate a slide direction against the frozen DIRECTIONS tuple.
+
+    Args:
+        value: Candidate slide direction.
+
+    Returns:
+        True when value is one of ("up", "down", "left", "right"), else False.
+    """
+    return direction_error(value) is None
+
+
+def build_simulate_move(
+    direction: str,
+    legal: bool,
+    board_after_slide: list[list[int]],
+    board: list[list[int]],
+    score_delta: int,
+    score: int,
+    spawn: dict | None,
+    game_over: bool,
+    move_count: int,
+) -> dict:
+    """Build the versioned SimulateMoveResult payload in frozen key order.
+
+    Args:
+        direction: Validated slide direction echoed from the request.
+        legal: Whether sliding in ``direction`` changes the board.
+        board_after_slide: 4x4 grid after the slide and before spawn.
+        board: 4x4 grid after the slide and spawn.
+        score_delta: Points gained by the slide (0 when illegal).
+        score: Predicted total score (live score + score_delta).
+        spawn: Spawned tile dict ``{"value", "row", "col"}`` or None.
+        game_over: Whether no legal moves remain on ``board``.
+        move_count: Predicted move count (live move_count + 1 if legal else 0).
+
+    Returns:
+        SimulateMoveResult dict with keys in frozen schema order.
+    """
+    return {
+        "schema": SIMULATE_MOVE_SCHEMA_ID,
+        "direction": direction,
+        "legal": legal,
+        "board_after_slide": board_after_slide,
+        "board": board,
+        "score_delta": score_delta,
+        "score": score,
+        "spawn": spawn,
+        "game_over": game_over,
+        "move_count": move_count,
+    }
+
+
+def build_rules() -> dict:
+    """Build the static RulesResult payload in frozen key order.
+
+    Returns a fresh dict with fresh nested containers on every call so callers
+    cannot mutate shared state.
+
+    Returns:
+        RulesResult dict with keys in frozen schema order.
+    """
+    return {
+        "schema": RULES_SCHEMA_ID,
+        "size": 4,
+        "directions": list(DIRECTIONS),
+        "start_tiles": 2,
+        "spawn": {
+            "cell": "uniform_empty",
+            "values": [{"value": 2, "weight": 0.9}, {"value": 4, "weight": 0.1}],
+            "source": "twist",
+        },
+        "twist": {
+            "name": "spawn preview",
+            "kind": "spawn_preview",
+            "preview_depth": 1,
+            "undo_rewinds_preview": True,
+        },
+        "win_tile": 2048,
+    }
