@@ -1,0 +1,36 @@
+{
+  "schema": "taketurn-demo/a-p6-1-granularity/1",
+  "assumption": "A-P6-1",
+  "checked_utc": "2026-12-20T11:40:00Z",
+  "verdict": "per_move",
+  "observed_granularity": "One TakeTurn run package per move (3 operations per interaction: window.key, instrument.call get_ready, observe.screenshot), recorded as an ordered run_ids list in game.json.",
+  "per_move": {
+    "feasible": true,
+    "ops_per_package": 3,
+    "max_steps_default": 256,
+    "max_runtime_ms_default": 60000,
+    "notes": "Each move interaction records 3 operations (window.key, get_ready, observe.screenshot) and ~120 ms settle, well inside the default max_steps=256 and max_runtime_ms=60000 limits."
+  },
+  "per_game": {
+    "feasible": false,
+    "ops_for_full_game": "3*moves+2",
+    "step_limit_reached_at_moves": 84,
+    "notes": "A single per-game interaction requires 3*moves+2 operations, exceeding default max_steps=256 at 85 moves and default max_runtime_ms=60000 at ~500 moves (120 ms settle)."
+  },
+  "evidence": [
+    {
+      "source": "src/taketurn/__init__.py:464-504",
+      "fact": "TakeTurn.interact(session_id, *, max_steps=256, max_runtime_ms=60000, evidence=None, recording=None) opens one InteractionBuilder with default limits max_steps=256 and max_runtime_ms=60000; TakeTurn.execute(interaction) -> SequenceResult persists one run package with one run_id."
+    },
+    {
+      "source": "src/taketurn/sequence/builder.py:471,664",
+      "fact": "InteractionBuilder collects window.key, instrument.call, and observe.screenshot operations into one Interaction finalized by builder.run()."
+    },
+    {
+      "source": "demos/2048game/taketurn-demo/spikes/s6_per_move_capture.py:42,550-582,1155-1175",
+      "fact": "Verified per-move/per-chunk builder+execute pattern using _SETTLE_MS=120, window.key(key, after_ms=_SETTLE_MS), observe.screenshot(label), and EvidencePolicy(retention='always')."
+    }
+  ],
+  "contingency_c_required": false,
+  "findings_entry": null
+}
