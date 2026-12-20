@@ -26,13 +26,17 @@ class FakeRunner:
         self,
         outcomes: dict[str, lrp.StepOutcome] | None = None,
         default: lrp.StepOutcome | None = None,
+        argv_outcomes: dict[tuple[str, ...], lrp.StepOutcome] | None = None,
     ) -> None:
         self.outcomes = dict(outcomes or {})
         self.default = default or lrp.StepOutcome(0, "ok\n", "", 0.01)
+        self.argv_outcomes = dict(argv_outcomes or {})
         self.calls: list[lrp.RouteStep] = []
 
     def __call__(self, step: lrp.RouteStep) -> lrp.StepOutcome:
         self.calls.append(step)
+        if step.argv in self.argv_outcomes:
+            return self.argv_outcomes[step.argv]
         return self.outcomes.get(step.id, self.default)
 
 
@@ -592,3 +596,497 @@ def test_subprocess_run_step_maps_timeout_and_policy_rejection(
     monkeypatch.setattr(lrp.subprocess, "run", raise_not_found)
     missing_outcome = lrp.subprocess_run_step(step)
     assert missing_outcome.exit_code == 127
+
+
+# ---------------------------------------------------------------------------
+# Phase 6 Sprint 1 Task 8 — helpers and red-first headless tests (M7, AC-9)
+# ---------------------------------------------------------------------------
+
+_PHASE6_DIGEST = "ghcr.io/linuxserver/baseimage-selkies@sha256:abc123"
+_PHASE6_WSL_LIST = "* Ubuntu-24.04   Running   2\n  docker-desktop   Stopped   2\n"
+
+
+def seeded_secret_env(monkeypatch: pytest.MonkeyPatch) -> tuple[str, ...]:
+    """Seed a deterministic test secret into the environment and return it."""
+    secret = "s3cr3t-token-value"
+    monkeypatch.setenv("TAKETURN_TEST_TOKEN", secret)
+    return (secret,)
+
+
+def phase6_record_fixture(tmp_path: Path) -> tuple[Path, bytes]:
+    """Copy the real Phase 5 route record into tmp_path and return (dir, bytes)."""
+    source = lrp.DEMO_ROOT / lrp.RECORD_DIR_RELATIVE / lrp.RECORD_JSON_NAME
+    original_bytes = source.read_bytes()
+    target = tmp_path / lrp.RECORD_JSON_NAME
+    target.write_bytes(original_bytes)
+    return tmp_path, original_bytes
+
+
+# Route order and stop rules (AC-1 / QAC-1.1000031, R-4)
+def test_phase6_route_order_docker_repin_then_wsl2_root(tmp_path: Path) -> None:
+    # Arrange — docker-repin closes at R1 so wsl2-root runs second and opens
+    runner = FakeRunner(
+        outcomes={
+            "R1": lrp.StepOutcome(1, "", "docker daemon unavailable", 0.1),
+            "W1": lrp.StepOutcome(0, _PHASE6_WSL_LIST, "", 0.1),
+            "W7": lrp.StepOutcome(0, "RUN_ID=run_p6\nRUN_STATUS=passed\n", "", 0.5),
+        }
+    )
+    probe = lrp.LinuxRouteProbe(
+        run_step=runner,
+        repo_root=tmp_path,
+        now=fixed_now,
+        stdout=io.StringIO(),
+    )
+    # Act
+    attempt = probe.probe_phase6()
+    # Assert
+    assert [r.route for r in attempt.routes] == ["docker-repin", "wsl2-root"]
+    assert runner.calls[0].id == "R1"
+    assert runner.calls[1].id == "W1"
+    assert attempt.routes[0].verdict == "closed"
+    assert attempt.routes[1].verdict == "open"
+    assert attempt.runs == ()
+    assert attempt.phase == 6
+    assert attempt.ac9_verdict == "pending"
+
+
+def test_phase6_r2_failure_runs_wsl2_root_and_minus_two_is_data(tmp_path: Path) -> None:
+    # Arrange
+    runner = FakeRunner(
+        outcomes={
+            "R1": lrp.StepOutcome(0, "27.1.0\n", "", 0.1),
+            "R2": lrp.StepOutcome(1, "", "manifest unknown", 0.1),
+            "W1": lrp.StepOutcome(0, _PHASE6_WSL_LIST, "", 0.1),
+            "W2": lrp.StepOutcome(-2, "", "policy refused", 0.0),
+        }
+    )
+    probe = lrp.LinuxRouteProbe(
+        run_step=runner,
+        repo_root=tmp_path,
+        now=fixed_now,
+        stdout=io.StringIO(),
+    )
+    # Act
+    attempt = probe.probe_phase6()
+    # Assert
+    docker_repin = attempt.routes[0]
+    wsl2_root = attempt.routes[1]
+    assert docker_repin.route == "docker-repin"
+    assert docker_repin.verdict == "closed"
+    assert docker_repin.closed_at_step == "R2"
+    assert [s.id for s in docker_repin.steps] == ["R1", "R2"]
+    assert wsl2_root.route == "wsl2-root"
+    assert wsl2_root.verdict == "closed"
+    assert wsl2_root.closed_at_step == "W2"
+    w2_step = wsl2_root.steps[-1]
+    assert w2_step.id == "W2"
+    assert w2_step.exit_code == -2
+    assert w2_step.ok is False
+    assert attempt.ac9_verdict == "b"
+
+
+def test_phase6_open_first_route_skips_second(tmp_path: Path) -> None:
+    # Arrange
+    base = FakeRunner(
+        outcomes={
+            "R1": lrp.StepOutcome(0, "27.1.0\n", "", 0.1),
+            "R2": lrp.StepOutcome(0, f"{_PHASE6_DIGEST}\n", "", 0.1),
+            "R3": lrp.StepOutcome(0, "container-id\n", "", 0.1),
+            "R4": lrp.StepOutcome(0, "RUN_ID=run_p6\nRUN_STATUS=passed\n", "", 0.5),
+        }
+    )
+
+    def guarded_runner(step: lrp.RouteStep) -> lrp.StepOutcome:
+        if step.id.startswith("W"):
+            raise AssertionError("wsl2-root must not run")
+        return base(step)
+
+    probe = lrp.LinuxRouteProbe(
+        run_step=guarded_runner,
+        repo_root=tmp_path,
+        now=fixed_now,
+        stdout=io.StringIO(),
+    )
+    # Act
+    attempt = probe.probe_phase6()
+    # Assert
+    assert attempt.routes[0].verdict == "open"
+    assert attempt.routes[1].verdict == "not_attempted"
+    assert attempt.routes[1].steps == ()
+    assert attempt.routes[1].closed_at_step is None
+    assert attempt.ac9_verdict == "pending"
+
+
+def test_phase6_timeout_and_policy_exit_codes_recorded_as_data(tmp_path: Path) -> None:
+    # Arrange
+    runner = FakeRunner(
+        outcomes={
+            "R1": lrp.StepOutcome(0, "27.1.0\n", "", 0.1),
+            "R2": lrp.StepOutcome(-1, "", "timeout", 120.0),
+        }
+    )
+    probe = lrp.LinuxRouteProbe(
+        run_step=runner,
+        repo_root=tmp_path,
+        now=fixed_now,
+        stdout=io.StringIO(),
+    )
+    # Act
+    attempt = probe.probe_phase6(routes=("docker-repin",))
+    # Assert
+    docker_repin = attempt.routes[0]
+    assert docker_repin.verdict == "closed"
+    assert docker_repin.closed_at_step == "R2"
+    r2_step = docker_repin.steps[-1]
+    assert r2_step.exit_code == -1
+    assert r2_step.ok is False
+    assert attempt.ac9_verdict == "b"
+
+
+# Route tables (R-1, R-2)
+def test_docker_repin_plans_order_and_repin_deviation() -> None:
+    # Arrange
+    plans = lrp.docker_repin_step_plans(Path("/repo"))
+    # Act
+    plan_ids = [p.id for p in plans]
+    r1, r2, r3, r4 = plans
+    deviation = lrp.docker_repin_deviation("ghcr.io/x@sha256:abc")
+    # Assert
+    assert plan_ids == ["R1", "R2", "R3", "R4"]
+    assert r1.commands[0].argv[:2] == ("docker", "version")
+    assert len(r2.commands) == 2
+    assert r2.commands[0].argv == ("docker", "pull", lrp.DOCKER_REPIN_TAG)
+    assert r2.commands[1].argv == (
+        "docker",
+        "image",
+        "inspect",
+        "--format",
+        "{{index .RepoDigests 0}}",
+        lrp.DOCKER_REPIN_TAG,
+    )
+    assert lrp.REPIN_PLACEHOLDER in r3.commands[0].argv
+    assert any("clip_01_blackbox" in arg for arg in r4.commands[0].argv)
+    assert lrp.DOCKER_REPIN_TAG in deviation
+    assert "ghcr.io/x@sha256:abc" in deviation
+
+
+def test_wsl2_root_plans_order_and_no_sudo() -> None:
+    # Arrange
+    plans = lrp.wsl2_root_step_plans()
+    phase5_wsl2 = lrp.wsl2_step_plans()
+    # Act
+    plan_ids = [p.id for p in plans]
+    all_argvs = [cmd.argv for plan in plans for cmd in plan.commands]
+    # Assert
+    assert plan_ids == ["W1", "W2", "W3", "W4", "W5", "W6", "W7"]
+    assert plans[0].commands[0].argv == ("wsl.exe", "--list", "--verbose")
+    w2_argv = plans[1].commands[0].argv
+    w3_argv = plans[2].commands[0].argv
+    assert "-u" in w2_argv and "root" in w2_argv
+    assert "apt-get" in w2_argv and "update" in w2_argv
+    assert "-u" in w3_argv and "root" in w3_argv
+    assert ("apt-get", "install", "-y", "xvfb", "openbox", "git") == w3_argv[-6:]
+    assert all("sudo" not in argv for argv in all_argvs)
+    for new_plan, p5_plan in zip(plans[3:], phase5_wsl2[4:], strict=True):
+        assert [c.argv for c in new_plan.commands] == [c.argv for c in p5_plan.commands]
+
+
+def test_extract_repin_digest_edges() -> None:
+    # Arrange & Act & Assert
+    assert lrp.extract_repin_digest("") is None
+    assert lrp.extract_repin_digest("   \n") is None
+    assert lrp.extract_repin_digest("no-digest-here\n") is None
+    assert lrp.extract_repin_digest("ghcr.io/x@sha256:abc123\n") == "ghcr.io/x@sha256:abc123"
+    assert (
+        lrp.extract_repin_digest("  ghcr.io/x@sha256:abc123  \nsecond\n")
+        == "ghcr.io/x@sha256:abc123"
+    )
+
+
+# v2 append and v1 reader (AC-2 / QAC-1.1000032, R-3, R-4)
+def test_append_phase6_attempt_preserves_phase5_keys_byte_identical(tmp_path: Path) -> None:
+    # Arrange
+    fixture_dir, original_bytes = phase6_record_fixture(tmp_path)
+    original_text = original_bytes.decode("utf-8")
+    original = json.loads(original_text)
+    runner = FakeRunner(
+        outcomes={
+            "R1": lrp.StepOutcome(1, "", "no docker", 0.1),
+            "W1": lrp.StepOutcome(1, "", "no wsl", 0.1),
+        }
+    )
+    probe = lrp.LinuxRouteProbe(
+        run_step=runner,
+        repo_root=tmp_path,
+        now=fixed_now,
+        stdout=io.StringIO(),
+    )
+    attempt = probe.probe_phase6()
+    # Act
+    path = lrp.append_phase6_attempt(attempt, fixture_dir)
+    new_text = path.read_text(encoding="utf-8")
+    new = json.loads(new_text)
+    # Assert
+    assert new["schema"] == lrp.SCHEMA_V2
+    assert len(new["attempts"]) == 1
+    for key in ("host", "order", "routes", "runs", "ac7_verdict"):
+        dumped_new = json.dumps(new[key], indent=2, sort_keys=False, ensure_ascii=False)
+        dumped_orig = json.dumps(original[key], indent=2, sort_keys=False, ensure_ascii=False)
+        assert dumped_new == dumped_orig
+        indented_block = "\n".join(
+            f"  {line}" if idx > 0 else f'  "{key}": {line}'
+            for idx, line in enumerate(dumped_orig.splitlines())
+        )
+        assert indented_block in original_text
+        assert indented_block in new_text
+    entry = new["attempts"][0]
+    assert set(entry) == {"phase", "started_utc", "routes", "runs", "ac9_verdict"}
+    assert entry["phase"] == 6
+    assert entry["runs"] == []
+
+
+def test_v1_reader_parses_appended_v2_record(tmp_path: Path) -> None:
+    # Arrange
+    fixture_dir, original_bytes = phase6_record_fixture(tmp_path)
+    pristine_v1_path = tmp_path / "pristine-v1.json"
+    pristine_v1_path.write_bytes(original_bytes)
+    runner = FakeRunner(
+        outcomes={
+            "R1": lrp.StepOutcome(1, "", "no docker", 0.1),
+            "W1": lrp.StepOutcome(1, "", "no wsl", 0.1),
+        }
+    )
+    probe = lrp.LinuxRouteProbe(
+        run_step=runner,
+        repo_root=tmp_path,
+        now=fixed_now,
+        stdout=io.StringIO(),
+    )
+    attempt = probe.probe_phase6()
+    v2_path = lrp.append_phase6_attempt(attempt, fixture_dir)
+    # Act
+    record = lrp.load_linux_route_record(v2_path)
+    attempts = lrp.load_phase6_attempts(v2_path)
+    v1_attempts = lrp.load_phase6_attempts(pristine_v1_path)
+    # Assert
+    assert record.ac7_verdict == "b"
+    assert record.order == ("docker", "wsl2")
+    assert len(record.routes) == 2
+    assert len(attempts) == 1
+    assert attempts[0].phase == 6
+    assert v1_attempts == ()
+
+
+def test_append_phase6_attempt_refuses_second_phase6_attempt(tmp_path: Path) -> None:
+    # Arrange
+    fixture_dir, _ = phase6_record_fixture(tmp_path)
+    runner = FakeRunner(
+        outcomes={
+            "R1": lrp.StepOutcome(1, "", "no docker", 0.1),
+            "W1": lrp.StepOutcome(1, "", "no wsl", 0.1),
+        }
+    )
+    probe = lrp.LinuxRouteProbe(
+        run_step=runner,
+        repo_root=tmp_path,
+        now=fixed_now,
+        stdout=io.StringIO(),
+    )
+    first = probe.probe_phase6()
+    path = lrp.append_phase6_attempt(first, fixture_dir)
+    before = path.read_bytes()
+    second = probe.probe_phase6()
+    # Act & Assert
+    with pytest.raises(ValueError, match="already recorded"):
+        lrp.append_phase6_attempt(second, fixture_dir)
+    assert path.read_bytes() == before
+
+
+def test_append_phase6_attempt_missing_record_raises(tmp_path: Path) -> None:
+    # Arrange
+    attempt = lrp.Phase6Attempt(
+        phase=6,
+        started_utc="2026-12-18T12:00:00Z",
+        routes=(),
+        runs=(),
+        ac9_verdict="b",
+    )
+    # Act & Assert
+    with pytest.raises(FileNotFoundError):
+        lrp.append_phase6_attempt(attempt, tmp_path)
+    assert list(tmp_path.iterdir()) == []
+
+
+# Masking (R-6)
+def test_phase6_seeded_secret_masked_in_persisted_tail(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Arrange
+    fixture_dir, _ = phase6_record_fixture(tmp_path)
+    secrets = seeded_secret_env(monkeypatch)
+    runner = FakeRunner(
+        outcomes={
+            "R1": lrp.StepOutcome(0, "27.1.0\n", "", 0.1),
+            "R2": lrp.StepOutcome(
+                0,
+                "ghcr.io/x@sha256:abc123\n",
+                f"token={secrets[0]}\n",
+                0.1,
+            ),
+            "R3": lrp.StepOutcome(0, "cid\n", "", 0.1),
+            "R4": lrp.StepOutcome(0, "RUN_ID=run_p6\nRUN_STATUS=passed\n", "", 0.5),
+        }
+    )
+    probe = lrp.LinuxRouteProbe(
+        run_step=runner,
+        repo_root=tmp_path,
+        known_secrets=secrets,
+        now=fixed_now,
+        stdout=io.StringIO(),
+    )
+    # Act
+    attempt = probe.probe_phase6(routes=("docker-repin",))
+    path = lrp.append_phase6_attempt(attempt, fixture_dir)
+    persisted_text = path.read_text(encoding="utf-8")
+    payload = json.loads(persisted_text)
+    # Assert
+    masked = mask_value(secrets[0])
+    assert secrets[0] not in persisted_text
+    r2_stderr = payload["attempts"][0]["routes"][0]["steps"][1]["stderr_excerpt"]
+    assert masked in r2_stderr
+
+
+# CLI over a fake runner (AC-3 / QAC-1.1000033, R-5)
+def test_cli_phase6_writes_schema_valid_v2_record_with_ac9_verdict(tmp_path: Path) -> None:
+    # Arrange
+    fixture_dir, _ = phase6_record_fixture(tmp_path)
+    runner = FakeRunner(
+        outcomes={
+            "R1": lrp.StepOutcome(1, "", "no docker", 0.1),
+            "W1": lrp.StepOutcome(1, "", "no wsl", 0.1),
+        }
+    )
+    out = io.StringIO()
+    err = io.StringIO()
+    # Act
+    code = lrp.main(
+        ["--route", "phase6", "--output-dir", str(fixture_dir)],
+        run_step=runner,
+        now=fixed_now,
+        stdout=out,
+        stderr=err,
+    )
+    # Assert
+    assert code == 0
+    assert "AC9=b\n" in out.getvalue()
+    assert err.getvalue() == ""
+    json_path = fixture_dir / lrp.RECORD_JSON_NAME
+    payload = json.loads(json_path.read_text(encoding="utf-8"))
+    assert payload["schema"] == lrp.SCHEMA_V2
+    assert len(payload["attempts"]) == 1
+    routes = payload["attempts"][0]["routes"]
+    assert [r["route"] for r in routes] == ["docker-repin", "wsl2-root"]
+    for route in routes:
+        for step in route["steps"]:
+            assert {"command", "exit_code", "stdout_excerpt", "stderr_excerpt"} <= set(step)
+    parsed_v1 = lrp.load_linux_route_record(json_path)
+    assert parsed_v1.ac7_verdict == "b"
+
+
+def test_cli_phase6_open_route_reports_pending(tmp_path: Path) -> None:
+    # Arrange
+    fixture_dir, _ = phase6_record_fixture(tmp_path)
+    base = FakeRunner(
+        outcomes={
+            "R1": lrp.StepOutcome(0, "27.1.0\n", "", 0.1),
+            "R2": lrp.StepOutcome(0, f"{_PHASE6_DIGEST}\n", "", 0.1),
+            "R3": lrp.StepOutcome(0, "cid\n", "", 0.1),
+            "R4": lrp.StepOutcome(0, "RUN_ID=run_p6\nRUN_STATUS=passed\n", "", 0.5),
+        }
+    )
+
+    def guarded_runner(step: lrp.RouteStep) -> lrp.StepOutcome:
+        if step.id.startswith("W"):
+            raise AssertionError("wsl2-root must not run")
+        return base(step)
+
+    out = io.StringIO()
+    err = io.StringIO()
+    # Act
+    code = lrp.main(
+        ["--route", "phase6", "--output-dir", str(fixture_dir)],
+        run_step=guarded_runner,
+        now=fixed_now,
+        stdout=out,
+        stderr=err,
+    )
+    # Assert
+    assert code == 0
+    assert "AC9=pending\n" in out.getvalue()
+    assert err.getvalue() == ""
+    payload = json.loads((fixture_dir / lrp.RECORD_JSON_NAME).read_text(encoding="utf-8"))
+    assert payload["attempts"][0]["ac9_verdict"] == "pending"
+    assert payload["attempts"][0]["routes"][1]["verdict"] == "not_attempted"
+
+
+def test_compute_ac9_verdict_pending_and_b() -> None:
+    # Arrange
+    open_routes = (
+        lrp.RouteRecord("docker-repin", "open", (), None, None),
+        lrp.RouteRecord("wsl2-root", "not_attempted", (), None, lrp.WSL2_ROOT_DEVIATION),
+    )
+    closed_routes = (
+        lrp.RouteRecord("docker-repin", "closed", (), "R2", None),
+        lrp.RouteRecord("wsl2-root", "closed", (), "W2", None),
+    )
+    # Act
+    open_verdict = lrp.compute_ac9_verdict(open_routes)
+    closed_verdict = lrp.compute_ac9_verdict(closed_routes)
+    # Assert
+    assert open_verdict == "pending"
+    assert closed_verdict == "b"
+    assert open_verdict != "a"
+
+
+# Regression pins — Phase 5 preservation
+def test_phase5_route_plans_unchanged() -> None:
+    # Arrange & Act
+    docker_plans = lrp.docker_step_plans(Path("/repo"))
+    wsl2_plans = lrp.wsl2_step_plans()
+    # Assert
+    assert [p.id for p in docker_plans] == ["D1", "D2", "D3", "D4"]
+    assert docker_plans[0].commands[0].argv == (
+        "docker",
+        "version",
+        "--format",
+        "{{.Server.Version}}",
+    )
+    assert [p.id for p in wsl2_plans] == ["W1", "W2", "W3", "W4", "W5", "W6", "W7", "W8"]
+    assert wsl2_plans[1].commands[0].argv == ("wsl.exe", "--list", "--verbose")
+
+
+def test_route_plans_unknown_raises(tmp_path: Path) -> None:
+    # Arrange & Act & Assert
+    with pytest.raises(ValueError, match="unknown route: nope"):
+        lrp.route_plans("nope", tmp_path)
+
+
+def test_evaluate_step_phase5_default_path_unchanged() -> None:
+    # Arrange
+    outcome = lrp.StepOutcome(0, "Docker version 27.0", "", 0.1)
+    # Act & Assert
+    assert lrp.evaluate_step("D1", outcome) is True
+    assert lrp.evaluate_step("D1", lrp.StepOutcome(1, "", "err", 0.1)) is False
+    with pytest.raises(ValueError, match="unknown step id"):
+        lrp.evaluate_step("Z9", outcome)
+
+
+def test_evaluate_step_route_scoped_ids() -> None:
+    # Arrange
+    outcome = lrp.StepOutcome(0, "ok", "", 0.1)
+    # Act & Assert
+    assert lrp.evaluate_step("R1", outcome, route="docker-repin") is True
+    with pytest.raises(ValueError, match="unknown step id: R1"):
+        lrp.evaluate_step("R1", outcome, route="wsl2-root")

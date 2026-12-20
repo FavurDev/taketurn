@@ -61,9 +61,17 @@ REQUIRED_RUN_SCRIPTS: tuple[str, ...] = (
 DEMO_ROOT: Path = Path(__file__).resolve().parents[1]
 REPO_ROOT_DEFAULT: Path = Path(__file__).resolve().parents[4]
 
+SCHEMA_V2: str = "taketurn-demo/linux-route-record/2"
+PHASE6_ROUTE_ORDER: tuple[str, ...] = ("docker-repin", "wsl2-root")
+DOCKER_REPIN_TAG: str = "ghcr.io/linuxserver/baseimage-selkies:ubunturesolute"
+REPIN_PLACEHOLDER: str = "<repin-image>"
+WSL2_ROOT_DEVIATION: str = "wsl2-root: not the pinned tt-x11 image (OQ-P6-01)"
+
 _VALID_STEP_IDS: frozenset[str] = frozenset(
     ("D1", "D2", "D3", "D4", "W1", "W2", "W3", "W4", "W5", "W6", "W7", "W8")
 )
+_VALID_DOCKER_REPIN_STEP_IDS: frozenset[str] = frozenset(("R1", "R2", "R3", "R4"))
+_VALID_WSL2_ROOT_STEP_IDS: frozenset[str] = frozenset(("W1", "W2", "W3", "W4", "W5", "W6", "W7"))
 _TMP_COUNTER = itertools.count(1)
 
 
@@ -146,12 +154,33 @@ class LinuxRouteRecord:
     ac7_verdict: str
 
 
+@dataclass(frozen=True)
+class Phase6Attempt:
+    """Immutable value object for one appended Phase 6 attempt entry."""
+
+    phase: int
+    started_utc: str
+    routes: tuple[RouteRecord, ...]
+    runs: tuple[RouteRun, ...]
+    ac9_verdict: str
+
+
 @dataclass
 class ProbeState:
     """Local mutable state carried across steps within a single probe run."""
 
     distro: str | None = None
+    digest: str | None = None
 
+
+def _docker_smoke_payload() -> str:
+    """Return the in-container clip 01 smoke command payload."""
+    return (
+        "cd /workspace/demos/2048game/taketurn-demo && "
+        "DISPLAY=:1 SDL_VIDEODRIVER=x11 SDL_AUDIODRIVER=dummy "
+        "PYTHONPATH=/workspace/src:/workspace/demos/2048game/taketurn-demo "
+        f"poetry run python -m {SMOKE_MODULE} --platform linux"
+    )
 
 
 def docker_step_plans(repo_root: Path) -> tuple[StepPlan, ...]:
@@ -163,12 +192,7 @@ def docker_step_plans(repo_root: Path) -> tuple[StepPlan, ...]:
     Returns:
         Tuple of ``StepPlan`` entries in D1..D4 order.
     """
-    smoke_payload = (
-        "cd /workspace/demos/2048game/taketurn-demo && "
-        "DISPLAY=:1 SDL_VIDEODRIVER=x11 SDL_AUDIODRIVER=dummy "
-        "PYTHONPATH=/workspace/src:/workspace/demos/2048game/taketurn-demo "
-        f"poetry run python -m {SMOKE_MODULE} --platform linux"
-    )
+    smoke_payload = _docker_smoke_payload()
     return (
         StepPlan(
             "D1",
@@ -232,13 +256,155 @@ def docker_step_plans(repo_root: Path) -> tuple[StepPlan, ...]:
     )
 
 
-def wsl2_step_plans() -> tuple[StepPlan, ...]:
-    """Build the ordered W1..W8 step plans for the WSL2 Ubuntu + Xvfb route.
+def docker_repin_step_plans(repo_root: Path) -> tuple[StepPlan, ...]:
+    """Build the ordered R1..R4 step plans for the Phase 6 ``docker-repin`` route.
+
+    Args:
+        repo_root: Repository root bind-mounted into ``/workspace`` at R3.
 
     Returns:
-        Tuple of ``StepPlan`` entries in W1..W8 order with ``<distro>``
-        placeholders in W3..W8.
+        Tuple of ``StepPlan`` entries in R1..R4 order.
     """
+    smoke_payload = _docker_smoke_payload()
+    return (
+        StepPlan(
+            "R1",
+            (RouteStep("R1", ("docker", "version", "--format", "{{.Server.Version}}"), STEP_TIMEOUT_S),),
+            "all",
+        ),
+        StepPlan(
+            "R2",
+            (
+                RouteStep("R2", ("docker", "pull", DOCKER_REPIN_TAG), LONG_TIMEOUT_S),
+                RouteStep(
+                    "R2",
+                    (
+                        "docker",
+                        "image",
+                        "inspect",
+                        "--format",
+                        "{{index .RepoDigests 0}}",
+                        DOCKER_REPIN_TAG,
+                    ),
+                    STEP_TIMEOUT_S,
+                ),
+            ),
+            "all",
+        ),
+        StepPlan(
+            "R3",
+            (
+                RouteStep(
+                    "R3",
+                    (
+                        "docker",
+                        "run",
+                        "-d",
+                        "--name",
+                        DOCKER_CONTAINER,
+                        "-e",
+                        "PIXELFLUX_WAYLAND=false",
+                        "-e",
+                        "DISPLAY=:1",
+                        "-p",
+                        "3000:3000",
+                        "-v",
+                        f"{repo_root}:/workspace",
+                        REPIN_PLACEHOLDER,
+                    ),
+                    STEP_TIMEOUT_S,
+                ),
+            ),
+            "all",
+        ),
+        StepPlan(
+            "R4",
+            (
+                RouteStep(
+                    "R4",
+                    (
+                        "docker",
+                        "exec",
+                        "-w",
+                        "/workspace/demos/2048game/taketurn-demo",
+                        DOCKER_CONTAINER,
+                        "sh",
+                        "-c",
+                        smoke_payload,
+                    ),
+                    STEP_TIMEOUT_S,
+                ),
+            ),
+            "all",
+        ),
+    )
+
+
+def _wsl_uv_plan(step_id: str) -> StepPlan:
+    """Build the WSL2 uv/Python installation step plan with ``step_id``."""
+    wsl = ("wsl.exe", "-d", DISTRO_PLACEHOLDER, "--")
+    return StepPlan(
+        step_id,
+        (
+            RouteStep(
+                step_id,
+                (*wsl, "sh", "-c", "command -v uv || curl -LsSf https://astral.sh/uv/install.sh | sh"),
+                STEP_TIMEOUT_S,
+            ),
+            RouteStep(
+                step_id,
+                (*wsl, "sh", "-c", "export PATH=$HOME/.local/bin:$PATH; uv python install 3.13"),
+                LONG_TIMEOUT_S,
+            ),
+        ),
+        "all",
+    )
+
+
+def _wsl_repo_plan(step_id: str) -> StepPlan:
+    """Build the WSL2 repo clone and environment install step plan with ``step_id``."""
+    wsl = ("wsl.exe", "-d", DISTRO_PLACEHOLDER, "--")
+    return StepPlan(
+        step_id,
+        (
+            RouteStep(
+                step_id,
+                (
+                    *wsl,
+                    "sh",
+                    "-c",
+                    (
+                        "git -C $HOME/taketurn rev-parse --git-dir >/dev/null 2>&1 || "
+                        "git -c core.autocrlf=false clone https://github.com/FavurDev/taketurn.git $HOME/taketurn"
+                    ),
+                ),
+                LONG_TIMEOUT_S,
+            ),
+            RouteStep(
+                step_id,
+                (*wsl, "sh", "-c", "cd $HOME/taketurn/demos/2048game/taketurn-demo && poetry install"),
+                LONG_TIMEOUT_S,
+            ),
+            RouteStep(
+                step_id,
+                (
+                    *wsl,
+                    "sh",
+                    "-c",
+                    (
+                        "cd $HOME/taketurn/demos/2048game && python3 -m venv .venv && "
+                        ".venv/bin/pip install -r requirements-instrumentation.txt"
+                    ),
+                ),
+                LONG_TIMEOUT_S,
+            ),
+        ),
+        "all",
+    )
+
+
+def _wsl_xvfb_plan(step_id: str) -> StepPlan:
+    """Build the WSL2 Xvfb + openbox startup step plan with ``step_id``."""
     wsl = ("wsl.exe", "-d", DISTRO_PLACEHOLDER, "--")
     xvfb_payload = (
         "(pgrep -x Xvfb >/dev/null || (Xvfb :1 -screen 0 1280x1024x24 >/tmp/xvfb.log 2>&1 &)); "
@@ -247,12 +413,29 @@ def wsl2_step_plans() -> tuple[StepPlan, ...]:
         "sleep 1; "
         "(xdpyinfo -display :1 >/dev/null 2>&1 || pgrep -x Xvfb >/dev/null)"
     )
+    return StepPlan(step_id, (RouteStep(step_id, (*wsl, "sh", "-c", xvfb_payload), STEP_TIMEOUT_S),), "all")
+
+
+def _wsl_smoke_plan(step_id: str) -> StepPlan:
+    """Build the WSL2 clip 01 smoke step plan with ``step_id``."""
+    wsl = ("wsl.exe", "-d", DISTRO_PLACEHOLDER, "--")
     smoke_payload = (
         "cd $HOME/taketurn/demos/2048game/taketurn-demo && "
         "DISPLAY=:1 WAYLAND_DISPLAY= SDL_VIDEODRIVER=x11 SDL_AUDIODRIVER=dummy "
         "PYTHONPATH=$HOME/taketurn/src:$HOME/taketurn/demos/2048game/taketurn-demo "
         f"poetry run python -m {SMOKE_MODULE} --platform linux"
     )
+    return StepPlan(step_id, (RouteStep(step_id, (*wsl, "sh", "-c", smoke_payload), STEP_TIMEOUT_S),), "all")
+
+
+def wsl2_step_plans() -> tuple[StepPlan, ...]:
+    """Build the ordered W1..W8 step plans for the WSL2 Ubuntu + Xvfb route.
+
+    Returns:
+        Tuple of ``StepPlan`` entries in W1..W8 order with ``<distro>``
+        placeholders in W3..W8.
+    """
+    wsl = ("wsl.exe", "-d", DISTRO_PLACEHOLDER, "--")
     return (
         StepPlan("W1", (RouteStep("W1", ("wsl.exe", "--status"), STEP_TIMEOUT_S),), "all"),
         StepPlan("W2", (RouteStep("W2", ("wsl.exe", "--list", "--verbose"), STEP_TIMEOUT_S),), "all"),
@@ -269,81 +452,89 @@ def wsl2_step_plans() -> tuple[StepPlan, ...]:
             ),
             "any",
         ),
-        StepPlan(
-            "W5",
-            (
-                RouteStep(
-                    "W5",
-                    (*wsl, "sh", "-c", "command -v uv || curl -LsSf https://astral.sh/uv/install.sh | sh"),
-                    STEP_TIMEOUT_S,
-                ),
-                RouteStep(
-                    "W5",
-                    (*wsl, "sh", "-c", "export PATH=$HOME/.local/bin:$PATH; uv python install 3.13"),
-                    LONG_TIMEOUT_S,
-                ),
-            ),
-            "all",
-        ),
-        StepPlan(
-            "W6",
-            (
-                RouteStep(
-                    "W6",
-                    (
-                        *wsl,
-                        "sh",
-                        "-c",
-                        (
-                            "git -C $HOME/taketurn rev-parse --git-dir >/dev/null 2>&1 || "
-                            "git -c core.autocrlf=false clone https://github.com/FavurDev/taketurn.git $HOME/taketurn"
-                        ),
-                    ),
-                    LONG_TIMEOUT_S,
-                ),
-                RouteStep(
-                    "W6",
-                    (*wsl, "sh", "-c", "cd $HOME/taketurn/demos/2048game/taketurn-demo && poetry install"),
-                    LONG_TIMEOUT_S,
-                ),
-                RouteStep(
-                    "W6",
-                    (
-                        *wsl,
-                        "sh",
-                        "-c",
-                        (
-                            "cd $HOME/taketurn/demos/2048game && python3 -m venv .venv && "
-                            ".venv/bin/pip install -r requirements-instrumentation.txt"
-                        ),
-                    ),
-                    LONG_TIMEOUT_S,
-                ),
-            ),
-            "all",
-        ),
-        StepPlan("W7", (RouteStep("W7", (*wsl, "sh", "-c", xvfb_payload), STEP_TIMEOUT_S),), "all"),
-        StepPlan("W8", (RouteStep("W8", (*wsl, "sh", "-c", smoke_payload), STEP_TIMEOUT_S),), "all"),
+        _wsl_uv_plan("W5"),
+        _wsl_repo_plan("W6"),
+        _wsl_xvfb_plan("W7"),
+        _wsl_smoke_plan("W8"),
     )
+
+
+def wsl2_root_step_plans() -> tuple[StepPlan, ...]:
+    """Build the ordered W1..W7 step plans for the Phase 6 ``wsl2-root`` route.
+
+    Returns:
+        Tuple of ``StepPlan`` entries in W1..W7 order with root ``apt-get``
+        provisioning on W2/W3 (no ``sudo``) and W4..W7 matching Phase 5 W5..W8.
+    """
+    wsl_root = ("wsl.exe", "-d", DISTRO_PLACEHOLDER, "-u", "root", "--")
+    return (
+        StepPlan("W1", (RouteStep("W1", ("wsl.exe", "--list", "--verbose"), STEP_TIMEOUT_S),), "all"),
+        StepPlan("W2", (RouteStep("W2", (*wsl_root, "apt-get", "update"), LONG_TIMEOUT_S),), "all"),
+        StepPlan(
+            "W3",
+            (RouteStep("W3", (*wsl_root, "apt-get", "install", "-y", "xvfb", "openbox", "git"), LONG_TIMEOUT_S),),
+            "all",
+        ),
+        _wsl_uv_plan("W4"),
+        _wsl_repo_plan("W5"),
+        _wsl_xvfb_plan("W6"),
+        _wsl_smoke_plan("W7"),
+    )
+
+
+def extract_repin_digest(stdout: str) -> str | None:
+    """Parse the resolved ``<repo>@sha256:<hex>`` digest from R2 inspect stdout.
+
+    Args:
+        stdout: Decoded stdout from ``docker image inspect``.
+
+    Returns:
+        The first non-empty line if it contains ``@sha256:``, otherwise ``None``.
+    """
+    if not stdout or not stdout.strip():
+        return None
+    for raw_line in stdout.splitlines():
+        line = raw_line.strip()
+        if not line:
+            continue
+        return line if "@sha256:" in line else None
+    return None
+
+
+def docker_repin_deviation(digest: str) -> str:
+    """Render the recorded deviation string for a re-pinned Docker image.
+
+    Args:
+        digest: Full ``<repo>@sha256:<hex>`` image reference.
+
+    Returns:
+        Human-readable deviation string naming the tag and resolved digest.
+    """
+    return f"docker-repin: re-pinned {DOCKER_REPIN_TAG} to {digest} (deviation from the SOW pin; OQ-P6-01)"
 
 
 def route_plans(route: str, repo_root: Path) -> tuple[StepPlan, ...]:
     """Return the step plans for a named Linux route.
 
     Args:
-        route: Route name (``"docker"`` or ``"wsl2"``).
+        route: Route name (``"docker"``, ``"wsl2"``, ``"docker-repin"``, or
+            ``"wsl2-root"``).
         repo_root: Repository root path for Docker bind mounts.
 
     Returns:
         Ordered tuple of ``StepPlan`` entries.
 
     Raises:
-        ValueError: If ``route`` is not in ``ROUTE_ORDER``.
+        ValueError: If ``route`` is not a known route name.
     """
     if route == "docker":
         return docker_step_plans(repo_root)
     if route == "wsl2":
         return wsl2_step_plans()
+    if route == "docker-repin":
+        return docker_repin_step_plans(repo_root)
+    if route == "wsl2-root":
+        return wsl2_root_step_plans()
     raise ValueError(f"unknown route: {route}")
 
 
@@ -379,18 +570,47 @@ def evaluate_step(
     step_id: str,
     outcome: StepOutcome,
     state: ProbeState | None = None,
+    *,
+    route: str | None = None,
 ) -> bool:
     """Evaluate whether a step command outcome satisfies its step criteria.
 
     Args:
-        step_id: Step identifier (``D1``..``D4`` or ``W1``..``W8``).
+        step_id: Step identifier for the active route.
         outcome: Raw ``StepOutcome`` from the runner.
         state: Optional per-probe mutable state updated with the discovered
-            distro at W2.
+            distro at Phase 5 W2.
+        route: Optional route name scoping the step-id namespace and rules.
+            When ``None``, ``"docker"``, or ``"wsl2"``, Phase 5 rules apply.
 
     Returns:
         ``True`` if the step succeeded, ``False`` otherwise.
+
+    Raises:
+        ValueError: If ``step_id`` is not valid for the active route.
     """
+    if route == "docker-repin":
+        if step_id not in _VALID_DOCKER_REPIN_STEP_IDS:
+            raise ValueError(f"unknown step id: {step_id}")
+        if outcome.exit_code != 0:
+            return False
+        if step_id == "R1":
+            return bool(outcome.stdout.strip())
+        if step_id == "R4":
+            return "RUN_STATUS=passed" in outcome.stdout
+        return True
+
+    if route == "wsl2-root":
+        if step_id not in _VALID_WSL2_ROOT_STEP_IDS:
+            raise ValueError(f"unknown step id: {step_id}")
+        if outcome.exit_code != 0:
+            return False
+        if step_id == "W1":
+            return parse_ubuntu_distro(outcome.stdout) is not None
+        if step_id == "W7":
+            return "RUN_STATUS=passed" in outcome.stdout
+        return True
+
     if step_id not in _VALID_STEP_IDS:
         raise ValueError(f"unknown step id: {step_id}")
     if outcome.exit_code != 0:
@@ -487,21 +707,40 @@ def redact_excerpt(
     return "\n".join(redacted_lines)
 
 
-def resolve_step(step: RouteStep, distro: str | None) -> RouteStep:
-    """Substitute the discovered WSL2 distro into ``<distro>`` argv placeholders.
+def resolve_step(
+    step: RouteStep,
+    distro: str | None,
+    *,
+    repin_image: str | None = None,
+) -> RouteStep:
+    """Substitute ``<distro>`` and ``<repin-image>`` placeholders in ``step.argv``.
 
     Args:
         step: Planned ``RouteStep``.
         distro: Discovered WSL2 distribution name, or ``None``.
+        repin_image: Discovered re-pinned Docker image digest reference, or ``None``.
 
     Returns:
-        ``RouteStep`` with ``<distro>`` replaced when ``distro`` is set.
+        ``RouteStep`` with placeholders replaced, or ``step`` unchanged when no
+        placeholders are present.
+
+    Raises:
+        ValueError: If a required placeholder has no discovered value.
     """
-    if DISTRO_PLACEHOLDER not in step.argv:
+    needs_distro = DISTRO_PLACEHOLDER in step.argv
+    needs_repin = REPIN_PLACEHOLDER in step.argv
+    if not needs_distro and not needs_repin:
         return step
-    if distro is None:
+    if needs_distro and distro is None:
         raise ValueError(f"distro must be discovered before resolving step {step.id}")
-    resolved_argv = tuple(distro if arg == DISTRO_PLACEHOLDER else arg for arg in step.argv)
+    if needs_repin and repin_image is None:
+        raise ValueError(f"repin image must be discovered before resolving step {step.id}")
+    resolved_argv = tuple(
+        distro
+        if arg == DISTRO_PLACEHOLDER and distro is not None
+        else (repin_image if arg == REPIN_PLACEHOLDER and repin_image is not None else arg)
+        for arg in step.argv
+    )
     return RouteStep(id=step.id, argv=resolved_argv, timeout_s=step.timeout_s)
 
 
@@ -609,6 +848,24 @@ def compute_ac7_verdict(
     if all(script in passed_scripts for script in REQUIRED_RUN_SCRIPTS):
         return "a"
     return "pending"
+
+
+def compute_ac9_verdict(
+    routes: Sequence[RouteRecord],
+    runs: Sequence[RouteRun] = (),
+) -> str:
+    """Compute the AC-9 verdict (``"a"``, ``"b"``, or ``"pending"``).
+
+    Args:
+        routes: Probed Phase 6 route records.
+        runs: Recorded Linux clip/suite runs (empty in Sprint 1).
+
+    Returns:
+        ``"b"`` when no route is ``"open"``; ``"a"`` when an open route exists
+        and every script in ``REQUIRED_RUN_SCRIPTS`` has a passing ``linux-x11``
+        run; otherwise ``"pending"``.
+    """
+    return compute_ac7_verdict(routes, runs)
 
 
 def _default_host_info() -> dict[str, str]:
@@ -783,6 +1040,181 @@ class LinuxRouteProbe:
             ac7_verdict=verdict,
         )
 
+    def _run_phase6_route(self, route: str) -> RouteRecord:
+        """Execute all steps for one Phase 6 route, stopping at the first failing step."""
+        plans = route_plans(route, self._repo_root)
+        state = ProbeState()
+        records: list[StepRecord] = []
+
+        for plan in plans:
+            step_ok = False
+            last_rec: StepRecord | None = None
+            last_outcome: StepOutcome | None = None
+            for planned_cmd in plan.commands:
+                resolved = resolve_step(planned_cmd, state.distro, repin_image=state.digest)
+                started_utc = _format_utc(self._clock())
+                outcome = self._run_step(resolved)
+                last_outcome = outcome
+                cmd_ok = evaluate_step(plan.id, outcome, state, route=route)
+                if route == "wsl2-root" and plan.id == "W1" and cmd_ok:
+                    state.distro = parse_ubuntu_distro(outcome.stdout)
+                last_rec = StepRecord(
+                    id=plan.id,
+                    command=shlex.join(resolved.argv),
+                    exit_code=outcome.exit_code,
+                    stdout_excerpt=redact_excerpt(outcome.stdout, known_secrets=self._known_secrets),
+                    stderr_excerpt=redact_excerpt(outcome.stderr, known_secrets=self._known_secrets),
+                    started_utc=started_utc,
+                    elapsed_s=round(outcome.elapsed_s, 3),
+                    ok=cmd_ok,
+                )
+                if plan.mode == "any":
+                    if cmd_ok:
+                        step_ok = True
+                        break
+                    if outcome.exit_code in (EXIT_TIMEOUT, EXIT_POLICY_REJECTED):
+                        break
+                else:
+                    if not cmd_ok:
+                        step_ok = False
+                        break
+                    step_ok = True
+
+            if step_ok and route == "docker-repin" and plan.id == "R2" and last_outcome is not None:
+                digest = extract_repin_digest(last_outcome.stdout)
+                if digest is None:
+                    step_ok = False
+                    if last_rec is not None:
+                        last_rec = StepRecord(
+                            id=last_rec.id,
+                            command=last_rec.command,
+                            exit_code=last_rec.exit_code,
+                            stdout_excerpt=last_rec.stdout_excerpt,
+                            stderr_excerpt=last_rec.stderr_excerpt,
+                            started_utc=last_rec.started_utc,
+                            elapsed_s=last_rec.elapsed_s,
+                            ok=False,
+                        )
+                else:
+                    state.digest = digest
+
+            if last_rec is not None:
+                records.append(last_rec)
+                self._emit(
+                    f"ROUTE={route} STEP={plan.id} EXIT={last_rec.exit_code} OK={str(last_rec.ok).lower()}"
+                )
+
+            if not step_ok:
+                closed_deviation = (
+                    docker_repin_deviation(state.digest)
+                    if route == "docker-repin" and state.digest is not None
+                    else None
+                )
+                return RouteRecord(
+                    route=route,
+                    verdict="closed",
+                    steps=tuple(records),
+                    closed_at_step=plan.id,
+                    deviation=closed_deviation,
+                )
+
+        open_deviation: str | None = None
+        if route == "docker-repin" and state.digest is not None:
+            open_deviation = docker_repin_deviation(state.digest)
+        elif route == "wsl2-root":
+            open_deviation = WSL2_ROOT_DEVIATION
+        return RouteRecord(
+            route=route,
+            verdict="open",
+            steps=tuple(records),
+            closed_at_step=None,
+            deviation=open_deviation,
+        )
+
+    def probe_phase6(self, routes: Sequence[str] = PHASE6_ROUTE_ORDER) -> Phase6Attempt:
+        """Probe the selected Phase 6 route(s) in ``PHASE6_ROUTE_ORDER``.
+
+        Args:
+            routes: Ordered sequence of route names from ``PHASE6_ROUTE_ORDER``.
+
+        Returns:
+            Completed ``Phase6Attempt`` with computed ``ac9_verdict``.
+
+        Raises:
+            ValueError: If any route name is not in ``PHASE6_ROUTE_ORDER``.
+        """
+        selected = tuple(routes)
+        for route_name in selected:
+            if route_name not in PHASE6_ROUTE_ORDER:
+                raise ValueError(f"unknown route selection: {route_name}")
+
+        selected_set = set(selected)
+        started_utc = _format_utc(self._clock())
+        route_records: list[RouteRecord] = []
+        opened = False
+        for route_name in PHASE6_ROUTE_ORDER:
+            if opened or route_name not in selected_set:
+                route_records.append(
+                    RouteRecord(
+                        route=route_name,
+                        verdict="not_attempted",
+                        steps=(),
+                        closed_at_step=None,
+                        deviation=WSL2_ROOT_DEVIATION if route_name == "wsl2-root" else None,
+                    )
+                )
+                continue
+            rec = self._run_phase6_route(route_name)
+            route_records.append(rec)
+            if rec.verdict == "open":
+                opened = True
+
+        verdict = compute_ac9_verdict(route_records, ())
+        return Phase6Attempt(
+            phase=6,
+            started_utc=started_utc,
+            routes=tuple(route_records),
+            runs=(),
+            ac9_verdict=verdict,
+        )
+
+
+def _route_to_dict(route_record: RouteRecord) -> dict[str, object]:
+    """Serialize one ``RouteRecord`` into a JSON-compatible dictionary."""
+    return {
+        "route": route_record.route,
+        "verdict": route_record.verdict,
+        "steps": [
+            {
+                "id": s.id,
+                "command": s.command,
+                "exit_code": s.exit_code,
+                "stdout_excerpt": s.stdout_excerpt,
+                "stderr_excerpt": s.stderr_excerpt,
+                "started_utc": s.started_utc,
+                "elapsed_s": s.elapsed_s,
+                "ok": s.ok,
+            }
+            for s in route_record.steps
+        ],
+        "closed_at_step": route_record.closed_at_step,
+        "deviation": route_record.deviation,
+    }
+
+
+def _run_to_dict(run: RouteRun) -> dict[str, object]:
+    """Serialize one ``RouteRun`` into a JSON-compatible dictionary."""
+    return {
+        "script": run.script,
+        "command": run.command,
+        "platform": run.platform,
+        "environment": run.environment,
+        "exit_code": run.exit_code,
+        "run_id": run.run_id,
+        "run_status": run.run_status,
+        "package_listing": list(run.package_listing),
+    }
+
 
 def record_to_dict(record: LinuxRouteRecord) -> dict[str, object]:
     """Serialize a ``LinuxRouteRecord`` into a JSON-compatible dictionary.
@@ -797,42 +1229,27 @@ def record_to_dict(record: LinuxRouteRecord) -> dict[str, object]:
         "schema": record.schema,
         "host": dict(record.host),
         "order": list(record.order),
-        "routes": [
-            {
-                "route": r.route,
-                "verdict": r.verdict,
-                "steps": [
-                    {
-                        "id": s.id,
-                        "command": s.command,
-                        "exit_code": s.exit_code,
-                        "stdout_excerpt": s.stdout_excerpt,
-                        "stderr_excerpt": s.stderr_excerpt,
-                        "started_utc": s.started_utc,
-                        "elapsed_s": s.elapsed_s,
-                        "ok": s.ok,
-                    }
-                    for s in r.steps
-                ],
-                "closed_at_step": r.closed_at_step,
-                "deviation": r.deviation,
-            }
-            for r in record.routes
-        ],
-        "runs": [
-            {
-                "script": run.script,
-                "command": run.command,
-                "platform": run.platform,
-                "environment": run.environment,
-                "exit_code": run.exit_code,
-                "run_id": run.run_id,
-                "run_status": run.run_status,
-                "package_listing": list(run.package_listing),
-            }
-            for run in record.runs
-        ],
+        "routes": [_route_to_dict(r) for r in record.routes],
+        "runs": [_run_to_dict(run) for run in record.runs],
         "ac7_verdict": record.ac7_verdict,
+    }
+
+
+def attempt_to_dict(attempt: Phase6Attempt) -> dict[str, object]:
+    """Serialize one ``Phase6Attempt`` into a JSON-compatible dictionary.
+
+    Args:
+        attempt: The ``Phase6Attempt`` to serialize.
+
+    Returns:
+        Dictionary matching one entry of ``attempts[]`` in schema v2.
+    """
+    return {
+        "phase": attempt.phase,
+        "started_utc": attempt.started_utc,
+        "routes": [_route_to_dict(r) for r in attempt.routes],
+        "runs": [_run_to_dict(run) for run in attempt.runs],
+        "ac9_verdict": attempt.ac9_verdict,
     }
 
 
@@ -954,11 +1371,173 @@ def write_linux_route_record(
     return json_path, md_path
 
 
+def _step_from_dict(data: Mapping[str, object]) -> StepRecord:
+    """Rebuild a ``StepRecord`` from a parsed JSON mapping."""
+    return StepRecord(
+        id=str(data["id"]),
+        command=str(data["command"]),
+        exit_code=int(data["exit_code"]),  # type: ignore[call-overload]
+        stdout_excerpt=str(data["stdout_excerpt"]),
+        stderr_excerpt=str(data["stderr_excerpt"]),
+        started_utc=str(data["started_utc"]),
+        elapsed_s=float(data["elapsed_s"]),  # type: ignore[arg-type]
+        ok=bool(data["ok"]),
+    )
+
+
+def _route_from_dict(data: Mapping[str, object]) -> RouteRecord:
+    """Rebuild a ``RouteRecord`` from a parsed JSON mapping."""
+    raw_steps = data.get("steps", ())
+    steps = tuple(_step_from_dict(s) for s in raw_steps)  # type: ignore[union-attr]
+    closed_at = data.get("closed_at_step")
+    deviation = data.get("deviation")
+    return RouteRecord(
+        route=str(data["route"]),
+        verdict=str(data["verdict"]),
+        steps=steps,
+        closed_at_step=None if closed_at is None else str(closed_at),
+        deviation=None if deviation is None else str(deviation),
+    )
+
+
+def _run_from_dict(data: Mapping[str, object]) -> RouteRun:
+    """Rebuild a ``RouteRun`` from a parsed JSON mapping."""
+    exit_code = data.get("exit_code")
+    run_id = data.get("run_id")
+    run_status = data.get("run_status")
+    raw_listing = data.get("package_listing", ())
+    return RouteRun(
+        script=str(data["script"]),
+        command=str(data["command"]),
+        platform=str(data.get("platform", "linux-x11")),
+        environment=str(data.get("environment", "")),
+        exit_code=None if exit_code is None else int(exit_code),  # type: ignore[call-overload]
+        run_id=None if run_id is None else str(run_id),
+        run_status=None if run_status is None else str(run_status),
+        package_listing=tuple(str(item) for item in raw_listing),  # type: ignore[union-attr]
+    )
+
+
+def _attempt_from_dict(data: Mapping[str, object]) -> Phase6Attempt:
+    """Rebuild a ``Phase6Attempt`` from a parsed JSON mapping."""
+    raw_routes = data.get("routes", ())
+    raw_runs = data.get("runs", ())
+    return Phase6Attempt(
+        phase=int(data["phase"]),  # type: ignore[call-overload]
+        started_utc=str(data["started_utc"]),
+        routes=tuple(_route_from_dict(r) for r in raw_routes),  # type: ignore[union-attr]
+        runs=tuple(_run_from_dict(r) for r in raw_runs),  # type: ignore[union-attr]
+        ac9_verdict=str(data["ac9_verdict"]),
+    )
+
+
+def append_phase6_attempt(
+    attempt: Phase6Attempt,
+    output_dir: Path,
+    *,
+    replace: Callable[[Path, Path], object] = os.replace,
+) -> Path:
+    """Append one Phase 6 attempt to the route-record JSON atomically.
+
+    Preserves every Phase 5 key (``host``, ``order``, ``routes``, ``runs``,
+    ``ac7_verdict``) byte-identically and refuses to append a duplicate attempt
+    for the same phase.
+
+    Args:
+        attempt: The ``Phase6Attempt`` to append.
+        output_dir: Directory containing ``linux-route-record.json``.
+        replace: Injectable atomic replace callable; defaults to ``os.replace``.
+
+    Returns:
+        Path to the updated ``linux-route-record.json``.
+
+    Raises:
+        FileNotFoundError: If ``linux-route-record.json`` does not exist.
+        ValueError: If the existing schema is unexpected or an attempt for
+            ``attempt.phase`` is already recorded.
+    """
+    out = Path(output_dir)
+    json_path = out / RECORD_JSON_NAME
+    if not json_path.exists():
+        raise FileNotFoundError(f"route record not found: {json_path}")
+
+    existing = json.loads(json_path.read_text(encoding="utf-8"))
+    if existing.get("schema") not in (SCHEMA, SCHEMA_V2):
+        raise ValueError(f"unexpected route record schema: {existing.get('schema')}")
+
+    prior_attempts = list(existing.get("attempts", []))
+    if any(entry.get("phase") == attempt.phase for entry in prior_attempts):
+        raise ValueError(
+            f"phase {attempt.phase} attempt already recorded; refusing to append a second attempt"
+        )
+
+    new_doc: dict[str, object] = {
+        "schema": SCHEMA_V2,
+        "host": existing["host"],
+        "order": existing["order"],
+        "routes": existing["routes"],
+        "runs": existing["runs"],
+        "ac7_verdict": existing["ac7_verdict"],
+        "attempts": [*prior_attempts, attempt_to_dict(attempt)],
+    }
+    json_payload = json.dumps(new_doc, indent=2, sort_keys=False, ensure_ascii=False) + "\n"
+    _atomic_write_text(json_path, json_payload, replace)
+    return json_path
+
+
+def load_linux_route_record(path: Path) -> LinuxRouteRecord:
+    """Parse a v1 or v2 route-record JSON file into a ``LinuxRouteRecord``.
+
+    Ignores the v2 ``attempts`` key so v1 consumers continue to read v2 files.
+
+    Args:
+        path: Path to ``linux-route-record.json``.
+
+    Returns:
+        Parsed ``LinuxRouteRecord`` containing the Phase 5 fields.
+
+    Raises:
+        ValueError: If the document schema is not v1 or v2.
+    """
+    doc = json.loads(Path(path).read_text(encoding="utf-8"))
+    if doc.get("schema") not in (SCHEMA, SCHEMA_V2):
+        raise ValueError(f"unexpected route record schema: {doc.get('schema')}")
+    routes = tuple(_route_from_dict(r) for r in doc.get("routes", ()))
+    runs = tuple(_run_from_dict(r) for r in doc.get("runs", ()))
+    return LinuxRouteRecord(
+        schema=str(doc["schema"]),
+        host={str(k): str(v) for k, v in doc["host"].items()},
+        order=tuple(str(item) for item in doc["order"]),
+        routes=routes,
+        runs=runs,
+        ac7_verdict=str(doc["ac7_verdict"]),
+    )
+
+
+def load_phase6_attempts(path: Path) -> tuple[Phase6Attempt, ...]:
+    """Read the appended ``attempts[]`` entries from a route-record JSON file.
+
+    Args:
+        path: Path to ``linux-route-record.json``.
+
+    Returns:
+        Tuple of ``Phase6Attempt`` entries (empty for a v1 file).
+
+    Raises:
+        ValueError: If the document schema is not v1 or v2.
+    """
+    doc = json.loads(Path(path).read_text(encoding="utf-8"))
+    if doc.get("schema") not in (SCHEMA, SCHEMA_V2):
+        raise ValueError(f"unexpected route record schema: {doc.get('schema')}")
+    return tuple(_attempt_from_dict(a) for a in doc.get("attempts", ()))
+
+
 def dry_run_lines(route: str, repo_root: Path) -> list[str]:
     """Return the ordered ``--dry-run`` plan lines without executing any command.
 
     Args:
-        route: ``"all"``, ``"docker"``, or ``"wsl2"``.
+        route: ``"all"``, ``"docker"``, ``"wsl2"``, ``"docker-repin"``,
+            ``"wsl2-root"``, or ``"phase6"``.
         repo_root: Repository root for Docker bind mounts.
 
     Returns:
@@ -966,11 +1545,13 @@ def dry_run_lines(route: str, repo_root: Path) -> list[str]:
         ``DRY_RUN=1``.
 
     Raises:
-        ValueError: If ``route`` is not ``"all"`` or in ``ROUTE_ORDER``.
+        ValueError: If ``route`` is not a recognized route selection.
     """
     if route == "all":
         selected: tuple[str, ...] = ROUTE_ORDER
-    elif route in ROUTE_ORDER:
+    elif route == "phase6":
+        selected = PHASE6_ROUTE_ORDER
+    elif route in ROUTE_ORDER or route in PHASE6_ROUTE_ORDER:
         selected = (route,)
     else:
         raise ValueError(f"unknown route selection: {route}")
@@ -996,7 +1577,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--route",
-        choices=("all", "docker", "wsl2"),
+        choices=("all", "docker", "wsl2", "docker-repin", "wsl2-root", "phase6"),
         default="all",
         help="Route(s) to probe in order (default: all).",
     )
@@ -1050,6 +1631,27 @@ def main(
     if args.dry_run:
         for line in dry_run_lines(args.route, args.repo_root):
             out.write(f"{line}\n")
+        return 0
+
+    if args.route in ("docker-repin", "wsl2-root", "phase6"):
+        selected_phase6: tuple[str, ...] = PHASE6_ROUTE_ORDER if args.route == "phase6" else (args.route,)
+        probe = LinuxRouteProbe(
+            run_step=run_step,
+            repo_root=args.repo_root,
+            now=now,
+            stdout=out,
+        )
+        attempt = probe.probe_phase6(routes=selected_phase6)
+        out.write(f"AC9={attempt.ac9_verdict}\n")
+        target_dir = args.output_dir if record_dir is None else Path(record_dir)
+        try:
+            append_phase6_attempt(attempt, target_dir)
+        except OSError as exc:
+            err.write(f"harness: LinuxRouteProbe(write_failed): {exc}\n")
+            return 2
+        except ValueError as exc:
+            err.write(f"harness: LinuxRouteProbe(append_refused): {exc}\n")
+            return 2
         return 0
 
     selected_routes: tuple[str, ...] = ROUTE_ORDER if args.route == "all" else (args.route,)

@@ -1,5 +1,5 @@
 {
-  "schema": "taketurn-demo/linux-route-record/1",
+  "schema": "taketurn-demo/linux-route-record/2",
   "host": {
     "os": "Windows 11",
     "machine": "AMD64",
@@ -89,5 +89,101 @@
     }
   ],
   "runs": [],
-  "ac7_verdict": "b"
+  "ac7_verdict": "b",
+  "attempts": [
+    {
+      "phase": 6,
+      "started_utc": "2026-12-20T06:02:14.927437Z",
+      "routes": [
+        {
+          "route": "docker-repin",
+          "verdict": "closed",
+          "steps": [
+            {
+              "id": "R1",
+              "command": "docker version --format '{{.Server.Version}}'",
+              "exit_code": 0,
+              "stdout_excerpt": "29.8.0",
+              "stderr_excerpt": "",
+              "started_utc": "2026-12-20T06:02:14.927481Z",
+              "elapsed_s": 0.162,
+              "ok": true
+            },
+            {
+              "id": "R2",
+              "command": "docker image inspect --format '{{index .RepoDigests 0}}' ghcr.io/linuxserver/baseimage-selkies:ubunturesolute",
+              "exit_code": 0,
+              "stdout_excerpt": "ghcr.io/linuxserver/baseimage-selkies@sha256:bf73ae8efcf5c6810523875b7cd81903951beb474ee8b6c19bf48b0b95a17353",
+              "stderr_excerpt": "",
+              "started_utc": "2026-12-20T06:03:03.769770Z",
+              "elapsed_s": 0.044,
+              "ok": true
+            },
+            {
+              "id": "R3",
+              "command": "docker run -d --name tt-x11 -e PIXELFLUX_WAYLAND=false -e DISPLAY=:1 -p 3000:3000 -v 'C:\\Projects\\taketurn:/workspace' ghcr.io/linuxserver/baseimage-selkies@sha256:bf73ae8efcf5c6810523875b7cd81903951beb474ee8b6c19bf48b0b95a17353",
+              "exit_code": 125,
+              "stdout_excerpt": "",
+              "stderr_excerpt": "docker: Error response from daemon: Conflict. The container name \"/tt-x11\" is already in use by container \"6d5ee93ee440df34b8b74476b5471c3e3af2fb4bf3ebb1a7f4d0165a9cd87613\". You have to remove (or rename) that container to be able to reuse that name.\n\nRun 'docker run --help' for more information",
+              "started_utc": "2026-12-20T06:03:03.814029Z",
+              "elapsed_s": 0.047,
+              "ok": false
+            }
+          ],
+          "closed_at_step": "R3",
+          "deviation": "docker-repin: re-pinned ghcr.io/linuxserver/baseimage-selkies:ubunturesolute to ghcr.io/linuxserver/baseimage-selkies@sha256:bf73ae8efcf5c6810523875b7cd81903951beb474ee8b6c19bf48b0b95a17353 (deviation from the SOW pin; OQ-P6-01)"
+        },
+        {
+          "route": "wsl2-root",
+          "verdict": "closed",
+          "steps": [
+            {
+              "id": "W1",
+              "command": "wsl.exe --list --verbose",
+              "exit_code": 0,
+              "stdout_excerpt": "  NAME              STATE           VERSION\n* Ubuntu            Running         2\n  docker-desktop    Running         2",
+              "stderr_excerpt": "",
+              "started_utc": "2026-12-20T06:03:03.860698Z",
+              "elapsed_s": 0.03,
+              "ok": true
+            },
+            {
+              "id": "W2",
+              "command": "wsl.exe -d Ubuntu -u root -- apt-get update",
+              "exit_code": 0,
+              "stdout_excerpt": "Get:1 http://security.ubuntu.com/ubuntu noble-security InRelease [126 kB]\nHit:2 http://archive.ubuntu.com/ubuntu noble InRelease\nGet:3 http://security.ubuntu.com/ubuntu noble-security/main amd64 Components [55.1 kB]\nGet:4 http://archive.ubuntu.com/ubuntu noble-updates InRelease [126 kB]\nGet:5 http://security.ubuntu.com/ubuntu noble-security/universe amd64 Components [76.9 kB]\nGet:6 http://archive.ubuntu.com/ubuntu noble-backports InRelease [126 kB]\nGet:7 http://archive.ubuntu.com/ubuntu noble-updates/main amd64 Components [189 kB]\nGet:8 http://archive.ubuntu.com/ubuntu noble-updates/universe amd64 Components [389 kB]\nGet:9 http://archive.ubuntu.com/ubuntu noble-updates/multiverse amd64 Components [940 B]\nGet:10 http://archive.ubuntu.com/ubuntu noble-backports/main amd64 Components [5744 B]\nGet:11 http://archive.ubuntu.com/ubuntu noble-backports/universe amd64 Components [12.6 kB]\nFetched 1107 kB in 1s (922 kB/s)\nReading package lists...",
+              "stderr_excerpt": "",
+              "started_utc": "2026-12-20T06:03:03.891206Z",
+              "elapsed_s": 3.261,
+              "ok": true
+            },
+            {
+              "id": "W3",
+              "command": "wsl.exe -d Ubuntu -u root -- apt-get install -y xvfb openbox git",
+              "exit_code": 0,
+              "stdout_excerpt": "Reading package lists...\nBuilding dependency tree...\nReading state information...\ngit is already the newest version (1:2.43.0-1ubuntu7.5).\ngit set to manually installed.\nThe following package was automatically installed and is no longer required:\n  libglapi-mesa\nUse 'apt autoremove' to remove it.\nThe following additional packages will be installed:\n  fonts-droid-fallback fonts-noto-mono fonts-urw-base35 libaom3 libfontenc1\n  libgif7 libgs-common libgs10 libgs10-common libheif-plugin-aomdec\n  libheif-plugin-aomenc libheif1 libhwy1t64 libice6 libid3tag0 libidn12\n  libijs-0.35 libimlib2t64 libjbig2dec0 libjxl0.7 libobrender32v5 libobt2v5\n  libopenjp2-7 libpangoxft-1.0-0 libpaper-utils libpaper1 libsm6 libspectre1\n  libstartup-notification0 libwebpdemux2 libxaw7 libxcb-util1 libxfont2\n  libxft2 libxkbfile1 libxmu6 libxpm4 libxt6t64 obconf poppler-data scrot\n  x11-xkb-utils xfonts-base xfonts-encodings xfonts-utils xserver-common\nSuggested packages:\n  fonts-noto fonts-freefont-otf | fonts-freefont-ttf fonts-texgyre\n  libheif-plugin-libde265 libheif-plugin-x265 libheif-plugin-ffmpegdec",
+              "stderr_excerpt": "",
+              "started_utc": "2026-12-20T06:03:07.152492Z",
+              "elapsed_s": 12.464,
+              "ok": true
+            },
+            {
+              "id": "W4",
+              "command": "wsl.exe -d Ubuntu -- sh -c 'export PATH=$HOME/.local/bin:$PATH; uv python install 3.13'",
+              "exit_code": 2,
+              "stdout_excerpt": "",
+              "stderr_excerpt": "sh: 1: Syntax error: \"(\" unexpected",
+              "started_utc": "2026-12-20T06:03:21.090589Z",
+              "elapsed_s": 0.072,
+              "ok": false
+            }
+          ],
+          "closed_at_step": "W4",
+          "deviation": null
+        }
+      ],
+      "runs": [],
+      "ac9_verdict": "b"
+    }
+  ]
 }
