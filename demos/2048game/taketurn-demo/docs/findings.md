@@ -1,4 +1,4 @@
-# Sprint 1 Findings — seeded by Task 8
+# Phase 5 Findings Register
 **Date**: 2026-10-11
 **Status**: Active
 **Note**: AC-3 (Linux X11 black-box attach) is CLOSED as of the round-6 repair (2026-10-14): exit-0 fresh run run_ea00fbbf020916fd with retained package and changed board (run_ef4b39ea3e218622 historical; round-8 run_bd9ac0a089a2851b historical — all 6 frames verified solid black; round-7 run_3622bad70a21a2a4 historical); see F-019 and discovery.md §2.
@@ -183,7 +183,7 @@ Schema per entry: ID, Title, Platform, Run ID, Steps, Expected, Actual, Severity
 - **Run ID**: run_ea00fbbf020916fd (round-6 repair final exit-0 run; run_ef4b39ea3e218622 historical; round-8 run_bd9ac0a089a2851b historical — all 6 frames verified solid black; round-7 run_3622bad70a21a2a4 historical)
 - **Steps**: Read client bounds for the 700x800 "Favur 2048" window under openbox (frame extents left+right=2, top+bottom=25).
 - **Expected**: Client bounds 700x800 (xwininfo: 0xa00009 700x800+290+112).
-- **Actual**: The live ctypes path subtracted _NET_FRAME_EXTENTS from the XGetGeometry result, reporting 698x775 and failing SP-E03 (bounds_mismatch). Root cause: XGetGeometry on the client XID already returns the true client size; per EWMH, _NET_FRAME_EXTENTS describes the frame AROUND the client and must only expand the window (frame) bounds. Fixed in round 7 (DR-005-authorized, TD-004): client = raw geometry (space=CLIENT), window = geometry expanded by extents (space=SCREEN), extents decoded as 4-byte LE words. TDD regression test red at 698x775, green at 700x800; 73 adapter tests green; ruff/mypy clean; review PASS (registry://code-reviews/phase-1-sprint-1-task-6-round7-review.md).
+- **Actual**: The live ctypes path subtracted _NET_FRAME_EXTENTS from the XGetGeometry result, reporting 698x775 and failing SP-E03 (bounds_mismatch). Root cause: XGetGeometry on the client XID already returns the true client size; per EWMH, _NET_FRAME_EXTENTS describes the frame AROUND the client and must only expand the window (frame) bounds. Fixed in round 7 (DR-005-authorized, TD-004): client = raw geometry (space=CLIENT), window = geometry expanded by extents (space=SCREEN), extents decoded as 4-byte LE words. TDD regression test red at 698x775, green at 700x800; 73 adapter tests green; ruff/mypy clean; review PASS (Phase 1 Sprint 1 Task 6 round-7 review).
 - **Severity**: major
 - **Workaround**: none needed post-fix.
 
@@ -384,17 +384,20 @@ Open items handed forward (owned phases in `docs/phase-exit.md`): TT-144 frames-
 - **Workaround**: `scripts/generate_regressions.py` calls `turn.regression.generate(..., session_mode="create")`, maps 0-based `ScenarioAssertion.step_index` to 1-based `step_index + 1`, and prefixes state pointers with `/structured`. No `src/taketurn/` files were modified.
 
 ## F-P5-02 — TakeTurn regression emitter emits `result.steps[i].result` instead of `StepResult.value` (blocker for live generated suite)
+- **Status**: Resolved — Phase 5 Sprint 2 Task 3 (`src/taketurn/regression/emitter.py` fixed to emit `.value`, modules regenerated, and `tests/generated` passes on the shipped build)
+- **Origin**: Phase 5 Sprint 2 Task 3 (`scripts/generate_regressions.py` and `src/taketurn/regression/emitter.py`)
 - **Platform**: windows
 - **Run ID**: `run_afdc3950fead643b` (and sibling live runs in `docs/evidence/phase-5-sprint-2/generated-shipped-junit.xml`)
 - **Steps**: Generate the three regression modules with `python -m scripts.generate_regressions`, then run `pytest tests/generated -m gui --junit-xml docs/evidence/phase-5-sprint-2/generated-shipped-junit.xml -v` on Windows.
 - **Expected**: All three generated tests pass `check_expectations(result)` on the shipped build.
 - **Actual**: All three tests launch the 2048 game, attach, bind MCP, execute `run_regression` cleanly, record `run_id`/`build_id`/`package_path`, and then fail inside `check_expectations(result)` with `AttributeError: 'StepResult' object has no attribute 'result'`. Root cause: `src/taketurn/regression/emitter.py` lines 523–539 emit `resolve_pointer(result.steps[idx].result, ...)`, whereas `taketurn.sequence.results.StepResult` exposes `.value`, not `.result`.
-- **Severity**: blocker (TakeTurn emitter defect; `src/taketurn/regression/emitter.py` is read-only in Phase 5 Sprint 2 Task 3, and ADR-504 requires `check_expectations` to remain byte-identical to raw emitter output).
-- **Workaround**: None permitted within Task 3 scope without violating ADR-504 or editing read-only `src/taketurn/regression/emitter.py`; requires TakeTurn runtime fix in `src/taketurn/regression/emitter.py` (`.result` -> `.value`) followed by re-running `scripts.generate_regressions` and `pytest tests/generated --build shipped -m gui`.
+- **Severity**: blocker (resolved)
+- **Workaround**: Fixed in `src/taketurn/regression/emitter.py` (`.result` -> `.value`), followed by re-running `scripts.generate_regressions` and `pytest tests/generated --build shipped -m gui`.
 
 ## F-P5-03 — TakeTurn `compare_runs` is structural-only and reports the patch-1 replay as equivalent
 
-- **Origin**: Phase 5 Sprint 3 Task 3 (`scripts/clip_09_replay_drift.py`; cross-referenced as `F-P5-02` in `registry://docs/phase-5-architecture.md` ADR-508 before `F-P5-02` was taken by the Linux X11 route-probe finding)
+- **Status**: Open (TakeTurn `compare_runs` envelope unchanged — structural-only, deferred to the Phase 9 API audit; clip 09 exits 0 for pass-then-drift via harness `compare_payloads` as of Phase 5 Sprint 3 Task 3, commit `98e819c`)
+- **Origin**: Phase 5 Sprint 3 Task 3 (`scripts/clip_09_replay_drift.py`; cross-referenced as `F-P5-02` in Phase 5 architecture ADR-508 before `F-P5-02` was assigned to the regression emitter `.result`/`.value` finding above)
 - **Platform**: windows (Windows 11, Python 3.13.17, TakeTurn `0.0.1`)
 - **Run ID**: run_4b8d410b8a54ba67 (children `run_f0856a2e3836d1c8` shipped, `run_87840711b6b9fa90` patch-1; source `run_718eda1ab46b6b7a`)
 - **Steps**:

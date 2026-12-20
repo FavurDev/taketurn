@@ -233,6 +233,8 @@ def classify_block(block: CodeBlock) -> str:
     lines = [line.strip() for line in block.body.splitlines() if line.strip()]
     if any("pip install" in line for line in lines):
         return "INSTALL"
+    if any(line.startswith("# EXPECTED_NONZERO") for line in lines):
+        return "EXPECTED_NONZERO"
     if any("-m contract_live" in line for line in lines):
         return "CONTRACT_LIVE"
     if any("scripts.clip_09_replay_drift" in line for line in lines):
@@ -843,11 +845,11 @@ def test_gui_long_powershell_blocks_execute_verbatim(block: CodeBlock, tmp_path:
 
 @pytest.mark.gui
 @pytest.mark.parametrize("block", _blocks_by_class("GUI_CLIP_KNOWN_DRIFT"), ids=block_id)
-def test_gui_clip_known_drift_powershell_blocks_execute_verbatim(
+def test_gui_clip09_block_executes_verbatim_exit_zero(
     block: CodeBlock,
     tmp_path: Path,
 ) -> None:
-    """Clip 09 executes verbatim and matches its documented current behaviour (exit 0 or 1)."""
+    """Clip 09 executes verbatim and exits exactly 0 (pass-then-drift)."""
     # Arrange
     _require_windows_pwsh()
     # Act
@@ -856,7 +858,7 @@ def test_gui_clip_known_drift_powershell_blocks_execute_verbatim(
     # Assert
     details = _format_tails(block, result.stdout, result.stderr)
     assert result.timed_out is False, f"timed out after {CLIP_TIMEOUT_S}s\n{details}"
-    assert result.exit_code in (0, 1), f"exit_code={result.exit_code}\n{details}"
+    assert result.exit_code == 0, f"exit_code={result.exit_code}\n{details}"
     out_lines = result.stdout.splitlines()
     assert "STAGE=shipped" in result.stdout, f"missing STAGE=shipped\n{details}"
     assert "STAGE=patch-1" in result.stdout, f"missing STAGE=patch-1\n{details}"
@@ -942,7 +944,8 @@ def test_no_executed_block_targets_the_doc_command_suite() -> None:
     executed = [
         b
         for b in command_blocks(text)
-        if b.language == "powershell" and classify_block(b) not in ("INSTALL", "EXPECTED_RED")
+        if b.language == "powershell"
+        and classify_block(b) not in ("INSTALL", "EXPECTED_RED", "EXPECTED_NONZERO")
     ]
     # Act
     targets: list[str] = []
@@ -1115,7 +1118,8 @@ def test_no_executed_block_applies_a_patch_to_the_tracked_tree() -> None:
     executed = [
         b
         for b in command_blocks(text)
-        if b.language == "powershell" and classify_block(b) not in ("INSTALL", "EXPECTED_RED")
+        if b.language == "powershell"
+        and classify_block(b) not in ("INSTALL", "EXPECTED_RED", "EXPECTED_NONZERO")
     ]
     forbidden = ("git apply", "git checkout", "git restore", "patch ", "demos/2048game/src/game")
     # Act
@@ -1270,3 +1274,142 @@ def test_guide_dependency_prose_matches_requirements_instrumentation() -> None:
         assert spec in text, f"missing manifest specifier {spec!r} in integration-guide.md"
     assert "requirements-spike.txt" not in text
     assert "pins `mcp==2.2.0`" not in text
+
+
+# ---------------------------------------------------------------------------
+# Phase 6 Sprint 1 Task 4 — EXPECTED_NONZERO pairing and Phase 5 guide sections
+# ---------------------------------------------------------------------------
+
+
+def test_expected_nonzero_blocks_are_paired_and_not_executed() -> None:
+    """Expected-nonzero refusal blocks are structurally paired and excluded from execution."""
+    # Arrange
+    text = guide_path().read_text(encoding="utf-8")
+    all_cmd = command_blocks(text)
+    # Act
+    blocks = [
+        b for b in all_cmd if b.language == "powershell" and classify_block(b) == "EXPECTED_NONZERO"
+    ]
+    # Assert
+    assert blocks, "expected at least one EXPECTED_NONZERO block in guide"
+    for block in blocks:
+        assert "# EXPECTED_NONZERO" in block.body
+        assert "TAKETURN_RUN_SEED" in block.body
+        idx = all_cmd.index(block)
+        assert idx > 0 and all_cmd[idx - 1].language == "bash"
+        assert normalize_block(all_cmd[idx - 1]) == normalize_block(block)
+    assert find_unpaired_blocks(text) == []
+
+
+def test_guide_documents_run_seed_refusal_with_paired_blocks() -> None:
+    """Integration guide documents TAKETURN_RUN_SEED refusal with paired blocks."""
+    # Arrange
+    text = guide_path().read_text(encoding="utf-8")
+    # Act
+    nonzero = [
+        b
+        for b in command_blocks(text)
+        if b.language == "powershell" and classify_block(b) == "EXPECTED_NONZERO"
+    ]
+    # Assert
+    for token in ("TAKETURN_RUN_SEED", "4294967295", "parse_run_seed", "RunSeedError", "early_exit"):
+        assert token in text, f"missing {token!r} in integration-guide.md"
+    assert nonzero, "expected a TAKETURN_RUN_SEED refusal block"
+    assert find_unpaired_blocks(text) == []
+
+
+def test_guide_documents_secret_scan_phase5_with_paired_blocks() -> None:
+    """Integration guide documents secret_scan --phase5 with paired HEADLESS blocks."""
+    # Arrange
+    text = guide_path().read_text(encoding="utf-8")
+    all_cmd = command_blocks(text)
+    # Act
+    blocks = [
+        b
+        for b in all_cmd
+        if b.language == "powershell" and "harness.secret_scan --phase5" in b.body
+    ]
+    # Assert
+    for token in (
+        "harness.secret_scan --phase5",
+        "controls_ttic_token",
+        "controls_mcp_bearer",
+        "excluded_identifier_shaped",
+        "secret-scan-report.json",
+    ):
+        assert token in text, f"missing {token!r} in integration-guide.md"
+    assert re.search(r"(?i)exit\s+codes?[^\n]*\b0\b[^\n]*\b1\b[^\n]*\b3\b", text), (
+        "missing exit codes 0, 1, and 3 prose in secret scan section"
+    )
+    assert blocks, "expected a --phase5 PowerShell block"
+    for block in blocks:
+        assert classify_block(block) == "HEADLESS", (
+            f"expected HEADLESS classification for {block_id(block)}"
+        )
+        idx = all_cmd.index(block)
+        assert idx > 0 and all_cmd[idx - 1].language == "bash"
+        assert normalize_block(all_cmd[idx - 1]) == normalize_block(block)
+    assert find_unpaired_blocks(text) == []
+
+
+def test_guide_documents_clip08_clip09_behaviour_and_phase5_flags() -> None:
+    """Integration guide documents clip 08/09 behaviour and Phase 5 harness APIs/fixtures/flags."""
+    # Arrange
+    text = guide_path().read_text(encoding="utf-8")
+    required_tokens = (
+        "STAGE=",
+        "TAKETURN_COMPARE",
+        "PAYLOAD_COMPARE",
+        "--force-failure",
+        "--source-run",
+        "prepare_build",
+        "repoint",
+        "compare_payloads",
+        "run_git",
+        "regression_build",
+        "regression_target",
+        "--build",
+        "record_regression_sources",
+        "generate_regressions",
+        "subsuite6",
+        "clip_08_regression",
+        "clip_09_replay_drift",
+        "linux_route_probe",
+    )
+    # Act
+    missing = [token for token in required_tokens if token not in text]
+    # Assert
+    assert missing == [], f"integration-guide.md missing Phase 5 tokens: {missing}"
+
+
+def test_guide_troubleshooting_lists_phase5_failures() -> None:
+    """Integration guide troubleshooting section lists all Phase 5 failure modes."""
+    # Arrange
+    text = guide_path().read_text(encoding="utf-8")
+    required_tokens = (
+        "tree_guard",
+        "GitTimeoutError",
+        "git_timeout",
+        "GitMissingError",
+        "git_missing",
+        "ThrowawayBuildError",
+        "unknown_build",
+        "patch_missing",
+        "inside_repo",
+        "apply_check_failed",
+        "apply_failed",
+        "RegenTransformError",
+        "unexpected_shape",
+        "binding_lines_unrecognised",
+        "test_function_missing",
+        "TT-140",
+        "TT-142",
+        "TT-143",
+        "step_count_mismatch",
+        "no_comparable_steps",
+        "invalid pointer",
+    )
+    # Act
+    missing = [token for token in required_tokens if token not in text]
+    # Assert
+    assert missing == [], f"integration-guide.md troubleshooting missing tokens: {missing}"

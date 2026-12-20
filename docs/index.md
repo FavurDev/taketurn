@@ -1,6 +1,6 @@
 # TakeTurn User Guide
 
-Status: Phase 4 in progress.
+Status: Phase 6 in progress (Phase 4 complete; Phase 5 complete).
 
 Start here. Each page covers one public namespace on the `TakeTurn` facade:
 
@@ -16,9 +16,12 @@ Start here. Each page covers one public namespace on the `TakeTurn` facade:
 
 ## Demo integration docs
 
-- [2048 demo harness README](../demos/2048game/taketurn-demo/README.md) — `taketurn-demo` package overview, setup, test suites, clip scripts, and Phase 4 secret scan.
-- [2048 instrumentation integration guide](../demos/2048game/taketurn-demo/docs/integration-guide.md) — shipped MCP adapter and TTIC bridge enablement, tool/resource catalog, frozen error codes, limits and timeouts, Sub-suite 2–5 commands, and the harness and clip-script commands.
+- [2048 demo harness README](../demos/2048game/taketurn-demo/README.md) — `taketurn-demo` package overview, setup, test suites (Sub-suites 4–6), 10 clip scripts, and secret scan.
+- [2048 instrumentation integration guide](../demos/2048game/taketurn-demo/docs/integration-guide.md) — shipped MCP adapter and TTIC bridge enablement, tool/resource catalog, frozen error codes, limits and timeouts, Sub-suite 2–6 commands, and all 10 clip-script commands.
 - [2048 demo findings](../demos/2048game/taketurn-demo/docs/findings.md) — observed platform and instrumentation findings.
+- [2048 regression patches](../demos/2048game/taketurn-demo/regressions/README.md) — throwaway regression patches (`patch-1`, `patch-2`, `patch-3`) used by Sub-suite 6 and clips 08–09.
+- [Generated regression edits log](../demos/2048game/taketurn-demo/tests/generated/EDITS.md) — re-pointing audit log and E1–E4 edit definitions.
+- [Linux X11 route probe record](../demos/2048game/taketurn-demo/docs/evidence/phase-5-linux/linux-route-record.md) — ordered Linux X11 route probe verdict.
 - [2048 demo harness docs](../demos/2048game/taketurn-demo/docs/) — the integration guide plus the historical Phase 1 spike discovery notes: [Discovery](../demos/2048game/taketurn-demo/docs/discovery.md).
 
 ## Guide and platform pages

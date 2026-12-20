@@ -641,14 +641,16 @@ cd demos/2048game/taketurn-demo
 poetry run python -m scripts.clip_09_replay_drift --platform windows
 ```
 
-Clip 08 exits 0 only for green-then-red (shipped green, patch-1 red) and prints
-one `STAGE=` line per stage plus the three `RUN_*` lines. Clip 09 exits 0 only
-for pass-then-drift; the committed Windows evidence under
-`docs/evidence/phase-5-sprint-3/clip09/` currently records drift-then-drift with
-exit 1 because the `load_board` seeding path is unseeded (F-P5-03), and a repair
-is tracked separately. Both POSIX blocks are UNVERIFIED on this host: the Linux
-route verdict is (b) in `docs/evidence/phase-5-linux/linux-route-record.json`,
-so no Linux X11 run was executed and no Windows result is presented as Linux.
+Clip 08 runs the double-merge generated regression on the shipped build (stage
+`shipped`, verdict `green`) and on the patch-1 throwaway build (stage `patch-1`,
+verdict `red`); it exits 0 only for green-then-red and prints one `STAGE=` line
+per stage plus the three `RUN_*` lines. Clip 09 replays the recorded
+double-merge source run on the shipped build (stage `shipped`, verdict `pass`)
+and on the patch-1 throwaway build (stage `patch-1`, verdict `drift`); it exits
+0 only for pass-then-drift. Both POSIX blocks are UNVERIFIED on this host: the
+Linux route verdict is (b) in
+`docs/evidence/phase-5-linux/linux-route-record.json`, so no Linux X11 run was
+executed and no Windows result is presented as Linux.
 
 Clip 10 — concurrency and safe cleanup (`clip_10_concurrency`):
 
@@ -678,8 +680,8 @@ writes `tests/generated/<module>.py` together with `tests/generated/raw/` and
 `tests/generated/EDITS.md`. The generated modules are then run with pytest
 against the shipped build.
 
-The Favur python command profile rejects `--platform` on `python -m`, so direct
-CLI invocations use the host-default form (omit `--platform`). The paired blocks
+The harness command runner used by the doc tests rejects `--platform` on `python -m`, so direct
+CLI invocations use the host-default form (omit `--platform`).
 below keep the explicit `--platform` token so the doc-command tests can pin the
 platform. The POSIX blocks are UNVERIFIED on this host (Linux route verdict (b),
 see the [Linux route probe](#linux-route-probe) section).
@@ -985,6 +987,141 @@ with run_script("custom_demo", "01", config) as ctx:
         ctx.set_run(result)
 ```
 
+## TAKETURN_RUN_SEED
+
+`TAKETURN_RUN_SEED` configures a deterministic run seed for the 2048 game as a
+decimal integer in `0..4294967295` (`MAX_RUN_SEED`). Leaving the variable unset
+or empty runs the game unseeded (normal random seeding). The harness passes the
+variable through to the game process unchanged.
+
+A non-empty malformed or out-of-range value is refused game-side by
+`src/instrumentation/config/settings.py` (`parse_run_seed`), which raises
+`RunSeedError` with the message
+`TAKETURN_RUN_SEED must be a decimal integer in 0..4294967295 ...`. On refusal
+the game exits non-zero, and the harness surfaces this as `LaunchError` with
+reason `early_exit` quoting the game's stderr line.
+
+Valid seed (runs headless and exits 0):
+
+POSIX block UNVERIFIED — see `docs/evidence/phase-5-linux/linux-route-record.json` (`ac7_verdict` (b)).
+
+```bash
+cd demos/2048game
+TAKETURN_RUN_SEED=12345 poetry run python -m pytest tests/instrumentation/test_run_seed.py -q
+unset TAKETURN_RUN_SEED
+```
+
+```powershell
+cd demos/2048game
+$env:TAKETURN_RUN_SEED = '12345'
+poetry run python -m pytest tests/instrumentation/test_run_seed.py -q
+Remove-Item Env:TAKETURN_RUN_SEED
+```
+
+Malformed seed refusal (expected to exit non-zero because the game refuses the
+malformed value; marked `EXPECTED_NONZERO` and not executed by the doc-command
+tests):
+
+POSIX block UNVERIFIED — see `docs/evidence/phase-5-linux/linux-route-record.json` (`ac7_verdict` (b)).
+
+```bash
+# EXPECTED_NONZERO
+cd demos/2048game
+TAKETURN_RUN_SEED=not-a-number poetry run python -m pytest tests/instrumentation/test_run_seed.py -q
+unset TAKETURN_RUN_SEED
+```
+
+```powershell
+# EXPECTED_NONZERO
+cd demos/2048game
+$env:TAKETURN_RUN_SEED = 'not-a-number'
+poetry run python -m pytest tests/instrumentation/test_run_seed.py -q
+Remove-Item Env:TAKETURN_RUN_SEED
+```
+
+## Secret scan (Phase 5)
+
+Run `poetry run python -m harness.secret_scan --phase5 [--root <path>...] [--known-secret-env <NAME>]`
+to scan the Phase 5 target set: every tracked file (`git ls-files`, excluding
+`.git`), the run roots under `.taketurn*`, and the evidence roots
+`docs/evidence/phase-4-*`, `docs/evidence/phase-5-*`, `docs/img`, and
+Sub-suite 6 basetemp roots.
+
+The Phase 5 scan injects two mandatory in-run positive controls — the TTIC token
+control and the MCP bearer control — reported as `controls_ttic_token` and
+`controls_mcp_bearer` on the `SECRET_SCAN` summary line. A 43-character
+lowercase `[a-z0-9_]` string containing at least one `_` is excluded as
+identifier-shaped and counted in `excluded_identifier_shaped` (count only, never
+the strings).
+Exit codes: `0` (clean, both controls detected), `1` (any hit, masked), `3` (positive control missed).
+Reports are written to
+`docs/evidence/phase-5-sprint-<n>/secret-scan-report.json` (default
+`docs/evidence/phase-5-sprint-1/secret-scan-report.json`).
+
+POSIX block UNVERIFIED — see `docs/evidence/phase-5-linux/linux-route-record.json` (`ac7_verdict` (b)).
+
+```bash
+cd demos/2048game/taketurn-demo
+poetry run python -m harness.secret_scan --phase5
+```
+
+```powershell
+cd demos/2048game/taketurn-demo
+poetry run python -m harness.secret_scan --phase5
+```
+
+## Clip 08 and clip 09 behaviour
+
+- **Clip 08 (`scripts.clip_08_regression`)**: Runs two stages, `shipped` then
+  `patch-1`, printing `STAGE=<build> RUN_ID=<id> RUN_PACKAGE=<path> VERDICT=<green|red>`
+  per stage. Each stage writes a child `RunRecord`; the parent `RunRecord`
+  carries `stages` and `verdict`. Exits `0` only for green-then-red, `1`
+  otherwise, `2` on setup error.
+- **Clip 09 (`scripts.clip_09_replay_drift`)**: Runs two stages, `shipped` then
+  `patch-1`, printing `STAGE=<build> RUN_ID=<id> RUN_PACKAGE=<path> VERDICT=<pass|drift|refused>`,
+  a TakeTurn comparison line (`TAKETURN_COMPARE ...`), and a harness payload
+  comparison line (`PAYLOAD_COMPARE ...`). Exits `0` only for pass-then-drift
+  (`shipped` pass, `patch-1` drift), `1` otherwise, `2` on setup error. On stage
+  2 the TakeTurn structural compare may report equivalent while the harness
+  payload compare reports a divergence; both lines are printed and recorded.
+- **`--force-failure`** (both clips): Forces stage 1 to fail its verdict,
+  proving the failure-class (e) path (exit `1`, run retained as failed, run
+  lines printed).
+- **`--source-run`** (clip 09): Overrides the source run ID read from
+  `docs/evidence/phase-5-sprint-2/regression-sources.json`.
+- **`--seed`** (clip 08), **`--platform`**, **`--debug`**: See the script flags
+  table below.
+
+## Phase 5 harness APIs, fixtures and CLI flags
+
+Harness functions exported from `harness/__init__.py`:
+
+| Function | Signature / behaviour |
+| --- | --- |
+| `prepare_build` | `prepare_build(config, build_id, *, keep=False, regressions_dir=None)` — context manager yielding `BuildContext`; `shipped` yields unchanged config; patched builds copy, LF-normalise, run `git apply --check`, then `git apply`. |
+| `repoint` | `repoint(raw_source, scenario) -> str` — pure, idempotent transform applying edits E1–E4. |
+| `compare_payloads` | `compare_payloads(original, replay, *, pointers) -> PayloadComparison` — pure semantic comparison over already-loaded packages. |
+| `run_git` | `run_git(argv, *, cwd, timeout_s, ...)` in `harness/gitcmd.py` — bounded git subprocess runner. |
+
+Generated-suite fixtures and options (`tests/generated/conftest.py`):
+
+| Name | Scope / values | Behaviour |
+| --- | --- | --- |
+| `--build` | `{shipped,patch-1,patch-2,patch-3}` (default `shipped`) | Selects the game build under test. |
+| `regression_build` | session | Yields `BuildContext` over `prepare_build`. |
+| `regression_target` | function | Yields `RegressionTarget(turn, session_id, build_id, pid)`; teardown via `bounded_teardown`. |
+
+Phase 5 script CLI flags:
+
+| Script | Flags |
+| --- | --- |
+| `scripts.record_regression_sources` | `--platform`, `--scenario`, `--seed` |
+| `scripts.generate_regressions` | `--scenario` |
+| `scripts.subsuite6` | `--platform`, `--builds` |
+| `scripts.clip_08_regression` | `--platform`, `--seed`, `--force-failure`, `--debug` |
+| `scripts.clip_09_replay_drift` | `--platform`, `--source-run`, `--force-failure`, `--debug` |
+| `scripts.linux_route_probe` | `--route`, `--dry-run` |
+
 ## Troubleshooting
 
 - **`HarnessConfigError(reason="platform_mismatch")`**: Passed `--platform linux`
@@ -1004,3 +1141,26 @@ with run_script("custom_demo", "01", config) as ctx:
   named in the one-line `SECRET_SCAN ...` summary) for the offending file path
   and line number, redact or remove the token, and re-run. Exit code `3`
   (`EXIT_CONTROL_MISSED`) means the in-run positive control failed to trigger.
+- **Dirty-tree exits (`tree_guard`)**: Clip 08 and clip 09 exit `2` when the
+  shipped game tree is dirty; the parent `RunRecord` has `status=failed` and the
+  failing step is `tree_guard`. Recovery: clean `demos/2048game/src/game`
+  (`git status --porcelain -- demos/2048game/src/game`) and re-run.
+- **`GitTimeoutError` (`reason="git_timeout"`) and `GitMissingError` (`reason="git_missing"`)**
+  from `harness/gitcmd.py`: `git` exceeded its timeout or the `git` executable
+  was not found; the message quotes the redacted argv. Recovery: ensure `git` is
+  on `PATH` and re-run.
+- **`ThrowawayBuildError`**: Reasons `unknown_build`, `patch_missing`,
+  `inside_repo`, `git_missing`, `apply_check_failed`, and `apply_failed`. The
+  message quotes `git` stderr and the throwaway copy is removed.
+- **`RegenTransformError`**: Reasons `unexpected_shape`,
+  `binding_lines_unrecognised`, and `test_function_missing`. The raw generator
+  output is retained for diagnosis; regenerate after review.
+- **Replay refusals (`TT-140`, `TT-142`, `TT-143`) and `compare_payloads` divergences**:
+  Pre-flight refusal, schema drift, or missing binding raises `TT-140`,
+  `TT-142`, or `TT-143`. `compare_payloads` reports `step_count_mismatch` and
+  `no_comparable_steps`, and raises `ValueError("invalid pointer: ...")` for a
+  malformed RFC 6901 pointer.
+- **Scan structural hits**: Exit `1` with benign structural false positives in
+  tracked source; inspect the JSON report
+  (`docs/evidence/phase-5-sprint-<n>/secret-scan-report.json`) and never
+  allowlist a positive control.

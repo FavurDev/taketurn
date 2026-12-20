@@ -1,9 +1,12 @@
 # taketurn-demo — 2048 harness and clip scripts
 
+Status: Phase 6 in progress (Phases 1–4 complete; Phase 5 complete).
+
 This package holds the TakeTurn harness for the 2048 demo game: the `harness/`
 package (game lifecycle, port-line parsing, attach, instrument binding, bounded
-teardown, process containment, secret scanner, and the shared script scaffold),
-the Sub-suite 4 and Sub-suite 5 tests, and the 8 clip scripts under `scripts/`.
+teardown, process containment, secret scanner, throwaway builds, regression
+re-pointing, payload comparison, and the shared script scaffold), the Sub-suite
+4, Sub-suite 5, and Sub-suite 6 tests, and the 10 clip scripts under `scripts/`.
 The game-side interpreter is separate and must not contain `taketurn`.
 
 ## Related documentation
@@ -12,6 +15,12 @@ The game-side interpreter is separate and must not contain `taketurn`.
   env vars, MCP tool JSON schemas, frozen error codes, public harness API, and
   per-clip commands
 - [Findings](docs/findings.md) — observed platform and instrumentation findings
+- [Regression patches](regressions/README.md) — throwaway patches (`patch-1`,
+  `patch-2`, `patch-3`) for Sub-suite 6 and clips 08–09
+- [Generated regression edits log](tests/generated/EDITS.md) — re-pointing audit
+  log and E1–E4 edit definitions
+- [Linux X11 route probe record](docs/evidence/phase-5-linux/linux-route-record.md) —
+  ordered Linux X11 route probe verdict
 - [2048 game README](../README.md) — game rules, build, and runtime overview
 - [TakeTurn repository README](../../../README.md) — top-level project overview
 - [TakeTurn docs index](../../../docs/index.md) — library architecture and guides
@@ -84,9 +93,15 @@ Sub-suite 4 (protocol conformance over the live adapters):
 poetry run pytest tests/conformance/test_subsuite4_mcp.py tests/conformance/test_subsuite4_ttic.py -m contract_live -v
 ```
 
+Sub-suite 6 (shipped-vs-patch regression matrix):
+
+```text
+poetry run python -m scripts.subsuite6 --platform windows
+```
+
 ## Clip scripts
 
-All 8 shipped clip scripts (use `--platform linux` on Linux X11, or omit
+All 10 shipped clip scripts (use `--platform linux` on Linux X11, or omit
 `--platform` for host auto-detection):
 
 ```text
@@ -97,6 +112,8 @@ poetry run python -m scripts.clip_04_achievement --platform windows
 poetry run python -m scripts.clip_05_twist --platform windows
 poetry run python -m scripts.clip_06_undo_gameover --platform windows
 poetry run python -m scripts.clip_07_package_tour --platform windows
+poetry run python -m scripts.clip_08_regression --platform windows
+poetry run python -m scripts.clip_09_replay_drift --platform windows
 poetry run python -m scripts.clip_10_concurrency --platform windows
 ```
 
