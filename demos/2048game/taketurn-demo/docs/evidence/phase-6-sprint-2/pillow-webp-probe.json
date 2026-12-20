@@ -1,0 +1,102 @@
+{
+  "schema": "taketurn-demo/pillow-webp-probe/1",
+  "pillow_version": "12.3.0",
+  "pillow_file": "C:\\Projects\\taketurn\\.venv\\Lib\\site-packages\\PIL\\__init__.py",
+  "webp_plugin_path": "C:\\Projects\\taketurn\\.venv\\Lib\\site-packages\\PIL\\WebPImagePlugin.py",
+  "generated_utc": "2026-12-20T09:40:24.168327+00:00",
+  "items": [
+    {
+      "id": "1",
+      "title": "method default",
+      "verdict": "confirmed",
+      "observed": {
+        "observed_default": "0",
+        "info_get_matches": [
+          "0",
+          "4"
+        ],
+        "sig_matches": [],
+        "note": "encoder passes method=4 explicitly"
+      }
+    },
+    {
+      "id": "2",
+      "title": "loop semantics",
+      "verdict": "confirmed",
+      "observed": {
+        "stored_loop": 1,
+        "loop_zero": 0
+      }
+    },
+    {
+      "id": "3",
+      "title": "duration list",
+      "verdict": "confirmed",
+      "observed": {
+        "planned": [
+          100,
+          200,
+          300,
+          400
+        ],
+        "durations": [
+          100,
+          200,
+          700
+        ],
+        "decoded_total_ms": 1000,
+        "planned_total_ms": 1000
+      }
+    },
+    {
+      "id": "4",
+      "title": "failure type",
+      "verdict": "contradicted",
+      "observed": {
+        "trigger": "method=99",
+        "exception_type": "ValueError",
+        "exception_is_oserror": false,
+        "message": "invalid configuration"
+      }
+    },
+    {
+      "id": "5",
+      "title": "decoding",
+      "verdict": "confirmed",
+      "observed": {
+        "durations_before_load": [
+          null,
+          100,
+          200
+        ],
+        "n_frames": 3,
+        "info_loop": 1,
+        "durations": [
+          100,
+          200,
+          700
+        ]
+      }
+    },
+    {
+      "id": "6",
+      "title": "frame merging (A-P6-6)",
+      "verdict": "confirmed",
+      "observed": {
+        "planned": 4,
+        "note": "identical 3rd/4th frames merged by libwebp",
+        "n_frames": 3
+      }
+    },
+    {
+      "id": "A-P6-4",
+      "title": "loop=1 stored and confirmed by decode",
+      "verdict": "confirmed",
+      "observed": {
+        "stored_loop": 1,
+        "viewer_playback": "not directly probeable; stored loop==1 confirmed"
+      }
+    }
+  ],
+  "all_verdicts_present": true
+}

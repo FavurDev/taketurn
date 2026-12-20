@@ -116,6 +116,11 @@ def test_m1_error_reachability_exhaustiveness() -> None:
         "ExpectationStepMissingError",
         "UnsupportedOperationError",
         "OutputPathRefusedError",
+        "AnimationExportError",
+        "MediaDependencyMissingError",
+        "AnimationInputError",
+        "AnimationSizeBudgetError",
+        "AnimationOutputError",
     }
     for unreachable in ("TakeTurnTimeoutError",):
         assert unreachable not in names
@@ -137,3 +142,30 @@ def test_new_errors_inherit_from_taketurn_error() -> None:
     assert len(classes) > 0
     for name, is_exc in results:
         assert is_exc is True, name
+
+
+def test_animation_error_band_codes() -> None:
+    # Arrange
+    expected = {
+        "AnimationExportError": "TT-160",
+        "MediaDependencyMissingError": "TT-161",
+        "AnimationInputError": "TT-162",
+        "AnimationSizeBudgetError": "TT-163",
+        "AnimationOutputError": "TT-164",
+    }
+    # Act / Assert
+    base_cls = getattr(errors_module, "AnimationExportError")
+    for name, code in expected.items():
+        cls = getattr(errors_module, name)
+        assert cls.code == code
+        if name != "AnimationExportError":
+            assert issubclass(cls, base_cls)
+    missing_cls = getattr(errors_module, "MediaDependencyMissingError")
+    missing_err = missing_cls()
+    assert missing_err.code == "TT-161"
+    assert 'pip install "taketurn[media]"' in str(missing_err)
+    assert errors_module.RegressionGenerationError.code == "TT-150"
+    assert errors_module.RunNotEligibleError.code == "TT-151"
+    assert errors_module.ExpectationStepMissingError.code == "TT-152"
+    assert errors_module.UnsupportedOperationError.code == "TT-153"
+    assert errors_module.OutputPathRefusedError.code == "TT-154"

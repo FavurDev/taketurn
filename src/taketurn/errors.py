@@ -1304,3 +1304,180 @@ class OutputPathRefusedError(RegressionGenerationError):
         else:
             base_message = f"Output path refused: {reason}"
         super().__init__(base_message, reason=reason, hint=effective_hint)
+
+
+class AnimationExportError(TakeTurnError):
+    """Base class for animated WebP export failures (TT-160)."""
+
+    code: ClassVar[str] = "TT-160"
+
+    def __init__(self, message: str = "", reason: str = "", hint: str = "") -> None:
+        """Initialise with message, reason, and hint.
+
+        Args:
+            message: Human-readable explanation.
+            reason: Machine-readable failure reason.
+            hint: Remediation hint; defaults when empty.
+        """
+        self.reason: str = reason
+        effective_hint = (
+            hint if hint else "check the animation export inputs, preset and output directory"
+        )
+        if message:
+            base_message = message
+        elif reason:
+            base_message = f"Animation export failed: {reason}"
+        else:
+            base_message = "Animation export failed"
+        super().__init__(f"{base_message}\nhint: {effective_hint}")
+
+
+class MediaDependencyMissingError(AnimationExportError):
+    """Raised when Pillow is required for animated WebP export but not installed (TT-161)."""
+
+    code: ClassVar[str] = "TT-161"
+
+    def __init__(
+        self,
+        message: str = "",
+        reason: str = "pillow_missing",
+        hint: str = "",
+    ) -> None:
+        """Initialise with missing-dependency diagnostics.
+
+        Args:
+            message: Human-readable explanation.
+            reason: Machine-readable failure reason.
+            hint: Install hint; defaults to ``pip install "taketurn[media]"``.
+        """
+        effective_hint = hint if hint else 'pip install "taketurn[media]"'
+        base_message = (
+            message
+            if message
+            else "Pillow is required for animated WebP export but is not installed"
+        )
+        super().__init__(base_message, reason=reason, hint=effective_hint)
+
+
+class AnimationInputError(AnimationExportError):
+    """Raised when animation export inputs, labels, preset, or captions are invalid (TT-162)."""
+
+    code: ClassVar[str] = "TT-162"
+
+    def __init__(
+        self,
+        reason: str,
+        run_id: str = "",
+        label: str = "",
+        path: Path | str | None = None,
+        hint: str = "",
+    ) -> None:
+        """Initialise with input-validation diagnostics.
+
+        Args:
+            reason: Machine-readable validation failure reason.
+            run_id: Run identifier when applicable.
+            label: Screenshot label or glob pattern when applicable.
+            path: Input file path when applicable.
+            hint: Remediation hint; selected from reason when empty.
+        """
+        self.reason: str = reason
+        self.run_id: str = run_id
+        self.label: str = label
+        self.path: Path | str | None = path
+        if hint:
+            effective_hint = hint
+        elif reason == "empty_selection":
+            effective_hint = "check the label glob against the recorded screenshot labels"
+        elif reason == "unknown_preset":
+            effective_hint = 'choose preset "github" or "social"'
+        elif reason in {"no_frames", "run_has_no_screenshots"}:
+            effective_hint = "pass at least one run id with screenshots"
+        elif reason == "unreadable_captions":
+            effective_hint = "verify the captions file is readable JSONL"
+        else:
+            effective_hint = "verify the run ids, screenshot labels and frame images"
+        base_message = f"Animation export input invalid: {reason}"
+        if run_id:
+            base_message += f" run '{run_id}'"
+        if label:
+            base_message += f" label '{label}'"
+        if path is not None:
+            base_message += f" path '{path}'"
+        super().__init__(base_message, reason=reason, hint=effective_hint)
+
+
+class AnimationSizeBudgetError(AnimationExportError):
+    """Raised when the animation cannot fit the preset byte budget after decimation (TT-163)."""
+
+    code: ClassVar[str] = "TT-163"
+
+    def __init__(
+        self,
+        reason: str = "budget_exceeded",
+        smallest_bytes: int | None = None,
+        max_bytes: int | None = None,
+        quality: int | None = None,
+        decimation: int | None = None,
+        hint: str = "",
+    ) -> None:
+        """Initialise with size-budget diagnostics.
+
+        Args:
+            reason: Machine-readable failure reason.
+            smallest_bytes: Smallest encoded byte size achieved.
+            max_bytes: Preset maximum byte budget.
+            quality: Quality rung of the smallest attempt.
+            decimation: Decimation step of the smallest attempt.
+            hint: Remediation hint; defaults when empty.
+        """
+        self.reason: str = reason
+        self.smallest_bytes: int | None = smallest_bytes
+        self.max_bytes: int | None = max_bytes
+        self.quality: int | None = quality
+        self.decimation: int | None = decimation
+        effective_hint = hint if hint else "use a larger preset or shorten the recording"
+        base_message = f"Animation export cannot fit the size budget: {reason}"
+        if smallest_bytes is not None:
+            base_message += f" smallest={smallest_bytes}"
+        if max_bytes is not None:
+            base_message += f" max={max_bytes}"
+        super().__init__(base_message, reason=reason, hint=effective_hint)
+
+
+class AnimationOutputError(AnimationExportError):
+    """Raised when writing, encoding, or verifying animation output fails (TT-164)."""
+
+    code: ClassVar[str] = "TT-164"
+
+    def __init__(
+        self,
+        reason: str,
+        path: Path | str | None = None,
+        hint: str = "",
+    ) -> None:
+        """Initialise with output-failure diagnostics.
+
+        Args:
+            reason: Machine-readable output failure reason.
+            path: Target output or temp path when known.
+            hint: Remediation hint; selected from reason when empty.
+        """
+        self.reason: str = reason
+        self.path: Path | str | None = path
+        if hint:
+            effective_hint = hint
+        elif reason == "outside_output_dir":
+            effective_hint = "choose an output path inside the export output directory"
+        elif reason == "write_failed":
+            effective_hint = "check that the output directory is writable and has free space"
+        elif reason == "encode_failed":
+            effective_hint = "check the frame images and Pillow WebP support"
+        elif reason == "decode_check":
+            effective_hint = "the written WebP failed verification; inspect the encoder output"
+        else:
+            effective_hint = "check the output path and encoder state"
+        base_message = f"Animation export output failed: {reason}"
+        if path is not None:
+            base_message += f" path '{path}'"
+        super().__init__(base_message, reason=reason, hint=effective_hint)
