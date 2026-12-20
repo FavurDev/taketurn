@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="1" skipped="0" tests="3" time="5.578" timestamp="2026-12-20T01:15:32.745011-06:00" hostname="build-pc"><testcase classname="tests.generated.test_regress_achievement" name="test_regression_run_21a411a79c40d89b" time="2.787"><properties><property name="run_id" value="run_b57215d72e300215" /><property name="build_id" value="patch-2" /><property name="package_path" value="C:\Projects\taketurn\demos\2048game\taketurn-demo\.taketurn\subsuite6\patch-2\test_regression_run_21a411a79c0\.taketurn\runs\run_b57215d72e300215" /></properties></testcase><testcase classname="tests.generated.test_regress_double_merge" name="test_regression_run_718eda1ab46b6b7a" time="1.305"><properties><property name="run_id" value="run_64c279829cf1ff95" /><property name="build_id" value="patch-2" /><property name="package_path" value="C:\Projects\taketurn\demos\2048game\taketurn-demo\.taketurn\subsuite6\patch-2\test_regression_run_718eda1ab40\.taketurn\runs\run_64c279829cf1ff95" /></properties></testcase><testcase classname="tests.generated.test_regress_undo_score" name="test_regression_run_f057a87e7b392f67" time="1.407"><properties><property name="run_id" value="run_1818c168da315f9c" /><property name="build_id" value="patch-2" /><property name="package_path" value="C:\Projects\taketurn\demos\2048game\taketurn-demo\.taketurn\subsuite6\patch-2\test_regression_run_f057a87e7b0\.taketurn\runs\run_1818c168da315f9c" /></properties><failure message="AssertionError: Expectation failed at step 5: step 5 field '/structured/score' == 0&#10;assert 4 == 0&#10; +  where 4 = resolve_pointer({'_meta': {'io.modelcontextprotocol/serverInfo': {'name': 'favur2048', 'version': ''}}, 'content': [{'schema_version':... preview&quot;,&quot;preview&quot;:{&quot;value&quot;:2,&quot;row&quot;:3,&quot;col&quot;:1}}}', 'type': 'text'}], 'is_error': False, 'resultType': 'complete', ...}, '/structured/score')&#10; +    where {'_meta': {'io.modelcontextprotocol/serverInfo': {'name': 'favur2048', 'version': ''}}, 'content': [{'schema_version':... preview&quot;,&quot;preview&quot;:{&quot;value&quot;:2,&quot;row&quot;:3,&quot;col&quot;:1}}}', 'type': 'text'}], 'is_error': False, 'resultType': 'complete', ...} = StepResult(operation_id='op_0005', index=4, family='instrument', verb='call', status='ok', started_ms=455, ended_ms=46...fo': {'name': 'favur2048', 'version': ''}}, 'resultType': 'complete'}, artifact_ref=None, error_code=None, warnings=()).value">regression_target = RegressionTarget(turn=&lt;taketurn.TakeTurn object at 0x0000018DC50CC050&gt;, session_id='ses_5686329c2cf64dfea034ef7d0713a6...Projects/taketurn/demos/2048game/taketurn-demo/.taketurn/subsuite6/patch-2/test_regression_run_f057a87e7b0/.taketurn'))
+record_property = &lt;function record_property.&lt;locals&gt;.append_property at 0x0000018DC50A6660&gt;
+
+    @pytest.mark.gui
+    @pytest.mark.game_seed(42)
+    def test_regression_run_f057a87e7b392f67(regression_target, record_property) -&gt; None:
+        result = run_regression(regression_target.turn, regression_target.session_id)
+        record_property("run_id", result.run_id)
+        record_property("build_id", regression_target.build.build_id)
+        record_property("package_path", str(regression_target.package_path_for(result.run_id)))
+&gt;       check_expectations(result)
+
+tests\generated\test_regress_undo_score.py:49: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+result = SequenceResult(interaction_id='int_b7d10a623398', run_id='run_1818c168da315f9c', session_id='ses_5686329c2cf64dfea034e... source_run_id=None, video=VideoOutcome(status='not_requested', backend=None, reason='', path=None), frames_captured=0)
+
+    def check_expectations(result: taketurn.SequenceResult) -&gt; None:
+&gt;       assert resolve_pointer(result.steps[4].value, '/structured/score') == 0, "Expectation failed at step 5: step 5 field '/structured/score' == 0"
+E       AssertionError: Expectation failed at step 5: step 5 field '/structured/score' == 0
+E       assert 4 == 0
+E        +  where 4 = resolve_pointer({'_meta': {'io.modelcontextprotocol/serverInfo': {'name': 'favur2048', 'version': ''}}, 'content': [{'schema_version':... preview","preview":{"value":2,"row":3,"col":1}}}', 'type': 'text'}], 'is_error': False, 'resultType': 'complete', ...}, '/structured/score')
+E        +    where {'_meta': {'io.modelcontextprotocol/serverInfo': {'name': 'favur2048', 'version': ''}}, 'content': [{'schema_version':... preview","preview":{"value":2,"row":3,"col":1}}}', 'type': 'text'}], 'is_error': False, 'resultType': 'complete', ...} = StepResult(operation_id='op_0005', index=4, family='instrument', verb='call', status='ok', started_ms=455, ended_ms=46...fo': {'name': 'favur2048', 'version': ''}}, 'resultType': 'complete'}, artifact_ref=None, error_code=None, warnings=()).value
+
+tests\generated\test_regress_undo_score.py:37: AssertionError</failure></testcase></testsuite></testsuites>

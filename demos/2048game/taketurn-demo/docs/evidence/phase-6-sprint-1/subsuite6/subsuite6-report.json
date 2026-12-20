@@ -1,0 +1,241 @@
+{
+  "schema": "taketurn-demo/subsuite6/1",
+  "platform": "windows",
+  "started_utc": "2026-12-20T07:15:44.765762Z",
+  "shipped_tree_clean": {
+    "before": true,
+    "after_each": {
+      "patch-1": true,
+      "patch-2": true,
+      "patch-3": true
+    }
+  },
+  "builds": {
+    "shipped": {
+      "patch_sha256": null,
+      "exit_code": 0,
+      "junit_path": "docs\\evidence\\phase-6-sprint-1\\subsuite6\\shipped.xml",
+      "design_target_failed": false,
+      "tests": [
+        {
+          "nodeid": "tests.generated.test_regress_achievement::test_regression_run_21a411a79c40d89b",
+          "outcome": "passed",
+          "run_id": "run_9cc7c75ee6d874ba",
+          "package_path": "C:\\Projects\\taketurn\\demos\\2048game\\taketurn-demo\\.taketurn\\subsuite6\\shipped\\test_regression_run_21a411a79c0\\.taketurn\\runs\\run_9cc7c75ee6d874ba",
+          "package_listing": [
+            "diagnostics.json",
+            "instrumentation.json",
+            "manifest.json",
+            "observations/op_0005.png",
+            "operations.json",
+            "steps.json",
+            "timeline.json"
+          ],
+          "failing_assertion": null
+        },
+        {
+          "nodeid": "tests.generated.test_regress_double_merge::test_regression_run_718eda1ab46b6b7a",
+          "outcome": "passed",
+          "run_id": "run_1e3da4d9fbb2bf82",
+          "package_path": "C:\\Projects\\taketurn\\demos\\2048game\\taketurn-demo\\.taketurn\\subsuite6\\shipped\\test_regression_run_718eda1ab40\\.taketurn\\runs\\run_1e3da4d9fbb2bf82",
+          "package_listing": [
+            "diagnostics.json",
+            "instrumentation.json",
+            "manifest.json",
+            "observations/op_0005.png",
+            "operations.json",
+            "steps.json",
+            "timeline.json"
+          ],
+          "failing_assertion": null
+        },
+        {
+          "nodeid": "tests.generated.test_regress_undo_score::test_regression_run_f057a87e7b392f67",
+          "outcome": "passed",
+          "run_id": "run_7bc87f085938fbfe",
+          "package_path": "C:\\Projects\\taketurn\\demos\\2048game\\taketurn-demo\\.taketurn\\subsuite6\\shipped\\test_regression_run_f057a87e7b0\\.taketurn\\runs\\run_7bc87f085938fbfe",
+          "package_listing": [
+            "diagnostics.json",
+            "instrumentation.json",
+            "manifest.json",
+            "observations/op_0006.png",
+            "operations.json",
+            "steps.json",
+            "timeline.json"
+          ],
+          "failing_assertion": null
+        }
+      ]
+    },
+    "patch-1": {
+      "patch_sha256": "80e5d2b482c4ddc4a0e1d0817f2b32736f9bdf8a709f25c993c9e22472c8cb70",
+      "exit_code": 1,
+      "junit_path": "docs\\evidence\\phase-6-sprint-1\\subsuite6\\patch-1.xml",
+      "design_target_failed": true,
+      "tests": [
+        {
+          "nodeid": "tests.generated.test_regress_achievement::test_regression_run_21a411a79c40d89b",
+          "outcome": "passed",
+          "run_id": "run_ae07b6bfb83ca26d",
+          "package_path": "C:\\Projects\\taketurn\\demos\\2048game\\taketurn-demo\\.taketurn\\subsuite6\\patch-1\\test_regression_run_21a411a79c0\\.taketurn\\runs\\run_ae07b6bfb83ca26d",
+          "package_listing": [
+            "diagnostics.json",
+            "instrumentation.json",
+            "manifest.json",
+            "observations/op_0005.png",
+            "operations.json",
+            "steps.json",
+            "timeline.json"
+          ],
+          "failing_assertion": null
+        },
+        {
+          "nodeid": "tests.generated.test_regress_double_merge::test_regression_run_718eda1ab46b6b7a",
+          "outcome": "failed",
+          "run_id": "run_7c43ab1910d88ca6",
+          "package_path": "C:\\Projects\\taketurn\\demos\\2048game\\taketurn-demo\\.taketurn\\subsuite6\\patch-1\\test_regression_run_718eda1ab40\\.taketurn\\runs\\run_7c43ab1910d88ca6",
+          "package_listing": [
+            "diagnostics.json",
+            "instrumentation.json",
+            "manifest.json",
+            "observations/op_0005.png",
+            "operations.json",
+            "steps.json",
+            "timeline.json"
+          ],
+          "failing_assertion": "AssertionError: Expectation failed at step 4: step 4 field '/structured/board/0/0' == 4\nassert 8 == 4\n +  where 8 = resolve_pointer({'_meta': {'io.modelcontextprotocol/serverInfo': {'name': 'favur2048', 'version': ''}}, 'content': [{'schema_version':... preview\",\"preview\":{\"value\":2,\"row\":3,\"col\":0}}}', 'type': 'text'}], 'is_error': False, 'resultType': 'complete', ...}, '/structured/board/0/0')\n +    where {'_meta': {'io.modelcontextprotocol/serverInfo': {'name': 'favur2048', 'version': ''}}, 'content': [{'schema_version':... preview\",\"preview\":{\"value\":2,\"row\":3,\"col\":0}}}', 'type': 'text'}], 'is_error': False, 'resultType': 'complete', ...} = StepResult(operation_id='op_0004', index=3, family='instrument', verb='call', status='ok', started_ms=225, ended_ms=23...fo': {'name': 'favur2048', 'version': ''}}, 'resultType': 'complete'}, artifact_ref=None, error_code=None, warnings=()).value"
+        },
+        {
+          "nodeid": "tests.generated.test_regress_undo_score::test_regression_run_f057a87e7b392f67",
+          "outcome": "passed",
+          "run_id": "run_9808bd7a8cff611f",
+          "package_path": "C:\\Projects\\taketurn\\demos\\2048game\\taketurn-demo\\.taketurn\\subsuite6\\patch-1\\test_regression_run_f057a87e7b0\\.taketurn\\runs\\run_9808bd7a8cff611f",
+          "package_listing": [
+            "diagnostics.json",
+            "instrumentation.json",
+            "manifest.json",
+            "observations/op_0006.png",
+            "operations.json",
+            "steps.json",
+            "timeline.json"
+          ],
+          "failing_assertion": null
+        }
+      ]
+    },
+    "patch-2": {
+      "patch_sha256": "b037947c30a726148b4c97b892942d96a0a6e1e1af852f9f6994268fceb0c187",
+      "exit_code": 1,
+      "junit_path": "docs\\evidence\\phase-6-sprint-1\\subsuite6\\patch-2.xml",
+      "design_target_failed": true,
+      "tests": [
+        {
+          "nodeid": "tests.generated.test_regress_achievement::test_regression_run_21a411a79c40d89b",
+          "outcome": "passed",
+          "run_id": "run_b57215d72e300215",
+          "package_path": "C:\\Projects\\taketurn\\demos\\2048game\\taketurn-demo\\.taketurn\\subsuite6\\patch-2\\test_regression_run_21a411a79c0\\.taketurn\\runs\\run_b57215d72e300215",
+          "package_listing": [
+            "diagnostics.json",
+            "instrumentation.json",
+            "manifest.json",
+            "observations/op_0005.png",
+            "operations.json",
+            "steps.json",
+            "timeline.json"
+          ],
+          "failing_assertion": null
+        },
+        {
+          "nodeid": "tests.generated.test_regress_double_merge::test_regression_run_718eda1ab46b6b7a",
+          "outcome": "passed",
+          "run_id": "run_64c279829cf1ff95",
+          "package_path": "C:\\Projects\\taketurn\\demos\\2048game\\taketurn-demo\\.taketurn\\subsuite6\\patch-2\\test_regression_run_718eda1ab40\\.taketurn\\runs\\run_64c279829cf1ff95",
+          "package_listing": [
+            "diagnostics.json",
+            "instrumentation.json",
+            "manifest.json",
+            "observations/op_0005.png",
+            "operations.json",
+            "steps.json",
+            "timeline.json"
+          ],
+          "failing_assertion": null
+        },
+        {
+          "nodeid": "tests.generated.test_regress_undo_score::test_regression_run_f057a87e7b392f67",
+          "outcome": "failed",
+          "run_id": "run_1818c168da315f9c",
+          "package_path": "C:\\Projects\\taketurn\\demos\\2048game\\taketurn-demo\\.taketurn\\subsuite6\\patch-2\\test_regression_run_f057a87e7b0\\.taketurn\\runs\\run_1818c168da315f9c",
+          "package_listing": [
+            "diagnostics.json",
+            "instrumentation.json",
+            "manifest.json",
+            "observations/op_0006.png",
+            "operations.json",
+            "steps.json",
+            "timeline.json"
+          ],
+          "failing_assertion": "AssertionError: Expectation failed at step 5: step 5 field '/structured/score' == 0\nassert 4 == 0\n +  where 4 = resolve_pointer({'_meta': {'io.modelcontextprotocol/serverInfo': {'name': 'favur2048', 'version': ''}}, 'content': [{'schema_version':... preview\",\"preview\":{\"value\":2,\"row\":3,\"col\":1}}}', 'type': 'text'}], 'is_error': False, 'resultType': 'complete', ...}, '/structured/score')\n +    where {'_meta': {'io.modelcontextprotocol/serverInfo': {'name': 'favur2048', 'version': ''}}, 'content': [{'schema_version':... preview\",\"preview\":{\"value\":2,\"row\":3,\"col\":1}}}', 'type': 'text'}], 'is_error': False, 'resultType': 'complete', ...} = StepResult(operation_id='op_0005', index=4, family='instrument', verb='call', status='ok', started_ms=455, ended_ms=46...fo': {'name': 'favur2048', 'version': ''}}, 'resultType': 'complete'}, artifact_ref=None, error_code=None, warnings=()).value"
+        }
+      ]
+    },
+    "patch-3": {
+      "patch_sha256": "4ec6bb9f04071227a0529681b3ea16f8afc17a3ccdb7c2162d8054aeb374d7be",
+      "exit_code": 1,
+      "junit_path": "docs\\evidence\\phase-6-sprint-1\\subsuite6\\patch-3.xml",
+      "design_target_failed": true,
+      "tests": [
+        {
+          "nodeid": "tests.generated.test_regress_achievement::test_regression_run_21a411a79c40d89b",
+          "outcome": "failed",
+          "run_id": "run_1ecd581e6176366f",
+          "package_path": "C:\\Projects\\taketurn\\demos\\2048game\\taketurn-demo\\.taketurn\\subsuite6\\patch-3\\test_regression_run_21a411a79c0\\.taketurn\\runs\\run_1ecd581e6176366f",
+          "package_listing": [
+            "diagnostics.json",
+            "instrumentation.json",
+            "manifest.json",
+            "observations/op_0005.png",
+            "operations.json",
+            "steps.json",
+            "timeline.json"
+          ],
+          "failing_assertion": "AssertionError: Expectation failed at step 4: step 4 field '/structured/achievements_unlocked' contains 'Tile 128'\nassert 'Tile 128' in \"['First Merge', 'Big Merge']\"\n +  where \"['First Merge', 'Big Merge']\" = str(['First Merge', 'Big Merge'])\n +    where ['First Merge', 'Big Merge'] = resolve_pointer({'_meta': {'io.modelcontextprotocol/serverInfo': {'name': 'favur2048', 'version': ''}}, 'content': [{'schema_version':... preview\",\"preview\":{\"value\":2,\"row\":3,\"col\":0}}}', 'type': 'text'}], 'is_error': False, 'resultType': 'complete', ...}, '/structured/achievements_unlocked')\n +      where {'_meta': {'io.modelcontextprotocol/serverInfo': {'name': 'favur2048', 'version': ''}}, 'content': [{'schema_version':... preview\",\"preview\":{\"value\":2,\"row\":3,\"col\":0}}}', 'type': 'text'}], 'is_error': False, 'resultType': 'complete', ...} = StepResult(operation_id='op_0004', index=3, family='instrument', verb='call', status='ok', started_ms=228, ended_ms=23...fo': {'name': 'favur2048', 'version': ''}}, 'resultType': 'complete'}, artifact_ref=None, error_code=None, warnings=()).value"
+        },
+        {
+          "nodeid": "tests.generated.test_regress_double_merge::test_regression_run_718eda1ab46b6b7a",
+          "outcome": "passed",
+          "run_id": "run_138ba3ba994a62f5",
+          "package_path": "C:\\Projects\\taketurn\\demos\\2048game\\taketurn-demo\\.taketurn\\subsuite6\\patch-3\\test_regression_run_718eda1ab40\\.taketurn\\runs\\run_138ba3ba994a62f5",
+          "package_listing": [
+            "diagnostics.json",
+            "instrumentation.json",
+            "manifest.json",
+            "observations/op_0005.png",
+            "operations.json",
+            "steps.json",
+            "timeline.json"
+          ],
+          "failing_assertion": null
+        },
+        {
+          "nodeid": "tests.generated.test_regress_undo_score::test_regression_run_f057a87e7b392f67",
+          "outcome": "passed",
+          "run_id": "run_d32079a05f003f9b",
+          "package_path": "C:\\Projects\\taketurn\\demos\\2048game\\taketurn-demo\\.taketurn\\subsuite6\\patch-3\\test_regression_run_f057a87e7b0\\.taketurn\\runs\\run_d32079a05f003f9b",
+          "package_listing": [
+            "diagnostics.json",
+            "instrumentation.json",
+            "manifest.json",
+            "observations/op_0006.png",
+            "operations.json",
+            "steps.json",
+            "timeline.json"
+          ],
+          "failing_assertion": null
+        }
+      ]
+    }
+  },
+  "verdict": "pass",
+  "reasons": []
+}
