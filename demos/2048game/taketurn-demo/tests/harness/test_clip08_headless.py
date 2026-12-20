@@ -753,3 +753,84 @@ def test_load_generated_module_raises_for_missing_file(tmp_path: Path) -> None:
     with pytest.raises(HarnessError) as exc_info:
         clip08.load_generated_module(missing)
     assert exc_info.value.reason == "generated_module_missing"
+
+
+def test_main_dirty_tree_writes_failed_parent_record_and_exits_nonzero(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """T8 (AC-3): dirty-tree exit writes parent RunRecord with status='failed' and failure_reason before exiting 2."""
+    # Arrange
+    config = _make_config(tmp_path)
+    monkeypatch.setattr(clip08, "load_config", lambda **kw: config)
+    collaborators, _ = _make_collaborators(["green", "red"])
+    codes: list[int] = []
+    stdout = io.StringIO()
+
+    def _dirty_git(argv: Sequence[str], cwd: Path) -> tuple[int, str, str]:
+        del argv, cwd
+        return (0, " M demos/2048game/src/game/app.py\n", "")
+
+    # Act
+    clip08.main(
+        ["--platform", "windows"],
+        collaborators=collaborators,
+        run_git=_dirty_git,
+        turn_factory=lambda *, storage_root: _FakeTurn(),
+        exit_fn=codes.append,
+        stdout=stdout,
+    )
+
+    # Assert
+    assert codes == [2]
+    assert "TREE_GUARD=dirty" in stdout.getvalue()
+    records_dir = config.storage_root / "harness-records"
+    parent_records = [
+        json.loads(p.read_text(encoding="utf-8"))
+        for p in sorted(records_dir.glob("run_*.json"))
+        if json.loads(p.read_text(encoding="utf-8")).get("children")
+    ]
+    assert len(parent_records) == 1, f"Expected 1 parent RunRecord, found {len(parent_records)}"
+    parent = parent_records[0]
+    assert parent["status"] == "failed"
+    assert parent["exit_code"] == 2
+    assert parent["failure"] is not None
+    assert "shipped_tree_dirty" in parent["failure"].get("message", "")
+
+
+def test_clip08_stage_teardown_logs_warning_and_skips_shutdown(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """T9 (AC-6): clip 08 _stage_teardown logs teardown failures at WARNING and does not call shutdown."""
+    # Arrange
+    import logging
+
+    class _FailingInstrument:
+        def detach(self, sid: str) -> None:
+            raise RuntimeError(f"boom-{sid}")
+
+    class _NoopSessions:
+        def close(self, sid: str) -> None:
+            del sid
+
+        def list(self) -> list[object]:
+            return []
+
+    class _SpyTurn:
+        def __init__(self) -> None:
+            self.instrument = _FailingInstrument()
+            self.sessions = _NoopSessions()
+            self.shutdown_calls = 0
+
+        def shutdown(self, **_kwargs: Any) -> None:
+            self.shutdown_calls += 1
+
+    fake_turn = _SpyTurn()
+
+    # Act
+    with caplog.at_level(logging.WARNING, logger="scripts.clip_08_regression"):
+        clip08._stage_teardown(fake_turn, ["sid-1"], [])
+
+    # Assert
+    assert fake_turn.shutdown_calls == 0
+    assert any("instrument.detach(sid-1)" in rec.getMessage() for rec in caplog.records)

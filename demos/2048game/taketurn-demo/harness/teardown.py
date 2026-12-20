@@ -30,14 +30,17 @@ def bounded_teardown(
     games: Iterable[Any],
     *,
     clock: Callable[[], float] = time.monotonic,
+    shutdown: bool = True,
 ) -> TeardownReport:
-    """Detach, close, shut down, and reap within a bounded pass; never raises.
+    """Detach, close, optionally shut down, and reap within a bounded pass; never raises.
 
     Args:
         turn: Public TakeTurn facade (duck-typed).
         sessions: Session identifiers to detach and close.
         games: :class:`~harness.launch.GameProcess` instances to reap.
         clock: Monotonic clock seam for deterministic timing.
+        shutdown: When ``True`` (default), invoke ``turn.shutdown(timeout_s=5.0)``.
+            Pass ``False`` for stage-scoped teardown that keeps the shared facade alive.
 
     Returns:
         Frozen :class:`TeardownReport` capturing closed sessions, pre-shutdown
@@ -69,10 +72,11 @@ def bounded_teardown(
         except Exception as exc:
             errors.append(f"sessions.list: {exc}")
 
-        try:
-            turn.shutdown(timeout_s=5.0)
-        except Exception as exc:
-            errors.append(f"shutdown: {exc}")
+        if shutdown:
+            try:
+                turn.shutdown(timeout_s=5.0)
+            except Exception as exc:
+                errors.append(f"shutdown: {exc}")
 
         for game in game_list:
             pid_label = getattr(game, "pid", "?")

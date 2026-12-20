@@ -13,7 +13,6 @@ import dataclasses
 import hashlib
 import logging
 import shutil
-import subprocess
 import tempfile
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
@@ -22,6 +21,7 @@ from types import MappingProxyType
 
 from harness.config import HarnessConfig
 from harness.errors import HarnessError
+from harness.gitcmd import GitMissingError, run_git
 
 SHIPPED_BUILD_ID: str = "shipped"
 
@@ -92,17 +92,8 @@ def _discard_copy(root: Path) -> None:
 
 
 def _git_runner(argv: Sequence[str], cwd: Path) -> tuple[int, str, str]:
-    """Run one git command with ``cwd`` as working directory and ``shell=False``."""
-    completed = subprocess.run(
-        list(argv),
-        cwd=str(cwd),
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        check=False,
-        shell=False,
-    )
+    """Run one bounded git command with ``cwd`` as working directory."""
+    completed = run_git(argv, cwd=cwd)
     return completed.returncode, completed.stdout, completed.stderr
 
 
@@ -169,10 +160,17 @@ def prepare_build(
         ) from exc
     patch_sha256 = hashlib.sha256(patch_bytes).hexdigest()
 
-    copy_root = Path(tempfile.mkdtemp(prefix="tt-build-")).resolve()
-
     repo_root = _find_repo_root(config.game_root.resolve())
+    temp_parent = Path(tempfile.gettempdir()).resolve()
+    if repo_root is not None and _is_inside(temp_parent, repo_root):
+        raise ThrowawayBuildError(
+            f'throwaway temp root resolves inside the repository: "{temp_parent}"',
+            reason="inside_repo",
+        )
+
+    copy_root = Path(tempfile.mkdtemp(prefix="tt-build-")).resolve()
     if repo_root is not None and _is_inside(copy_root, repo_root):
+        _discard_copy(copy_root)
         raise ThrowawayBuildError(
             f'throwaway copy resolves inside the repository: "{copy_root}"',
             reason="inside_repo",
@@ -197,7 +195,7 @@ def prepare_build(
     check_argv = ["git", "apply", "--check", str(patch_path)]
     try:
         check_code, check_out, check_err = runner(check_argv, copy_root)
-    except OSError as exc:
+    except (GitMissingError, OSError) as exc:
         _discard_copy(copy_root)
         raise ThrowawayBuildError(
             f'git executable not available: "{exc}"',
@@ -214,7 +212,7 @@ def prepare_build(
     apply_argv = ["git", "apply", str(patch_path)]
     try:
         apply_code, apply_out, apply_err = runner(apply_argv, copy_root)
-    except OSError as exc:
+    except (GitMissingError, OSError) as exc:
         _discard_copy(copy_root)
         raise ThrowawayBuildError(
             f'git executable not available: "{exc}"',

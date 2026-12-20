@@ -1271,3 +1271,91 @@ def test_library_version_reads_taketurn_package_version_when_turn_lacks_getter()
     # Assert
     assert version == str(taketurn.get_library_version())
     assert version != "unknown"
+
+def test_write_comparison_record_fsyncs_before_replace(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """T10 (AC-5): write_comparison_record calls os.fsync before os.replace and writes valid JSON."""
+    # Arrange
+    import os
+
+    real_fsync = os.fsync
+    fsync_calls: list[int] = []
+
+    def _spy_fsync(fd: int) -> None:
+        fsync_calls.append(fd)
+        real_fsync(fd)
+
+    monkeypatch.setattr(os, "fsync", _spy_fsync)
+    record: dict[str, object] = {"schema": "taketurn.comparison.v1", "verdict": "drift"}
+
+    # Act
+    path = clip09.write_comparison_record(record, storage_root=tmp_path, stage="patch-1")
+
+    # Assert
+    assert len(fsync_calls) >= 1
+    assert json.loads(path.read_text(encoding="utf-8")) == record
+
+
+def test_write_comparison_record_interrupted_replace_leaves_no_partial_or_tmp(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """T11 (AC-5): Interrupted os.replace leaves no partial target file and no temp file behind."""
+    # Arrange
+    import os
+
+    def _boom_replace(src: object, dst: object) -> None:
+        del src, dst
+        raise OSError("simulated crash")
+
+    monkeypatch.setattr(os, "replace", _boom_replace)
+    record: dict[str, object] = {"schema": "taketurn.comparison.v1", "verdict": "drift"}
+
+    # Act
+    with pytest.raises(OSError, match="simulated crash"):
+        clip09.write_comparison_record(record, storage_root=tmp_path, stage="patch-1")
+
+    # Assert
+    records_dir = tmp_path / "harness-records"
+    assert not (records_dir / "comparison-patch-1.json").exists()
+    assert list(records_dir.glob(".comparison-patch-1-*.tmp")) == []
+
+
+def test_clip09_stage_teardown_logs_warning_and_skips_shutdown(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """T12 (AC-6): clip 09 _stage_teardown logs teardown failures at WARNING and does not call shutdown."""
+    # Arrange
+    import logging
+
+    class _FailingInstrument:
+        def detach(self, sid: str) -> None:
+            raise RuntimeError(f"boom-{sid}")
+
+    class _NoopSessions:
+        def close(self, sid: str) -> None:
+            del sid
+
+        def list(self) -> list[object]:
+            return []
+
+    class _SpyTurn:
+        def __init__(self) -> None:
+            self.instrument = _FailingInstrument()
+            self.sessions = _NoopSessions()
+            self.shutdown_calls = 0
+
+        def shutdown(self, **_kwargs: Any) -> None:
+            self.shutdown_calls += 1
+
+    fake_turn = _SpyTurn()
+
+    # Act
+    with caplog.at_level(logging.WARNING, logger="scripts.clip_09_replay_drift"):
+        clip09._stage_teardown(fake_turn, ["sid-1"], [])
+
+    # Assert
+    assert fake_turn.shutdown_calls == 0
+    assert any("instrument.detach(sid-1)" in rec.getMessage() for rec in caplog.records)

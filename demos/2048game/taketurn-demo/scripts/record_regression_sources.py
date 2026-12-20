@@ -13,6 +13,7 @@ from __future__ import annotations
 import argparse
 import itertools
 import json
+import logging
 import os
 import sys
 from collections.abc import Callable, Mapping, Sequence
@@ -46,6 +47,7 @@ SOURCE_INDEX_SCHEMA: str = "taketurn-demo/regression-sources/1"
 INDEX_RELATIVE_PATH: str = "docs/evidence/phase-5-sprint-2/regression-sources.json"
 SCENARIO_INSTRUMENT_ID: str = "mcp"
 
+_LOGGER = logging.getLogger(__name__)
 _TMP_COUNTER = itertools.count(1)
 
 
@@ -180,24 +182,13 @@ def _teardown_scenario_sessions(
 ) -> None:
     """Detach instruments, close sessions, and reap games without shutting down ``turn``.
 
-    ``run_script`` owns ``turn.shutdown()`` across a multi-scenario run; calling
-    ``bounded_teardown`` between scenarios would shut down the shared facade and
-    cause subsequent scenarios to fail with TT-111.
+    ``run_script`` owns ``turn.shutdown()`` across a multi-scenario run; passing
+    ``shutdown=False`` preserves the shared facade for subsequent scenarios.
+    Teardown errors are logged at WARNING and never raised.
     """
-    for sid in sessions:
-        try:
-            turn.instrument.detach(sid)
-        except Exception:  # noqa: BLE001 — best-effort per-scenario cleanup
-            pass
-        try:
-            turn.sessions.close(sid)
-        except Exception:  # noqa: BLE001 — best-effort per-scenario cleanup
-            pass
-    for game in games:
-        try:
-            game.reap()
-        except Exception:  # noqa: BLE001 — best-effort per-scenario cleanup
-            pass
+    report = bounded_teardown(turn, sessions, games, shutdown=False)
+    for message in report.errors:
+        _LOGGER.warning("record_regression_sources teardown: %s", message)
 
 
 def _emit_scenario_lines(

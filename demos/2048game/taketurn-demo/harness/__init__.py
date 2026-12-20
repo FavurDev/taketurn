@@ -18,6 +18,7 @@ from harness.errors import (
     LaunchError,
     PortLineError,
 )
+from harness.gitcmd import GitMissingError, GitTimeoutError, run_git
 from harness.instrument import (
     InstrumentBinding,
     TticPrep,
@@ -94,6 +95,8 @@ __all__ = [
     "BuildContext",
     "GameEnv",
     "GameProcess",
+    "GitMissingError",
+    "GitTimeoutError",
     "HarnessBuildError",
     "HarnessConfig",
     "HarnessConfigError",
@@ -132,6 +135,7 @@ __all__ = [
     "print_run_lines",
     "repoint",
     "require_interactive_desktop",
+    "run_git",
     "run_script",
     "scan_outputs",
     "ttic_prepare",

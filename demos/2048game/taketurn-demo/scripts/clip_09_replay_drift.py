@@ -18,8 +18,8 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import os
-import subprocess
 import sys
 import tempfile
 from collections.abc import Callable, Mapping, Sequence
@@ -31,6 +31,7 @@ from typing import Any, TextIO
 import taketurn
 
 from harness import (
+    GitMissingError,
     HarnessConfig,
     HarnessError,
     LaunchMode,
@@ -38,6 +39,7 @@ from harness import (
     StageResult,
     attach_game,
     bind_instrument,
+    bounded_teardown,
     build_parser,
     compare_payloads,
     ensure_game_env,
@@ -47,7 +49,11 @@ from harness import (
     run_script,
     write_run_record,
 )
+from harness import run_git as harness_run_git
+
 from scripts._regression_scenarios import scenario_for
+
+_LOGGER = logging.getLogger(__name__)
 
 SCRIPT_NAME: str = "clip_09_replay_drift"
 CLIP_ID: str = "09"
@@ -115,33 +121,16 @@ def _stage_teardown(
 
     ``run_script`` owns ``ctx.turn.shutdown()`` at script exit (ADR-511); shutting
     down the shared ``TakeTurn`` facade after stage 1 would close its ``AsyncRuntime``
-    before stage 2 runs.
+    before stage 2 runs. Teardown errors are logged at WARNING and never raised.
     """
-    for sid in sessions:
-        try:
-            turn.instrument.detach(sid)
-        except Exception:  # noqa: BLE001, S110 — isolation point: teardown must never mask stage outcome
-            pass
-        try:
-            turn.sessions.close(sid)
-        except Exception:  # noqa: BLE001, S110 — isolation point: teardown must never mask stage outcome
-            pass
-    for game in games:
-        try:
-            game.reap()
-        except Exception:  # noqa: BLE001, S110 — isolation point: teardown must never mask stage outcome
-            pass
+    report = bounded_teardown(turn, sessions, games, shutdown=False)
+    for message in report.errors:
+        _LOGGER.warning("clip09 stage teardown: %s", message)
 
 
 def _default_git_runner(cmd: Sequence[str], cwd: Path) -> tuple[int, str, str]:
-    """Run a git subprocess and return ``(returncode, stdout, stderr)``."""
-    proc = subprocess.run(
-        list(cmd),
-        cwd=str(cwd),
-        capture_output=True,
-        text=True,
-        check=False,
-    )
+    """Run a bounded git subprocess and return ``(returncode, stdout, stderr)``."""
+    proc = harness_run_git(cmd, cwd=cwd)
     return (proc.returncode, proc.stdout, proc.stderr)
 
 
@@ -317,7 +306,12 @@ def write_comparison_record(
     storage_root: str | Path,
     stage: str,
 ) -> Path:
-    """Write ``comparison-<stage>.json`` atomically under ``<storage_root>/harness-records/``."""
+    """Write ``comparison-<stage>.json`` atomically under ``<storage_root>/harness-records/``.
+
+    The temporary file is flushed and ``os.fsync``'d before ``os.replace`` so the
+    record on disk is complete and parseable if the process is interrupted after
+    the write call.
+    """
     target_dir = Path(storage_root) / "harness-records"
     target_dir.mkdir(parents=True, exist_ok=True)
     target = target_dir / f"comparison-{stage}.json"
@@ -334,6 +328,8 @@ def write_comparison_record(
         ) as handle:
             tmp_path = Path(handle.name)
             handle.write(serialized)
+            handle.flush()
+            os.fsync(handle.fileno())
         os.replace(tmp_path, target)
         tmp_path = None
     finally:
@@ -453,7 +449,7 @@ def guard_shipped_tree(
             ["git", "status", "--porcelain", "--", SHIPPED_TREE_PATH],
             repo_root,
         )
-    except OSError as exc:
+    except (GitMissingError, OSError) as exc:
         raise HarnessError(f"git not available: {exc}", reason="git_missing") from exc
     if code != 0:
         raise HarnessError(f"git status failed: {err.strip()}", reason="git_failed")

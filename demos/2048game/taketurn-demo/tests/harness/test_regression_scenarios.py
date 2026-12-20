@@ -1048,3 +1048,43 @@ def test_missing_package_directory_fails_scenario(
     assert outcome.passed is False
     assert outcome.package_path is None
     assert outcome.detail == "package_path unresolved"
+
+
+def test_teardown_scenario_sessions_logs_warning_and_skips_shutdown(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """T15 (AC-6): _teardown_scenario_sessions logs failures at WARNING and does not call shutdown."""
+    # Arrange
+    import logging
+
+    from scripts import record_regression_sources
+
+    class _NoopInstrument:
+        def detach(self, sid: str) -> None:
+            del sid
+
+    class _FailingSessions:
+        def close(self, sid: str) -> None:
+            raise RuntimeError(f"close-boom-{sid}")
+
+        def list(self) -> list[object]:
+            return []
+
+    class _SpyTurn:
+        def __init__(self) -> None:
+            self.instrument = _NoopInstrument()
+            self.sessions = _FailingSessions()
+            self.shutdown_calls = 0
+
+        def shutdown(self, **_kwargs: object) -> None:
+            self.shutdown_calls += 1
+
+    fake_turn = _SpyTurn()
+
+    # Act
+    with caplog.at_level(logging.WARNING, logger="scripts.record_regression_sources"):
+        record_regression_sources._teardown_scenario_sessions(fake_turn, ["s1"], [])
+
+    # Assert
+    assert fake_turn.shutdown_calls == 0
+    assert any("sessions.close(s1)" in rec.getMessage() for rec in caplog.records)

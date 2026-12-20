@@ -18,7 +18,7 @@ from __future__ import annotations
 import hashlib
 import importlib
 import importlib.util
-import subprocess
+import logging
 import sys
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
@@ -27,6 +27,7 @@ from pathlib import Path
 from typing import Any, TextIO
 
 from harness import (
+    GitMissingError,
     HarnessConfig,
     HarnessError,
     LaunchMode,
@@ -35,13 +36,17 @@ from harness import (
     StageResult,
     attach_game,
     bind_instrument,
+    bounded_teardown,
     launch_game,
     load_config,
     parse_args,
     prepare_build,
+    run_git,
     run_script,
     write_run_record,
 )
+
+_LOGGER = logging.getLogger(__name__)
 
 SCRIPT_NAME: str = "clip_08_regression"
 CLIP_ID: str = "08"
@@ -111,22 +116,11 @@ def _stage_teardown(
 
     ``run_script`` owns ``ctx.turn.shutdown()`` at script exit (ADR-511); shutting
     down the shared ``TakeTurn`` facade after stage 1 would close its ``AsyncRuntime``
-    before stage 2 runs.
+    before stage 2 runs. Teardown errors are logged at WARNING and never raised.
     """
-    for sid in sessions:
-        try:
-            turn.instrument.detach(sid)
-        except Exception:
-            pass
-        try:
-            turn.sessions.close(sid)
-        except Exception:
-            pass
-    for game in games:
-        try:
-            game.reap()
-        except Exception:
-            pass
+    report = bounded_teardown(turn, sessions, games, shutdown=False)
+    for message in report.errors:
+        _LOGGER.warning("clip08 stage teardown: %s", message)
 
 
 def default_collaborators() -> StageCollaborators:
@@ -290,6 +284,7 @@ def build_parent_record(
     started_utc: str,
     finished_utc: str,
     taketurn_version: str,
+    dirty_files: Sequence[str] = (),
 ) -> RunRecord:
     """Build the synthetic parent :class:`RunRecord` aggregating both stages.
 
@@ -308,19 +303,33 @@ def build_parent_record(
         started_utc: Parent start timestamp (ISO-8601 UTC ``Z``).
         finished_utc: Parent finish timestamp (ISO-8601 UTC ``Z``).
         taketurn_version: Installed TakeTurn version string.
+        dirty_files: Shipped-tree paths reported dirty before or after the run.
+            When non-empty, the record is forced to ``status="failed"`` with
+            ``exit_code=2`` and a ``tree_guard`` failure entry regardless of the
+            observed verdict.
 
     Returns:
         Frozen parent :class:`RunRecord` carrying ``stages``, ``children``, and ``verdict``.
     """
     children = tuple(record.run_id for record in child_records)
-    status = "passed" if exit_code == 0 else "failed"
-    failure: dict[str, str] | None = None
-    if exit_code != 0:
-        failure = {
-            "step": "verdict",
-            "error_type": "AssertionFailure",
-            "message": f"clip 08 verdict {verdict} (expected green-then-red)",
+    if dirty_files:
+        status = "failed"
+        record_exit_code = 2
+        failure: dict[str, str] | None = {
+            "step": "tree_guard",
+            "error_type": "HarnessError",
+            "message": f"shipped_tree_dirty: {', '.join(dirty_files)}",
         }
+    else:
+        status = "passed" if exit_code == 0 else "failed"
+        record_exit_code = exit_code
+        failure = None
+        if exit_code != 0:
+            failure = {
+                "step": "verdict",
+                "error_type": "AssertionFailure",
+                "message": f"clip 08 verdict {verdict} (expected green-then-red)",
+            }
     return RunRecord(
         script=script,
         clip=clip,
@@ -328,7 +337,7 @@ def build_parent_record(
         run_id=parent_run_id,
         package_path=package_path,
         status=status,
-        exit_code=exit_code,
+        exit_code=record_exit_code,
         failure=failure,
         recording={"requested": "frames", "used": "frames", "frame_count": 0},
         seed=seed,
@@ -380,17 +389,8 @@ def load_generated_module(path: Path) -> Any:
 
 
 def _default_git_runner(argv: Sequence[str], cwd: Path) -> tuple[int, str, str]:
-    """Run a git command without a shell and return ``(returncode, stdout, stderr)``."""
-    completed = subprocess.run(
-        list(argv),
-        cwd=str(cwd),
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        check=False,
-        shell=False,
-    )
+    """Run a bounded git command without a shell and return ``(returncode, stdout, stderr)``."""
+    completed = run_git(argv, cwd=cwd)
     return (completed.returncode, completed.stdout, completed.stderr)
 
 
@@ -441,7 +441,7 @@ def guard_shipped_tree(
             ["git", "status", "--porcelain", "--", SHIPPED_TREE_PATH],
             repo_root,
         )
-    except OSError as exc:
+    except (GitMissingError, OSError) as exc:
         raise HarnessError(f"git not available: {exc}", reason="git_missing") from exc
     if code != 0:
         raise HarnessError(
@@ -661,6 +661,7 @@ def main(
         dirty_after = guard_shipped_tree(git_runner, config)
 
         verdict, exit_code = decide_verdict(stage_results)
+        dirty_files = sorted(set(dirty_before) | set(dirty_after))
 
         ctx.record_step("records")
         child_ids = tuple(record.run_id for record in child_records)
@@ -681,15 +682,15 @@ def main(
             started_utc=parent_started,
             finished_utc=deps.now(),
             taketurn_version=_library_version(turn),
+            dirty_files=dirty_files,
         )
         write_run_record(parent_record, config.storage_root)
 
-        if dirty_before or dirty_after:
-            files = sorted(set(dirty_before) | set(dirty_after))
-            out.write(f"TREE_GUARD=dirty FILES={','.join(files)}\n")
+        if dirty_files:
+            out.write(f"TREE_GUARD=dirty FILES={','.join(dirty_files)}\n")
             out.flush()
             raise HarnessError(
-                f"shipped tree changed: {', '.join(files)}",
+                f"shipped tree changed: {', '.join(dirty_files)}",
                 reason="shipped_tree_dirty",
             )
 

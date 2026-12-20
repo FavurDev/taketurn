@@ -17,11 +17,12 @@ import argparse
 import json
 import os
 import re
-import subprocess
 import tempfile
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
+
+from harness.gitcmd import GitMissingError, GitTimeoutError, run_git
 
 TTIC_TOKEN_LENGTH = 43
 TTIC_TOKEN_ALPHABET = "A-Za-z0-9_-"
@@ -572,21 +573,17 @@ class Phase5Targets:
 
 def _default_git_runner(argv: list[str]) -> tuple[int, bytes]:
     """Run a bounded git subprocess without a shell and return ``(returncode, stdout)``."""
-    completed = subprocess.run(argv, capture_output=True, check=False)
-    return (completed.returncode, completed.stdout)
+    completed = run_git(argv, cwd=Path.cwd())
+    return (completed.returncode, completed.stdout.encode("utf-8", errors="surrogateescape"))
 
 
 def _discover_repo_root() -> Path:
     """Discover the repository root via git or upward ``.git`` traversal."""
     try:
-        completed = subprocess.run(
-            ["git", "rev-parse", "--show-toplevel"],
-            capture_output=True,
-            check=False,
-        )
+        completed = run_git(["git", "rev-parse", "--show-toplevel"], cwd=Path.cwd())
         if completed.returncode == 0 and completed.stdout.strip():
-            return Path(completed.stdout.decode("utf-8", errors="surrogateescape").strip())
-    except OSError:
+            return Path(completed.stdout.strip())
+    except (GitMissingError, GitTimeoutError, OSError):
         pass
     start = Path.cwd().resolve()
     for candidate in (start, *start.parents):
@@ -603,7 +600,7 @@ def _tracked_files(
     runner = git_runner if git_runner is not None else _default_git_runner
     try:
         code, out = runner(["git", "-C", str(repo_root), "ls-files", "-z"])
-    except OSError:
+    except (GitMissingError, OSError):
         code, out = (1, b"")
     if code == 0:
         entries = [

@@ -520,3 +520,70 @@ def test_real_diffs_apply_and_change_only_named_file() -> None:
     ).stdout
     assert after_status == ""
     assert after_status == before_status
+
+
+def test_prepare_build_inside_repo_leaves_no_temp_dir(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """T6 (AC-4): prepare_build rejecting an inside_repo candidate leaves no tt-build-* dir."""
+    # Arrange
+    import tempfile
+
+    fake_repo = tmp_path / "repo"
+    (fake_repo / ".git").mkdir(parents=True)
+    game_root = fake_repo / "demos" / "2048game"
+    _make_tree(game_root)
+    temp_root = fake_repo / "tmp"
+    temp_root.mkdir()
+    monkeypatch.setattr(tempfile, "tempdir", str(temp_root))
+
+    regressions_dir = tmp_path / "regressions"
+    regressions_dir.mkdir()
+    (regressions_dir / "01-double-merge.diff").write_bytes(_SYNTHETIC_PATCH.encode("utf-8"))
+    config = _make_config(game_root)
+
+    # Act
+    with pytest.raises(ThrowawayBuildError) as exc_info, prepare_build(
+        config,
+        "patch-1",
+        regressions_dir=regressions_dir,
+    ):
+        pass
+
+    # Assert
+    assert exc_info.value.reason == "inside_repo"
+    assert list(temp_root.glob("tt-build-*")) == []
+
+
+def test_prepare_build_maps_git_missing_error_and_discards_copy(tmp_path: Path) -> None:
+    """T7 (D5): prepare_build maps GitMissingError to ThrowawayBuildError(git_missing) and discards copy."""
+    # Arrange
+    from harness.gitcmd import GitMissingError
+
+    game_root = tmp_path / "game"
+    _make_tree(game_root)
+    regressions_dir = tmp_path / "regressions"
+    regressions_dir.mkdir()
+    (regressions_dir / "01-double-merge.diff").write_bytes(_SYNTHETIC_PATCH.encode("utf-8"))
+    config = _make_config(game_root)
+    seen_cwds: list[Path] = []
+
+    def _missing_git_runner(argv: Sequence[str], cwd: Path) -> tuple[int, str, str]:
+        del argv
+        seen_cwds.append(cwd)
+        raise GitMissingError("git executable not found")
+
+    # Act
+    with pytest.raises(ThrowawayBuildError) as exc_info, prepare_build(
+        config,
+        "patch-1",
+        regressions_dir=regressions_dir,
+        _run=_missing_git_runner,
+    ):
+        pass
+
+    # Assert
+    assert exc_info.value.reason == "git_missing"
+    assert len(seen_cwds) == 1
+    assert not seen_cwds[0].exists()
