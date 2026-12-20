@@ -37,6 +37,8 @@ TOOL_NAMES = (
     "set_seed",
     "set_high_score_path",
     "get_capabilities",
+    "simulate_move",
+    "get_rules",
 )
 RESOURCE_URIS = ["game://state", "game://achievements"]
 GIVE_UP_MARKER = "giving up"
@@ -267,6 +269,8 @@ def test_session_binding_and_four_methods(tt: Any, game_interpreter: str, tmp_pa
                 ("load_board", {"board": board, "score": 0}),
                 ("set_seed", {"seed": 7}),
                 ("set_high_score_path", {"path": str(tmp_path / "highscore.txt")}),
+                ("simulate_move", {"direction": "up"}),
+                ("get_rules", {}),
             ]
             results = [tt.instrument.call(session_id, name, arguments=args, instrument="ttic")
                        for name, args in call_order]

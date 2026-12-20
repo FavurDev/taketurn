@@ -40,6 +40,8 @@ EXPECTED_TOOL_NAMES = frozenset(
         "set_seed",
         "set_high_score_path",
         "get_capabilities",
+        "simulate_move",
+        "get_rules",
     }
 )
 EXPECTED_RESOURCE_URIS = frozenset({"game://state", "game://achievements"})
@@ -246,6 +248,8 @@ def test_every_registry_tool_call_returns_non_error_result(live_mcp_session, tmp
         ("set_seed", {"seed": SEED}),
         ("set_high_score_path", {"path": str(tmp_path / "high_score.json")}),
         ("load_board", {"board": VALID_BOARD, "score": 0}),
+        ("simulate_move", {"direction": "up"}),
+        ("get_rules", {}),
     ]
     for name, arguments in plan:
         _assert_revision(record["handshake"], f"call:{name}", record["revision_records"])

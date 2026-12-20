@@ -69,6 +69,8 @@ def _tool_params(name, tmp_path):
         "set_seed": {"seed": 11},
         "set_high_score_path": {"path": str(tmp_path / "hs.json")},
         "get_capabilities": {},
+        "simulate_move": {"direction": "up"},
+        "get_rules": {},
     }
     return table[name]
 

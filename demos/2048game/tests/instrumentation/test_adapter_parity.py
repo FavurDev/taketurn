@@ -27,6 +27,8 @@ def _tool_params(name, tmp_path):
         "set_seed": {"seed": 11},
         "set_high_score_path": {"path": str(tmp_path / "hs.json")},
         "get_capabilities": {},
+        "simulate_move": {"direction": "up"},
+        "get_rules": {},
     }
     return table[name]
 
@@ -114,13 +116,14 @@ def test_every_tool_bytes_identical_across_adapters(parity_rig, ttic_listener_fa
 
 
 def test_every_tool_bytes_covers_all_registry_tools():
-    """Pin the parametrized tool set to the frozen 8-tool registry."""
+    """Pin the parametrized tool set to the 10-tool registry."""
     # Arrange / Act
     names = [d["name"] for d in tool_descriptors()]
     # Assert
     assert names == [
         "get_state", "list_achievements", "get_ready", "reset",
         "load_board", "set_seed", "set_high_score_path", "get_capabilities",
+        "simulate_move", "get_rules",
     ]
 
 
