@@ -936,7 +936,7 @@ version = "12.3.0"
 description = "Python Imaging Library (fork)"
 optional = false
 python-versions = ">=3.10"
-groups = ["dev"]
+groups = ["main", "dev"]
 files = [
     {file = "pillow-12.3.0-cp310-cp310-macosx_10_10_x86_64.whl", hash = "sha256:6c0016e7b354317c4e9e525b937ac8596c38d2d232b419529b9cd7a1cd46e39a"},
     {file = "pillow-12.3.0-cp310-cp310-macosx_11_0_arm64.whl", hash = "sha256:bcc33feacfaefce60c12fd500a277533bdc02b10a19f7f6d348763d8140bbba7"},
@@ -1994,9 +1994,10 @@ dev = ["black (>=19.3b0) ; python_version >= \"3.6\"", "pytest (>=4.6.2)"]
 [extras]
 all = ["jsonschema", "mcp", "websockets"]
 mcp = ["mcp"]
+media = ["pillow"]
 ttic = ["jsonschema", "websockets"]
 
 [metadata]
 lock-version = "2.1"
 python-versions = "^3.13"
-content-hash = "8ebe0baf31b573d1dd02980245f4d54fffd4ede6b2e9d4e6a8833432d9c59132"
+content-hash = "a53d2509eea30997ab85ef9a0fca3fc7b1e369808a8e7c39cba8a2d046a99eda"

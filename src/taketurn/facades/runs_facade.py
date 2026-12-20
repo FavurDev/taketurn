@@ -2,9 +2,26 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping, Sequence
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from taketurn.errors import SessionClosedError
+from taketurn.errors import (
+    AnimationInputError,
+    AnimationOutputError,
+    RunNotFoundError,
+    SessionClosedError,
+    StorageContainmentError,
+)
+from taketurn.media import (
+    AnimationExport,
+    FrameRef,
+    PacingPolicy,
+    build_captions,
+    encode_webp,
+    get_preset,
+    select_frames,
+)
 from taketurn.models import SessionId, SessionStatus
 from taketurn.sequence.catalog import RunCatalog, RunSummary
 from taketurn.sequence.compat import build_live_session_view
@@ -200,3 +217,134 @@ class RunsFacade:
         else:
             replay_target = self._catalog.load(replay_id)
         return compare_runs(original, replay_target)
+
+    def _extract_frames(self, package: RunPackage) -> tuple[FrameRef, ...]:
+        """Extract ordered screenshot frame descriptors from a loaded run package.
+
+        Args:
+            package: Validated RunPackage whose screenshot operations are inspected.
+
+        Returns:
+            Tuple of FrameRef descriptors ordered by operation position.
+
+        Raises:
+            AnimationInputError: If a frame artifact path escapes storage
+                containment (TT-162).
+        """
+        step_by_op = {step.operation_id: step for step in package.steps}
+        ordered_ops = sorted(package.operations, key=lambda op: op.position)
+        frames: list[FrameRef] = []
+        frame_index = 0
+        for op in ordered_ops:
+            if op.family != "observe" or op.verb != "screenshot":
+                continue
+            step = step_by_op.get(op.operation_id)
+            artifact_ref = step.artifact_ref if step is not None else None
+            if artifact_ref is None:
+                artifact_ref = f"runs/{package.run_id}/observations/{op.operation_id}.png"
+            try:
+                resolved_path = self._tt._storage.resolve(artifact_ref)
+            except StorageContainmentError as exc:
+                raise AnimationInputError(
+                    reason="unreadable_frame",
+                    run_id=package.run_id,
+                    path=artifact_ref,
+                ) from exc
+            raw_label = getattr(op, "label", None)
+            if not raw_label and op.args:
+                raw_label = op.args.get("label")
+            label = str(raw_label) if raw_label else op.operation_id
+            frames.append(
+                FrameRef(
+                    label=label,
+                    path=resolved_path,
+                    run_id=package.run_id,
+                    index=frame_index,
+                )
+            )
+            frame_index += 1
+        return tuple(frames)
+
+    def export_animation(
+        self,
+        run_ids: str | Sequence[str],
+        *,
+        preset: str = "social",
+        labels: str | None = None,
+        pacing: PacingPolicy | None = None,
+        captions: Mapping[str, str] | Path | str | None = None,
+        stop_reason: str | None = None,
+        output_dir: Path | str | None = None,
+    ) -> AnimationExport:
+        """Export recorded run screenshots into an animated WebP bundle.
+
+        Args:
+            run_ids: Single run ID or ordered sequence of run IDs to export.
+            preset: Export preset name (``"github"`` or ``"social"``).
+            labels: Optional glob pattern filtering frame labels.
+            pacing: Optional pacing policy controlling frame durations.
+            captions: Optional caption mapping or JSONL file path.
+            stop_reason: Optional stop reason rendered on the final frame.
+            output_dir: Optional destination directory inside storage containment.
+                Defaults to ``<storage_root>/runs/<first_run_id>/exports``.
+
+        Returns:
+            AnimationExport metadata describing the written WebP, poster, and sidecar.
+
+        Raises:
+            MediaDependencyMissingError: If Pillow is not installed (TT-161).
+            AnimationInputError: If run_ids is empty, a run is unknown, no screenshots
+                exist, a frame path escapes storage, preset/labels/captions are invalid
+                (TT-162).
+            AnimationSizeBudgetError: If the preset byte budget cannot be met (TT-163).
+            AnimationOutputError: If output_dir escapes storage containment or writing
+                fails (TT-164).
+        """
+        ordered_ids = (run_ids,) if isinstance(run_ids, str) else tuple(run_ids)
+        if not ordered_ids:
+            raise AnimationInputError(reason="no_frames")
+
+        packages: list[tuple[str, RunPackage]] = []
+        for run_id in ordered_ids:
+            try:
+                package = self._catalog.load(run_id)
+            except RunNotFoundError as exc:
+                raise AnimationInputError(reason="unknown_run", run_id=run_id) from exc
+            packages.append((run_id, package))
+
+        frames_by_run: list[tuple[str, tuple[FrameRef, ...]]] = [
+            (run_id, self._extract_frames(package)) for run_id, package in packages
+        ]
+        if sum(len(frames) for _run_id, frames in frames_by_run) == 0:
+            raise AnimationInputError(
+                reason="run_has_no_screenshots",
+                run_id=ordered_ids[0],
+            )
+
+        export_preset = get_preset(preset)
+        selected = select_frames(frames_by_run, labels)
+        policy = pacing if pacing is not None else PacingPolicy()
+        durations = policy.plan(len(selected))
+        caption_texts = build_captions(selected, captions)
+
+        candidate: Path | str = (
+            f"runs/{ordered_ids[0]}/exports" if output_dir is None else output_dir
+        )
+        try:
+            resolved_output_dir = self._tt._storage.resolve(candidate)
+        except StorageContainmentError as exc:
+            raise AnimationOutputError(
+                reason="outside_storage",
+                path=str(candidate),
+            ) from exc
+
+        return encode_webp(
+            frames=selected,
+            durations=durations,
+            captions=caption_texts,
+            preset=export_preset,
+            output_dir=resolved_output_dir,
+            stem="animation",
+            stop_reason=stop_reason,
+            run_ids=ordered_ids,
+        )

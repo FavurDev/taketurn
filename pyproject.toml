@@ -45,6 +45,12 @@ all = [
     "websockets>=13.0,<14.0",
     "jsonschema>=4.23,<5.0",
 ]
+media = [
+    "pillow>=12,<13",
+]
+
+[project.scripts]
+taketurn = "taketurn.cli:main"
 
 [tool.poetry]
 packages = [{include = "taketurn", from = "src"}]
