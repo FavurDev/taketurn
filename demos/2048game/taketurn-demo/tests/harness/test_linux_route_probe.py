@@ -614,9 +614,70 @@ def seeded_secret_env(monkeypatch: pytest.MonkeyPatch) -> tuple[str, ...]:
 
 
 def phase6_record_fixture(tmp_path: Path) -> tuple[Path, bytes]:
-    """Copy the real Phase 5 route record into tmp_path and return (dir, bytes)."""
-    source = lrp.DEMO_ROOT / lrp.RECORD_DIR_RELATIVE / lrp.RECORD_JSON_NAME
-    original_bytes = source.read_bytes()
+    """Write a hermetic pre-Phase-6 v1 route record into tmp_path and return (dir, bytes)."""
+    record = lrp.LinuxRouteRecord(
+        schema=lrp.SCHEMA,
+        host={
+            "os": "Windows 11",
+            "machine": "AMD64",
+            "python": "3.13.17",
+            "hostname": "test-host",
+        },
+        order=("docker", "wsl2"),
+        routes=(
+            lrp.RouteRecord(
+                route="docker",
+                verdict="closed",
+                steps=(
+                    lrp.StepRecord(
+                        id="D1",
+                        command="docker version --format '{{.Server.Version}}'",
+                        exit_code=0,
+                        stdout_excerpt="27.1.0",
+                        stderr_excerpt="",
+                        started_utc="2026-12-18T12:00:00Z",
+                        elapsed_s=0.1,
+                        ok=True,
+                    ),
+                    lrp.StepRecord(
+                        id="D2",
+                        command="docker pull ghcr.io/linuxserver/baseimage-selkies:ubunturesolute@sha256:old",
+                        exit_code=1,
+                        stdout_excerpt="",
+                        stderr_excerpt="Error response from daemon: manifest unknown",
+                        started_utc="2026-12-18T12:00:01Z",
+                        elapsed_s=0.2,
+                        ok=False,
+                    ),
+                ),
+                closed_at_step="D2",
+                deviation=None,
+            ),
+            lrp.RouteRecord(
+                route="wsl2",
+                verdict="closed",
+                steps=(
+                    lrp.StepRecord(
+                        id="W4",
+                        command="wsl.exe -d Ubuntu -- sudo -n apt-get install -y xvfb openbox",
+                        exit_code=1,
+                        stdout_excerpt="",
+                        stderr_excerpt="sudo: a password is required",
+                        started_utc="2026-12-18T12:00:02Z",
+                        elapsed_s=0.1,
+                        ok=False,
+                    ),
+                ),
+                closed_at_step="W4",
+                deviation=None,
+            ),
+        ),
+        runs=(),
+        ac7_verdict="b",
+    )
+    original_bytes = (
+        json.dumps(lrp.record_to_dict(record), indent=2, sort_keys=False, ensure_ascii=False) + "\n"
+    ).encode("utf-8")
     target = tmp_path / lrp.RECORD_JSON_NAME
     target.write_bytes(original_bytes)
     return tmp_path, original_bytes
