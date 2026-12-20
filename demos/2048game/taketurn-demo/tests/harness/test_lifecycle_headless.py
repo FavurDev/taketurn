@@ -555,6 +555,42 @@ def test_bind_instrument_ttic_without_prep_raises() -> None:
     assert turn.instrument.await_ttic_calls == []
 
 
+def test_bind_instrument_mcp_forwards_explicit_timeout_ms() -> None:
+    """TEST B1 (D-5): bind_instrument on MCP route forwards explicit timeout_ms to attach_mcp."""
+    # Arrange
+    handshake = object()
+    turn = StubTurn(attach_mcp_result=handshake)
+    game = StubGame(pid=7, port=54321, mode="mcp")
+
+    # Act
+    binding = bind_instrument(
+        turn, "s1", instrument_id="mcp", game=game, timeout_ms=2500
+    )
+
+    # Assert
+    assert binding.instrument_id == "mcp"
+    assert turn.instrument.attach_mcp_calls == [
+        ("s1", HttpEndpoint(url="http://127.0.0.1:54321/mcp"), 2500),
+    ]
+
+
+def test_bind_instrument_mcp_forwards_default_timeout_ms() -> None:
+    """TEST B2 (D-5): bind_instrument on MCP route forwards default timeout_ms=10000."""
+    # Arrange
+    handshake = object()
+    turn = StubTurn(attach_mcp_result=handshake)
+    game = StubGame(pid=7, port=54321, mode="mcp")
+
+    # Act
+    binding = bind_instrument(turn, "s1", instrument_id="mcp", game=game)
+
+    # Assert
+    assert binding.instrument_id == "mcp"
+    assert turn.instrument.attach_mcp_calls == [
+        ("s1", HttpEndpoint(url="http://127.0.0.1:54321/mcp"), 10000),
+    ]
+
+
 def test_bounded_teardown_calls_detach_close_shutdown_in_order() -> None:
     # Arrange
     turn = StubTurn()
@@ -728,3 +764,28 @@ def test_harness_exports_lifecycle_names() -> None:
     for name in expected:
         assert name in names
         assert hasattr(harness, name)
+
+
+def test_bounded_teardown_shutdown_false_skips_shutdown_and_records_errors() -> None:
+    """T13 (D6): bounded_teardown(..., shutdown=False) skips turn.shutdown and keeps error reporting."""
+    # Arrange
+    turn = StubTurn(raise_all=True)
+
+    # Act
+    report = bounded_teardown(turn, ["s1"], [], clock=FakeClock(), shutdown=False)
+
+    # Assert
+    assert not any(call.startswith("shutdown") for call in turn.calls)
+    assert any("instrument.detach(s1)" in err for err in report.errors)
+
+
+def test_bounded_teardown_default_calls_shutdown() -> None:
+    """T14 (D6): default bounded_teardown still invokes turn.shutdown(timeout_s=5.0)."""
+    # Arrange
+    turn = StubTurn()
+
+    # Act
+    bounded_teardown(turn, ["s1"], [], clock=FakeClock())
+
+    # Assert
+    assert "shutdown:5.0" in turn.calls
