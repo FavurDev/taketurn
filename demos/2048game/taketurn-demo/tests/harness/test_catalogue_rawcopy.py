@@ -568,3 +568,120 @@ def test_verify_raw_live_mode_checks_source_hashes(tmp_path: Path) -> None:
     violations = verify_raw(raw.raw_dir, storage_root=store)
 
     assert any("frames/0000-frame_0.png" in v and "source" in v for v in violations)
+
+
+# ---------------------------------------------------------------------------
+# Phase 7 Sprint 3 Task 3 — caption part copying and ledger recording (AC-1, T6-T7)
+# ---------------------------------------------------------------------------
+
+
+def test_export_raw_copies_caption_parts_and_records_them(tmp_path: Path) -> None:
+    """T6 (AC-1): export_raw copies operations.json and steps.json and records them in SOURCE.json."""
+    # Arrange
+    import hashlib
+
+    from harness.rawcopy import export_raw, verify_raw
+
+    store = _copy_store(tmp_path)
+    dest_root = tmp_path / "clips" / "raw"
+    spec = get_spec("01")
+    run_id = "run_0000000000a1"
+    turn = TakeTurn(storage_root=store)
+
+    # Act
+    try:
+        raw = export_raw(
+            turn,
+            spec,
+            [run_id],
+            storage_root=store,
+            dest_root=dest_root,
+        )
+    finally:
+        turn.shutdown()
+
+    # Assert
+    ledger = json.loads((raw.raw_dir / "SOURCE.json").read_text(encoding="utf-8"))
+    by_path = {entry["path"]: entry for entry in ledger["files"]}
+    for part_name in ("operations.json", "steps.json"):
+        copied_path = raw.raw_dir / part_name
+        assert copied_path.is_file(), f"Missing copied caption part: {part_name}"
+        assert part_name in by_path, f"Missing SOURCE.json ledger entry for {part_name}"
+        raw_bytes = copied_path.read_bytes()
+        assert by_path[part_name]["sha256"] == hashlib.sha256(raw_bytes).hexdigest()
+        assert by_path[part_name]["bytes"] == len(raw_bytes)
+    assert verify_raw(raw.raw_dir) == []
+
+
+def test_export_raw_missing_required_part_raises_run_not_found(tmp_path: Path) -> None:
+    """T7 (AC-1): Missing required caption part raises run_not_found (TT-144) with no partial dir."""
+    # Arrange
+    from harness.rawcopy import export_raw
+
+    store = _copy_store(tmp_path)
+    dest_root = tmp_path / "clips" / "raw"
+    spec = get_spec("01")
+    run_id = "run_0000000000a1"
+    (store / "runs" / run_id / "operations.json").unlink()
+    turn = TakeTurn(storage_root=store)
+
+    # Act
+    try:
+        with pytest.raises(CatalogueError) as exc_info:
+            export_raw(
+                turn,
+                spec,
+                [run_id],
+                storage_root=store,
+                dest_root=dest_root,
+            )
+    finally:
+        turn.shutdown()
+
+    # Assert
+    assert exc_info.value.reason == "run_not_found"
+    assert exc_info.value.tt_code == "TT-144"
+    assert not (dest_root / "clip-01").exists()
+
+
+def test_export_raw_normalizes_crlf_caption_parts_to_lf_and_hashes_lf(
+    tmp_path: Path,
+) -> None:
+    """export_raw writes CRLF caption-part sources as LF-only JSON and records LF sha256/bytes."""
+    # Arrange
+    import hashlib
+
+    from harness.rawcopy import export_raw, verify_raw
+
+    store = _copy_store(tmp_path)
+    dest_root = tmp_path / "clips" / "raw"
+    spec = get_spec("01")
+    run_id = "run_0000000000a1"
+    ops_src = store / "runs" / run_id / "operations.json"
+    crlf_bytes = ops_src.read_text(encoding="utf-8").replace("\n", "\r\n").encode("utf-8")
+    assert b"\r\n" in crlf_bytes
+    ops_src.write_bytes(crlf_bytes)
+
+    turn = TakeTurn(storage_root=store)
+
+    # Act
+    try:
+        raw = export_raw(
+            turn,
+            spec,
+            [run_id],
+            storage_root=store,
+            dest_root=dest_root,
+        )
+    finally:
+        turn.shutdown()
+
+    # Assert
+    exported_ops = raw.raw_dir / "operations.json"
+    written_bytes = exported_ops.read_bytes()
+    assert b"\r\n" not in written_bytes, "Exported caption part must use LF-only line endings"
+    ledger = json.loads((raw.raw_dir / "SOURCE.json").read_text(encoding="utf-8"))
+    by_path = {entry["path"]: entry for entry in ledger["files"]}
+    assert by_path["operations.json"]["sha256"] == hashlib.sha256(written_bytes).hexdigest()
+    assert by_path["operations.json"]["bytes"] == len(written_bytes)
+    assert verify_raw(raw.raw_dir) == []

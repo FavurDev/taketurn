@@ -79,7 +79,7 @@
     },
     {
       "id": "F-P7-02",
-      "kind": "documentation",
+      "kind": "sourcing",
       "note": "No retained Phase 6 TakeTurn RunPackages for clips 11 and 12 exist on this host (follows F-P6-02).",
       "source_record": "demos/2048game/taketurn-demo/docs/evidence/phase-7-sprint-1/findings-F-P7-01.md",
       "title": "Clips 11 and 12 have no retained Phase 6 TakeTurn RunPackages on this host"

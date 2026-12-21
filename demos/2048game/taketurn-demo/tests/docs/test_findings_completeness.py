@@ -21,7 +21,7 @@ REQUIRED_FIELDS: tuple[str, ...] = ("Status", "Run ID", "Platform", "Steps")
 VALID_STATUSES: frozenset[str] = frozenset(
     {"open", "resolved", "accepted-limitation", "unresolved"},
 )
-VALID_KINDS: frozenset[str] = frozenset({"taketurn", "documentation"})
+VALID_KINDS: frozenset[str] = frozenset({"taketurn", "documentation", "sourcing"})
 MANDATED_IDS: frozenset[str] = frozenset(
     {
         "F-P5-01",
@@ -267,7 +267,7 @@ def validate_register(
             stripped_run_id = run_id.strip()
             if stripped_run_id.lower().startswith("n/a"):
                 if kind == "taketurn":
-                    violations.append(f"{entry_id}: Run ID may be n/a only for documentation findings")
+                    violations.append(f"{entry_id}: Run ID may be n/a only for non-taketurn findings")
                 elif _NA_REASON_RE.match(stripped_run_id) is None:
                     violations.append(f"{entry_id}: Run ID n/a requires a reason")
 
@@ -490,3 +490,17 @@ def test_parser_accepts_level_two_and_level_three_headings() -> None:
     assert "F-P5-01" in entries and "F-P7-01" in entries
     assert "run_legacy" in entries["F-P5-01"] and "run_new" not in entries["F-P5-01"]
     assert "run_new" in entries["F-P7-01"] and "run_legacy" not in entries["F-P7-01"]
+
+
+def test_f_p7_02_kind_is_sourcing_not_documentation() -> None:
+    """T10 (TD-P7S2-2): F-P7-02 is classified as sourcing, not documentation."""
+    # Arrange
+    audit = load_audit(_audit_path())
+
+    # Act
+    entry = next((item for item in audit["entries"] if item.get("id") == "F-P7-02"), None)
+
+    # Assert
+    assert entry is not None, "F-P7-02 entry missing from findings-audit.json"
+    assert entry["kind"] == "sourcing"
+    assert entry["kind"] != "documentation"

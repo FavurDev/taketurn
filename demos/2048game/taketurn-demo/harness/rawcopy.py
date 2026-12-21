@@ -34,6 +34,14 @@ BACKEND: Final[str] = "win32"
 SOURCE_FILE_NAME: Final[str] = "SOURCE.json"
 PACKAGE_COPY_NAME: Final[str] = "package.json"
 FRAMES_DIR_NAME: Final[str] = "frames"
+CAPTION_PART_NAMES: Final[tuple[str, ...]] = (
+    "operations",
+    "steps",
+    "diagnostics",
+    "timeline",
+    "instrumentation",
+)
+REQUIRED_CAPTION_PARTS: Final[tuple[str, ...]] = ("operations", "steps")
 
 _CHUNK_SIZE: Final[int] = 65536
 _SAFE_LABEL_CHARS: Final[frozenset[str]] = frozenset(
@@ -189,16 +197,20 @@ def sha256_file(path: Path) -> str:
     return digest.hexdigest()
 
 
-def write_json_lf(path: Path, payload: Mapping[str, object]) -> None:
+def _serialize_json_lf(payload: object) -> bytes:
+    """Serialize ``payload`` as deterministic UTF-8 JSON bytes with LF line endings."""
+    return (json.dumps(payload, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
+
+
+def write_json_lf(path: Path, payload: object) -> None:
     """Serialize ``payload`` as UTF-8 JSON with LF line endings.
 
     Args:
         path: Destination file path.
-        payload: JSON-serializable mapping.
+        payload: JSON-serializable object.
     """
-    text = json.dumps(payload, ensure_ascii=False, indent=2) + "\n"
-    with Path(path).open("w", encoding="utf-8", newline="\n") as handle:
-        handle.write(text)
+    with Path(path).open("wb") as handle:
+        handle.write(_serialize_json_lf(payload))
 
 
 def copy_file(source: Path, destination: Path) -> None:
@@ -332,6 +344,133 @@ def derive_frames(package: Any) -> tuple[FramePlan, ...]:
             )
         )
     return tuple(out)
+
+
+def part_file_name(part: str, run_id: str, *, first: bool) -> str:
+    """Return the deterministic raw-directory filename for a package part.
+
+    Args:
+        part: Package part stem (e.g. ``"operations"``, ``"steps"``).
+        run_id: TakeTurn run identifier.
+        first: Whether ``run_id`` is the clip's first (primary) run.
+
+    Returns:
+        ``"<part>.json"`` for the first run, or ``"<part>-<run_id>.json"`` for
+        subsequent runs.
+    """
+    if first:
+        return f"{part}.json"
+    return f"{part}-{run_id}.json"
+
+
+def _caption_part_sources(
+    storage_path: Path,
+    run_id: str,
+    clip_id: str,
+) -> list[tuple[str, str, Path]]:
+    """Resolve and validate caption-relevant package parts for one run.
+
+    Required parts (``operations``, ``steps``) must exist under ``storage_path``;
+    optional parts are included only when present on disk.
+
+    Args:
+        storage_path: Root directory of TakeTurn storage.
+        run_id: TakeTurn run identifier.
+        clip_id: Two-digit clip identifier for error context.
+
+    Returns:
+        Ordered list of ``(part, source_ref, resolved_path)`` tuples.
+
+    Raises:
+        CatalogueError: With ``reason="containment_escape"`` if a part escapes
+            ``storage_path``, or ``reason="run_not_found"`` (``tt_code="TT-144"``)
+            if a required part is missing.
+    """
+    sources: list[tuple[str, str, Path]] = []
+    for part in CAPTION_PART_NAMES:
+        source_ref = f"runs/{run_id}/{part}.json"
+        path = resolve_contained(
+            storage_path,
+            source_ref,
+            clip_id=clip_id,
+            run_id=run_id,
+        )
+        if path.is_file():
+            sources.append((part, source_ref, path))
+        elif part in REQUIRED_CAPTION_PARTS:
+            raise CatalogueError(
+                f"package part missing: {source_ref}",
+                reason="run_not_found",
+                clip_id=clip_id,
+                run_id=run_id,
+                tt_code="TT-144",
+            )
+    return sources
+
+
+def load_caption_package(
+    raw_dir: Path,
+    run_id: str | None = None,
+) -> Mapping[str, Any]:
+    """Assemble the six-part RunPackage mapping from a raw clip directory only.
+
+    Reads ``SOURCE.json``, the run's manifest copy, and any caption parts
+    present inside ``raw_dir``. Never consults a TakeTurn storage root.
+
+    Args:
+        raw_dir: Path to the committed ``clips/raw/clip-NN`` directory.
+        run_id: Optional run identifier recorded in ``SOURCE.json``; defaults to
+            the first (primary) run ID.
+
+    Returns:
+        Mapping containing ``"manifest"`` and any present caption part documents
+        (``"operations"``, ``"steps"``, ``"diagnostics"``, ``"timeline"``,
+        ``"instrumentation"``).
+
+    Raises:
+        CatalogueError: With ``reason="source_unreadable"`` if ``SOURCE.json``
+            or the manifest copy is missing/invalid, or ``reason="run_not_found"``
+            if ``run_id`` is not recorded in ``SOURCE.json``.
+    """
+    raw_path = Path(raw_dir)
+    payload = try_read_json(raw_path / SOURCE_FILE_NAME)
+    if not isinstance(payload, Mapping):
+        raise CatalogueError(
+            f"SOURCE.json missing or invalid in {raw_path.name}",
+            reason="source_unreadable",
+        )
+    run_ids = payload.get("run_ids")
+    if not isinstance(run_ids, list) or not run_ids:
+        raise CatalogueError(
+            f"SOURCE.json has no run_ids in {raw_path.name}",
+            reason="source_unreadable",
+        )
+    run_id_strs = [str(item) for item in run_ids]
+    chosen = run_id if run_id is not None else run_id_strs[0]
+    if chosen not in run_id_strs:
+        raise CatalogueError(
+            f"run id {chosen} not recorded in SOURCE.json",
+            reason="run_not_found",
+            run_id=chosen,
+        )
+    first = chosen == run_id_strs[0]
+
+    manifest_name = PACKAGE_COPY_NAME if first else f"package-{chosen}.json"
+    manifest = try_read_json(raw_path / manifest_name)
+    if not isinstance(manifest, Mapping):
+        raise CatalogueError(
+            f"package manifest missing or invalid: {manifest_name}",
+            reason="source_unreadable",
+        )
+    if "manifest" in manifest:
+        return manifest
+
+    assembled: dict[str, Any] = {"manifest": manifest}
+    for part in CAPTION_PART_NAMES:
+        part_data = try_read_json(raw_path / part_file_name(part, chosen, first=first))
+        if part_data is not None:
+            assembled[part] = part_data
+    return assembled
 
 
 def _load_package(turn: Any, run_id: str, *, clip_id: str) -> Any:
@@ -479,6 +618,15 @@ def export_raw(
             )
         manifest_sources.append((run_id, manifest_ref, manifest_path))
 
+    part_sources: list[tuple[str, str, str, Path, bool]] = []
+    for position, run_id in enumerate(ordered_ids):
+        for part, source_ref, part_path in _caption_part_sources(
+            storage_path,
+            run_id,
+            clip_id,
+        ):
+            part_sources.append((run_id, part, source_ref, part_path, position == 0))
+
     # Step 5: compute expected ledger entries in frames-then-package order.
     expected_files: list[RawFileEntry] = []
     frame_targets: list[tuple[FramePlan, Path, str]] = []
@@ -507,6 +655,28 @@ def export_raw(
             )
         )
         package_targets.append((run_id, manifest_path, rel))
+
+    part_targets: list[tuple[str, object, str]] = []
+    for run_id, part, source_ref, part_path, first in part_sources:
+        rel = part_file_name(part, run_id, first=first)
+        parsed_part = try_read_json(part_path)
+        if parsed_part is None:
+            raise CatalogueError(
+                f"caption part unreadable: {source_ref}",
+                reason="source_unreadable",
+                clip_id=clip_id,
+                run_id=run_id,
+            )
+        serialized = _serialize_json_lf(parsed_part)
+        expected_files.append(
+            RawFileEntry(
+                path=rel,
+                source_ref=Path(source_ref).as_posix(),
+                sha256=hashlib.sha256(serialized).hexdigest(),
+                bytes=len(serialized),
+            )
+        )
+        part_targets.append((run_id, parsed_part, rel))
 
     expected_by_path = {entry.path: entry for entry in expected_files}
     expected_file_dicts = [entry.to_dict() for entry in expected_files]
@@ -555,6 +725,18 @@ def export_raw(
             src_hash = sha256_file(manifest_path)
             dst_hash = sha256_file(target)
             if not (src_hash == dst_hash == expected_by_path[rel].sha256):
+                raise CatalogueError(
+                    f"hash mismatch for {rel}",
+                    reason="hash_mismatch",
+                    clip_id=clip_id,
+                    run_id=run_id,
+                )
+
+        for run_id, parsed_part, rel in part_targets:
+            target = stage / rel
+            write_json_lf(target, parsed_part)
+            dst_hash = sha256_file(target)
+            if dst_hash != expected_by_path[rel].sha256:
                 raise CatalogueError(
                     f"hash mismatch for {rel}",
                     reason="hash_mismatch",
@@ -703,8 +885,21 @@ def verify_raw(raw_dir: Path, storage_root: Path | None = None) -> list[str]:
                     f"{entry['path']}: source missing at {entry['source_ref']}"
                 )
                 continue
-            if sha256_file(source) != entry["sha256"]:
-                violations.append(f"{entry['path']}: source sha256 differs from ledger")
+            entry_path: str = entry["path"]
+            is_caption_part = entry_path.endswith(".json") and any(
+                entry_path == f"{part}.json" or entry_path.startswith(f"{part}-")
+                for part in CAPTION_PART_NAMES
+            )
+            if is_caption_part:
+                parsed_source = try_read_json(source)
+                if parsed_source is None:
+                    violations.append(f"{entry_path}: source caption part unreadable")
+                    continue
+                live_sha = hashlib.sha256(_serialize_json_lf(parsed_source)).hexdigest()
+            else:
+                live_sha = sha256_file(source)
+            if live_sha != entry["sha256"]:
+                violations.append(f"{entry_path}: source sha256 differs from ledger")
 
         run_ids = payload.get("run_ids")
         if isinstance(run_ids, list):

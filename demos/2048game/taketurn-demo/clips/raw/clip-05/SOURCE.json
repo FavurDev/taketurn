@@ -1,0 +1,72 @@
+{
+  "schema": "taketurn-demo/raw-source/1",
+  "clip_id": "05",
+  "run_ids": [
+    "run_1fc48652d9642641"
+  ],
+  "package_status": {
+    "run_1fc48652d9642641": "completed"
+  },
+  "failure_label": null,
+  "source_commit": null,
+  "platform": "windows",
+  "backend": "win32",
+  "files": [
+    {
+      "path": "frames/0000-start.png",
+      "source_ref": "runs/run_1fc48652d9642641/observations/op_0001.png",
+      "sha256": "0ac96e7c59dce47815f4f9b8b02939043f2fa0eb052d95b34038a630e5528c39",
+      "bytes": 24408
+    },
+    {
+      "path": "frames/0001-setup.png",
+      "source_ref": "runs/run_1fc48652d9642641/observations/op_0002.png",
+      "sha256": "dbe2cc8a7146cdb6039e9611bb3f3579d18aea3c8f712b1c2be7bf4cba566799",
+      "bytes": 24275
+    },
+    {
+      "path": "frames/0002-final.png",
+      "source_ref": "runs/run_1fc48652d9642641/observations/op_0004.png",
+      "sha256": "6db6f2b371125189f4e8471389edf8878f76e9b83f0b43fefe314d36da0fafee",
+      "bytes": 24697
+    },
+    {
+      "path": "package.json",
+      "source_ref": "runs/run_1fc48652d9642641/manifest.json",
+      "sha256": "e52448eed2eff1d1a2000ad84b01f44b2ad59a8da0ad7a9b9cd94964c9ba20d9",
+      "bytes": 1338
+    },
+    {
+      "path": "operations.json",
+      "source_ref": "runs/run_1fc48652d9642641/operations.json",
+      "sha256": "440e06625752a990ecf6a9b65b67f1c1c35f0f375cec763b3725fc3e7c5e50db",
+      "bytes": 1459
+    },
+    {
+      "path": "steps.json",
+      "source_ref": "runs/run_1fc48652d9642641/steps.json",
+      "sha256": "d9087cebf829e17050f351a5f4bbd1bf1f29526ffe1818e326a1c316525bcd96",
+      "bytes": 7229
+    },
+    {
+      "path": "diagnostics.json",
+      "source_ref": "runs/run_1fc48652d9642641/diagnostics.json",
+      "sha256": "ee6a5df9bcad8e2892a3fd5be4f4f99baaca56f36c75f6af1cc41d54fb6f48ee",
+      "bytes": 103
+    },
+    {
+      "path": "timeline.json",
+      "source_ref": "runs/run_1fc48652d9642641/timeline.json",
+      "sha256": "0343639fac1511a32a4c9a92c7655a6e9f9ad3a600fc6f30b5bdad6806160a97",
+      "bytes": 18
+    },
+    {
+      "path": "instrumentation.json",
+      "source_ref": "runs/run_1fc48652d9642641/instrumentation.json",
+      "sha256": "0343639fac1511a32a4c9a92c7655a6e9f9ad3a600fc6f30b5bdad6806160a97",
+      "bytes": 18
+    }
+  ],
+  "frame_count": 3,
+  "copied_at": "2026-12-21T21:51:19.086294+00:00"
+}

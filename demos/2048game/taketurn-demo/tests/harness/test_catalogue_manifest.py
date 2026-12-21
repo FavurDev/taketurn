@@ -1291,3 +1291,72 @@ def test_committed_watch_record_front_matter_is_single_line() -> None:
             assert getattr(record, key).strip(), (
                 f"clip {cid}: parsed WatchRecord.{key} is empty"
             )
+
+
+# ---------------------------------------------------------------------------
+# Phase 7 Sprint 3 Task 3 — tracked-only raw inputs and no-.taketurn guard (AC-2, T3-T4)
+# ---------------------------------------------------------------------------
+
+
+def test_every_source_json_file_is_git_tracked() -> None:
+    """T3 (AC-2): Every file listed in clips/raw/clip-01..09/SOURCE.json is git-tracked."""
+    # Arrange
+    from harness.gitcmd import run_git
+
+    repo_root = DEMO_ROOT.parents[2]
+
+    # Act & Assert
+    for clip_id in _SOURCED_CLIP_IDS:
+        source_path = DEMO_ROOT / "clips" / "raw" / f"clip-{clip_id}" / "SOURCE.json"
+        payload = json.loads(source_path.read_text(encoding="utf-8"))
+        for entry in payload["files"]:
+            rel = f"demos/2048game/taketurn-demo/clips/raw/clip-{clip_id}/{entry['path']}"
+            completed = run_git(["git", "ls-files", "-z", "--", rel], cwd=repo_root)
+            assert completed.returncode == 0, (
+                f"clip {clip_id}: git ls-files failed for {rel}: {completed.stderr}"
+            )
+            tracked = [item for item in completed.stdout.split("\x00") if item]
+            assert tracked == [rel], (
+                f"clip {clip_id}: raw file not git-tracked: {rel} (got {tracked!r})"
+            )
+
+
+def test_manifest_facts_read_no_taketurn_path(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """T4 (AC-2): _collect_manifest_facts reads no files under .taketurn/."""
+    # Arrange
+    from scripts.build_clip_catalogue import _collect_manifest_facts
+
+    forbidden_root = (DEMO_ROOT / ".taketurn").resolve()
+    real_read_text = Path.read_text
+    real_read_bytes = Path.read_bytes
+    real_open = Path.open
+
+    def _guard(path: Path) -> None:
+        resolved = path.resolve()
+        if resolved == forbidden_root or resolved.is_relative_to(forbidden_root):
+            raise AssertionError(f"Unexpected read under .taketurn/: {resolved}")
+
+    def _guarded_read_text(self: Path, *args: object, **kwargs: object) -> str:
+        _guard(self)
+        return real_read_text(self, *args, **kwargs)
+
+    def _guarded_read_bytes(self: Path) -> bytes:
+        _guard(self)
+        return real_read_bytes(self)
+
+    def _guarded_open(self: Path, *args: object, **kwargs: object) -> object:
+        _guard(self)
+        return real_open(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "read_text", _guarded_read_text)
+    monkeypatch.setattr(Path, "read_bytes", _guarded_read_bytes)
+    monkeypatch.setattr(Path, "open", _guarded_open)
+
+    # Act
+    raws, cuts, _watches = _collect_manifest_facts(DEMO_ROOT)
+
+    # Assert
+    assert set(raws) == set(_SOURCED_CLIP_IDS)
+    assert set(cuts) == set(_SOURCED_CLIP_IDS)

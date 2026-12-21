@@ -1,0 +1,50 @@
+{
+  "bindings": [],
+  "ended_utc": "2026-12-21T12:40:50.692462+00:00",
+  "evidence": {
+    "retention": "always"
+  },
+  "failing_index": null,
+  "failing_operation_id": null,
+  "format": "taketurn.run-package",
+  "frames_captured": 0,
+  "interaction_id": "int_41c3fcafaf84",
+  "limits": {
+    "max_runtime_ms": 60000,
+    "max_steps": 256
+  },
+  "package_schema_version": 1,
+  "parts": [
+    "manifest.json",
+    "operations.json",
+    "steps.json",
+    "timeline.json",
+    "instrumentation.json",
+    "diagnostics.json"
+  ],
+  "recording": {
+    "frame_interval_ms": 250,
+    "frames": false,
+    "max_frames": 600,
+    "video": "off"
+  },
+  "replay_config": {
+    "required_bindings": [],
+    "requires_window_target": true,
+    "stop_on_error": true,
+    "timing_mode": "recorded"
+  },
+  "run_id": "run_4bb836c29498af62",
+  "session_id": "ses_b38deeb99698491899e6d1b5686a66d4",
+  "source_run_id": null,
+  "started_utc": "2026-12-21T12:40:50.304439+00:00",
+  "status": "completed",
+  "step_count": 5,
+  "video": {
+    "backend": null,
+    "path": null,
+    "reason": "",
+    "status": "not_requested"
+  },
+  "window_target": null
+}

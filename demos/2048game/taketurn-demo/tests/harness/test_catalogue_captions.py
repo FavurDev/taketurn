@@ -484,3 +484,93 @@ def test_derive_captions_does_not_mutate_package() -> None:
 
     # Assert
     assert json.dumps(docs, sort_keys=True) == snapshot
+
+
+# ---------------------------------------------------------------------------
+# Phase 7 Sprint 3 Task 3 — committed-raw caption derivation (AC-1, T1-T2)
+# ---------------------------------------------------------------------------
+
+
+def test_committed_raw_captions_match_committed_cut_captions_byte_for_byte(
+    tmp_path: Path,
+) -> None:
+    """T1 (AC-1): Captions derived from committed raws match committed cuts byte-for-byte."""
+    # Arrange
+    from harness.captions import derive_captions, derive_stop_reason
+    from harness.cuts import CAPTIONS_SCHEMA
+    from harness.rawcopy import (
+        RawSource,
+        load_caption_package,
+        try_read_json,
+        write_json_lf,
+    )
+
+    clip_ids = tuple(f"{i:02d}" for i in range(1, 10))
+
+    # Act & Assert
+    for clip_id in clip_ids:
+        raw_dir = DEMO_ROOT / "clips" / "raw" / f"clip-{clip_id}"
+        cut_captions_path = DEMO_ROOT / "clips" / "cuts" / f"clip-{clip_id}.captions.json"
+        spec = get_spec(clip_id)
+
+        package = load_caption_package(raw_dir)
+        captions = derive_captions(package, spec)
+        stop_reason = derive_stop_reason(package, spec)
+        raw_payload = try_read_json(raw_dir / "SOURCE.json")
+        assert isinstance(raw_payload, dict), f"clip {clip_id}: SOURCE.json unreadable"
+        raw = RawSource.from_dict(raw_payload, raw_dir=raw_dir)
+        payload = {
+            "schema": CAPTIONS_SCHEMA,
+            "clip_id": clip_id,
+            "run_ids": list(raw.run_ids),
+            "captions": dict(captions),
+            "stop_reason": stop_reason,
+        }
+        out_path = tmp_path / f"clip-{clip_id}.captions.json"
+        write_json_lf(out_path, payload)
+
+        assert out_path.read_bytes() == cut_captions_path.read_bytes(), (
+            f"clip {clip_id}: re-derived captions differ from committed {cut_captions_path.name}"
+        )
+
+
+def test_loader_reads_only_the_raw_directory(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """T2 (AC-1): load_caption_package reads only the raw clip directory, never .taketurn/."""
+    # Arrange
+    from harness.rawcopy import load_caption_package
+
+    forbidden_root = (DEMO_ROOT / ".taketurn").resolve()
+    real_read_text = Path.read_text
+    real_read_bytes = Path.read_bytes
+    real_open = Path.open
+
+    def _guard(path: Path) -> None:
+        resolved = path.resolve()
+        if resolved == forbidden_root or resolved.is_relative_to(forbidden_root):
+            raise AssertionError(f"Unexpected read under .taketurn/: {resolved}")
+
+    def _guarded_read_text(self: Path, *args: Any, **kwargs: Any) -> str:
+        _guard(self)
+        return real_read_text(self, *args, **kwargs)
+
+    def _guarded_read_bytes(self: Path) -> bytes:
+        _guard(self)
+        return real_read_bytes(self)
+
+    def _guarded_open(self: Path, *args: Any, **kwargs: Any) -> Any:
+        _guard(self)
+        return real_open(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "read_text", _guarded_read_text)
+    monkeypatch.setattr(Path, "read_bytes", _guarded_read_bytes)
+    monkeypatch.setattr(Path, "open", _guarded_open)
+
+    # Act
+    package = load_caption_package(DEMO_ROOT / "clips" / "raw" / "clip-01")
+
+    # Assert
+    assert "manifest" in package
+    assert "operations" in package
+    assert "steps" in package

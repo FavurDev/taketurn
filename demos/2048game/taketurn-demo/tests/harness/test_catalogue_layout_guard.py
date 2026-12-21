@@ -20,6 +20,9 @@ FRAME_PATTERN: re.Pattern[str] = re.compile(
 RAW_META_PATTERN: re.Pattern[str] = re.compile(
     r"^raw/clip-[0-9]{2}/(package(-[A-Za-z0-9._-]+)?\.json|SOURCE\.json)$"
 )
+CAPTION_PART_PATTERN: re.Pattern[str] = re.compile(
+    r"^raw/clip-[0-9]{2}/(operations|steps|diagnostics|timeline|instrumentation)(-[A-Za-z0-9._-]+)?\.json$"
+)
 CUT_PATTERN: re.Pattern[str] = re.compile(
     r"^cuts/clip-[0-9]{2}\.(webp|poster\.png|export\.json|captions\.json)$"
 )
@@ -43,6 +46,8 @@ def _layout_violations(clips_root: Path) -> list[str]:
         if FRAME_PATTERN.match(rel):
             continue
         if RAW_META_PATTERN.match(rel):
+            continue
+        if CAPTION_PART_PATTERN.match(rel):
             continue
         if CUT_PATTERN.match(rel):
             continue
@@ -80,6 +85,11 @@ def test_valid_layout_produces_no_violations(tmp_path: Path) -> None:
         "MANIFEST.md",
         "raw/clip-01/frames/0001-move.png",
         "raw/clip-01/package.json",
+        "raw/clip-01/operations.json",
+        "raw/clip-01/steps.json",
+        "raw/clip-01/diagnostics.json",
+        "raw/clip-01/timeline.json",
+        "raw/clip-01/instrumentation.json",
         "raw/clip-01/SOURCE.json",
         "cuts/clip-01.webp",
         "cuts/clip-01.poster.png",
@@ -103,9 +113,13 @@ def test_multi_run_package_metadata_produces_no_violations(tmp_path: Path) -> No
     for rel in (
         "raw/clip-08/package.json",
         "raw/clip-08/package-run_4bb836c29498af62.json",
+        "raw/clip-08/operations.json",
+        "raw/clip-08/operations-run_4bb836c29498af62.json",
+        "raw/clip-08/steps-run_4bb836c29498af62.json",
         "raw/clip-08/SOURCE.json",
         "raw/clip-09/package.json",
         "raw/clip-09/package-run_050beeb8efab71d4.json",
+        "raw/clip-09/diagnostics-run_050beeb8efab71d4.json",
         "raw/clip-09/SOURCE.json",
     ):
         _touch(clips_root / rel)
@@ -115,6 +129,20 @@ def test_multi_run_package_metadata_produces_no_violations(tmp_path: Path) -> No
 
     # Assert
     assert violations == []
+
+
+def test_unknown_json_under_clips_raw_is_flagged_as_violation(tmp_path: Path) -> None:
+    """SR-6: Any JSON file outside SOURCE/package/caption-part names is a violation."""
+    # Arrange
+    clips_root = tmp_path / "clips"
+    _touch(clips_root / "raw" / "clip-01" / "operations.json")
+    _touch(clips_root / "raw" / "clip-01" / "notes.json")
+
+    # Act
+    violations = _layout_violations(clips_root)
+
+    # Assert
+    assert violations == ["raw/clip-01/notes.json"]
 
 
 def test_staging_dir_under_clips_raw_is_a_violation(tmp_path: Path) -> None:

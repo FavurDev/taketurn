@@ -61,13 +61,14 @@ CAT_ERROR_SLUGS: tuple[tuple[str, str], ...] = (
     ("CAT-13", "duration_out_of_window"),
     ("CAT-14", "probe_failed"),
     ("CAT-15", "source_unreadable"),
+    ("CAT-16", "export_input"),
 )
 
 
 class CatalogueError(HarnessError):
     """Failure in the Phase 7 clip-catalogue pipeline.
 
-    ``reason`` is drawn from the closed CAT-01..CAT-15 slug vocabulary in
+    ``reason`` is drawn from the closed CAT-01..CAT-16 slug vocabulary in
     :data:`CAT_ERROR_SLUGS`. Optional context fields ``clip_id``, ``run_id``,
     and ``tt_code`` carry structured diagnostic identifiers when available.
     """
@@ -85,7 +86,7 @@ class CatalogueError(HarnessError):
 
         Args:
             message: Human-readable failure description.
-            reason: Machine-readable CAT-01..CAT-15 reason slug.
+            reason: Machine-readable CAT-01..CAT-16 reason slug.
             clip_id: Optional two-digit clip identifier (e.g. ``"03"``).
             run_id: Optional TakeTurn run identifier (e.g. ``"run_..."``).
             tt_code: Optional TakeTurn error code (e.g. ``"TT-137"``).

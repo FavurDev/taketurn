@@ -1,0 +1,284 @@
+{
+  "items": [
+    {
+      "artifact_ref": "runs/run_1fc48652d9642641/observations/op_0001.png",
+      "ended_ms": 184,
+      "error_code": null,
+      "family": "observe",
+      "index": 0,
+      "operation_id": "op_0001",
+      "started_ms": 0,
+      "status": "ok",
+      "value": {
+        "backend": "win32_gdi",
+        "captured_at_ms": 1797857019981,
+        "client_bounds": {
+          "height": 800,
+          "space": "client",
+          "width": 700,
+          "x": 0,
+          "y": 0
+        },
+        "decoration": {
+          "border_x": -922,
+          "derived_at_ms": 331396854,
+          "dx": 16,
+          "dy": 39,
+          "titlebar_y": -289
+        },
+        "dpi_scale": 1.0,
+        "grid": null,
+        "image_bytes": null,
+        "image_ref": "runs/run_1fc48652d9642641/observations/op_0001.png",
+        "label": "start",
+        "monitor": {
+          "bounds": {
+            "height": 1440,
+            "space": "screen",
+            "width": 2560,
+            "x": 0,
+            "y": 0
+          },
+          "dpi_scale": 1.0,
+          "is_primary": true,
+          "monitor_id": "206110909"
+        },
+        "observation_id": "obs_981e9756c45fd8eb0a797eed7269287a",
+        "region": null,
+        "schema_version": 1,
+        "session_id": "ses_a589fb2da6644d60b2740abbb32b5129",
+        "window_bounds": {
+          "height": 839,
+          "space": "screen",
+          "width": 716,
+          "x": 922,
+          "y": 289
+        }
+      },
+      "verb": "screenshot",
+      "warnings": []
+    },
+    {
+      "artifact_ref": "runs/run_1fc48652d9642641/observations/op_0002.png",
+      "ended_ms": 416,
+      "error_code": null,
+      "family": "observe",
+      "index": 1,
+      "operation_id": "op_0002",
+      "started_ms": 305,
+      "status": "ok",
+      "value": {
+        "backend": "win32_gdi",
+        "captured_at_ms": 1797857020210,
+        "client_bounds": {
+          "height": 800,
+          "space": "client",
+          "width": 700,
+          "x": 0,
+          "y": 0
+        },
+        "decoration": {
+          "border_x": -922,
+          "derived_at_ms": 331396854,
+          "dx": 16,
+          "dy": 39,
+          "titlebar_y": -289
+        },
+        "dpi_scale": 1.0,
+        "grid": null,
+        "image_bytes": null,
+        "image_ref": "runs/run_1fc48652d9642641/observations/op_0002.png",
+        "label": "setup",
+        "monitor": {
+          "bounds": {
+            "height": 1440,
+            "space": "screen",
+            "width": 2560,
+            "x": 0,
+            "y": 0
+          },
+          "dpi_scale": 1.0,
+          "is_primary": true,
+          "monitor_id": "206110909"
+        },
+        "observation_id": "obs_91524dc8f96ae7fd04bf11d36e172b86",
+        "region": null,
+        "schema_version": 1,
+        "session_id": "ses_a589fb2da6644d60b2740abbb32b5129",
+        "window_bounds": {
+          "height": 839,
+          "space": "screen",
+          "width": 716,
+          "x": 922,
+          "y": 289
+        }
+      },
+      "verb": "screenshot",
+      "warnings": []
+    },
+    {
+      "artifact_ref": null,
+      "ended_ms": 734,
+      "error_code": null,
+      "family": "window",
+      "index": 2,
+      "operation_id": "op_0003",
+      "started_ms": 528,
+      "status": "ok",
+      "value": {
+        "dispatched": "key_press"
+      },
+      "verb": "key",
+      "warnings": []
+    },
+    {
+      "artifact_ref": "runs/run_1fc48652d9642641/observations/op_0004.png",
+      "ended_ms": 976,
+      "error_code": null,
+      "family": "observe",
+      "index": 3,
+      "operation_id": "op_0004",
+      "started_ms": 860,
+      "status": "ok",
+      "value": {
+        "backend": "win32_gdi",
+        "captured_at_ms": 1797857020775,
+        "client_bounds": {
+          "height": 800,
+          "space": "client",
+          "width": 700,
+          "x": 0,
+          "y": 0
+        },
+        "decoration": {
+          "border_x": -922,
+          "derived_at_ms": 331396854,
+          "dx": 16,
+          "dy": 39,
+          "titlebar_y": -289
+        },
+        "dpi_scale": 1.0,
+        "grid": null,
+        "image_bytes": null,
+        "image_ref": "runs/run_1fc48652d9642641/observations/op_0004.png",
+        "label": "final",
+        "monitor": {
+          "bounds": {
+            "height": 1440,
+            "space": "screen",
+            "width": 2560,
+            "x": 0,
+            "y": 0
+          },
+          "dpi_scale": 1.0,
+          "is_primary": true,
+          "monitor_id": "206110909"
+        },
+        "observation_id": "obs_3a828262c86d82dddc84336aa635954d",
+        "region": null,
+        "schema_version": 1,
+        "session_id": "ses_a589fb2da6644d60b2740abbb32b5129",
+        "window_bounds": {
+          "height": 839,
+          "space": "screen",
+          "width": 716,
+          "x": 922,
+          "y": 289
+        }
+      },
+      "verb": "screenshot",
+      "warnings": []
+    },
+    {
+      "artifact_ref": null,
+      "ended_ms": 2709,
+      "error_code": null,
+      "family": "timing",
+      "index": 4,
+      "operation_id": "op_0005",
+      "started_ms": 1093,
+      "status": "ok",
+      "value": null,
+      "verb": "wait",
+      "warnings": []
+    },
+    {
+      "artifact_ref": "runs/run_1fc48652d9642641/frames/frame_000001_184.png",
+      "ended_ms": 184,
+      "error_code": null,
+      "family": "observe",
+      "index": 1,
+      "operation_id": "op_9001",
+      "started_ms": 184,
+      "status": "ok",
+      "value": null,
+      "verb": "screenshot",
+      "warnings": []
+    },
+    {
+      "artifact_ref": "runs/run_1fc48652d9642641/frames/frame_000002_416.png",
+      "ended_ms": 416,
+      "error_code": null,
+      "family": "observe",
+      "index": 2,
+      "operation_id": "op_9002",
+      "started_ms": 416,
+      "status": "ok",
+      "value": null,
+      "verb": "screenshot",
+      "warnings": []
+    },
+    {
+      "artifact_ref": "runs/run_1fc48652d9642641/frames/frame_000003_734.png",
+      "ended_ms": 734,
+      "error_code": null,
+      "family": "observe",
+      "index": 3,
+      "operation_id": "op_9003",
+      "started_ms": 734,
+      "status": "ok",
+      "value": null,
+      "verb": "screenshot",
+      "warnings": []
+    },
+    {
+      "artifact_ref": "runs/run_1fc48652d9642641/frames/frame_000004_976.png",
+      "ended_ms": 976,
+      "error_code": null,
+      "family": "observe",
+      "index": 4,
+      "operation_id": "op_9004",
+      "started_ms": 976,
+      "status": "ok",
+      "value": null,
+      "verb": "screenshot",
+      "warnings": []
+    },
+    {
+      "artifact_ref": "runs/run_1fc48652d9642641/frames/frame_000005_1093.png",
+      "ended_ms": 1093,
+      "error_code": null,
+      "family": "observe",
+      "index": 5,
+      "operation_id": "op_9005",
+      "started_ms": 1093,
+      "status": "ok",
+      "value": null,
+      "verb": "screenshot",
+      "warnings": []
+    },
+    {
+      "artifact_ref": "runs/run_1fc48652d9642641/frames/frame_000006_2709.png",
+      "ended_ms": 2709,
+      "error_code": null,
+      "family": "observe",
+      "index": 6,
+      "operation_id": "op_9006",
+      "started_ms": 2709,
+      "status": "ok",
+      "value": null,
+      "verb": "screenshot",
+      "warnings": []
+    }
+  ]
+}

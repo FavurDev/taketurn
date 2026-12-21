@@ -1,0 +1,78 @@
+{
+  "schema": "taketurn-demo/raw-source/1",
+  "clip_id": "04",
+  "run_ids": [
+    "run_e5379a862ee4f1f4"
+  ],
+  "package_status": {
+    "run_e5379a862ee4f1f4": "completed"
+  },
+  "failure_label": null,
+  "source_commit": null,
+  "platform": "windows",
+  "backend": "win32",
+  "files": [
+    {
+      "path": "frames/0000-start.png",
+      "source_ref": "runs/run_e5379a862ee4f1f4/observations/op_0001.png",
+      "sha256": "4b2dffb6a49e61621d2643d1725383fd2afced38a8d092756d740cb08740ad75",
+      "bytes": 23624
+    },
+    {
+      "path": "frames/0001-setup.png",
+      "source_ref": "runs/run_e5379a862ee4f1f4/observations/op_0002.png",
+      "sha256": "08aea0b623d2d72f2bd8727b65b85a0ce456cbf372b7da8df64698dd575b7dff",
+      "bytes": 24338
+    },
+    {
+      "path": "frames/0002-achievement.png",
+      "source_ref": "runs/run_e5379a862ee4f1f4/observations/op_0004.png",
+      "sha256": "51230514fc7c7a193fca5dbcefe0c0eb4246ffe78f37dff73740b0bdd5cdbd51",
+      "bytes": 24935
+    },
+    {
+      "path": "frames/0003-final.png",
+      "source_ref": "runs/run_e5379a862ee4f1f4/observations/op_0005.png",
+      "sha256": "51230514fc7c7a193fca5dbcefe0c0eb4246ffe78f37dff73740b0bdd5cdbd51",
+      "bytes": 24935
+    },
+    {
+      "path": "package.json",
+      "source_ref": "runs/run_e5379a862ee4f1f4/manifest.json",
+      "sha256": "604b5e004e2f75b066962338cb250724c468ded9c480539ef4e24c076038c5be",
+      "bytes": 1338
+    },
+    {
+      "path": "operations.json",
+      "source_ref": "runs/run_e5379a862ee4f1f4/operations.json",
+      "sha256": "c27cf77250c85392cf45babf78cfb9c11e4d89c4d01f77d58cfd4a2edb9e816b",
+      "bytes": 1761
+    },
+    {
+      "path": "steps.json",
+      "source_ref": "runs/run_e5379a862ee4f1f4/steps.json",
+      "sha256": "9cdd6f9f47da00af215316d0f9a3e4b5d43afcf8b45a5f1708af83476fd32090",
+      "bytes": 9107
+    },
+    {
+      "path": "diagnostics.json",
+      "source_ref": "runs/run_e5379a862ee4f1f4/diagnostics.json",
+      "sha256": "ee6a5df9bcad8e2892a3fd5be4f4f99baaca56f36c75f6af1cc41d54fb6f48ee",
+      "bytes": 103
+    },
+    {
+      "path": "timeline.json",
+      "source_ref": "runs/run_e5379a862ee4f1f4/timeline.json",
+      "sha256": "0343639fac1511a32a4c9a92c7655a6e9f9ad3a600fc6f30b5bdad6806160a97",
+      "bytes": 18
+    },
+    {
+      "path": "instrumentation.json",
+      "source_ref": "runs/run_e5379a862ee4f1f4/instrumentation.json",
+      "sha256": "0343639fac1511a32a4c9a92c7655a6e9f9ad3a600fc6f30b5bdad6806160a97",
+      "bytes": 18
+    }
+  ],
+  "frame_count": 4,
+  "copied_at": "2026-12-21T21:51:19.024625+00:00"
+}

@@ -82,12 +82,12 @@ def test_catalogue_error_optional_context_defaults_to_none() -> None:
     assert error.reason == "unknown_clip"
 
 
-def test_cat_error_slugs_cover_cat_01_to_15() -> None:
-    """CAT_ERROR_SLUGS is an immutable 15-entry tuple covering CAT-01..CAT-15."""
+def test_cat_error_slugs_cover_cat_01_to_16() -> None:
+    """CAT_ERROR_SLUGS is an immutable 16-entry tuple covering CAT-01..CAT-16."""
     # Arrange
     from harness.errors import CAT_ERROR_SLUGS
 
-    expected_codes = tuple(f"CAT-{i:02d}" for i in range(1, 16))
+    expected_codes = tuple(f"CAT-{i:02d}" for i in range(1, 17))
     expected_slugs = (
         "unknown_clip",
         "run_not_found",
@@ -104,6 +104,7 @@ def test_cat_error_slugs_cover_cat_01_to_15() -> None:
         "duration_out_of_window",
         "probe_failed",
         "source_unreadable",
+        "export_input",
     )
 
     # Act
@@ -112,9 +113,21 @@ def test_cat_error_slugs_cover_cat_01_to_15() -> None:
 
     # Assert
     assert isinstance(CAT_ERROR_SLUGS, tuple)
-    assert len(CAT_ERROR_SLUGS) == 15
+    assert len(CAT_ERROR_SLUGS) == 16
     assert codes == expected_codes
     assert slugs == expected_slugs
+
+
+def test_cat_error_slugs_include_export_input() -> None:
+    """T9 (TD-P7S1-4): CAT_ERROR_SLUGS maps CAT-16 to export_input."""
+    # Arrange
+    from harness.errors import CAT_ERROR_SLUGS
+
+    slugs = dict(CAT_ERROR_SLUGS)
+
+    # Act & Assert
+    assert slugs.get("CAT-16") == "export_input"
+    assert "export_input" in slugs.values()
 
 
 # ---------------------------------------------------------------------------

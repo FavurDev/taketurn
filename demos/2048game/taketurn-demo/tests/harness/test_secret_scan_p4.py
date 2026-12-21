@@ -621,18 +621,49 @@ def test_repo_phase4_scan_exits_0_with_zero_hits(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """T11 (AC-4): Phase-4 repo scan covers tracked files under DEFAULT_ROOTS prefixes only."""
     # Arrange
     mod = _secret_scan()
-    demo_root = Path(__file__).resolve().parents[2]
+    demo_root = Path(__file__).resolve().parents[2].resolve()
     monkeypatch.chdir(demo_root)
+    repo_root = mod._discover_repo_root()
+    tracked_paths, _source = mod._tracked_files(repo_root)
+    prefixes = (
+        ".taketurn/runs/",
+        ".taketurn/harness-records/",
+        ".taketurn/clip10-",
+        "docs/evidence/phase-4-",
+        "docs/img/",
+    )
+    roots: list[str] = []
+    for path in tracked_paths:
+        resolved = path.resolve()
+        if not resolved.is_relative_to(demo_root):
+            continue
+        rel = resolved.relative_to(demo_root).as_posix()
+        if rel.startswith(prefixes):
+            roots.append(str(resolved))
+    assert roots, "No tracked files found under phase4 DEFAULT_ROOTS prefixes"
+
     out = tmp_path / "report.json"
+    argv: list[str] = ["--out", str(out)]
+    for root in roots:
+        argv.extend(["--root", root])
+
     # Act
-    code = mod.main(["--phase4", "--out", str(out)])
+    code = mod.main(argv)
     payload = json.loads(out.read_text(encoding="utf-8"))
+
     # Assert
     assert code == 0
+    assert payload["profile"] == "phase4"
     assert payload["control_detected"] is True
     assert payload["hits"] == []
+    assert payload["files_scanned"] >= 1
+    assert not any(
+        Path(root).resolve().relative_to(demo_root).as_posix().startswith(".taketurn")
+        for root in roots
+    )
 
 
 def test_module_invocation_emits_no_runpy_runtime_warning(tmp_path: Path) -> None:
