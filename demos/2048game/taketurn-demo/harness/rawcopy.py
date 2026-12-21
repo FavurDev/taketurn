@@ -41,11 +41,19 @@ _SAFE_LABEL_CHARS: Final[frozenset[str]] = frozenset(
 )
 _TMP_COUNTER = itertools.count()
 
-_TT_LOAD_ERROR_CODES: Final[dict[str, tuple[str, str]]] = {
-    "RunNotFoundError": ("TT-145", "not found"),
-    "RunPackageCorruptError": ("TT-144", "package corrupt"),
-    "SequenceVersionError": ("TT-140", "package schema unsupported"),
-}
+_TT_LOAD_ERRORS: Final[tuple[tuple[str, str, str], ...]] = (
+    ("RunNotFoundError", "TT-145", "not found"),
+    ("RunPackageCorruptError", "TT-144", "package corrupt"),
+    ("SequenceVersionError", "TT-140", "package schema unsupported"),
+)
+
+
+def _tt_load_error(error_name: str) -> tuple[str, str] | None:
+    """Look up the ``(tt_code, description)`` pair for a TakeTurn load exception name."""
+    for name, code, desc in _TT_LOAD_ERRORS:
+        if name == error_name:
+            return (code, desc)
+    return None
 
 
 @dataclass(frozen=True)
@@ -332,7 +340,7 @@ def _load_package(turn: Any, run_id: str, *, clip_id: str) -> Any:
         return turn.runs.load(run_id)
     except Exception as exc:
         exc_name = type(exc).__name__
-        mapped = _TT_LOAD_ERROR_CODES.get(exc_name)
+        mapped = _tt_load_error(exc_name)
         if mapped is None:
             exc_code = getattr(exc, "code", None)
             if exc_code == "TT-145":

@@ -21,6 +21,11 @@ spikes/out-short/
 # Small committed stills are explicitly allowed
 !docs/img/*.png
 
+# Phase 7 clip catalogue: commit catalogue media only (ADR-715)
+!clips/raw/**
+!clips/cuts/*.webp
+!clips/cuts/*.png
+
 # Python caches / venvs
 __pycache__/
 *.py[codz]
