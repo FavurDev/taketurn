@@ -8,10 +8,12 @@ thread joining on every exit path.
 
 from __future__ import annotations
 
+import logging
 import os
 import subprocess
 import threading
 import time
+from collections import deque
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass, field
@@ -25,9 +27,12 @@ from harness.errors import HarnessConfigError, LaunchError, PortLineError
 from harness.instrument import TticPrep
 from harness.portline import parse_port_line
 
+logger = logging.getLogger("harness.launch")
+
 REAP_WAIT_S: float = 5.0
 READER_JOIN_S: float = 2.0
 STDERR_TAIL_CHARS: int = 4000
+STREAM_LINE_CAP: int = 2000
 POLL_S: float = 0.02
 PLAIN_SETTLE_S: float = 0.25
 
@@ -238,8 +243,12 @@ class GameProcess:
     port: int | None
     evidence_dir: Path
     _proc: Any = field(repr=False, default=None)
-    _stdout_lines: list[str] = field(repr=False, default_factory=list)
-    _stderr_lines: list[str] = field(repr=False, default_factory=list)
+    _stdout_lines: deque[str] = field(
+        repr=False, default_factory=lambda: deque(maxlen=STREAM_LINE_CAP)
+    )
+    _stderr_lines: deque[str] = field(
+        repr=False, default_factory=lambda: deque(maxlen=STREAM_LINE_CAP)
+    )
     _lock: threading.Lock = field(repr=False, default_factory=threading.Lock)
     _stdout_thread: Any = field(repr=False, default=None)
     _stderr_thread: Any = field(repr=False, default=None)
@@ -248,9 +257,11 @@ class GameProcess:
 
     def alive(self) -> bool:
         """Return ``True`` if the child process has not been reaped and is still running."""
-        if self._reaped or self._proc is None:
-            return False
-        return self._proc.poll() is None
+        with self._lock:
+            if self._reaped or self._proc is None:
+                return False
+            proc = self._proc
+        return proc.poll() is None
 
     def stdout_snapshot(self) -> list[str]:
         """Return a thread-safe copy of captured stdout lines."""
@@ -264,10 +275,22 @@ class GameProcess:
 
     def reap(self) -> None:
         """Idempotently reap the child process and join both reader threads."""
-        if self._reaped:
-            return
-        self._reaped = True
-        _reap_proc(self._proc, REAP_WAIT_S, self._containment)
+        with self._lock:
+            if self._reaped:
+                return
+            proc = self._proc
+        _reap_proc(proc, REAP_WAIT_S, self._containment)
+        exited = False
+        if proc is None:
+            exited = True
+        else:
+            try:
+                exited = proc.poll() is not None
+            except OSError:
+                exited = False
+        if exited:
+            with self._lock:
+                self._reaped = True
         current = threading.current_thread()
         for thread in (self._stdout_thread, self._stderr_thread):
             if thread is not None and thread is not current:
@@ -295,7 +318,8 @@ class GameProcess:
                 pass
             try:
                 if proc.poll() is not None:
-                    self._reaped = True
+                    with self._lock:
+                        self._reaped = True
             except OSError:
                 pass
         current = threading.current_thread()
@@ -545,7 +569,13 @@ def launch_game(
         ) from exc
     try:
         assigned = containment.assign(proc.pid)
-    except Exception:
+    except Exception as exc:  # noqa: BLE001 — fail-closed containment boundary
+        logger.warning(
+            "containment.assign failed for pid %s (kind=%s): %s",
+            proc.pid,
+            containment.kind,
+            exc,
+        )
         assigned = False
     if not assigned:
         _reap_proc(proc, REAP_WAIT_S, containment)
@@ -561,8 +591,8 @@ def launch_game(
             reason="containment_failed",
         )
 
-    stdout_lines: list[str] = []
-    stderr_lines: list[str] = []
+    stdout_lines: deque[str] = deque(maxlen=STREAM_LINE_CAP)
+    stderr_lines: deque[str] = deque(maxlen=STREAM_LINE_CAP)
     lock = threading.Lock()
     port_event = threading.Event()
     ttic_ready_event = threading.Event()

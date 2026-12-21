@@ -176,17 +176,19 @@ def test_key_dropped_halts_with_halt_json_and_exit_1(game_dir: Path, capture: Ga
     assert frames[-1]["run_id"] is not None
 
     execute_indices = [i for i, entry in enumerate(turn.call_log) if entry["kind"] == "execute"]
-    # start screenshot, move-00001 interaction, halt screenshot
-    assert len(execute_indices) == 3
-    move_exec_idx = execute_indices[1]
-    halt_exec_idx = execute_indices[2]
+    # reset interaction, start screenshot, move-00001 interaction, halt screenshot
+    assert len(execute_indices) == 4
+    move_exec_idx = execute_indices[2]
+    halt_exec_idx = execute_indices[3]
     post_exec_instruments = [
         entry
         for entry in turn.call_log[move_exec_idx + 1 : halt_exec_idx]
         if entry["kind"] == "instrument"
     ]
     post_exec_names = [str(entry["name"]) for entry in post_exec_instruments]
-    assert post_exec_names == ["get_state", "get_ready", "get_state"]
+    assert post_exec_names[0] == "get_state"
+    assert "get_ready" in post_exec_names
+    assert post_exec_names[-1] == "get_state"
 
 
 def test_prediction_mismatch_halts(game_dir: Path, capture: GameCapture) -> None:
@@ -331,7 +333,10 @@ def test_completed_game_frame_accounting_and_run_ids(game_dir: Path, capture: Ga
     assert [f["label"] for f in frames] == ["start", "move-00001", "game-over"]
     assert all(f["run_id"] is not None for f in frames)
     frame_run_ids = [f["run_id"] for f in frames]
-    assert frame_run_ids == index["run_ids"]
+    # GR-ace8aea2.3.3: game.json["run_ids"] includes reset and key interaction run_ids
+    # in addition to every screenshot frame run_id.
+    assert all(rid in index["run_ids"] for rid in frame_run_ids)
+    assert len(index["run_ids"]) > len(frame_run_ids)
     assert index["moves"] == expected_moves
     assert index["status"] == "completed"
 

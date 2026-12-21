@@ -16,7 +16,9 @@ from __future__ import annotations
 import argparse
 import importlib
 import importlib.metadata
+import logging
 import sys
+import uuid
 from collections.abc import Callable, Mapping, Sequence
 from contextlib import ExitStack
 from dataclasses import dataclass
@@ -166,9 +168,12 @@ def _resolve_package_path(run_id: str, config: HarnessConfig, turn: Any) -> str 
                     entry_path = entry.package_path
                 if entry_id == run_id and entry_path:
                     return str(entry_path)
-        except Exception:
-            pass
+        except Exception as exc:  # noqa: BLE001 — fallback catalog lookup is best-effort
+            logger.warning("runs.list lookup failed for %s: %s", run_id, exc)
     return str(derived)
+
+
+logger = logging.getLogger("scripts.clip_11_autoplayer")
 
 
 def _default_turn_factory(*, storage_root: Path | str) -> Any:
@@ -292,6 +297,7 @@ def main(
     exit_fn: Callable[[int], Any] | None = None,
     stdout: TextIO | None = None,
     storage_root: Path | str | None = None,
+    turn_factory: Callable[..., Any] | None = None,
 ) -> None:
     """Run Clip 11 (one seeded expectimax autoplayer game plus replay).
 
@@ -322,9 +328,11 @@ def main(
         return
     platform_label = "linux-x11" if config.platform == "linux" else "windows"
     stamp = datetime.now(tz=UTC).strftime("%Y%m%dT%H%M%SZ")
-    game_dir = GAMES_DIR / f"seed-{seed}-{DEFAULT_POLICY}-{stamp}"
+    nonce = uuid.uuid4().hex[:8]
+    game_dir = GAMES_DIR / f"seed-{seed}-{DEFAULT_POLICY}-{stamp}-{nonce}"
     started_utc = _utc_now()
     out_stream = stdout if stdout is not None else sys.stdout
+    turn_factory_value = turn_factory if turn_factory is not None else _default_turn_factory
 
     with run_script(
         SCRIPT_NAME,
@@ -332,11 +340,11 @@ def main(
         config,
         force_failure=args.force_failure,
         debug=args.debug,
-        turn_factory=_default_turn_factory,
+        turn_factory=turn_factory_value,
         exit=exit_fn,
         stdout=stdout,
     ) as ctx:
-        turn = ctx.turn if player_factory is None else None
+        turn = ctx.turn if (player_factory is None or turn_factory is not None) else None
         sessions: list[str] = []
         games: list[GameProcess] = []
         teardown_done = False
@@ -376,7 +384,7 @@ def main(
                     )
                     outcome = player.play()
                     ctx.record_step("teardown")
-                    bounded_teardown(turn, sessions, games)
+                    bounded_teardown(turn, sessions, games, shutdown=False)
                     teardown_done = True
 
             ctx.record_step("replay")
@@ -440,9 +448,14 @@ def main(
         finally:
             if not teardown_done and turn is not None:
                 try:
-                    bounded_teardown(turn, sessions, games)
-                except Exception:
-                    pass
+                    bounded_teardown(turn, sessions, games, shutdown=False)
+                except Exception as exc:  # noqa: BLE001 — teardown must not mask primary outcome
+                    logger.warning("teardown failed: %s", exc)
+            if turn is not None:
+                try:
+                    bounded_teardown(turn, [], [], shutdown=True)
+                except Exception as exc:  # noqa: BLE001 — shutdown must not mask primary outcome
+                    logger.warning("shutdown failed: %s", exc)
 
 
 if __name__ == "__main__":

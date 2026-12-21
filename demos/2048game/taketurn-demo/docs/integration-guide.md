@@ -24,25 +24,18 @@
   - [Main-thread execution](#main-thread-execution)
 - [Main-Thread Model](#main-thread-model)
 - [Sub-suite commands](#sub-suite-commands)
-- [Harness and scripts](#harness-and-scripts)
+- [Harness API](#harness-api)
+- [Clips](#clips)
 - [Simulation and rules tools](#simulation-and-rules-tools)
-- [Autoplayer CLI](#autoplayer-cli)
-- [Animation export](#animation-export)
-- [Clips 11 and 12](#clips-11-and-12)
+- [Autoplayer](#autoplayer)
 - [Regression generation and re-pointing](#regression-generation-and-re-pointing)
 - [Regression patches](#regression-patches)
 - [Sub-suite 6 — shipped-vs-patch regression matrix](#sub-suite-6--shipped-vs-patch-regression-matrix)
 - [Linux route probe](#linux-route-probe)
 - [Game interpreter discovery](#game-interpreter-discovery)
 - [MCP tool JSON schemas](#mcp-tool-json-schemas)
-- [Secret scanner](#secret-scanner)
-- [Public harness API and pytest fixtures](#public-harness-api-and-pytest-fixtures)
-- [Per-clip behaviour](#per-clip-behaviour)
-- [Worked Python example](#worked-python-example)
+- [Secret scanning](#secret-scanning)
 - [TAKETURN_RUN_SEED](#taketurn_run_seed)
-- [Secret scan (Phase 5)](#secret-scan-phase-5)
-- [Clip 08 and clip 09 behaviour](#clip-08-and-clip-09-behaviour)
-- [Phase 5 harness APIs, fixtures and CLI flags](#phase-5-harness-apis-fixtures-and-cli-flags)
 - [Troubleshooting](#troubleshooting)
 
 ## Prerequisites
@@ -469,7 +462,7 @@ guide commands remain **UNVERIFIED** on Linux X11: per
 `docs/evidence/phase-4-sprint-3/linux-x11-runs.md`, the `tt-x11` container was unavailable on
 the verification host, so no Linux X11 run was executed.
 
-## Harness and scripts
+## Harness API
 
 The harness package (`demos/2048game/taketurn-demo/harness/`) owns the game
 lifecycle: build-once, launch in plain/MCP/TTIC mode, port-line parsing, attach
@@ -501,6 +494,86 @@ shared argument parser and the failure-class (e) behaviour. Flags:
 Every script prints the three run lines `RUN_ID`, `RUN_PACKAGE` and
 `RUN_STATUS` and exits 0 (passed), 1 (failed) or 2 (setup failure before any run
 id, printing `RUN_ID=none`).
+
+### Public harness API and pytest fixtures
+
+Key public symbols exported by `harness` (with lazy PEP 562 access for
+`secret_scan` symbols):
+
+- `load_config(*, platform=None, storage_root=None)` — keyword-only; resolves
+  host platform, game interpreter, and storage root.
+- `launch_game(config, mode, ...)` — context manager spawning the 2048 game
+  under OS-enforced containment (Win32 Job Object on Windows; new session and
+  process-group termination on POSIX).
+- `attach_game(turn, game, ...)` — discovers and attaches to the game window,
+  returning the `str` window/session id.
+- `ttic_prepare(turn, *, session_id: str)` / `bind_instrument(turn, session_id, ...)` —
+  prepares TTIC listener tokens or binds MCP/TTIC instrumentation.
+- `bounded_teardown(turn=..., sessions=..., games=...)` — bounded, never-raising
+  cleanup invoked on normal exit and on `SIGTERM`/`SIGINT`.
+- `run_script(name, clip, config, ...)` — shared clip-script scaffold with
+  `--force-failure`, signal trapping, and atomic `RunRecord` persistence.
+- `require_interactive_desktop()` — skips live GUI tests cleanly when no
+  interactive desktop (Windows `user32.GetDesktopWindow()` or Linux
+  `DISPLAY`/`WAYLAND_DISPLAY`) is available.
+
+Shared pytest fixtures in `tests/harness/conftest.py` (re-exported from
+`tests/conftest.py`) expose seven fixtures for Sub-suite 5 tests:
+`harness_config`, `game_env`, `turn`, `game`, `attached`, `instrumented`, and
+`launch_game_fixture`.
+
+### Regression and throwaway-build APIs, fixtures and CLI flags
+
+Harness functions exported from `harness/__init__.py`:
+
+| Function | Signature / behaviour |
+| --- | --- |
+| `prepare_build` | `prepare_build(config, build_id, *, keep=False, regressions_dir=None)` — context manager yielding `BuildContext`; `shipped` yields unchanged config; patched builds copy, LF-normalise, run `git apply --check`, then `git apply`. |
+| `repoint` | `repoint(raw_source, scenario) -> str` — pure, idempotent transform applying edits E1–E4. |
+| `compare_payloads` | `compare_payloads(original, replay, *, pointers) -> PayloadComparison` — pure semantic comparison over already-loaded packages. |
+| `run_git` | `run_git(argv, *, cwd, timeout_s, ...)` in `harness/gitcmd.py` — bounded git subprocess runner. |
+
+Generated-suite fixtures and options (`tests/generated/conftest.py`):
+
+| Name | Scope / values | Behaviour |
+| --- | --- | --- |
+| `--build` | `{shipped,patch-1,patch-2,patch-3}` (default `shipped`) | Selects the game build under test. |
+| `regression_build` | session | Yields `BuildContext` over `prepare_build`. |
+| `regression_target` | function | Yields `RegressionTarget(turn, session_id, build_id, pid)`; teardown via `bounded_teardown`. |
+
+Phase 5 script CLI flags:
+
+| Script | Flags |
+| --- | --- |
+| `scripts.record_regression_sources` | `--platform`, `--scenario`, `--seed` |
+| `scripts.generate_regressions` | `--scenario` |
+| `scripts.subsuite6` | `--platform`, `--builds` |
+| `scripts.clip_08_regression` | `--platform`, `--seed`, `--force-failure`, `--debug` |
+| `scripts.clip_09_replay_drift` | `--platform`, `--source-run`, `--force-failure`, `--debug` |
+| `scripts.linux_route_probe` | `--route`, `--dry-run` |
+
+### Worked Python example
+
+```python
+from harness import LaunchMode, attach_game, launch_game, load_config, run_script
+
+config = load_config()
+with run_script("custom_demo", "01", config) as ctx:
+    turn = ctx.turn
+    with launch_game(config, LaunchMode.PLAIN) as proc:
+        window_sid = attach_game(turn, proc)
+        builder = turn.interact(
+            window_sid,
+            recording=ctx.recording_policy,
+            evidence=ctx.evidence_policy,
+        )
+        builder.window.key("right", after_ms=100, label="move_01")
+        interaction = builder.run()
+        result = turn.execute(interaction)
+        ctx.set_run(result)
+```
+
+## Clips
 
 ### Clip scripts
 
@@ -679,6 +752,94 @@ cd demos/2048game/taketurn-demo
 poetry run python -m scripts.clip_10_concurrency --platform windows
 ```
 
+### Per-clip behaviour
+
+- **Clip 01 (`clip_01_blackbox`)**: Launches an uninstrumented game, sends
+  physical arrow keys, and asserts a pixel-diff board change.
+- **Clip 02 (`clip_02_ttic_setup`)**: Seeds a deterministic board over TTIC,
+  sends physical arrow moves, and verifies the resulting state.
+- **Clip 03 (`clip_03_mcp_setup`)**: Performs the same seeded setup and
+  physical-move verification over the MCP Streamable HTTP adapter.
+- **Clip 04 (`clip_04_achievement`)**: Seeds a near-unlock board over TTIC and
+  triggers an achievement unlock with one physical move.
+- **Clip 05 (`clip_05_twist`)**: Seeds a board and next-spawn preview over TTIC
+  and verifies deterministic spawn placement after one physical move.
+- **Clip 06 (`clip_06_undo_gameover`)**: Exercises seeded undo restoration and
+  seeded game-over detection over TTIC.
+- **Clip 07 (`clip_07_package_tour`)**: Inspects persisted run-package artifacts
+  with TT-144 frames-only fallback when video encoding is unavailable.
+- **Clip 10 (`clip_10_concurrency`)**: Runs two concurrent plain game instances
+  and verifies bounded, leak-free teardown.
+
+### Clip 08 and clip 09 behaviour
+
+- **Clip 08 (`scripts.clip_08_regression`)**: Runs two stages, `shipped` then
+  `patch-1`, printing `STAGE=<build> RUN_ID=<id> RUN_PACKAGE=<path> VERDICT=<green|red>`
+  per stage. Each stage writes a child `RunRecord`; the parent `RunRecord`
+  carries `stages` and `verdict`. Exits `0` only for green-then-red, `1`
+  otherwise, `2` on setup error.
+- **Clip 09 (`scripts.clip_09_replay_drift`)**: Runs two stages, `shipped` then
+  `patch-1`, printing `STAGE=<build> RUN_ID=<id> RUN_PACKAGE=<path> VERDICT=<pass|drift|refused>`,
+  a TakeTurn comparison line (`TAKETURN_COMPARE ...`), and a harness payload
+  comparison line (`PAYLOAD_COMPARE ...`). Exits `0` only for pass-then-drift
+  (`shipped` pass, `patch-1` drift), `1` otherwise, `2` on setup error. On stage
+  2 the TakeTurn structural compare may report equivalent while the harness
+  payload compare reports a divergence; both lines are printed and recorded.
+- **`--force-failure`** (both clips): Forces stage 1 to fail its verdict,
+  proving the failure-class (e) path (exit `1`, run retained as failed, run
+  lines printed).
+- **`--source-run`** (clip 09): Overrides the source run ID read from
+  `docs/evidence/phase-5-sprint-2/regression-sources.json`.
+- **`--seed`** (clip 08), **`--platform`**, **`--debug`**: See the script flags
+  table below.
+
+### Clips 11 and 12
+
+Clip 11 (`clip_11_autoplayer.py`) runs one seeded expectimax autoplayer game and
+assembles its WebP replay; Clip 12 (`clip_12_head_to_head.py`) compares expectimax
+against the random-legal baseline on the same seed. Both accept `--platform`,
+`--seed`, `--max-moves`, `--settle-ms`, and `--debug`, exit `0` on success, `1`
+on halt/error, or `2` on setup/usage error, and emit machine-readable stdout
+tokens (`GAME=`, `EXPORT=`, `STAGE=`, `VERDICT=`, `RUN_ID=`, `RUN_PACKAGE=`,
+`RUN_STATUS=`). Both are uncapped live games and are marked `[not executed]`
+under the 120 s live cap.
+
+Clip 11 — seeded expectimax autoplayer game and replay (`clip_11_autoplayer`):
+
+POSIX:
+
+```bash
+# NOT_EXECUTED: uncapped live autoplayer game exceeds the 120 s live cap
+cd demos/2048game/taketurn-demo
+poetry run python -m scripts.clip_11_autoplayer --platform linux
+```
+
+PowerShell:
+
+```powershell
+# NOT_EXECUTED: uncapped live autoplayer game exceeds the 120 s live cap
+cd demos/2048game/taketurn-demo
+poetry run python -m scripts.clip_11_autoplayer --platform windows
+```
+
+Clip 12 — expectimax vs baseline head-to-head (`clip_12_head_to_head`):
+
+POSIX:
+
+```bash
+# NOT_EXECUTED: uncapped live head-to-head comparison exceeds the 120 s live cap
+cd demos/2048game/taketurn-demo
+poetry run python -m scripts.clip_12_head_to_head --platform linux
+```
+
+PowerShell:
+
+```powershell
+# NOT_EXECUTED: uncapped live head-to-head comparison exceeds the 120 s live cap
+cd demos/2048game/taketurn-demo
+poetry run python -m scripts.clip_12_head_to_head --platform windows
+```
+
 ## Simulation and rules tools
 
 Phase 6 adds two read-only tools to `core/tools.py`: `get_rules` and
@@ -715,7 +876,9 @@ Expected stdout includes `TOOLS_MCP=`, `TOOLS_TTIC=`, `PARITY=identical`, and
 `SIMULATE_MOVE` verification lines confirming identical tool schemas and
 read-only `simulate_move` parity across MCP and TTIC.
 
-## Autoplayer CLI
+## Autoplayer
+
+### Autoplayer CLI
 
 The `autoplayer` package (`python -m autoplayer`) drives the 2048 game through
 the public TakeTurn facade using only physical arrow keys for moves and
@@ -815,7 +978,7 @@ cd demos/2048game/taketurn-demo
 poetry run python -m autoplayer replay --game autoplayer/games/seed-<seed>-<policy>-<UTC stamp>/game.json --preset social
 ```
 
-## Animation export
+### Animation export
 
 Recorded runs can be exported to animated WebP via
 `turn.runs.export_animation(run_ids, *, preset="social", labels=None, pacing=None, captions=None, stop_reason=None, output_dir=None)`
@@ -872,53 +1035,6 @@ PowerShell:
 # NOT_EXECUTED: requires a recorded run_id in the local TakeTurn storage root
 cd demos/2048game/taketurn-demo
 poetry run python -m taketurn runs export <run_id> --preset github
-```
-
-## Clips 11 and 12
-
-Clip 11 (`clip_11_autoplayer.py`) runs one seeded expectimax autoplayer game and
-assembles its WebP replay; Clip 12 (`clip_12_head_to_head.py`) compares expectimax
-against the random-legal baseline on the same seed. Both accept `--platform`,
-`--seed`, `--max-moves`, `--settle-ms`, and `--debug`, exit `0` on success, `1`
-on halt/error, or `2` on setup/usage error, and emit machine-readable stdout
-tokens (`GAME=`, `EXPORT=`, `STAGE=`, `VERDICT=`, `RUN_ID=`, `RUN_PACKAGE=`,
-`RUN_STATUS=`). Both are uncapped live games and are marked `[not executed]`
-under the 120 s live cap.
-
-Clip 11 — seeded expectimax autoplayer game and replay (`clip_11_autoplayer`):
-
-POSIX:
-
-```bash
-# NOT_EXECUTED: uncapped live autoplayer game exceeds the 120 s live cap
-cd demos/2048game/taketurn-demo
-poetry run python -m scripts.clip_11_autoplayer --platform linux
-```
-
-PowerShell:
-
-```powershell
-# NOT_EXECUTED: uncapped live autoplayer game exceeds the 120 s live cap
-cd demos/2048game/taketurn-demo
-poetry run python -m scripts.clip_11_autoplayer --platform windows
-```
-
-Clip 12 — expectimax vs baseline head-to-head (`clip_12_head_to_head`):
-
-POSIX:
-
-```bash
-# NOT_EXECUTED: uncapped live head-to-head comparison exceeds the 120 s live cap
-cd demos/2048game/taketurn-demo
-poetry run python -m scripts.clip_12_head_to_head --platform linux
-```
-
-PowerShell:
-
-```powershell
-# NOT_EXECUTED: uncapped live head-to-head comparison exceeds the 120 s live cap
-cd demos/2048game/taketurn-demo
-poetry run python -m scripts.clip_12_head_to_head --platform windows
 ```
 
 ## Regression generation and re-pointing
@@ -1141,7 +1257,9 @@ accept the following JSON input schemas:
 }
 ```
 
-## Secret scanner
+## Secret scanning
+
+### Default-roots scan (`--phase4`)
 
 Run the Phase 4 secret scanner to verify that no leaked tokens or credentials
 appear in the Phase 4 output and evidence roots (`DEFAULT_ROOTS`):
@@ -1180,71 +1298,35 @@ stdout). Exit codes are `0` (`EXIT_CLEAN`, clean with positive control
 detected), `1` (`EXIT_HIT`, one or more secret hits found), and `3`
 (`EXIT_CONTROL_MISSED`, positive control missed).
 
-## Public harness API and pytest fixtures
+### Full-repository and evidence scan (`--phase5`)
 
-Key public symbols exported by `harness` (with lazy PEP 562 access for
-`secret_scan` symbols):
+Run `poetry run python -m harness.secret_scan --phase5 [--root <path>...] [--known-secret-env <NAME>]`
+to scan the Phase 5 target set: every tracked file (`git ls-files`, excluding
+`.git`), the run roots under `.taketurn*`, and the evidence roots
+`docs/evidence/phase-4-*`, `docs/evidence/phase-5-*`, `docs/img`, and
+Sub-suite 6 basetemp roots.
 
-- `load_config(*, platform=None, storage_root=None)` — keyword-only; resolves
-  host platform, game interpreter, and storage root.
-- `launch_game(config, mode, ...)` — context manager spawning the 2048 game
-  under OS-enforced containment (Win32 Job Object on Windows; new session and
-  process-group termination on POSIX).
-- `attach_game(turn, game, ...)` — discovers and attaches to the game window,
-  returning the `str` window/session id.
-- `ttic_prepare(turn, *, session_id: str)` / `bind_instrument(turn, session_id, ...)` —
-  prepares TTIC listener tokens or binds MCP/TTIC instrumentation.
-- `bounded_teardown(turn=..., sessions=..., games=...)` — bounded, never-raising
-  cleanup invoked on normal exit and on `SIGTERM`/`SIGINT`.
-- `run_script(name, clip, config, ...)` — shared clip-script scaffold with
-  `--force-failure`, signal trapping, and atomic `RunRecord` persistence.
-- `require_interactive_desktop()` — skips live GUI tests cleanly when no
-  interactive desktop (Windows `user32.GetDesktopWindow()` or Linux
-  `DISPLAY`/`WAYLAND_DISPLAY`) is available.
+The Phase 5 scan injects two mandatory in-run positive controls — the TTIC token
+control and the MCP bearer control — reported as `controls_ttic_token` and
+`controls_mcp_bearer` on the `SECRET_SCAN` summary line. A 43-character
+lowercase `[a-z0-9_]` string containing at least one `_` is excluded as
+identifier-shaped and counted in `excluded_identifier_shaped` (count only, never
+the strings).
+Exit codes: `0` (clean, both controls detected), `1` (any hit, masked), `3` (positive control missed).
+Reports are written to
+`docs/evidence/phase-5-sprint-<n>/secret-scan-report.json` (default
+`docs/evidence/phase-5-sprint-1/secret-scan-report.json`).
 
-Shared pytest fixtures in `tests/harness/conftest.py` (re-exported from
-`tests/conftest.py`) expose seven fixtures for Sub-suite 5 tests:
-`harness_config`, `game_env`, `turn`, `game`, `attached`, `instrumented`, and
-`launch_game_fixture`.
+POSIX block UNVERIFIED — see `docs/evidence/phase-5-linux/linux-route-record.json` (`ac7_verdict` (b)).
 
-## Per-clip behaviour
+```bash
+cd demos/2048game/taketurn-demo
+poetry run python -m harness.secret_scan --phase5
+```
 
-- **Clip 01 (`clip_01_blackbox`)**: Launches an uninstrumented game, sends
-  physical arrow keys, and asserts a pixel-diff board change.
-- **Clip 02 (`clip_02_ttic_setup`)**: Seeds a deterministic board over TTIC,
-  sends physical arrow moves, and verifies the resulting state.
-- **Clip 03 (`clip_03_mcp_setup`)**: Performs the same seeded setup and
-  physical-move verification over the MCP Streamable HTTP adapter.
-- **Clip 04 (`clip_04_achievement`)**: Seeds a near-unlock board over TTIC and
-  triggers an achievement unlock with one physical move.
-- **Clip 05 (`clip_05_twist`)**: Seeds a board and next-spawn preview over TTIC
-  and verifies deterministic spawn placement after one physical move.
-- **Clip 06 (`clip_06_undo_gameover`)**: Exercises seeded undo restoration and
-  seeded game-over detection over TTIC.
-- **Clip 07 (`clip_07_package_tour`)**: Inspects persisted run-package artifacts
-  with TT-144 frames-only fallback when video encoding is unavailable.
-- **Clip 10 (`clip_10_concurrency`)**: Runs two concurrent plain game instances
-  and verifies bounded, leak-free teardown.
-
-## Worked Python example
-
-```python
-from harness import LaunchMode, attach_game, launch_game, load_config, run_script
-
-config = load_config()
-with run_script("custom_demo", "01", config) as ctx:
-    turn = ctx.turn
-    with launch_game(config, LaunchMode.PLAIN) as proc:
-        window_sid = attach_game(turn, proc)
-        builder = turn.interact(
-            window_sid,
-            recording=ctx.recording_policy,
-            evidence=ctx.evidence_policy,
-        )
-        builder.window.key("right", after_ms=100, label="move_01")
-        interaction = builder.run()
-        result = turn.execute(interaction)
-        ctx.set_run(result)
+```powershell
+cd demos/2048game/taketurn-demo
+poetry run python -m harness.secret_scan --phase5
 ```
 
 ## TAKETURN_RUN_SEED
@@ -1298,89 +1380,6 @@ $env:TAKETURN_RUN_SEED = 'not-a-number'
 poetry run python -m pytest tests/instrumentation/test_run_seed.py -q
 Remove-Item Env:TAKETURN_RUN_SEED
 ```
-
-## Secret scan (Phase 5)
-
-Run `poetry run python -m harness.secret_scan --phase5 [--root <path>...] [--known-secret-env <NAME>]`
-to scan the Phase 5 target set: every tracked file (`git ls-files`, excluding
-`.git`), the run roots under `.taketurn*`, and the evidence roots
-`docs/evidence/phase-4-*`, `docs/evidence/phase-5-*`, `docs/img`, and
-Sub-suite 6 basetemp roots.
-
-The Phase 5 scan injects two mandatory in-run positive controls — the TTIC token
-control and the MCP bearer control — reported as `controls_ttic_token` and
-`controls_mcp_bearer` on the `SECRET_SCAN` summary line. A 43-character
-lowercase `[a-z0-9_]` string containing at least one `_` is excluded as
-identifier-shaped and counted in `excluded_identifier_shaped` (count only, never
-the strings).
-Exit codes: `0` (clean, both controls detected), `1` (any hit, masked), `3` (positive control missed).
-Reports are written to
-`docs/evidence/phase-5-sprint-<n>/secret-scan-report.json` (default
-`docs/evidence/phase-5-sprint-1/secret-scan-report.json`).
-
-POSIX block UNVERIFIED — see `docs/evidence/phase-5-linux/linux-route-record.json` (`ac7_verdict` (b)).
-
-```bash
-cd demos/2048game/taketurn-demo
-poetry run python -m harness.secret_scan --phase5
-```
-
-```powershell
-cd demos/2048game/taketurn-demo
-poetry run python -m harness.secret_scan --phase5
-```
-
-## Clip 08 and clip 09 behaviour
-
-- **Clip 08 (`scripts.clip_08_regression`)**: Runs two stages, `shipped` then
-  `patch-1`, printing `STAGE=<build> RUN_ID=<id> RUN_PACKAGE=<path> VERDICT=<green|red>`
-  per stage. Each stage writes a child `RunRecord`; the parent `RunRecord`
-  carries `stages` and `verdict`. Exits `0` only for green-then-red, `1`
-  otherwise, `2` on setup error.
-- **Clip 09 (`scripts.clip_09_replay_drift`)**: Runs two stages, `shipped` then
-  `patch-1`, printing `STAGE=<build> RUN_ID=<id> RUN_PACKAGE=<path> VERDICT=<pass|drift|refused>`,
-  a TakeTurn comparison line (`TAKETURN_COMPARE ...`), and a harness payload
-  comparison line (`PAYLOAD_COMPARE ...`). Exits `0` only for pass-then-drift
-  (`shipped` pass, `patch-1` drift), `1` otherwise, `2` on setup error. On stage
-  2 the TakeTurn structural compare may report equivalent while the harness
-  payload compare reports a divergence; both lines are printed and recorded.
-- **`--force-failure`** (both clips): Forces stage 1 to fail its verdict,
-  proving the failure-class (e) path (exit `1`, run retained as failed, run
-  lines printed).
-- **`--source-run`** (clip 09): Overrides the source run ID read from
-  `docs/evidence/phase-5-sprint-2/regression-sources.json`.
-- **`--seed`** (clip 08), **`--platform`**, **`--debug`**: See the script flags
-  table below.
-
-## Phase 5 harness APIs, fixtures and CLI flags
-
-Harness functions exported from `harness/__init__.py`:
-
-| Function | Signature / behaviour |
-| --- | --- |
-| `prepare_build` | `prepare_build(config, build_id, *, keep=False, regressions_dir=None)` — context manager yielding `BuildContext`; `shipped` yields unchanged config; patched builds copy, LF-normalise, run `git apply --check`, then `git apply`. |
-| `repoint` | `repoint(raw_source, scenario) -> str` — pure, idempotent transform applying edits E1–E4. |
-| `compare_payloads` | `compare_payloads(original, replay, *, pointers) -> PayloadComparison` — pure semantic comparison over already-loaded packages. |
-| `run_git` | `run_git(argv, *, cwd, timeout_s, ...)` in `harness/gitcmd.py` — bounded git subprocess runner. |
-
-Generated-suite fixtures and options (`tests/generated/conftest.py`):
-
-| Name | Scope / values | Behaviour |
-| --- | --- | --- |
-| `--build` | `{shipped,patch-1,patch-2,patch-3}` (default `shipped`) | Selects the game build under test. |
-| `regression_build` | session | Yields `BuildContext` over `prepare_build`. |
-| `regression_target` | function | Yields `RegressionTarget(turn, session_id, build_id, pid)`; teardown via `bounded_teardown`. |
-
-Phase 5 script CLI flags:
-
-| Script | Flags |
-| --- | --- |
-| `scripts.record_regression_sources` | `--platform`, `--scenario`, `--seed` |
-| `scripts.generate_regressions` | `--scenario` |
-| `scripts.subsuite6` | `--platform`, `--builds` |
-| `scripts.clip_08_regression` | `--platform`, `--seed`, `--force-failure`, `--debug` |
-| `scripts.clip_09_replay_drift` | `--platform`, `--source-run`, `--force-failure`, `--debug` |
-| `scripts.linux_route_probe` | `--route`, `--dry-run` |
 
 ## Troubleshooting
 

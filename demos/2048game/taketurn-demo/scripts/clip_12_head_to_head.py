@@ -19,7 +19,9 @@ import argparse
 import hashlib
 import importlib
 import importlib.metadata
+import logging
 import sys
+import uuid
 from collections.abc import Callable, Mapping, Sequence
 from contextlib import ExitStack
 from dataclasses import dataclass
@@ -172,9 +174,12 @@ def _resolve_package_path(run_id: str, config: HarnessConfig, turn: Any) -> str 
                     entry_path = entry.package_path
                 if entry_id == run_id and entry_path:
                     return str(entry_path)
-        except Exception:
-            pass
+        except Exception as exc:  # noqa: BLE001 — fallback catalog lookup is best-effort
+            logger.warning("runs.list lookup failed for %s: %s", run_id, exc)
     return str(derived)
+
+
+logger = logging.getLogger("scripts.clip_12_head_to_head")
 
 
 def _default_turn_factory(*, storage_root: Path | str) -> Any:
@@ -431,16 +436,17 @@ def _play_stage(
             run_id = outcome.terminal_run_id or (outcome.run_ids[-1] if outcome.run_ids else None)
             if run_id is not None:
                 package_path = _resolve_package_path(run_id, config, turn)
-            bounded_teardown(turn, sessions, games)
+            bounded_teardown(turn, sessions, games, shutdown=False)
             teardown_done = True
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001 — stage isolation captures failure into _StageOutcome
+        logger.warning("stage %s failed: %s", stage, exc)
         failure = {"step": stage, "error_type": type(exc).__name__, "message": str(exc)}
     finally:
         if not teardown_done:
             try:
-                bounded_teardown(turn, sessions, games)
-            except Exception:
-                pass
+                bounded_teardown(turn, sessions, games, shutdown=False)
+            except Exception as exc:  # noqa: BLE001 — teardown must not mask stage outcome
+                logger.warning("stage %s teardown failed: %s", stage, exc)
 
     if outcome is not None and outcome.status != "completed" and failure is None:
         halt_reason = outcome.halt.reason if outcome.halt is not None else "none"
@@ -492,6 +498,7 @@ def main(
     exit_fn: Callable[[int], Any] | None = None,
     stdout: TextIO | None = None,
     storage_root: Path | str | None = None,
+    turn_factory: Callable[..., Any] | None = None,
 ) -> None:
     """Run Clip 12 (expectimax vs baseline head-to-head on one seed).
 
@@ -524,7 +531,9 @@ def main(
     platform_label = "linux-x11" if config.platform == "linux" else "windows"
     parent_started = _utc_now()
     stamp = datetime.now(tz=UTC).strftime("%Y%m%dT%H%M%SZ")
+    nonce = uuid.uuid4().hex[:8]
     out_stream = stdout if stdout is not None else sys.stdout
+    turn_factory_value = turn_factory if turn_factory is not None else _default_turn_factory
 
     with run_script(
         SCRIPT_NAME,
@@ -532,36 +541,45 @@ def main(
         config,
         force_failure=args.force_failure,
         debug=args.debug,
-        turn_factory=_default_turn_factory,
+        turn_factory=turn_factory_value,
         exit=exit_fn,
         stdout=stdout,
     ) as ctx:
-        turn = ctx.turn if game_runner is None else None
+        turn = ctx.turn if (game_runner is None or turn_factory is not None) else None
         outcomes: dict[str, _StageOutcome] = {}
-        for stage in STAGES:
-            ctx.record_step(stage)
-            game_dir = GAMES_DIR / f"seed-{seed}-{stage}-{stamp}"
-            force_value = "key-drop" if (args.force_failure and stage == "expectimax") else None
-            if game_runner is not None:
-                outcomes[stage] = game_runner(stage, seed, force_value, args.max_moves)
-            else:
-                outcomes[stage] = _play_stage(
-                    stage,
-                    seed,
-                    settle_ms,
-                    config,
-                    turn,
-                    force_failure_value=force_value,
-                    max_moves=args.max_moves,
-                    game_dir=game_dir,
+        try:
+            for stage in STAGES:
+                ctx.record_step(stage)
+                game_dir = GAMES_DIR / f"seed-{seed}-{stage}-{stamp}-{nonce}"
+                force_value = (
+                    "key-drop" if (args.force_failure and stage == "expectimax") else None
                 )
-            stage_outcome = outcomes[stage]
-            print(
-                f"STAGE={stage} RUN_ID={stage_outcome.run_id or 'none'} "
-                f"GAME={stage_outcome.game_json or 'none'}",
-                file=out_stream,
-                flush=True,
-            )
+                if game_runner is not None:
+                    outcomes[stage] = game_runner(stage, seed, force_value, args.max_moves)
+                else:
+                    outcomes[stage] = _play_stage(
+                        stage,
+                        seed,
+                        settle_ms,
+                        config,
+                        turn,
+                        force_failure_value=force_value,
+                        max_moves=args.max_moves,
+                        game_dir=game_dir,
+                    )
+                stage_outcome = outcomes[stage]
+                print(
+                    f"STAGE={stage} RUN_ID={stage_outcome.run_id or 'none'} "
+                    f"GAME={stage_outcome.game_json or 'none'}",
+                    file=out_stream,
+                    flush=True,
+                )
+        finally:
+            if turn is not None:
+                try:
+                    bounded_teardown(turn, [], [], shutdown=True)
+                except Exception as exc:  # noqa: BLE001 — shutdown must not mask stage outcomes
+                    logger.warning("shutdown failed: %s", exc)
 
         ctx.record_step("records")
         version = _library_version()

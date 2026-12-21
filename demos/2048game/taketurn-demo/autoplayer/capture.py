@@ -216,6 +216,38 @@ class GameCapture:
         self._frame_index += 1
         return index
 
+    def record_run_id(self, run_id: str | None) -> None:
+        """Record *run_id* in ``game.json['run_ids']`` without writing a frame line.
+
+        Consecutive duplicates are skipped so callers may pass the same run_id
+        from both an interaction and a frame record without duplication.
+        """
+        if run_id is None:
+            return
+        if not self._run_ids or self._run_ids[-1] != run_id:
+            self._run_ids.append(run_id)
+
+    def close(self) -> None:
+        """Flush, fsync, and close ``frames.jsonl`` deterministically.
+
+        Idempotent: calling ``close()`` when already closed or never started is a no-op.
+        """
+        if self._frames_handle is None:
+            return
+        try:
+            self._frames_handle.flush()
+            os.fsync(self._frames_handle.fileno())
+        finally:
+            self._frames_handle.close()
+            self._frames_handle = None
+
+    def __enter__(self) -> GameCapture:
+        return self
+
+    def __exit__(self, exc_type: object, exc: object, tb: object) -> None:
+        del exc_type, exc, tb
+        self.close()
+
     def record_frame(
         self,
         label: str,
@@ -242,8 +274,7 @@ class GameCapture:
         """
         if self._finished:
             raise CaptureError("capture already finished", reason="capture_io")
-        if run_id is not None and (not self._run_ids or self._run_ids[-1] != run_id):
-            self._run_ids.append(run_id)
+        self.record_run_id(run_id)
         if score is not None:
             self._score = score
         if max_tile is not None:
@@ -350,11 +381,7 @@ class GameCapture:
             max_tile=outcome.max_tile,
             move_count=None,
         )
-        if self._frames_handle is not None:
-            self._frames_handle.flush()
-            os.fsync(self._frames_handle.fileno())
-            self._frames_handle.close()
-            self._frames_handle = None
+        self.close()
         halt_reason = outcome.halt.reason if outcome.halt is not None else None
         _atomic_write_json(
             self._game_dir / GAME_NAME,

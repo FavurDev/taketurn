@@ -242,6 +242,7 @@ rejected). See [Troubleshooting](docs/troubleshooting.md) for recovery hints.
 - [2048 regression patches](demos/2048game/taketurn-demo/regressions/README.md) — throwaway regression patches (`patch-1`, `patch-2`, `patch-3`) used by Sub-suite 6 and clips 08–09.
 - [Generated regression edits log](demos/2048game/taketurn-demo/tests/generated/EDITS.md) — re-pointing audit log and E1–E4 edit definitions.
 - [Linux X11 route probe record](demos/2048game/taketurn-demo/docs/evidence/phase-5-linux/linux-route-record.md) — ordered Linux X11 route probe verdict.
+- [2048 autoplayer replays](demos/2048game/taketurn-demo/autoplayer/replays/README.md) — committed autoplayer replay artifacts and playback notes.
 - [2048 demo harness docs](demos/2048game/taketurn-demo/docs/) — the integration guide plus the historical Phase 1 spike discovery notes: [Discovery](demos/2048game/taketurn-demo/docs/discovery.md).
 
 ## See Also

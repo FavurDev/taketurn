@@ -488,6 +488,8 @@ class FakeTurn:
         self.instrument = _FakeInstrumentNamespace(self)
         self.window = _FakeWindowNamespace(self)
         self.observe = _FakeObserveNamespace(self)
+        self._packages: dict[str, FakeRunPackage] = {}
+        self.runs = FakeRunsNamespace(self)
 
     def _record(self, kind: str, **fields: object) -> None:
         entry: dict[str, object] = {"kind": kind}
@@ -575,6 +577,40 @@ class FakeTurn:
                         artifact_ref=f"runs/{run_id}/observations/{safe_label}.png",
                     )
                 )
+        package_ops: list[FakePackageOperation] = []
+        for index, op in enumerate(interaction.ops):
+            verb = str(op["verb"])
+            if verb == "key":
+                package_ops.append(
+                    FakePackageOperation(
+                        position=index,
+                        family="window",
+                        verb="key",
+                        args={"key": op["key"]},
+                    )
+                )
+            elif verb == "call":
+                package_ops.append(
+                    FakePackageOperation(
+                        position=index,
+                        family="instrument",
+                        verb="call",
+                        args={
+                            "name": op["name"],
+                            "arguments": op.get("arguments") or {},
+                        },
+                    )
+                )
+            elif verb == "screenshot":
+                package_ops.append(
+                    FakePackageOperation(
+                        position=index,
+                        family="observe",
+                        verb="screenshot",
+                        args={"label": op.get("label")},
+                    )
+                )
+        self._packages[run_id] = FakeRunPackage(run_id=run_id, operations=tuple(package_ops))
         self._record("execute", run_id=run_id, ops=len(interaction.ops))
         return FakeSequenceResult(
             run_id=run_id,
@@ -582,6 +618,37 @@ class FakeTurn:
             status="completed",
             steps=steps,
         )
+
+
+@dataclass(frozen=True)
+class FakePackageOperation:
+    """Recorded operation inside a :class:`FakeRunPackage` for audit tests."""
+
+    position: int
+    family: str
+    verb: str
+    args: dict[str, object]
+
+
+@dataclass(frozen=True)
+class FakeRunPackage:
+    """Minimal run package returned by :class:`FakeRunsNamespace.load`."""
+
+    run_id: str
+    operations: tuple[FakePackageOperation, ...]
+
+
+class FakeRunsNamespace:
+    """Fake ``turn.runs`` namespace exposing executed interactions for ``audit_games``."""
+
+    def __init__(self, turn: FakeTurn) -> None:
+        self._turn = turn
+
+    def load(self, run_id: str) -> FakeRunPackage:
+        """Return the recorded :class:`FakeRunPackage` for *run_id*."""
+        if run_id not in self._turn._packages:
+            raise KeyError(f"unknown run_id {run_id!r}")
+        return self._turn._packages[run_id]
 
 
 class ScriptedPolicy:

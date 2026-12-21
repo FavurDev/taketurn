@@ -361,3 +361,32 @@ def test_start_closes_frames_handle_on_initial_game_json_write_failure(
     with pytest.raises(OSError, match="disk full"):
         cap.start()
     assert cap._frames_handle is None
+
+
+def test_capture_close_is_idempotent_and_closes_handle(game_dir: Path) -> None:
+    """GameCapture.close() flushes, closes _frames_handle, and is safe to call twice."""
+    cap = GameCapture(game_dir)
+    cap.start()
+    assert cap._frames_handle is not None
+
+    cap.close()
+    assert cap._frames_handle is None
+    assert (game_dir / "frames.jsonl").exists()
+
+    # Second call is a no-op
+    cap.close()
+    assert cap._frames_handle is None
+
+
+def test_capture_context_manager_closes_on_exception(game_dir: Path) -> None:
+    """GameCapture context manager flushes and closes _frames_handle even on exception."""
+    with pytest.raises(RuntimeError, match="mid-capture"):
+        with GameCapture(game_dir) as cap:
+            cap.start()
+            cap.record_frame("start", run_id="run_0001")
+            raise RuntimeError("mid-capture")
+
+    assert cap._frames_handle is None
+    frames = _read_jsonl(game_dir / "frames.jsonl")
+    assert len(frames) == 1
+    assert frames[0]["label"] == "start"

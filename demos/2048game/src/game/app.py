@@ -138,16 +138,26 @@ class App:
 
         self.initialize()
         while self.running:
+            exit_requested = False
             for event in pygame.event.get():
                 if event.type == pygame.QUIT:
                     self.request_exit()
+                    exit_requested = True
                     break
                 if event.type == pygame.KEYDOWN:
                     self.handle_key(event.key)
+                    if not self.running:
+                        exit_requested = True
+                        break
                 if event.type == pygame.MOUSEBUTTONUP:
                     button = getattr(event, "button", 1)
                     if button == 1:
                         self.handle_click(getattr(event, "pos", None))
+                        if not self.running:
+                            exit_requested = True
+                            break
+            if not self.running or exit_requested:
+                break
             self.render_frame()
             self.clock.tick(60)
         if self.running:
@@ -473,9 +483,10 @@ class App:
             return
 
     def request_exit(self) -> None:
-        """Save high score if beaten and release the display for clean exit."""
-        import pygame
+        """Save high score if beaten and signal the main loop to exit.
 
+        Display teardown is owned exclusively by ``main.main()``'s ``finally`` block.
+        """
         if self._released:
             return
         self._released = True
@@ -483,4 +494,3 @@ class App:
         if self.score.value > self.best:
             save_high_score(self.high_score_path, self.score.value)
             self.best = self.score.value
-        pygame.display.quit()

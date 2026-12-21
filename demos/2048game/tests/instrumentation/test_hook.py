@@ -204,29 +204,44 @@ def test_app_run_services_once_per_frame(seeded_app):
     app = seeded_app
     port = ModelPort(app)
     core = CoreTools(port)
-    dispatcher = MainThreadDispatcher(core)
+    enqueued = threading.Event()
+
+    class _SignallingEvent:
+        """Event wrapper signalling once submit() has enqueued its WorkItem."""
+
+        def __init__(self):
+            self._inner = threading.Event()
+
+        def set(self):
+            self._inner.set()
+
+        def wait(self, timeout=None):
+            enqueued.set()
+            return self._inner.wait(timeout)
+
+    dispatcher = MainThreadDispatcher(core, event_factory=_SignallingEvent)
     handle = install(app, dispatcher)
     frame_counter = [0]
     hooked_render = app.render_frame
 
+    worker_result = [None]
+
+    def worker():
+        worker_result[0] = dispatcher.submit("get_state")
+
+    thread = threading.Thread(target=worker, daemon=True)
+
     def counting_render():
         frame_counter[0] += 1
+        if frame_counter[0] == 1:
+            thread.start()
+            assert enqueued.wait(2.0)
         hooked_render()
         if frame_counter[0] >= n_frames:
             app.request_exit()
 
     app.render_frame = counting_render
-    worker_result = [None]
-    submitted = threading.Event()
-
-    def worker():
-        submitted.set()
-        worker_result[0] = dispatcher.submit("get_state")
-
-    thread = threading.Thread(target=worker, daemon=True)
     # Act
-    thread.start()
-    assert submitted.wait(2.0)
     try:
         app.run()
     finally:

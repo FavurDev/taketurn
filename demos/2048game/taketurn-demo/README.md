@@ -11,6 +11,7 @@ The game-side interpreter is separate and must not contain `taketurn`.
 
 ## Related documentation
 
+- [Autoplayer replays](autoplayer/replays/README.md) — committed autoplayer replay artifacts and playback notes.
 - [Integration guide](docs/integration-guide.md) — full reference for enablement
   env vars, MCP tool JSON schemas, frozen error codes, public harness API, and
   per-clip commands

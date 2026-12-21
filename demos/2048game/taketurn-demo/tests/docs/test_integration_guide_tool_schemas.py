@@ -479,10 +479,10 @@ def _extract_autoplayer_cli_table(guide_text: str) -> dict[str, list[str]]:
         if stripped.startswith("```"):
             in_fence = not in_fence
             continue
-        if not in_fence and stripped.startswith("## "):
+        if not in_fence and (stripped.startswith("## ") or stripped.startswith("### ")):
             if in_section:
                 break
-            if stripped == "## Autoplayer CLI":
+            if stripped in ("## Autoplayer CLI", "### Autoplayer CLI"):
                 in_section = True
             continue
         if not in_section or in_fence or not stripped.startswith("|"):

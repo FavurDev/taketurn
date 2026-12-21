@@ -11,6 +11,7 @@ never imports ``taketurn``.
 from __future__ import annotations
 
 import json
+import logging
 import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
@@ -28,6 +29,10 @@ from autoplayer.engine import (
 from autoplayer.engine.rules_spec import CANONICAL_RULES_PAYLOAD
 from autoplayer.policy import Policy
 from harness.errors import HarnessError
+
+logger = logging.getLogger("autoplayer.player")
+
+DEFAULT_MAX_SETTLE_POLLS: int = 20
 
 DIRECTIONS: tuple[str, ...] = ("up", "down", "left", "right")
 DIRECTION_TO_KEY: dict[str, str] = {
@@ -379,21 +384,45 @@ class ClosedLoopPlayer:
         run_id_str = str(run_id) if run_id is not None else None
         return run_id_str, _extract_screenshot_path(seq_result, label)
 
-    def _settle_barrier(self, prev_move_count: int) -> dict[str, Any]:
-        """Deterministically synchronize post-key state without wall-clock sleep.
+    def _record_reset_interaction(self, seed: int | None) -> str | None:
+        """Execute ``reset`` inside a TakeTurn interaction and record its run id."""
+        builder = self._interact()
+        args: dict[str, Any] = {"seed": seed} if seed is not None else {}
+        builder.instrument.call("reset", args)
+        seq_result = self._turn.execute(builder.run())
+        run_id = getattr(seq_result, "run_id", None)
+        run_id_str = str(run_id) if run_id is not None else None
+        self._capture.record_run_id(run_id_str)
+        return run_id_str
+
+    def _settle_barrier(
+        self,
+        prev_move_count: int,
+        *,
+        max_polls: int | None = None,
+    ) -> dict[str, Any] | None:
+        """Poll ``get_state`` and ``get_ready`` until ``move_count`` advances.
 
         Args:
             prev_move_count: ``move_count`` observed before sending the keystroke.
+            max_polls: Optional maximum number of ``get_ready`` poll cycles.
 
         Returns:
-            Post-key ``get_state`` payload, after a single ``get_ready`` fence if
-            the initial ``get_state`` has not yet reflected the keystroke.
+            Post-key ``get_state`` payload once ``move_count`` changes, or ``None``
+            when the poll budget is exhausted.
         """
-        post_state = self._call_tool("get_state")
-        if int(post_state["move_count"]) != prev_move_count:
-            return post_state
-        self._call_tool("get_ready", {})
-        return self._call_tool("get_state")
+        limit = DEFAULT_MAX_SETTLE_POLLS if max_polls is None else max_polls
+        polls = 0
+        last_ready: bool | None = None
+        while True:
+            post_state = self._call_tool("get_state")
+            if int(post_state["move_count"]) != prev_move_count:
+                return post_state
+            if polls >= limit:
+                return post_state if last_ready is True else None
+            ready_payload = self._call_tool("get_ready", {})
+            last_ready = bool(ready_payload.get("ready", True)) if isinstance(ready_payload, Mapping) else True
+            polls += 1
 
     def _validate_rules(self) -> RulesSpec:
         payload = self._call_tool("get_rules")
@@ -432,7 +461,8 @@ class ClosedLoopPlayer:
         halt_path: str | None = None
         try:
             halt_run_id, halt_path = self._capture_screenshot_interaction("halt")
-        except Exception:  # noqa: BLE001 — best-effort halt screenshot must not mask halt diagnostic
+        except Exception as exc:  # noqa: BLE001 — best-effort halt screenshot must not mask halt diagnostic
+            logger.warning("halt screenshot failed: %s", exc)
             halt_run_id = None
             halt_path = None
         run_ids = (
@@ -474,6 +504,7 @@ class ClosedLoopPlayer:
         try:
             return self._play()
         except Exception as exc:  # noqa: BLE001 — top-level isolation point to persist halt diagnostic
+            logger.warning("player error: %s", exc)
             return self._halt(
                 reason=HALT_ERROR,
                 exit_code=EXIT_HALT,
@@ -483,13 +514,12 @@ class ClosedLoopPlayer:
                 max_tile=0,
                 actual={"error": str(exc)},
             )
+        finally:
+            self._capture.close()
 
     def _play(self) -> GameOutcome:
         start_time = self._clock()
-        if self._seed is not None:
-            self._call_tool("reset", {"seed": self._seed})
-        else:
-            self._call_tool("reset")
+        self._record_reset_interaction(self._seed)
 
         try:
             spec = self._validate_rules()
@@ -578,9 +608,15 @@ class ClosedLoopPlayer:
             interaction = builder.run()
 
             try:
-                self._turn.execute(interaction)
-                post_state = self._settle_barrier(prev_move_count)
-            except Exception as exc:  # classify settle timeout vs generic error
+                seq_result = self._turn.execute(interaction)
+                key_run_id = getattr(seq_result, "run_id", None)
+                self._capture.record_run_id(str(key_run_id) if key_run_id is not None else None)
+                if self._force_failure == "key-drop":
+                    post_state: dict[str, Any] | None = self._call_tool("get_state")
+                else:
+                    post_state = self._settle_barrier(prev_move_count)
+            except Exception as exc:  # noqa: BLE001 — classify settle timeout vs generic error
+                logger.warning("key/settle error on move %d: %s", move_index, exc)
                 if _is_settle_timeout_error(exc):
                     return self._halt(
                         reason=HALT_SETTLE_TIMEOUT,
@@ -594,6 +630,19 @@ class ClosedLoopPlayer:
                         actual={"error": str(exc)},
                     )
                 raise
+
+            if post_state is None:
+                return self._halt(
+                    reason=HALT_SETTLE_TIMEOUT,
+                    exit_code=EXIT_HALT,
+                    message=f"settlement did not complete on move {move_index}",
+                    move_index=move_index,
+                    final_score=score,
+                    max_tile=max_tile,
+                    direction=direction,
+                    expected={"move_count": prev_move_count + 1},
+                    actual={"polls": DEFAULT_MAX_SETTLE_POLLS},
+                )
 
             if int(post_state["move_count"]) == prev_move_count:
                 return self._halt(

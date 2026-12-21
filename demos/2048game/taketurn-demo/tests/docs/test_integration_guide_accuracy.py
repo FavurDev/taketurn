@@ -50,8 +50,10 @@ def _extract_section(guide_text: str, heading: str) -> str:
     Returns:
         Section body text up to the next top-level ``## `` heading.
     """
-    target = f"## {heading}"
+    target_h2 = f"## {heading}"
+    target_h3 = f"### {heading}"
     in_section = False
+    matched_level = 2
     in_fence = False
     lines: list[str] = []
     for raw in guide_text.splitlines():
@@ -61,15 +63,17 @@ def _extract_section(guide_text: str, heading: str) -> str:
             if in_section:
                 lines.append(raw)
             continue
-        if not in_fence and stripped.startswith("## "):
-            if in_section:
+        if not in_fence and (stripped.startswith("## ") or stripped.startswith("### ")):
+            level = 3 if stripped.startswith("### ") else 2
+            if in_section and level <= matched_level:
                 break
-            if stripped == target:
+            if not in_section and stripped in (target_h2, target_h3):
                 in_section = True
-            continue
+                matched_level = level
+                continue
         if in_section:
             lines.append(raw)
-    assert in_section, f"section {target!r} not found in {GUIDE_REPO_REL}"
+    assert in_section, f"section {target_h2!r} not found in {GUIDE_REPO_REL}"
     return "\n".join(lines)
 
 
@@ -324,7 +328,7 @@ def test_secret_scanner_section_matches_source() -> None:
     assert secret_scan.DEFAULT_REPORT_PATH
 
     guide_text = _read_guide()
-    scanner_section = _extract_section(guide_text, "Secret scanner")
+    scanner_section = _extract_section(guide_text, "Secret scanning")
 
     # Act
     required_tokens = [
