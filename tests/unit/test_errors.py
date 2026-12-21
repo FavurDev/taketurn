@@ -169,3 +169,29 @@ def test_animation_error_band_codes() -> None:
     assert errors_module.ExpectationStepMissingError.code == "TT-152"
     assert errors_module.UnsupportedOperationError.code == "TT-153"
     assert errors_module.OutputPathRefusedError.code == "TT-154"
+
+
+def test_errors_module_docstring_names_animation_band() -> None:
+    """AC-6: src/taketurn/errors.py module docstring names TT-160..TT-164."""
+    # Arrange
+    docstring = errors_module.__doc__ or ""
+    expected_pairs = (
+        ("AnimationExportError", "TT-160"),
+        ("MediaDependencyMissingError", "TT-161"),
+        ("AnimationInputError", "TT-162"),
+        ("AnimationSizeBudgetError", "TT-163"),
+        ("AnimationOutputError", "TT-164"),
+    )
+    codes = [code for _, code in expected_pairs]
+
+    # Act
+    present = [code for code in codes if code in docstring]
+
+    # Assert
+    assert present == codes, (
+        f"errors.py module docstring missing animation band codes: "
+        f"{[c for c in codes if c not in present]}"
+    )
+    for cls_name, expected_code in expected_pairs:
+        cls = getattr(errors_module, cls_name)
+        assert cls.code == expected_code, f"{cls_name}.code expected {expected_code}, got {cls.code}"

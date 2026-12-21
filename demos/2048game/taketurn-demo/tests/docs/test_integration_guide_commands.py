@@ -53,8 +53,9 @@ HEADLESS_TIMEOUT_S = 600.0
 CONTRACT_TIMEOUT_S = 900.0
 CLIP_TIMEOUT_S = 600.0
 GUI_LONG_TIMEOUT_S = 1800.0
+LIVE_CAP_TIMEOUT_S = 120.0
 READY_TIMEOUT_S = 60.0
-EXPECTED_CLIP_ORDER = (
+EXPECTED_CLIP_ORDER: tuple[str, ...] = (
     "clip_01_blackbox",
     "clip_02_ttic_setup",
     "clip_03_mcp_setup",
@@ -65,6 +66,8 @@ EXPECTED_CLIP_ORDER = (
     "clip_08_regression",
     "clip_09_replay_drift",
     "clip_10_concurrency",
+    "clip_11_autoplayer",
+    "clip_12_head_to_head",
 )
 TRACKED_SIDE_EFFECT_RELPATHS = (
     "docs/evidence/phase-5-sprint-2/regression-sources.json",
@@ -102,6 +105,13 @@ REQUIRED_COMMAND_TOKENS = (
     "scripts.subsuite6",
     "scripts.linux_route_probe",
     "tests/generated",
+    "scripts.clip_11_autoplayer",
+    "scripts.clip_12_head_to_head",
+    "demos/simulate_tools_demo.py",
+    "autoplayer play",
+    "autoplayer bench",
+    "autoplayer audit",
+    "taketurn runs export",
 )
 
 
@@ -228,6 +238,62 @@ def _first_line(block: CodeBlock) -> str:
     return ""
 
 
+def expected_exit_code(block: CodeBlock) -> int:
+    """Return the documented exit code from ``# EXPECTED_EXIT: <N>`` (default 0)."""
+    for ln in block.body.splitlines():
+        stripped = ln.strip()
+        if stripped.startswith("# EXPECTED_EXIT:"):
+            raw = stripped.split(":", 1)[1].strip()
+            return int(raw)
+    return 0
+
+
+def not_executed_reason(block: CodeBlock) -> str | None:
+    """Return the non-empty reason from ``# NOT_EXECUTED: <reason>``, or None."""
+    for ln in block.body.splitlines():
+        stripped = ln.strip()
+        if stripped.startswith("# NOT_EXECUTED:"):
+            reason = stripped.split(":", 1)[1].strip()
+            if not reason:
+                raise ValueError(
+                    f"empty # NOT_EXECUTED: reason at {block.heading!r} line {block.start_line}"
+                )
+            return reason
+    return None
+
+
+def live_cap(block: CodeBlock) -> float | None:
+    """Return the per-block live cap in seconds from ``# LIVE_CAP: <seconds>``."""
+    for ln in block.body.splitlines():
+        stripped = ln.strip()
+        if stripped.startswith("# LIVE_CAP:"):
+            raw = stripped.split(":", 1)[1].strip()
+            value = float(raw)
+            if value <= 0.0 or value > LIVE_CAP_TIMEOUT_S:
+                raise ValueError(
+                    f"invalid # LIVE_CAP: {value} at {block.heading!r} line {block.start_line}; "
+                    f"must be in (0, {LIVE_CAP_TIMEOUT_S}]"
+                )
+            return value
+    return None
+
+
+def assert_documented_exit(block: CodeBlock, result: BlockResult) -> None:
+    """Assert that *result* completed within timeout and matched *block*'s documented exit code."""
+    if result.timed_out:
+        raise AssertionError(
+            f"block {block_id(block)} ({block.heading!r}, line {block.start_line}) timed out.\n"
+            f"Body:\n{block.body}\n{_format_tails(block, result.stdout, result.stderr)}"
+        )
+    expected = expected_exit_code(block)
+    if result.exit_code != expected:
+        raise AssertionError(
+            f"block {block_id(block)} ({block.heading!r}, line {block.start_line}) exited with "
+            f"{result.exit_code}, expected {expected}.\n"
+            f"Body:\n{block.body}\n{_format_tails(block, result.stdout, result.stderr)}"
+        )
+
+
 def classify_block(block: CodeBlock) -> str:
     """Classify a PowerShell guide block into its execution and marker category."""
     lines = [line.strip() for line in block.body.splitlines() if line.strip()]
@@ -235,6 +301,10 @@ def classify_block(block: CodeBlock) -> str:
         return "INSTALL"
     if any(line.startswith("# EXPECTED_NONZERO") for line in lines):
         return "EXPECTED_NONZERO"
+    if not_executed_reason(block) is not None:
+        return "NOT_EXECUTED"
+    if live_cap(block) is not None:
+        return "LIVE_BOUNDED"
     if any("-m contract_live" in line for line in lines):
         return "CONTRACT_LIVE"
     if any("scripts.clip_09_replay_drift" in line for line in lines):
@@ -928,12 +998,14 @@ def test_install_block_is_paired_and_not_executed() -> None:
         b for b in all_cmd if b.language == "powershell" and classify_block(b) == "INSTALL"
     ]
     # Act + Assert
-    assert len(install_blocks) == 1, f"expected 1 install block, found {len(install_blocks)}"
-    install = install_blocks[0]
-    assert "pip install -r requirements-instrumentation.txt" in install.body
-    idx = all_cmd.index(install)
-    assert idx > 0 and all_cmd[idx - 1].language == "bash"
-    assert normalize_block(all_cmd[idx - 1]) == normalize_block(install)
+    assert len(install_blocks) == 2, f"expected 2 install blocks, found {len(install_blocks)}"
+    bodies = [b.body for b in install_blocks]
+    assert any("pip install -r requirements-instrumentation.txt" in body for body in bodies)
+    assert any('pip install "taketurn[media]"' in body for body in bodies)
+    for install in install_blocks:
+        idx = all_cmd.index(install)
+        assert idx > 0 and all_cmd[idx - 1].language == "bash"
+        assert normalize_block(all_cmd[idx - 1]) == normalize_block(install)
     assert find_unpaired_blocks(text) == []
 
 
@@ -945,7 +1017,7 @@ def test_no_executed_block_targets_the_doc_command_suite() -> None:
         b
         for b in command_blocks(text)
         if b.language == "powershell"
-        and classify_block(b) not in ("INSTALL", "EXPECTED_RED", "EXPECTED_NONZERO")
+        and classify_block(b) not in ("INSTALL", "EXPECTED_RED", "EXPECTED_NONZERO", "NOT_EXECUTED")
     ]
     # Act
     targets: list[str] = []
@@ -1000,7 +1072,7 @@ def test_posix_clip_blocks_use_platform_linux() -> None:
     # Act
     blocks = posix_clip_blocks(text)
     # Assert
-    assert len(blocks) == 10
+    assert len(blocks) == 12
     for block in blocks:
         assert "--platform linux" in block.body, f"missing --platform linux in {block.heading!r}"
         assert "--platform windows" not in block.body, (
@@ -1015,13 +1087,13 @@ def test_powershell_clip_blocks_use_platform_windows() -> None:
     # Act
     blocks = powershell_clip_blocks(text)
     # Assert
-    assert len(blocks) == 10
+    assert len(blocks) == 12
     for block in blocks:
         assert "--platform windows" in block.body, f"missing --platform windows in {block.heading!r}"
 
 
-def test_clip_blocks_are_ordered_01_to_10() -> None:
-    """Clip blocks in the integration guide appear in 01-to-10 order."""
+def test_clip_blocks_are_ordered_01_to_12() -> None:
+    """Clip blocks in the integration guide appear in 01-to-12 order."""
     # Arrange
     text = guide_path().read_text(encoding="utf-8")
     # Act
@@ -1119,7 +1191,7 @@ def test_no_executed_block_applies_a_patch_to_the_tracked_tree() -> None:
         b
         for b in command_blocks(text)
         if b.language == "powershell"
-        and classify_block(b) not in ("INSTALL", "EXPECTED_RED", "EXPECTED_NONZERO")
+        and classify_block(b) not in ("INSTALL", "EXPECTED_RED", "EXPECTED_NONZERO", "NOT_EXECUTED")
     ]
     forbidden = ("git apply", "git checkout", "git restore", "patch ", "demos/2048game/src/game")
     # Act
@@ -1413,3 +1485,251 @@ def test_guide_troubleshooting_lists_phase5_failures() -> None:
     missing = [token for token in required_tokens if token not in text]
     # Assert
     assert missing == [], f"integration-guide.md troubleshooting missing tokens: {missing}"
+
+
+# ---------------------------------------------------------------------------
+# Phase 6 Sprint 4 Task 2: marker helpers, exit-code mismatch, NOT_EXECUTED,
+# and Phase 6 headless / bounded-live execution tests.
+# ---------------------------------------------------------------------------
+
+_PHASE6_HEADLESS_TOKENS: tuple[str, ...] = (
+    "demos/simulate_tools_demo.py",
+    "autoplayer corpus",
+    "autoplayer audit",
+    "taketurn runs export",
+)
+
+
+def test_expected_exit_code_marker_parses_default_and_explicit() -> None:
+    """Marker parser defaults to 0 and parses explicit # EXPECTED_EXIT: <N>."""
+    # Arrange
+    b_default = CodeBlock(
+        language="powershell", body="echo hi", start_line=1, heading="Test", ordinal=1,
+    )
+    b_explicit = CodeBlock(
+        language="powershell",
+        body="# EXPECTED_EXIT: 2\nexit 2",
+        start_line=2,
+        heading="Test",
+        ordinal=2,
+    )
+    b_bad = CodeBlock(
+        language="powershell",
+        body="# EXPECTED_EXIT: nope\necho hi",
+        start_line=3,
+        heading="Test",
+        ordinal=3,
+    )
+
+    # Act / Assert
+    assert expected_exit_code(b_default) == 0
+    assert expected_exit_code(b_explicit) == 2
+    with pytest.raises(ValueError):
+        expected_exit_code(b_bad)
+
+
+def test_exit_code_mismatch_fails_and_names_block() -> None:
+    """AC-3: actual exit code != documented code raises AssertionError naming the block."""
+    # Arrange
+    block = CodeBlock(
+        language="powershell",
+        body="# EXPECTED_EXIT: 0\npython -m autoplayer audit --dir missing",
+        start_line=420,
+        heading="Autoplayer CLI",
+        ordinal=99,
+    )
+    res = BlockResult(exit_code=1, stdout="", stderr="err", timed_out=False)
+
+    # Act / Assert
+    with pytest.raises(AssertionError) as exc_info:
+        assert_documented_exit(block, res)
+    msg = str(exc_info.value)
+    assert "autoplayer-cli-L420" in msg
+    assert "exited with 1" in msg
+    assert "expected 0" in msg
+
+
+def test_timed_out_block_fails_and_names_block() -> None:
+    """AC-3: timed-out block raises AssertionError naming the block."""
+    # Arrange
+    block = CodeBlock(
+        language="powershell",
+        body="# LIVE_CAP: 120\npython -m autoplayer play",
+        start_line=512,
+        heading="Live Bounded",
+        ordinal=100,
+    )
+    res = BlockResult(exit_code=None, stdout="", stderr="", timed_out=True)
+
+    # Act / Assert
+    with pytest.raises(AssertionError) as exc_info:
+        assert_documented_exit(block, res)
+    msg = str(exc_info.value)
+    assert "live-bounded-L512" in msg
+    assert "timed out" in msg
+
+
+def test_not_executed_reason_parser_requires_non_empty_reason() -> None:
+    """AC-2: # NOT_EXECUTED: returns reason string and rejects empty reasons."""
+    # Arrange
+    b_none = CodeBlock(language="powershell", body="echo ok", start_line=1, heading="S", ordinal=1)
+    b_reason = CodeBlock(
+        language="powershell",
+        body="# NOT_EXECUTED: exceeds 120 s live cap\npython -m autoplayer bench",
+        start_line=2,
+        heading="S",
+        ordinal=2,
+    )
+    b_empty = CodeBlock(
+        language="powershell",
+        body="# NOT_EXECUTED:\npython -m autoplayer bench",
+        start_line=3,
+        heading="S",
+        ordinal=3,
+    )
+
+    # Act / Assert
+    assert not_executed_reason(b_none) is None
+    assert not_executed_reason(b_reason) == "exceeds 120 s live cap"
+    with pytest.raises(ValueError):
+        not_executed_reason(b_empty)
+
+
+def test_classify_block_recognises_not_executed_and_live_bounded() -> None:
+    """AC-2: classify_block separates NOT_EXECUTED and LIVE_BOUNDED from executed tiers."""
+    # Arrange
+    b_not_exec = CodeBlock(
+        language="powershell",
+        body="# NOT_EXECUTED: full bench exceeds 120 s\npython -m autoplayer bench",
+        start_line=10,
+        heading="Bench",
+        ordinal=1,
+    )
+    b_bounded = CodeBlock(
+        language="powershell",
+        body="# LIVE_CAP: 120\npython -m autoplayer play --seed 7 --max-moves 20",
+        start_line=20,
+        heading="Play",
+        ordinal=2,
+    )
+
+    # Act / Assert
+    assert classify_block(b_not_exec) == "NOT_EXECUTED"
+    assert classify_block(b_bounded) == "LIVE_BOUNDED"
+
+
+def test_phase6_headless_blocks_execute_verbatim(tmp_path: Path) -> None:
+    """AC-1: Phase 6 headless PowerShell blocks execute verbatim and match documented exit codes."""
+    # Arrange
+    _require_windows_pwsh()
+    blocks = [
+        b
+        for b in _blocks_by_class("HEADLESS")
+        if any(tok in b.body for tok in _PHASE6_HEADLESS_TOKENS)
+    ]
+    assert blocks, "no Phase 6 headless blocks found in integration-guide.md"
+
+    # Act / Assert
+    for block in blocks:
+        result = run_pwsh_block(
+            block, cwd=repo_root(), timeout_s=HEADLESS_TIMEOUT_S, tmp_dir=tmp_path,
+        )
+        assert_documented_exit(block, result)
+
+
+@pytest.mark.gui
+def test_phase6_live_bounded_blocks_execute_verbatim(tmp_path: Path) -> None:
+    """AC-1: Phase 6 bounded-live PowerShell blocks execute within LIVE_CAP (<= 120 s)."""
+    # Arrange
+    _require_windows_pwsh()
+    bounded = _blocks_by_class("LIVE_BOUNDED")
+    if not bounded:
+        not_exec = _blocks_by_class("NOT_EXECUTED")
+        assert any("autoplayer play" in b.body for b in not_exec), (
+            "expected either a LIVE_BOUNDED block or a NOT_EXECUTED autoplayer play block"
+        )
+        return
+
+    # Act / Assert
+    for block in bounded:
+        cap_s = live_cap(block)
+        assert cap_s is not None and 0.0 < cap_s <= LIVE_CAP_TIMEOUT_S
+        result = run_pwsh_block(block, cwd=repo_root(), timeout_s=cap_s, tmp_dir=tmp_path)
+        assert_documented_exit(block, result)
+
+
+def test_not_executed_blocks_are_paired_and_reasoned() -> None:
+    """AC-2: every NOT_EXECUTED block has a non-empty reason and a paired POSIX block."""
+    # Arrange
+    text = guide_path().read_text(encoding="utf-8")
+    all_cmd = command_blocks(text)
+    not_exec_pwsh = [
+        b for b in all_cmd if b.language == "powershell" and classify_block(b) == "NOT_EXECUTED"
+    ]
+
+    # Act / Assert
+    assert len(not_exec_pwsh) >= 3, (
+        f"expected >= 3 NOT_EXECUTED blocks (bench, clip_11, clip_12), got {len(not_exec_pwsh)}"
+    )
+    for pwsh_block in not_exec_pwsh:
+        reason = not_executed_reason(pwsh_block)
+        assert reason is not None and len(reason) >= 10
+        idx = all_cmd.index(pwsh_block)
+        assert idx > 0 and all_cmd[idx - 1].language == "bash", (
+            f"expected paired bash block before {block_id(pwsh_block)}"
+        )
+        assert normalize_block(all_cmd[idx - 1]) == normalize_block(pwsh_block)
+
+
+def test_not_executed_blocks_are_excluded_from_executed_classes() -> None:
+    """AC-2: NOT_EXECUTED blocks never appear in HEADLESS, CONTRACT_LIVE, GUI_*, or LIVE_BOUNDED."""
+    # Arrange
+    not_exec_ids = {block_id(b) for b in _blocks_by_class("NOT_EXECUTED")}
+    executed_ids: set[str] = set()
+    for cls in (
+        "HEADLESS",
+        "CONTRACT_LIVE",
+        "GUI_SUITE",
+        "GUI_CLIP",
+        "GUI_CLIP_KNOWN_DRIFT",
+        "GUI_LONG",
+        "LONG_RUNNING",
+        "LIVE_BOUNDED",
+    ):
+        executed_ids.update(block_id(b) for b in _blocks_by_class(cls))
+
+    # Act
+    overlap = not_exec_ids & executed_ids
+
+    # Assert
+    assert not_exec_ids, "expected at least one NOT_EXECUTED block in integration-guide.md"
+    assert not overlap, f"NOT_EXECUTED blocks leaked into executed classes: {overlap}"
+
+
+def test_guide_documents_phase6_sections_with_paired_blocks() -> None:
+    """AC-1 / AC-5: Phase 6 sections exist with paired blocks and no internal jargon."""
+    # Arrange
+    text = guide_path().read_text(encoding="utf-8")
+
+    # Act / Assert
+    for token in (
+        "favur2048/simulate-move/1",
+        "favur2048/rules/1",
+        "autoplayer play",
+        "autoplayer bench",
+        "autoplayer replay",
+        "autoplayer audit",
+        "autoplayer corpus",
+        "export_animation",
+        "taketurn runs export",
+        "taketurn[media]",
+        "TT-160",
+        "TT-161",
+        "TT-162",
+        "TT-163",
+        "TT-164",
+        "clip_11_autoplayer",
+        "clip_12_head_to_head",
+    ):
+        assert token in text, f"missing Phase 6 token {token!r} in integration-guide.md"
+    assert "registry://" not in text

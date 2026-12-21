@@ -16,11 +16,13 @@ from tests.docs.test_readme_accuracy import _reachable_within_hops
 PUBLIC_DOCS: tuple[Path, ...] = (
     Path("README.md"),
     Path("docs/index.md"),
+    Path("docs/media.md"),
     Path("demos/2048game/taketurn-demo/README.md"),
     Path("demos/2048game/taketurn-demo/docs/integration-guide.md"),
     Path("demos/2048game/taketurn-demo/docs/findings.md"),
     Path("demos/2048game/taketurn-demo/tests/generated/EDITS.md"),
     Path("demos/2048game/taketurn-demo/regressions/README.md"),
+    Path("demos/2048game/taketurn-demo/autoplayer/replays/README.md"),
 )
 
 JARGON_TERMS: tuple[str, ...] = (
@@ -67,6 +69,7 @@ REQUIRED_REACHABLE: tuple[Path, ...] = (
     Path("demos/2048game/taketurn-demo/regressions/README.md"),
     Path("demos/2048game/taketurn-demo/tests/generated/EDITS.md"),
     Path("demos/2048game/taketurn-demo/docs/evidence/phase-5-linux/linux-route-record.md"),
+    Path("demos/2048game/taketurn-demo/autoplayer/replays/README.md"),
 )
 
 

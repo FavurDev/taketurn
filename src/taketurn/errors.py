@@ -1,4 +1,7 @@
-"""TakeTurn typed exception taxonomy (TT-001, TT-010..TT-014, TT-070..TT-073, TT-080..TT-083, TT-090, TT-100..TT-101, TT-110..TT-111, TT-120..TT-127, TT-130..TT-139, TT-140..TT-146, TT-150..TT-154).
+"""TakeTurn typed exception taxonomy (TT-001, TT-010..TT-014, TT-070..TT-073, TT-080..TT-083, TT-090, TT-100..TT-101, TT-110..TT-111, TT-120..TT-127, TT-130..TT-139, TT-140..TT-146, TT-150..TT-154, TT-160..TT-164).
+
+Animation export error band: AnimationExportError (TT-160), MediaDependencyMissingError (TT-161),
+AnimationInputError (TT-162), AnimationSizeBudgetError (TT-163), AnimationOutputError (TT-164).
 
 Leaf module: imports standard library only; nothing from taketurn.
 """
@@ -37,6 +40,9 @@ Leaf module: imports standard library only; nothing from taketurn.
 #   TT-150, RunNotEligibleError TT-151, ExpectationStepMissingError TT-152,
 #   UnsupportedOperationError TT-153, OutputPathRefusedError TT-154) and ADR-810
 #   remediation hint lines on TT-140, TT-142, TT-143.
+# - Phase 6 Sprint 4 Task 2: Documented animation export error band in the module docstring
+#   (AnimationExportError TT-160, MediaDependencyMissingError TT-161, AnimationInputError TT-162,
+#   AnimationSizeBudgetError TT-163, AnimationOutputError TT-164).
 
 from __future__ import annotations
 

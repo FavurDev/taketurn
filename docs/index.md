@@ -13,6 +13,7 @@ Start here. Each page covers one public namespace on the `TakeTurn` facade:
 - [Sessions](sessions.md) — create, inspect, dispatch, and close sessions.
 - [Runs and Replay](runs.md) — inspect run packages, replay interactions, and compare executions.
 - [Regression](regression.md) — generate pytest regression modules from recorded runs.
+- [Media export](media.md) — export recorded runs to animated WebP with the github and social presets.
 
 ## Demo integration docs
 
@@ -23,6 +24,7 @@ Start here. Each page covers one public namespace on the `TakeTurn` facade:
 - [Generated regression edits log](../demos/2048game/taketurn-demo/tests/generated/EDITS.md) — re-pointing audit log and E1–E4 edit definitions.
 - [Linux X11 route probe record](../demos/2048game/taketurn-demo/docs/evidence/phase-5-linux/linux-route-record.md) — ordered Linux X11 route probe verdict.
 - [2048 demo harness docs](../demos/2048game/taketurn-demo/docs/) — the integration guide plus the historical Phase 1 spike discovery notes: [Discovery](../demos/2048game/taketurn-demo/docs/discovery.md).
+- [Autoplayer replays](../demos/2048game/taketurn-demo/autoplayer/replays/README.md) — replay naming, export path, size budget and stop-reason card.
 
 ## Guide and platform pages
 

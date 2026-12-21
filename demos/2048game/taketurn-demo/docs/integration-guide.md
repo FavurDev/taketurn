@@ -39,6 +39,10 @@
 - [Secret scan (Phase 5)](#secret-scan-phase-5)
 - [Clip 08 and clip 09 behaviour](#clip-08-and-clip-09-behaviour)
 - [Phase 5 harness APIs, fixtures and CLI flags](#phase-5-harness-apis-fixtures-and-cli-flags)
+- [Simulation and rules tools](#simulation-and-rules-tools)
+- [Autoplayer CLI](#autoplayer-cli)
+- [Animation export](#animation-export)
+- [Clips 11 and 12](#clips-11-and-12)
 - [Troubleshooting](#troubleshooting)
 
 ## Prerequisites
@@ -56,8 +60,9 @@
 ## Tool and resource catalog
 
 The registry is `demos/2048game/src/instrumentation/core/tools.py` (`TOOLS` and
-`RESOURCES`). Eight tools are registered. `get_capabilities` is registered per
-accepted finding F-035.
+`RESOURCES`). Ten tools are registered: the eight read and setup tools plus
+`simulate_move` and `get_rules`. `get_capabilities` is registered per accepted
+finding F-035.
 
 ### Tools
 
@@ -67,6 +72,8 @@ accepted finding F-035.
 | `list_achievements` | read | Return the 10-entry achievement registry with unlock flags. |
 | `get_ready` | read | Report readiness so callers can wait for the loop to settle. |
 | `get_capabilities` | read | Return the registered tool and resource capability list (F-035). |
+| `get_rules` | read | Return the static 2048 ruleset (`favur2048/rules/1`). |
+| `simulate_move` | read | Run a pure copy-based move oracle (`favur2048/simulate-move/1`) without mutating live state. |
 | `reset` | setup write | Start a fresh run; the recovery path while `game_over` is true. |
 | `load_board` | setup write | Load a seeded board; returns `GAME_OVER` while `game_over` is true. |
 | `set_seed` | setup write | Set the RNG seed for deterministic spawns. |
@@ -670,6 +677,230 @@ PowerShell:
 ```powershell
 cd demos/2048game/taketurn-demo
 poetry run python -m scripts.clip_10_concurrency --platform windows
+```
+
+## Simulation and rules tools
+
+Phase 6 adds two read-only tools to `core/tools.py`: `get_rules` and
+`simulate_move`. Neither mutates live game state.
+
+### `get_rules` (`favur2048/rules/1`)
+
+- **Input**: empty object `{}` (unknown keys are rejected with `INVALID_PARAMS`, `-32602`).
+- **Output**: `{ "schema": "favur2048/rules/1", "size": 4, "directions": ["up", "down", "left", "right"], "start_tiles": 2, "spawn": { "cell": "uniform_empty", "values": [{ "value": 2, "weight": 0.9 }, { "value": 4, "weight": 0.1 }], "source": "twist" }, "twist": { "name": "spawn preview", "kind": "spawn_preview", "preview_depth": 1, "undo_rewinds_preview": true }, "win_tile": 2048 }`.
+
+### `simulate_move` (`favur2048/simulate-move/1`)
+
+- **Input**: `{ "direction": "up" | "down" | "left" | "right" }` (`additionalProperties: false`; simulates against a copy of the live board).
+- **Output**: `{ "schema": "favur2048/simulate-move/1", "direction": str, "legal": bool, "board_after_slide": [[int, ...], ...], "board": [[int, ...], ...], "score_delta": int, "score": int, "spawn": {"value": int, "row": int, "col": int} | null, "game_over": bool, "move_count": int }`.
+- **Invalid params**: missing `direction`, unknown keys (including passing a `board` key), non-string values, or directions outside `["up", "down", "left", "right"]` return `INVALID_PARAMS` (`-32602`) without mutating live state.
+
+Verify both tools headlessly with the demo carrier:
+
+POSIX:
+
+```bash
+cd demos/2048game/taketurn-demo
+poetry run python demos/simulate_tools_demo.py
+```
+
+PowerShell:
+
+```powershell
+cd demos/2048game/taketurn-demo
+poetry run python demos/simulate_tools_demo.py
+```
+
+## Autoplayer CLI
+
+The `autoplayer` package (`python -m autoplayer`) drives the 2048 game through
+the public TakeTurn facade using only physical arrow keys for moves and
+read-only instrumentation for state observation.
+
+| Subcommand | Purpose | Key flags | Stdout summary | Exit codes |
+| --- | --- | --- | --- | --- |
+| `play` | Play one seeded game live (`--policy` choices: `expectimax`, `random`) | `--seed`, `--policy`, `--max-moves`, `--settle-ms`, `--platform`, `--debug` | `GAME=<path> STATUS=... SCORE=... MAX_TILE=... MOVES=...` | `0` ok, `1` halt/error, `2` setup/usage |
+| `bench` | Run a resumable multi-seed benchmark (expectimax vs random) | `--seeds`, `--resume`, `--out`, `--platform`, `--settle-ms`, `--max-moves`, `--unattended`, `--debug` | Per-game `GAME=...` lines plus `RESULTS=<path>` | `0` ok, `2` setup/usage, `130` interrupted |
+| `replay` | Assemble a WebP replay and poster from a recorded game | `--game`, `--preset` (`social` or `github`), `--debug` | `EXPORT=<webp>` | `0` ok, `1` export error, `2` setup/usage |
+| `audit` | Run packages-only fair-play and replay audit | `--results`, `--out`, `--debug` | `AUDIT=<path> VIOLATIONS=<n>` | `0` clean, `1` violations, `2` setup/usage |
+| `corpus` | Record the deterministic `simulate_move` corpus from the live game | `--boards`, `--seed`, `--out`, `--platform`, `--debug` | `CORPUS=<path> BOARDS=<n>` | `0` ok, `2` setup/usage |
+
+Each subcommand prints machine-readable summary line(s) to stdout as listed
+above (`bench` prints one `GAME=...` line per completed game followed by
+`RESULTS=<path>`, or `INTERRUPTED=1` with exit code `130` on interrupt).
+
+Inspect the `corpus` and `audit` CLI help headlessly:
+
+POSIX:
+
+```bash
+cd demos/2048game/taketurn-demo
+poetry run python -m autoplayer corpus --help
+poetry run python -m autoplayer audit --help
+```
+
+PowerShell:
+
+```powershell
+cd demos/2048game/taketurn-demo
+poetry run python -m autoplayer corpus --help
+poetry run python -m autoplayer audit --help
+```
+
+Run a bounded live game (20 moves, seed 7) within the 120 s live cap:
+
+POSIX:
+
+```bash
+# LIVE_CAP: 120
+cd demos/2048game/taketurn-demo
+poetry run python -m autoplayer play --seed 7 --max-moves 20
+```
+
+PowerShell:
+
+```powershell
+# LIVE_CAP: 120
+cd demos/2048game/taketurn-demo
+poetry run python -m autoplayer play --seed 7 --max-moves 20
+```
+
+Run the full multi-seed benchmark (not executed in the doc-command suite):
+
+POSIX:
+
+```bash
+# NOT_EXECUTED: full 40-game benchmark exceeds the 120 s live cap
+cd demos/2048game/taketurn-demo
+poetry run python -m autoplayer bench --seeds 1-20
+```
+
+PowerShell:
+
+```powershell
+# NOT_EXECUTED: full 40-game benchmark exceeds the 120 s live cap
+cd demos/2048game/taketurn-demo
+poetry run python -m autoplayer bench --seeds 1-20
+```
+
+Assemble a replay from a recorded game package:
+
+POSIX:
+
+```bash
+# NOT_EXECUTED: requires a pre-recorded game.json path from a prior play or bench run
+cd demos/2048game/taketurn-demo
+poetry run python -m autoplayer replay --game autoplayer/games/seed-7/game.json --preset social
+```
+
+PowerShell:
+
+```powershell
+# NOT_EXECUTED: requires a pre-recorded game.json path from a prior play or bench run
+cd demos/2048game/taketurn-demo
+poetry run python -m autoplayer replay --game autoplayer/games/seed-7/game.json --preset social
+```
+
+## Animation export
+
+Recorded runs can be exported to animated WebP via
+`turn.runs.export_animation(run_ids, *, preset="social", labels=None, pacing=None, captions=None, stop_reason=None, output_dir=None)`
+or the `taketurn runs export` CLI. See [Media export](../../../docs/media.md)
+for the full API reference.
+
+- **Optional extra**: `pip install "taketurn[media]"` installs Pillow for WebP encoding.
+- **Presets**: `github` (5 MiB at 700x800) and `social` (15 MiB at 700x800), both with quality ladder `90/85/80/75` and decimation `2/3/4`.
+- **Errors**: `TT-160` (`AnimationExportError`), `TT-161` (`MediaDependencyMissingError`), `TT-162` (`AnimationInputError`), `TT-163` (`AnimationSizeBudgetError`), `TT-164` (`AnimationOutputError`).
+
+Install the optional media extra:
+
+POSIX:
+
+```bash
+pip install "taketurn[media]"
+```
+
+PowerShell:
+
+```powershell
+pip install "taketurn[media]"
+```
+
+Inspect the `taketurn runs export` CLI help headlessly:
+
+POSIX:
+
+```bash
+cd demos/2048game/taketurn-demo
+poetry run python -m taketurn runs export --help
+```
+
+PowerShell:
+
+```powershell
+cd demos/2048game/taketurn-demo
+poetry run python -m taketurn runs export --help
+```
+
+Export a recorded run with the `github` preset:
+
+POSIX:
+
+```bash
+# NOT_EXECUTED: requires a recorded run_id in the local TakeTurn storage root
+cd demos/2048game/taketurn-demo
+poetry run python -m taketurn runs export <run_id> --preset github
+```
+
+PowerShell:
+
+```powershell
+# NOT_EXECUTED: requires a recorded run_id in the local TakeTurn storage root
+cd demos/2048game/taketurn-demo
+poetry run python -m taketurn runs export <run_id> --preset github
+```
+
+## Clips 11 and 12
+
+Clip 11 (`clip_11_autoplayer`) runs one seeded expectimax autoplayer game and
+assembles its WebP replay; Clip 12 (`clip_12_head_to_head`) compares expectimax
+against the random-legal baseline on the same seed. Both are uncapped live
+games and are marked not executed under the 120 s live cap.
+
+Clip 11 — seeded expectimax autoplayer game and replay (`clip_11_autoplayer`):
+
+POSIX:
+
+```bash
+# NOT_EXECUTED: uncapped live autoplayer game exceeds the 120 s live cap
+cd demos/2048game/taketurn-demo
+poetry run python -m scripts.clip_11_autoplayer --platform linux
+```
+
+PowerShell:
+
+```powershell
+# NOT_EXECUTED: uncapped live autoplayer game exceeds the 120 s live cap
+cd demos/2048game/taketurn-demo
+poetry run python -m scripts.clip_11_autoplayer --platform windows
+```
+
+Clip 12 — expectimax vs baseline head-to-head (`clip_12_head_to_head`):
+
+POSIX:
+
+```bash
+# NOT_EXECUTED: uncapped live head-to-head comparison exceeds the 120 s live cap
+cd demos/2048game/taketurn-demo
+poetry run python -m scripts.clip_12_head_to_head --platform linux
+```
+
+PowerShell:
+
+```powershell
+# NOT_EXECUTED: uncapped live head-to-head comparison exceeds the 120 s live cap
+cd demos/2048game/taketurn-demo
+poetry run python -m scripts.clip_12_head_to_head --platform windows
 ```
 
 ## Regression generation and re-pointing
