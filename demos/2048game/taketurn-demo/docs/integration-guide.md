@@ -1155,9 +1155,10 @@ Every PowerShell command block marked `# NOT_EXECUTED:` across
 | clips-11-and-12-L856 | demos/2048game/taketurn-demo/docs/integration-guide.md — Clips 11 and 12 | Uncapped live head-to-head comparison exceeds the 120 s live cap | over-cap |
 | clip-11-L1024 | demos/2048game/taketurn-demo/docs/integration-guide.md — Clip 11 | Uncapped live autoplayer game exceeds the 120 s live cap | over-cap |
 | clip-12-L1039 | demos/2048game/taketurn-demo/docs/integration-guide.md — Clip 12 | Uncapped live head-to-head comparison exceeds the 120 s live cap | over-cap |
-| autoplayer-cli-L1278 | demos/2048game/taketurn-demo/docs/integration-guide.md — Autoplayer CLI | Full 40-game benchmark exceeds the 120 s live cap | over-cap |
-| autoplayer-cli-L1297 | demos/2048game/taketurn-demo/docs/integration-guide.md — Autoplayer CLI | Requires a pre-recorded game.json path from a prior play or bench run | expected-nonzero-teaching |
-| animation-export-L1356 | demos/2048game/taketurn-demo/docs/integration-guide.md — Animation export | Requires a recorded run_id in the local TakeTurn storage root | expected-nonzero-teaching |
+| autoplayer-cli-L1279 | demos/2048game/taketurn-demo/docs/integration-guide.md — Autoplayer CLI | Full 40-game benchmark exceeds the 120 s live cap | over-cap |
+| autoplayer-cli-L1298 | demos/2048game/taketurn-demo/docs/integration-guide.md — Autoplayer CLI | Requires a pre-recorded game.json path from a prior play or bench run | expected-nonzero-teaching |
+| animation-export-L1357 | demos/2048game/taketurn-demo/docs/integration-guide.md — Animation export | Requires a recorded run_id in the local TakeTurn storage root | expected-nonzero-teaching |
+| release-wide-sharded-scan-release-L1687 | demos/2048game/taketurn-demo/docs/integration-guide.md — Release-wide sharded scan (`--release`) | Full 16-shard release scan plus merge exceeds the 120 s live cap | over-cap |
 | harness-setup-L42 | demos/2048game/taketurn-demo/README.md — Harness setup | One-time harness dependency install via poetry | install |
 | game-side-venv-separate-gitignored-L62 | demos/2048game/taketurn-demo/README.md — Game-side venv (separate, gitignored) | One-time game-side venv creation and pip install | install |
 
@@ -1649,6 +1650,45 @@ poetry run python -m harness.secret_scan --phase5
 ```powershell
 cd demos/2048game/taketurn-demo
 poetry run python -m harness.secret_scan --phase5
+```
+
+### Release-wide sharded scan (`--release`)
+
+Run the Phase 7 release-wide secret scan in deterministic shards (`sha256(path) % N`)
+so every shard stays within the 120 s command cap, then merge the shard reports
+into a single release report:
+
+- `--release --shard K/N` — scan shard `K` of `N` (1-based) over the release target
+  set (`tracked`, `run_packages`, `clips`, `logs`, `evidence`) with precision rules
+  (`PR-1..PR-6`) and three mandatory in-run positive controls (`ttic_token`,
+  `mcp_bearer`, `png_text_chunk`). Prints `SCAN_SHARD=K/N ...` to stdout. Exit
+  codes: `0` (clean, 3/3 controls detected), `1` (unsuppressed secret hit), `3`
+  (control missed).
+- `--release --release-merge DIR` — validate that all `N` shards are present with
+  matching `target_digest` and merge them into a single release report. Prints
+  `SCAN_MERGE SHARDS_COMPLETE=... HITS=... CONTROLS=... EXIT_CODE=...` to stdout.
+  Exit code precedence: `3 > 4 > 1 > 0` (`3` control missed, `4` incomplete or
+  digest mismatch, `1` unsuppressed hit, `0` clean).
+- `--out <path>` — output JSON report path. Write shard JSONs outside
+  `docs/evidence/` (for example `tmp/scan-shards/`) while scanning so the scanned
+  `evidence` target set does not change mid-run.
+- Calibrated shard count: `N=16` (`docs/evidence/phase-7-sprint-3/scan-calibration.json`,
+  projected worst shard ~21 s against the 120 s cap).
+
+POSIX block UNVERIFIED — see `docs/evidence/phase-5-linux/linux-route-record.json` (`ac7_verdict` (b)).
+
+```bash
+# NOT_EXECUTED: Full 16-shard release scan plus merge exceeds the 120 s live cap
+cd demos/2048game/taketurn-demo
+poetry run python -m harness.secret_scan --release --shard 1/16 --out tmp/scan-shards/shard-1-of-16.json
+poetry run python -m harness.secret_scan --release --release-merge tmp/scan-shards --out tmp/secret-scan-release-check.json
+```
+
+```powershell
+# NOT_EXECUTED: Full 16-shard release scan plus merge exceeds the 120 s live cap
+cd demos/2048game/taketurn-demo
+poetry run python -m harness.secret_scan --release --shard 1/16 --out tmp/scan-shards/shard-1-of-16.json
+poetry run python -m harness.secret_scan --release --release-merge tmp/scan-shards --out tmp/secret-scan-release-check.json
 ```
 
 ## TAKETURN_RUN_SEED
