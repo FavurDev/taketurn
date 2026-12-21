@@ -1,0 +1,1942 @@
+{
+  "schema": "taketurn-demo/run-inventory/1",
+  "generated_at": "2026-12-21T12:58:57.481245+00:00",
+  "clips": [
+    {
+      "clip_id": "01",
+      "candidates": [
+        {
+          "run_id": "run_04805315591be6d8",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 2,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_0e3485d33fa5fdf3",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 2,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_1db8d80c869a12dd",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 2,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_2087aa120bb93e16",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 2,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_266a56def8ca20dd",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 2,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_2e1be3fd6811f5f2",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 2,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_3f71aabf72bcd870",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 2,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_4e83ac9fa8f5e923",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 2,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_618a3bb012dabb45",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 2,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_6e76873f864b2a7a",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 2,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_75f8bd7b168876c4",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 2,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_83ccd16723803637",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 2,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_88c94b0fb3e43cf9",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 2,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_a7cdb11939306cba",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 2,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_d798521f3f387ecc",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 2,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_dc40812343923f6d",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 2,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_f23d5c995ff3ff64",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 2,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_f554903b91060630",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 2,
+          "resolvable": true,
+          "source_commit": null
+        }
+      ],
+      "selected": [
+        "run_04805315591be6d8"
+      ],
+      "selection_reason": "tier-1 fresh passed package"
+    },
+    {
+      "clip_id": "02",
+      "candidates": [
+        {
+          "run_id": "run_03e4f5c0b13f0917",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 3,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_03efa20e932f5db0",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 3,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_043b9c41cff80fcf",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 3,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_06613aa684101f12",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 3,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_0b92bc63a76a36ae",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 3,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_4396864306fe37f8",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 3,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_4a9d698e4e8f5576",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 3,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_4da55b28af446a1a",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 3,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_4eaebf08a74c67ba",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 3,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_57be7c20a5cff0d1",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 3,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_60b75a976e068cf5",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 3,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_8ec6a6827c04bed4",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 3,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_9b5ce026e7463b01",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 3,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_b869ad07aab78750",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 3,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_c4189e949b3f3ce8",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 3,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_d021cefac90d5157",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 3,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_d6937579d4175f1c",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 3,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_dc19ef4db5d327a9",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 3,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_dd9413bfbb819fcc",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 3,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_4396864306fe37f8",
+          "tier": "retained",
+          "status": "completed",
+          "frame_count": 3,
+          "resolvable": true,
+          "source_commit": null
+        }
+      ],
+      "selected": [
+        "run_03e4f5c0b13f0917"
+      ],
+      "selection_reason": "tier-1 fresh passed package"
+    },
+    {
+      "clip_id": "03",
+      "candidates": [
+        {
+          "run_id": "run_2335e9cfb65e0859",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 3,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_2b1fc2532d95841e",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 3,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_5d1da616dfb06f39",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 3,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_7cbc7f0815441420",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 3,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_801e25058b442017",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 3,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_83bcfdfc401ea366",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 3,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_8ee2bd370f451b04",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 3,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_9ef5a79251c79414",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 3,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_a266f7acd0e511fe",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 3,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_af9e7bb66e9aa15c",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 3,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_c2d463bf2ecb3105",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 3,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_c91c5f54f7bc9a06",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 3,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_d7413cb40208090d",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 3,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_e011f67726073164",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 3,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_e377f2078c7aa92f",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 3,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_f935c8a42d5322a7",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 3,
+          "resolvable": true,
+          "source_commit": null
+        }
+      ],
+      "selected": [
+        "run_2335e9cfb65e0859"
+      ],
+      "selection_reason": "tier-1 fresh passed package"
+    },
+    {
+      "clip_id": "04",
+      "candidates": [
+        {
+          "run_id": "run_0d3c1de35a5c9c14",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 4,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_132126370ab960f3",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 4,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_2c57e3714ce8288e",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 4,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_2c68e2477e01b9c4",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 4,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_39abeb5a7753a871",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 4,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_541f0b34431c8c2a",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 4,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_6ef8418aef5864e0",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 4,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_85dcd5dfc738d376",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 4,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_8d5c25c3729c7168",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 4,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_9bc6715c9c508f90",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 4,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_a05027510e172fab",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 4,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_b6d9d51d1b2950de",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 4,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_b82274f1f9701172",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 4,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_e3f49605ef861725",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 4,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_e5379a862ee4f1f4",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 4,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_ec570342b0cead33",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 4,
+          "resolvable": true,
+          "source_commit": null
+        }
+      ],
+      "selected": [
+        "run_0d3c1de35a5c9c14"
+      ],
+      "selection_reason": "tier-1 fresh passed package"
+    },
+    {
+      "clip_id": "05",
+      "candidates": [
+        {
+          "run_id": "run_1fc48652d9642641",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 3,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_21e646ff13551c34",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 3,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_2ba47241fa2f5973",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 3,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_3482dfbfef08b7b4",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 3,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_4f209bf04371949b",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 3,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_630610c8bf76f25b",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 3,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_7b0f09f979b7aff9",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 3,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_86c5767e0d56b2ff",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 3,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_8e7900dc6bf5e5f5",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 3,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_93e13c56d52b9a5b",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 3,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_c5935cda8b22c36a",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 3,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_cd8c69873891fe75",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 3,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_d576ea9f8221b5c4",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 3,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_de68be08f2546598",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 3,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_eaba208273ff9f93",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 3,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_ec60728ee5f48303",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 3,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_eaba208273ff9f93",
+          "tier": "retained",
+          "status": "completed",
+          "frame_count": 3,
+          "resolvable": true,
+          "source_commit": null
+        }
+      ],
+      "selected": [
+        "run_1fc48652d9642641"
+      ],
+      "selection_reason": "tier-1 fresh passed package"
+    },
+    {
+      "clip_id": "06",
+      "candidates": [
+        {
+          "run_id": "run_0023f3928625762b",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 2,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_0176a5e642028b3f",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 1,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_2feb57749259ffb3",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 1,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_39d60efdd3ebf66e",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 1,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_3cf857eaff652a69",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 1,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_49b8ad1ffd6fd2f0",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 1,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_4d4e8f7e4cbbee55",
+          "tier": "fresh",
+          "status": "failed",
+          "frame_count": 1,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_64bcd079f9a6a6d3",
+          "tier": "fresh",
+          "status": "failed",
+          "frame_count": 1,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_6873368ad8908c2f",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 1,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_78e47cf68ad6da46",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 2,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_80bee16f2154afc6",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 2,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_853d68081ffea3da",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 1,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_8c1e279e19175428",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 2,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_9ca5fad0182f3a25",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 2,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_a394dfbfb9323e76",
+          "tier": "fresh",
+          "status": "failed",
+          "frame_count": 1,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_b59001e0af95a1da",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 1,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_b7b3e46860ca5ee2",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 2,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_baeee3927cab236e",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 2,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_bdfaca04d0571ea6",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 2,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_bf3fa678f1176223",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 2,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_d0f8258dc15c0e53",
+          "tier": "fresh",
+          "status": "failed",
+          "frame_count": 1,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_e6bde7df52040e9a",
+          "tier": "fresh",
+          "status": "failed",
+          "frame_count": 1,
+          "resolvable": true,
+          "source_commit": null
+        }
+      ],
+      "selected": [
+        "run_0023f3928625762b"
+      ],
+      "selection_reason": "tier-1 fresh passed package"
+    },
+    {
+      "clip_id": "07",
+      "candidates": [
+        {
+          "run_id": "run_0e54e15316916898",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 2,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_1188b452367d2cae",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 2,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_325e3fceb95edd46",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 2,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_3b149641aeceaf87",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 2,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_415cd0a02028d936",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 2,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_528926ca8670b03e",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 2,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_8fae63546bd68520",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 2,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_9b62698c7cd6e006",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 2,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_a374bcf6c2c64e93",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 2,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_a4d4151caa79ada0",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 2,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_afa312a8c125c19c",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 2,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_d9a534650e3f3dd7",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 2,
+          "resolvable": true,
+          "source_commit": null
+        }
+      ],
+      "selected": [
+        "run_0e54e15316916898"
+      ],
+      "selection_reason": "tier-1 fresh passed package"
+    },
+    {
+      "clip_id": "08",
+      "candidates": [
+        {
+          "run_id": "run_01166444d3285ed3",
+          "tier": "fresh",
+          "status": "passed",
+          "frame_count": 0,
+          "resolvable": false,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_09cdc7bbf1c33369",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 1,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_241c6e9b833b547b",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 1,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_2b1c5c7acb1480d6",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 1,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_2bdbe55cd94259f4",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 1,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_30fc82787e2f30dd",
+          "tier": "fresh",
+          "status": "passed",
+          "frame_count": 0,
+          "resolvable": false,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_3f247ef1e544c704",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 1,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_445eca4eb748cb69",
+          "tier": "fresh",
+          "status": "failed",
+          "frame_count": 0,
+          "resolvable": false,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_4bb836c29498af62",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 1,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_4e3026ab0d9e944a",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 1,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_689b746e1ecc6fe7",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 1,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_69140a38b9338396",
+          "tier": "fresh",
+          "status": "passed",
+          "frame_count": 0,
+          "resolvable": false,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_6b2cc51c94d84ffb",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 1,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_771d11d85ecdd13a",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 1,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_886e31f8b6a31729",
+          "tier": "fresh",
+          "status": "passed",
+          "frame_count": 0,
+          "resolvable": false,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_8bdbaf397ed76e9a",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 1,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_8cbf548be910a9ae",
+          "tier": "fresh",
+          "status": "passed",
+          "frame_count": 0,
+          "resolvable": false,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_9228a8869b866136",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 1,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_9d0fb23247e19c74",
+          "tier": "fresh",
+          "status": "passed",
+          "frame_count": 0,
+          "resolvable": false,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_a33fc08b1040f9d5",
+          "tier": "fresh",
+          "status": "passed",
+          "frame_count": 0,
+          "resolvable": false,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_a814f98bdf85c5c2",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 1,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_bfb88e51575fa6e5",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 1,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_c2342286a482fa38",
+          "tier": "fresh",
+          "status": "passed",
+          "frame_count": 0,
+          "resolvable": false,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_c368daf95523e40f",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 1,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_da78cf337adb2014",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 1,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_e9393943af30459f",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 1,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_ea941541a04ec8be",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 1,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_ecdec62d15fd6c26",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 1,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_f671a36466c3250b",
+          "tier": "fresh",
+          "status": "passed",
+          "frame_count": 0,
+          "resolvable": false,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_f8399763b8caa909",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 1,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_f8c901b0894be6d6",
+          "tier": "fresh",
+          "status": "passed",
+          "frame_count": 0,
+          "resolvable": false,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_f920f3febb79c992",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 1,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_fac4c94b59f88137",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 1,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_fc1f834ccfae19df",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 1,
+          "resolvable": true,
+          "source_commit": null
+        }
+      ],
+      "selected": [
+        "run_09cdc7bbf1c33369",
+        "run_241c6e9b833b547b"
+      ],
+      "selection_reason": "tier-1 fresh passed package"
+    },
+    {
+      "clip_id": "09",
+      "candidates": [
+        {
+          "run_id": "run_00911c5771f5baac",
+          "tier": "fresh",
+          "status": "failed",
+          "frame_count": 0,
+          "resolvable": false,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_01361a3fc815871f",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 1,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_050beeb8efab71d4",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 1,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_06f94e9caedc17d0",
+          "tier": "fresh",
+          "status": "failed",
+          "frame_count": 0,
+          "resolvable": false,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_0a297be20c47bd48",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 1,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_11fcaf0af1d9267d",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 1,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_169d31ed05355137",
+          "tier": "fresh",
+          "status": "passed",
+          "frame_count": 0,
+          "resolvable": false,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_1cc1cb014f0a4a71",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 1,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_1cea81d26988f0f5",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 1,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_226ba950ef56fa90",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 1,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_28950af4ca8517dd",
+          "tier": "fresh",
+          "status": "failed",
+          "frame_count": 0,
+          "resolvable": false,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_32d6b73317cabad1",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 1,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_3d5cc11fbfb041f8",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 1,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_419b737f116d0c44",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 1,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_4b8d410b8a54ba67",
+          "tier": "fresh",
+          "status": "passed",
+          "frame_count": 0,
+          "resolvable": false,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_4c9c4de9a8fa928c",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 1,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_6479f92c48736545",
+          "tier": "fresh",
+          "status": "failed",
+          "frame_count": 0,
+          "resolvable": false,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_667c3f345e16de7e",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 1,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_74ff467a1f9cfbde",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 1,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_7b2075dc587794ff",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 1,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_7d2d4b0cf9aa9288",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 1,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_817140a5acc8490a",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 1,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_87840711b6b9fa90",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 1,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_885052b2b9ed2763",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 1,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_8a8a741b31633fad",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 1,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_8bb5c7b67c8ce53d",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 1,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_90913488e1a1e6db",
+          "tier": "fresh",
+          "status": "passed",
+          "frame_count": 0,
+          "resolvable": false,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_9367a2e64a715cc2",
+          "tier": "fresh",
+          "status": "failed",
+          "frame_count": 0,
+          "resolvable": false,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_96c256eb36fa4ea5",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 1,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_997f322ad224d91f",
+          "tier": "fresh",
+          "status": "failed",
+          "frame_count": 0,
+          "resolvable": false,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_9d96b1c4502cb037",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 1,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_9f842b9893afad4b",
+          "tier": "fresh",
+          "status": "failed",
+          "frame_count": 0,
+          "resolvable": false,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_a10676bf98ac33a2",
+          "tier": "fresh",
+          "status": "passed",
+          "frame_count": 0,
+          "resolvable": false,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_a1b9197070b2800e",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 1,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_a68da5288b51bab5",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 1,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_a6e74016641916ee",
+          "tier": "fresh",
+          "status": "failed",
+          "frame_count": 0,
+          "resolvable": false,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_aece3ffdf5936fc7",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 1,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_b15572671d55e8a0",
+          "tier": "fresh",
+          "status": "passed",
+          "frame_count": 0,
+          "resolvable": false,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_b1dc1a06bd8b2bf0",
+          "tier": "fresh",
+          "status": "failed",
+          "frame_count": 0,
+          "resolvable": false,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_b2fd7e3763b60357",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 1,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_bef6762a47a2d545",
+          "tier": "fresh",
+          "status": "passed",
+          "frame_count": 0,
+          "resolvable": false,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_c2163b54c22fbbaf",
+          "tier": "fresh",
+          "status": "passed",
+          "frame_count": 0,
+          "resolvable": false,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_c9b1128eccd3ed8d",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 1,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_d2b6e9d12909f364",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 1,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_d384a693302ed113",
+          "tier": "fresh",
+          "status": "failed",
+          "frame_count": 0,
+          "resolvable": false,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_d4f44526de987428",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 1,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_d77a6ab61991f772",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 1,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_dd243931217a529a",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 1,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_ddeea72234910500",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 1,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_df5eae56b4573cb3",
+          "tier": "fresh",
+          "status": "passed",
+          "frame_count": 0,
+          "resolvable": false,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_e1f166dae86b74df",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 1,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_ea2b9d6faf1b8405",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 1,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_ea442df5425345df",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 1,
+          "resolvable": true,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_f0856a2e3836d1c8",
+          "tier": "fresh",
+          "status": "completed",
+          "frame_count": 1,
+          "resolvable": true,
+          "source_commit": null
+        }
+      ],
+      "selected": [
+        "run_01361a3fc815871f",
+        "run_050beeb8efab71d4"
+      ],
+      "selection_reason": "tier-1 fresh passed package"
+    },
+    {
+      "clip_id": "10",
+      "candidates": [
+        {
+          "run_id": "run_03b9f96965ee3a9f",
+          "tier": "fresh",
+          "status": "passed",
+          "frame_count": 0,
+          "resolvable": false,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_13d7acbfa7b50125",
+          "tier": "fresh",
+          "status": "passed",
+          "frame_count": 0,
+          "resolvable": false,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_212cd9e2f33f5f42",
+          "tier": "fresh",
+          "status": "failed",
+          "frame_count": 0,
+          "resolvable": false,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_2bc12b9ee4bdac47",
+          "tier": "fresh",
+          "status": "passed",
+          "frame_count": 0,
+          "resolvable": false,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_2e18e2fad7fb440f",
+          "tier": "fresh",
+          "status": "passed",
+          "frame_count": 0,
+          "resolvable": false,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_3696247e8140b2ff",
+          "tier": "fresh",
+          "status": "passed",
+          "frame_count": 0,
+          "resolvable": false,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_4fab71b50e36895f",
+          "tier": "fresh",
+          "status": "passed",
+          "frame_count": 0,
+          "resolvable": false,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_5af6b8482d73d35f",
+          "tier": "fresh",
+          "status": "passed",
+          "frame_count": 0,
+          "resolvable": false,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_60bf87080f3be5b8",
+          "tier": "fresh",
+          "status": "failed",
+          "frame_count": 0,
+          "resolvable": false,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_79bb7a941ec55b3d",
+          "tier": "fresh",
+          "status": "passed",
+          "frame_count": 0,
+          "resolvable": false,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_7c1930e6b5369572",
+          "tier": "fresh",
+          "status": "passed",
+          "frame_count": 0,
+          "resolvable": false,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_84ac35ff057de203",
+          "tier": "fresh",
+          "status": "passed",
+          "frame_count": 0,
+          "resolvable": false,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_94337a402ab01803",
+          "tier": "fresh",
+          "status": "failed",
+          "frame_count": 0,
+          "resolvable": false,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_9ebd851f6677eaa2",
+          "tier": "fresh",
+          "status": "passed",
+          "frame_count": 0,
+          "resolvable": false,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_b40e56f61ff7c1d1",
+          "tier": "fresh",
+          "status": "passed",
+          "frame_count": 0,
+          "resolvable": false,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_b9a9951c8e425d76",
+          "tier": "fresh",
+          "status": "failed",
+          "frame_count": 0,
+          "resolvable": false,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_b9ce04048a686941",
+          "tier": "fresh",
+          "status": "passed",
+          "frame_count": 0,
+          "resolvable": false,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_f8cc71c4d9041c3b",
+          "tier": "fresh",
+          "status": "passed",
+          "frame_count": 0,
+          "resolvable": false,
+          "source_commit": null
+        },
+        {
+          "run_id": "run_f987282b0381d9f4",
+          "tier": "fresh",
+          "status": "failed",
+          "frame_count": 0,
+          "resolvable": false,
+          "source_commit": null
+        }
+      ],
+      "selected": null,
+      "selection_reason": "tier-3 disclosed gap (no resolvable candidate)"
+    },
+    {
+      "clip_id": "11",
+      "candidates": [],
+      "selected": null,
+      "selection_reason": "tier-3 disclosed gap (no resolvable candidate)"
+    },
+    {
+      "clip_id": "12",
+      "candidates": [],
+      "selected": null,
+      "selection_reason": "tier-3 disclosed gap (no resolvable candidate)"
+    }
+  ],
+  "unreadable": [
+    {
+      "path": "harness-records/comparison-patch-1.json",
+      "error": "missing record field: script"
+    },
+    {
+      "path": "harness-records/comparison-shipped.json",
+      "error": "missing record field: script"
+    }
+  ]
+}
