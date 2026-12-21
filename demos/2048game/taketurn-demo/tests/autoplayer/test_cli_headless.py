@@ -557,3 +557,81 @@ def test_run_play_player_error_returns_exit_2(
     # Assert
     assert code == 2
     assert "PlayerError(setup)" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("seed", [3, 0])
+def test_cli_play_forwards_seed_to_closed_loop_player(
+    seed: int,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """RF-015b188ed3e7b6a82136: `python -m autoplayer play --seed N` forwards N to ClosedLoopPlayer."""
+    # Arrange
+    fake_config = types.SimpleNamespace(storage_root=tmp_path / ".taketurn")
+    fake_proc = object()
+    launch_seeds: list[int] = []
+    constructed_seeds: list[int | None] = []
+
+    @contextlib.contextmanager
+    def _fake_launch_game(_config: Any, _mode: Any, *, seed: int) -> Iterator[object]:
+        launch_seeds.append(seed)
+        yield fake_proc
+
+    class _FakeFacade:
+        def __init__(self, *, storage_root: Path) -> None:
+            self.storage_root = storage_root
+
+        def shutdown(self) -> None:
+            pass
+
+    class _RecordingClosedLoopPlayer:
+        def __init__(
+            self,
+            turn: Any,
+            session_id: str,
+            policy: Any,
+            *,
+            capture: Any,
+            settle_ms: int,
+            force_failure: str | None,
+            max_moves: int | None,
+            seed: int | None = None,
+        ) -> None:
+            del turn, session_id, policy, settle_ms, force_failure, max_moves
+            constructed_seeds.append(seed)
+            self._capture = capture
+
+        def play(self) -> GameOutcome:
+            return GameOutcome(
+                status="completed",
+                exit_code=0,
+                moves=0,
+                final_score=0,
+                max_tile=2,
+                run_ids=(),
+                stop_reason="max_moves",
+                terminal_label="game-over",
+                game_json=str(self._capture.game_dir / GAME_NAME),
+            )
+
+    monkeypatch.setattr(harness, "load_config", lambda *, platform=None: fake_config)
+    monkeypatch.setattr(harness, "ensure_game_env", lambda _cfg: None)
+    monkeypatch.setattr(harness, "launch_game", _fake_launch_game)
+    monkeypatch.setattr(harness, "attach_game", lambda _turn, _proc: "sess-seed-test")
+    monkeypatch.setattr(
+        harness,
+        "bind_instrument",
+        lambda _turn, _sid, *, instrument_id, game: types.SimpleNamespace(instrument_id=instrument_id),
+    )
+    monkeypatch.setattr(harness, "bounded_teardown", lambda _turn, _sessions, _games: None)
+    monkeypatch.setattr(taketurn, "TakeTurn", _FakeFacade)
+    monkeypatch.setattr(cli_main, "ClosedLoopPlayer", _RecordingClosedLoopPlayer)
+    monkeypatch.setattr(cli_main, "_GAMES_DIR", tmp_path / "games")
+
+    # Act
+    exit_code = main(["play", "--seed", str(seed)])
+
+    # Assert
+    assert exit_code == 0
+    assert constructed_seeds == [seed], f"Expected ClosedLoopPlayer(seed={seed}), got {constructed_seeds!r}"
+    assert launch_seeds == [seed], f"Expected launch_game(seed={seed}), got {launch_seeds!r}"

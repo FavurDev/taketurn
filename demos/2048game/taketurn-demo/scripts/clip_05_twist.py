@@ -38,7 +38,6 @@ from scripts._clip_common import (
     MOVE_AFTER_MS,
     SEEDED_BOARD,
     extract_state,
-    load_board_args,
 )
 
 SCRIPT_NAME: str = "clip_05_twist"

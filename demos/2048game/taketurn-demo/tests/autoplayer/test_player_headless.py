@@ -612,3 +612,66 @@ def test_unseeded_player_calls_reset_with_empty_arguments(capture: GameCapture) 
     assert len(reset_calls) == 1
     assert reset_calls[0]["arguments"] == {}
     assert outcome.status == "completed"
+
+
+@pytest.mark.parametrize("seed", [3, 0])
+def test_seeded_player_play_direct_passes_seed_to_reset(
+    seed: int,
+    capture: GameCapture,
+) -> None:
+    """RF-d1230dd29c12554da61a: ClosedLoopPlayer.play() passes {'seed': N} (including 0) to reset."""
+    # Arrange
+    game = FakeGame(_ONE_MOVE_TO_GAME_OVER_BOARD, spawn_script=_ONE_MOVE_SPAWN_SCRIPT)
+    turn = FakeTurn(game)
+    policy = ScriptedPolicy(["left", "down", "right", "up"])
+    player = ClosedLoopPlayer(turn, "sess-fake", policy=policy, capture=capture, seed=seed)
+
+    # Act
+    outcome = player.play()
+
+    # Assert
+    instrument_calls = [entry for entry in turn.call_log if entry["kind"] == "instrument"]
+    reset_calls = [entry for entry in instrument_calls if entry["name"] == "reset"]
+    assert len(reset_calls) == 1
+    assert reset_calls[0]["arguments"] == {"seed": seed}
+    assert outcome.status == "completed"
+
+
+@pytest.mark.parametrize(
+    ("entry_method", "extra_kwargs", "expected_status"),
+    [
+        ("play", {"force_failure": "rules-mismatch"}, "halted"),
+        ("run", {"force_failure": "rules-mismatch"}, "halted"),
+        ("play", {"max_moves": 0}, "completed"),
+        ("run", {"max_moves": 0}, "completed"),
+    ],
+)
+def test_seeded_player_passes_seed_to_reset_across_all_play_paths(
+    entry_method: str,
+    extra_kwargs: dict[str, object],
+    expected_status: str,
+    capture: GameCapture,
+) -> None:
+    """RF-d1230dd29c12554da61a: ClosedLoopPlayer passes {'seed': 3} to reset on halted and capped paths."""
+    # Arrange
+    game = FakeGame(_MULTI_MOVE_BOARD, spawn_script=_MULTI_MOVE_SPAWN_SCRIPT)
+    turn = FakeTurn(game)
+    policy = ScriptedPolicy(["left", "down"])
+    player = ClosedLoopPlayer(
+        turn,
+        "sess-fake",
+        policy=policy,
+        capture=capture,
+        seed=3,
+        **extra_kwargs,  # type: ignore[arg-type]
+    )
+
+    # Act
+    outcome = getattr(player, entry_method)()
+
+    # Assert
+    instrument_calls = [entry for entry in turn.call_log if entry["kind"] == "instrument"]
+    reset_calls = [entry for entry in instrument_calls if entry["name"] == "reset"]
+    assert len(reset_calls) == 1
+    assert reset_calls[0]["arguments"] == {"seed": 3}
+    assert outcome.status == expected_status

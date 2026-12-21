@@ -421,24 +421,33 @@ carries a run id, a platform and steps:
 No further Phase 5 TakeTurn defects were found by Sprint 3 Tasks 2 and 3 beyond
 F-P5-03.
 
-## F-P6-01 — Persistent TTIC bind timeout (`TT-137`) on clips 02 and 05 on Windows
+## F-P6-01 — Intermittent TTIC bind timeout (`TT-137`) on clips 02 and 05 on Windows
 
-- **Status**: Open (confirmed persistent TTIC bind defect on this host; not shared-desktop flakiness)
-- **Origin**: Phase 6 Sprint 3 Task 6 (`docs/evidence/phase-6-sprint-3/clips-01-12-windows.json`)
-- **Platform**: windows (Windows 11, Python 3.13.17, TakeTurn `0.0.1`)
-- **Run ID**: `none` (failed during TTIC bind before a run package was created; initial sweep `python-14edf8`, bounded clip-02 recheck `python-80c101`)
+- **Status**: `unresolved` (not fixed; no root-cause fix feasible within scope — no bind timeout was widened and no masking retry was added; not reported as passing)
+- **Origin**: Phase 6 Sprint 3 Task 6 (`docs/evidence/phase-6-sprint-3/clips-01-12-windows.json`), investigated in Phase 6 Sprint 4 Task 1 (`TD-P6S3-1`)
+- **Platform**: windows (Windows 11 build 22631, Python 3.13.17, TakeTurn `0.0.1`)
+- **Run ID**:
+  - Failing runs: `none` (failed during TTIC bind before a run package was created; Sprint 3 initial sweep `python-14edf8` clips 02 and 05 exit `2`, Sprint 3 bounded clip-02 recheck `python-80c101` exit `1`, Sprint 4 Task 1 clip-02 reproduction exit `1` after ~12 s with `RUN_ID=none`)
+  - Passing re-runs on the same code with no fix applied (Sprint 4 Task 1): clip 02 `run_4da55b28af446a1a` (exit `0`, 44 s); clip 05 `run_cd8c69873891fe75` (exit `0`, 9 s, `CLIP05_PREVIEW_MATCH=ok`)
 - **Steps**:
-  1. Initial sweep (`python-14edf8`): run the documented Windows clip commands 01–10 in order from `demos/2048game/taketurn-demo` via `poetry run python -m scripts.<clip> --platform windows`.
-  2. Bounded recheck (`python-80c101`): run `scripts.clip_02_ttic_setup` independently without `--platform` (host auto-detect Windows).
-- **Expected**: Clips 02 (`scripts.clip_02_ttic_setup`) and 05 (`scripts.clip_05_twist`) bind TTIC within 10000 ms and exit `0`.
+  1. Sprint 3 initial sweep (`python-14edf8`): run the documented Windows clip commands 01–10 in order from `demos/2048game/taketurn-demo` via `poetry run python -m scripts.<clip> --platform windows`.
+  2. Sprint 3 bounded recheck (`python-80c101`): run `python -m scripts.clip_02_ttic_setup` from `demos/2048game/taketurn-demo` without `--platform` (host auto-detect Windows).
+  3. Sprint 4 Task 1 reproduction and re-runs: from `demos/2048game/taketurn-demo` on Windows 11 build 22631, run `python -m scripts.clip_02_ttic_setup` (reproduced failure: exit `1` after ~12 s, `RUN_ID=none`) and re-run `python -m scripts.clip_02_ttic_setup` and `python -m scripts.clip_05_twist` on the exact same code with no fix applied.
+- **Expected**: Clips 02 (`scripts.clip_02_ttic_setup`) and 05 (`scripts.clip_05_twist`) bind TTIC within 10000 ms and exit `0` consistently.
 - **Actual**:
-  - Initial sweep: clips 01, 03, 04, 06, 07, 08, 09, and 10 exited `0` with retained run packages, while clips 02 and 05 exited `2` with `harness: InstrumentError(ttic_bind_failed): ttic_bind_failed: ttic bind failed: [TT-137] Operation 'await_ttic' timed out after 10000.0 ms (threshold: 10000 ms)`.
-  - Bounded clip-02 recheck (`python-80c101`): exited `1` in 11 s with stdout `RUN_ID=none` / `RUN_PACKAGE=none` / `RUN_STATUS=failed` and stderr `InstrumentError(ttic_bind_failed): ttic bind failed: [TT-137] Operation 'await_ttic' timed out after 10000.0 ms`. Reproducing `[TT-137]` on a second independent run reclassifies this from intermittent shared-desktop flakiness to a persistent TTIC bind defect on this host.
-  - Note: `scripts.clip_02_ttic_setup` has no `--settle-ms` flag and the TTIC bind timeout is fixed at 10000 ms in `harness/instrument.py`, so no settle adjustment was possible.
-- **Severity**: major
-- **Workaround**: None available without modifying the fixed 10000 ms TTIC bind timeout or investigating the host TTIC bind path; recorded as failed with bounded recheck in `clips-01-12-windows.json` for review.
+  - Sprint 3 initial sweep: clips 01, 03, 04, 06, 07, 08, 09, and 10 exited `0` with retained run packages, while clips 02 and 05 exited `2` with `harness: InstrumentError(ttic_bind_failed): ttic_bind_failed: ttic bind failed: [TT-137] Operation 'await_ttic' timed out after 10000.0 ms (threshold: 10000 ms)`.
+  - Sprint 3 bounded clip-02 recheck (`python-80c101`): exited `1` in 11 s with stdout `RUN_ID=none` / `RUN_PACKAGE=none` / `RUN_STATUS=failed` and stderr `InstrumentError(ttic_bind_failed): ttic bind failed: [TT-137] Operation 'await_ttic' timed out after 10000.0 ms`.
+  - Sprint 4 Task 1 reproduction: `python -m scripts.clip_02_ttic_setup` exited `1` after ~12 s with `RUN_ID=none` and stderr `harness: InstrumentError(ttic_bind_failed): ttic bind failed: [TT-137] Operation 'await_ttic' timed out after 10000.0 ms (threshold: 10000 ms)`.
+  - Sprint 4 Task 1 passing re-runs on the same code with no fix applied: clip 02 exited `0` (`run_4da55b28af446a1a`, 44 s) and clip 05 exited `0` (`run_cd8c69873891fe75`, 9 s, `CLIP05_PREVIEW_MATCH=ok`). Because the identical code both fails with `TT-137` and passes without changes, the failure is intermittent rather than deterministic.
+- **Investigated causes (Sprint 4 Task 1)**:
+  1. Launch, attach, and bind ordering in clips 02 and 05 is identical to clips 04 and 06, which bind TTIC successfully — ruled out as the cause.
+  2. `timeout_ms=10000` in `harness/instrument.py` is identical across all four TTIC clips (02, 04, 05, 06) and was not changed — ruled out as the cause.
+  3. `DEFAULT_SEED=42` is shared across the clips — ruled out as the cause.
+  4. The TTIC environment handoff from `TticPrep.env` through `harness/launch.py` and the timing of the game child's first WebSocket connect relative to the listener were not isolated because no game-side stderr from a failing run was retained.
+- **Severity**: major (`unresolved`)
+- **Workaround**: None applied. Per `C-NO-MASK`, no bind or handshake timeout was widened above 10000 ms and no retry loop was added to mask `TT-137`. F-P6-01 remains `unresolved` in this register and is not reported as fixed or passing.
 
-## F-P6-02 — Clips 11 and 12 full live expectimax runs on `--seed 7` blocked by Favur 600 s hard visual runtime budget
+## F-P6-02 — Clips 11 and 12 full live expectimax runs on `--seed 7` blocked by 600 s hard visual runtime budget
 
 - **Status**: Open (confirmed environment/harness 600 s runtime-budget ceiling; not a product defect)
 - **Origin**: Phase 6 Sprint 3 Task 6 (`docs/evidence/phase-6-sprint-3/clips-01-12-windows.json`)
@@ -447,6 +456,20 @@ F-P5-03.
 - **Steps**:
   1. Bypass `poetry run` by spawning `C:/Projects/taketurn/.venv/Scripts/python.exe -m scripts.clip_11_autoplayer --platform windows --seed 7` (cwd `demos/2048game/taketurn-demo`, default `--settle-ms 60`) directly via `tmp/run_clips_11_12.py` under `visual=true`, `timeout=600` (`python-779e5f`).
 - **Expected**: Clip 11 completes one full seeded expectimax game + replay within 600 s and exits `0`; clip 12 completes expectimax + baseline head-to-head on seed 7 and exits `0`.
-- **Actual**: Direct `.venv` launch registered `win_000003` (`Favur 2048`, PID 69512) cleanly and played without `key_dropped` halts for the entire 600 s visual runtime budget: `obs_000009` (+106 s, score 4,556, max tile 512), `obs_000010` (+204 s, score 10,120, max tile 1024), `obs_000011` (+286 s, score 13,936), `obs_000012` (+367 s, score 16,792), `obs_000013` (+458 s, score 24,920, max tile 2048 with 8 empty cells). At 600.0 s Favur terminated the launch with `MAX_RUNTIME_EXCEEDED` (`visual_budget_remaining_seconds=0`). Because one full expectimax game on seed 7 exceeds 600 s, both clip 11 and clip 12 (expectimax + baseline on seed 7) are confirmed blocked by Favur's 600 s hard session ceiling.
+- **Actual**: Direct `.venv` launch registered `win_000003` (`Favur 2048`, PID 69512) cleanly and played without `key_dropped` halts for the entire 600 s visual runtime budget: `obs_000009` (+106 s, score 4,556, max tile 512), `obs_000010` (+204 s, score 10,120, max tile 1024), `obs_000011` (+286 s, score 13,936), `obs_000012` (+367 s, score 16,792), `obs_000013` (+458 s, score 24,920, max tile 2048 with 8 empty cells). At 600.0 s the visual runner terminated the launch with `MAX_RUNTIME_EXCEEDED` (`visual_budget_remaining_seconds=0`). Because one full expectimax game on seed 7 exceeds 600 s, both clip 11 and clip 12 (expectimax + baseline on seed 7) are confirmed blocked by the 600 s hard session ceiling.
 - **Severity**: friction (execution environment budget)
-- **Workaround**: Run clips 11 and 12 directly on an interactive Windows desktop outside Favur's 600 s runtime budget; headless unit tests (`tests/harness/test_clip11_headless.py`, `tests/harness/test_clip12_headless.py`) and live GUI `--force-failure` tests (`tests/harness/test_scripts_forced_failure.py`) cover both clips.
+- **Workaround**: Run clips 11 and 12 directly on an interactive Windows desktop outside the 600 s visual runtime budget; headless unit tests (`tests/harness/test_clip11_headless.py`, `tests/harness/test_clip12_headless.py`) and live GUI `--force-failure` tests (`tests/harness/test_scripts_forced_failure.py`) cover both clips.
+
+## Phase 6 TakeTurn defect review (Sprint 4 Task 1, P6.25)
+
+Review of this register against every TakeTurn defect met in Phase 6 (Sprints 1–3 reviews, DR-021, and F-P6-01/F-P6-02). Each entry carries a run ID, a platform, and reproduction steps:
+
+| ID | Defect / Finding | Platform | Run ID | Status |
+| --- | --- | --- | --- | --- |
+| F-P6-01 | Intermittent TTIC bind timeout (`[TT-137] Operation 'await_ttic' timed out after 10000.0 ms`) on clips 02 and 05 | windows (Windows 11 build 22631) | failing: `none` (pre-package bind timeout); passing re-runs on same code: `run_4da55b28af446a1a` (clip 02), `run_cd8c69873891fe75` (clip 05) | `unresolved` (not fixed; no timeout widened, no retry added) |
+| F-P6-02 | Clips 11 and 12 full live expectimax runs on `--seed 7` hit the 600 s hard visual runtime budget | windows (Windows 11) | `none` (terminated at 600.0 s; `win_000003`, `obs_000009`..`obs_000013`) | open (environment runtime budget ceiling; not a TakeTurn defect) |
+
+No other TakeTurn runtime defects were met in Phase 6 Sprints 1–3:
+- Sprint 1: zero new TakeTurn defects (Phase 5 harness/doc repairs, `simulate_move`/`get_rules` game-side tools, and Linux route re-probe verdict `b`).
+- Sprint 2: DR-021 recorded a third-party Pillow 12.3.0 WebP probe finding (`ValueError` rather than `OSError` on invalid `method=99` in `docs/evidence/phase-6-sprint-2/pillow-webp-probe.json`, reconciled in ADR-606), which is a Pillow behaviour fact rather than a TakeTurn defect; `test_no_globals_audit.py` on `src/taketurn/window/adapters/windows_types.py` is pre-existing Phase 5 technical debt (`TD-P6S2-1`).
+- Sprint 3: `F-P6-01` (unresolved above) and `F-P6-02` (environment runtime budget above).
