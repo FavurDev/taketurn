@@ -1,0 +1,164 @@
+{
+  "baseline_ok": true,
+  "control_detected": true,
+  "controls": {
+    "mcp_bearer": true,
+    "png_text_chunk": true,
+    "ttic_token": true
+  },
+  "elapsed_s": 29.366,
+  "excluded_identifier_shaped": 0,
+  "files_assigned": 8227,
+  "files_scanned": 8227,
+  "groups": {
+    "clips": 0,
+    "evidence": 23,
+    "logs": 276,
+    "run_packages": 129709,
+    "tracked": 1673
+  },
+  "hits": [],
+  "profile": "release",
+  "schema": "taketurn-demo/shard-report/1",
+  "shard": {
+    "k": 1,
+    "n": 16
+  },
+  "suppressed": [
+    {
+      "detector": "ttic_token",
+      "line": 146,
+      "masked": "test\u2026read",
+      "path": "demos/2048game/taketurn-demo/tests/harness/test_script_signals.py",
+      "rule": "PR-1"
+    },
+    {
+      "detector": "auth_header",
+      "line": 741,
+      "masked": "cred\u2026ials",
+      "path": "taketurn-design.md",
+      "rule": "PR-5"
+    },
+    {
+      "detector": "ttic_token",
+      "line": 75,
+      "masked": "test\u2026usal",
+      "path": "tests/integration/test_instrument_facade.py",
+      "rule": "PR-1"
+    },
+    {
+      "detector": "auth_header",
+      "line": 100,
+      "masked": "plan\u2026_jwt",
+      "path": "tests/integration/test_sequence_evidence.py",
+      "rule": "PR-5"
+    },
+    {
+      "detector": "auth_header",
+      "line": 214,
+      "masked": "plan\u2026_jwt",
+      "path": "tests/integration/test_sequence_evidence.py",
+      "rule": "PR-5"
+    },
+    {
+      "detector": "ttic_token",
+      "line": 136,
+      "masked": "test\u2026ract",
+      "path": "tests/test_enumerate_windows_probe.py",
+      "rule": "PR-1"
+    },
+    {
+      "detector": "ttic_token",
+      "line": 127,
+      "masked": "test\u2026_csp",
+      "path": "tests/unit/test_gauntlet_9d99f518_fix.py",
+      "rule": "PR-1"
+    },
+    {
+      "detector": "ttic_token",
+      "line": 112,
+      "masked": "test\u2026ated",
+      "path": "tests/unit/test_session_close.py",
+      "rule": "PR-1"
+    },
+    {
+      "detector": "ttic_token",
+      "line": 457,
+      "masked": "audi\u2026cess",
+      "path": "tests/unit/test_window_scope_guards.py",
+      "rule": "PR-1"
+    },
+    {
+      "detector": "ttic_token",
+      "line": 697,
+      "masked": "audi\u2026cess",
+      "path": "tests/unit/test_window_scope_guards.py",
+      "rule": "PR-1"
+    },
+    {
+      "detector": "ttic_token",
+      "line": 704,
+      "masked": "test\u2026tion",
+      "path": "tests/unit/test_window_scope_guards.py",
+      "rule": "PR-1"
+    },
+    {
+      "detector": "ttic_token",
+      "line": 720,
+      "masked": "audi\u2026cess",
+      "path": "tests/unit/test_window_scope_guards.py",
+      "rule": "PR-1"
+    },
+    {
+      "detector": "ttic_token",
+      "line": 746,
+      "masked": "audi\u2026cess",
+      "path": "tests/unit/test_window_scope_guards.py",
+      "rule": "PR-1"
+    },
+    {
+      "detector": "ttic_token",
+      "line": 770,
+      "masked": "audi\u2026cess",
+      "path": "tests/unit/test_window_scope_guards.py",
+      "rule": "PR-1"
+    },
+    {
+      "detector": "ttic_token",
+      "line": 790,
+      "masked": "audi\u2026cess",
+      "path": "tests/unit/test_window_scope_guards.py",
+      "rule": "PR-1"
+    },
+    {
+      "detector": "ttic_token",
+      "line": 841,
+      "masked": "audi\u2026cess",
+      "path": "tests/unit/test_window_scope_guards.py",
+      "rule": "PR-1"
+    },
+    {
+      "detector": "ttic_token",
+      "line": 854,
+      "masked": "audi\u2026cess",
+      "path": "tests/unit/test_window_scope_guards.py",
+      "rule": "PR-1"
+    },
+    {
+      "detector": "ttic_token",
+      "line": 873,
+      "masked": "audi\u2026cess",
+      "path": "tests/unit/test_window_scope_guards.py",
+      "rule": "PR-1"
+    },
+    {
+      "detector": "ttic_token",
+      "line": 445,
+      "masked": "test\u2026lity",
+      "path": "tests/unit/test_window_session_target.py",
+      "rule": "PR-1"
+    }
+  ],
+  "target_digest": "76edbc010f92644450faa8ec73fe50ee31cb0fc1529bab3be858ea3c5b0eedd8",
+  "target_total": 131681
+}

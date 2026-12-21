@@ -1,0 +1,152 @@
+{
+  "schema": "taketurn-demo/phase-7-invariants/1",
+  "phase": 7,
+  "sprint": 3,
+  "task": 4,
+  "checks": {
+    "dependency_guard_subsuite3_fingerprint_guard": {
+      "status": "pass",
+      "source": "retained_attempt_1",
+      "process_results_id": "pytest-2a3ecb",
+      "command": "pytest tests/instrumentation/test_dependency_guard.py tests/instrumentation/test_enablement_default.py tests/instrumentation/test_tool_fingerprints_stable.py -q",
+      "exit_code": 0,
+      "observed": {
+        "passed": 27,
+        "failed": 0,
+        "suites": [
+          "test_dependency_guard.py",
+          "test_enablement_default.py",
+          "test_tool_fingerprints_stable.py"
+        ]
+      }
+    },
+    "live_mcp_listing": {
+      "status": "pass",
+      "process_results_id": "pytest-29ba78",
+      "artifact": "demos/2048game/taketurn-demo/docs/evidence/phase-3-sprint-3/run-43724-1/subsuite4_mcp.json",
+      "command": "pytest taketurn-demo/tests/conformance/test_subsuite4_mcp.py -m contract_live -q",
+      "exit_code": 0,
+      "observed": {
+        "passed": 8,
+        "failed": 0,
+        "negotiated_revision": "2026-07-28",
+        "tool_count": 10,
+        "tool_names": [
+          "get_capabilities",
+          "get_ready",
+          "get_rules",
+          "get_state",
+          "list_achievements",
+          "load_board",
+          "reset",
+          "set_high_score_path",
+          "set_seed",
+          "simulate_move"
+        ],
+        "resource_count": 2,
+        "resource_uris": [
+          "game://achievements",
+          "game://state"
+        ]
+      }
+    },
+    "frozen_src_game_diff": {
+      "status": "fail",
+      "process_results_id": "git-10d9a6",
+      "command": "git diff 6e598b0 -- demos/2048game/src/game",
+      "exit_code": 0,
+      "observed": {
+        "files_changed": [
+          "demos/2048game/src/game/app.py",
+          "demos/2048game/src/game/main.py"
+        ],
+        "hunk_count": 3,
+        "hunk_header": "@@ -44,6 +44,14 @@ (main.py); plus @@ -138,16 +138,26 @@ and @@ -473,14 +483,14 @@ (app.py from commit bd25a3a)",
+        "insertions": 21,
+        "deletions": 4,
+        "note": "demos/2048game/src/game was not modified by Task 4. In addition to the expected single guarded main.py hunk (+8/-0), git diff 6e598b0 includes 2 hunks in demos/2048game/src/game/app.py introduced earlier by commit bd25a3a (exit lifecycle / display teardown ownership).",
+        "diff_verbatim": "diff --git a/demos/2048game/src/game/app.py b/demos/2048game/src/game/app.py\nindex e429b6c..f926794 100644\n--- a/demos/2048game/src/game/app.py\n+++ b/demos/2048game/src/game/app.py\n@@ -138,16 +138,26 @@ class App:\n \n         self.initialize()\n         while self.running:\n+            exit_requested = False\n             for event in pygame.event.get():\n                 if event.type == pygame.QUIT:\n                     self.request_exit()\n+                    exit_requested = True\n                     break\n                 if event.type == pygame.KEYDOWN:\n                     self.handle_key(event.key)\n+                    if not self.running:\n+                        exit_requested = True\n+                        break\n                 if event.type == pygame.MOUSEBUTTONUP:\n                     button = getattr(event, \"button\", 1)\n                     if button == 1:\n                         self.handle_click(getattr(event, \"pos\", None))\n+                        if not self.running:\n+                            exit_requested = True\n+                            break\n+            if not self.running or exit_requested:\n+                break\n             self.render_frame()\n             self.clock.tick(60)\n         if self.running:\n@@ -473,14 +483,14 @@ class App:\n             return\n \n     def request_exit(self) -> None:\n-        \"\"\"Save high score if beaten and release the display for clean exit.\"\"\"\n-        import pygame\n+        \"\"\"Save high score if beaten and signal the main loop to exit.\n \n+        Display teardown is owned exclusively by ``main.main()``'s ``finally`` block.\n+        \"\"\"\n         if self._released:\n             return\n         self._released = True\n         self.running = False\n         if self.score.value > self.best:\n             save_high_score(self.high_score_path, self.score.value)\n-            self.best = self.score.value\n-        pygame.display.quit()\n+            self.best = self.score.value\n\\ No newline at end of file\ndiff --git a/demos/2048game/src/game/main.py b/demos/2048game/src/game/main.py\nindex 15e8d43..94825ae 100644\n--- a/demos/2048game/src/game/main.py\n+++ b/demos/2048game/src/game/main.py\n@@ -44,6 +44,14 @@ def main() -> int:\n             score=score,\n             history=history,\n         )\n+        try:\n+            from src.instrumentation import activate\n+\n+            activate(app)\n+        except Exception:  # noqa: BLE001\n+            from src.instrumentation import _log as _instrumentation_log\n+\n+            _instrumentation_log.emit_line(sys.stderr, \"activation failed\")\n         app.run()\n         return 0\n     except pygame.error as detail:\n"
+      }
+    },
+    "release_scan_shards": {
+      "status": "fail",
+      "n": 16,
+      "copy_verify_process_results_id": "poetry-99cdd7",
+      "shards": [
+        {"k": 1, "exit_code": 0, "elapsed_s": 29.366, "files_scanned": 8227, "hits": 0, "controls": "ok", "process_results_id": "poetry-004ec1"},
+        {"k": 2, "exit_code": 0, "elapsed_s": 21.323, "files_scanned": 8182, "hits": 0, "controls": "ok", "process_results_id": "poetry-c24de7"},
+        {"k": 3, "exit_code": 0, "elapsed_s": 21.433, "files_scanned": 8389, "hits": 0, "controls": "ok", "process_results_id": "poetry-15a5e2"},
+        {"k": 4, "exit_code": 0, "elapsed_s": 20.936, "files_scanned": 8226, "hits": 0, "controls": "ok", "process_results_id": "poetry-2caada"},
+        {"k": 5, "exit_code": 0, "elapsed_s": 19.103, "files_scanned": 8223, "hits": 0, "controls": "ok", "process_results_id": "poetry-a9965f"},
+        {"k": 6, "exit_code": 0, "elapsed_s": 19.862, "files_scanned": 8315, "hits": 0, "controls": "ok", "process_results_id": "poetry-5a7199"},
+        {"k": 7, "exit_code": 0, "elapsed_s": 19.273, "files_scanned": 8145, "hits": 0, "controls": "ok", "process_results_id": "poetry-e6dccc"},
+        {"k": 8, "exit_code": 0, "elapsed_s": 19.037, "files_scanned": 8231, "hits": 0, "controls": "ok", "process_results_id": "poetry-21fdb1"},
+        {"k": 9, "exit_code": 0, "elapsed_s": 18.715, "files_scanned": 8240, "hits": 0, "controls": "ok", "process_results_id": "poetry-4b2bb9"},
+        {"k": 10, "exit_code": 1, "elapsed_s": 18.546, "files_scanned": 8306, "hits": 3, "controls": "ok", "process_results_id": "poetry-38223c"},
+        {"k": 11, "exit_code": 0, "elapsed_s": 19.857, "files_scanned": 8166, "hits": 0, "controls": "ok", "process_results_id": "poetry-fa9199"},
+        {"k": 12, "exit_code": 0, "elapsed_s": 19.355, "files_scanned": 8201, "hits": 0, "controls": "ok", "process_results_id": "poetry-e79f22"},
+        {"k": 13, "exit_code": 0, "elapsed_s": 20.716, "files_scanned": 8162, "hits": 0, "controls": "ok", "process_results_id": "poetry-9b319d"},
+        {"k": 14, "exit_code": 0, "elapsed_s": 20.448, "files_scanned": 8166, "hits": 0, "controls": "ok", "process_results_id": "poetry-e4a11d"},
+        {"k": 15, "exit_code": 0, "elapsed_s": 20.247, "files_scanned": 8236, "hits": 0, "controls": "ok", "process_results_id": "poetry-7ae726"},
+        {"k": 16, "exit_code": 0, "elapsed_s": 19.481, "files_scanned": 8266, "hits": 0, "controls": "ok", "process_results_id": "poetry-f076c5"}
+      ]
+    },
+    "release_scan_merge": {
+      "status": "fail",
+      "process_results_id": "poetry-e8f3f2",
+      "command": "poetry run -- python -m harness.secret_scan --release --release-merge tmp/scan-shards --out docs/evidence/phase-7-sprint-3/secret-scan-release.json",
+      "exit_code": 1,
+      "report_path": "demos/2048game/taketurn-demo/docs/evidence/phase-7-sprint-3/secret-scan-release.json",
+      "observed": {
+        "shards_complete": true,
+        "hits": 3,
+        "hits_detail": [
+          {
+            "detector": "auth_header",
+            "line": 121,
+            "masked": "cred\u2026ials",
+            "path": "demos/2048game/taketurn-demo/harness/secret_scan_baseline.json"
+          },
+          {
+            "detector": "auth_header",
+            "line": 129,
+            "masked": "cred\u2026ials",
+            "path": "demos/2048game/taketurn-demo/harness/secret_scan_baseline.json"
+          },
+          {
+            "detector": "auth_header",
+            "line": 137,
+            "masked": "cred\u2026ials",
+            "path": "demos/2048game/taketurn-demo/harness/secret_scan_baseline.json"
+          }
+        ],
+        "controls": {
+          "mcp_bearer": true,
+          "png_text_chunk": true,
+          "ttic_token": true
+        },
+        "suppressed_by_rule": {
+          "PR-1": 208,
+          "PR-4": 8,
+          "PR-5": 33
+        },
+        "legacy_41_disposition": {
+          "available": true,
+          "dispositioned": 41,
+          "by_rule": {
+            "PR-4": 8,
+            "PR-5": 33
+          }
+        },
+        "target_digest": "76edbc010f92644450faa8ec73fe50ee31cb0fc1529bab3be858ea3c5b0eedd8",
+        "files_scanned": 131681
+      }
+    }
+  },
+  "limitations": [
+    "Clips 10-12 are out of scope (F-P7-01/F-P7-02, director re-scope pending) so no raw/cut/manifest exists for them.",
+    "docs/img/phase-7/scan-summary.png and docs/evidence/phase-7-sprint-3/invariants.json are derived from the release scan and written after it, so they are not inside the scanned target set.",
+    "git diff 6e598b0 -- demos/2048game/src/game includes 2 hunks in demos/2048game/src/game/app.py from prior commit bd25a3a in addition to the single guarded main.py hunk; src/game was not modified by Task 4.",
+    "Release scan shard 10/16 and the merged report exited 1 with 3 auth_header hits in demos/2048game/taketurn-demo/harness/secret_scan_baseline.json (lines 121, 129, 137, masked 'cred...ials'); these are self-referential strings in the baseline JSON rather than real secrets, and neither the scanner nor the baseline was modified."
+  ]
+}

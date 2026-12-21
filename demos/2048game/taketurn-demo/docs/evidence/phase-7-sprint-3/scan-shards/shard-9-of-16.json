@@ -1,0 +1,94 @@
+{
+  "baseline_ok": true,
+  "control_detected": true,
+  "controls": {
+    "mcp_bearer": true,
+    "png_text_chunk": true,
+    "ttic_token": true
+  },
+  "elapsed_s": 18.715,
+  "excluded_identifier_shaped": 0,
+  "files_assigned": 8240,
+  "files_scanned": 8240,
+  "groups": {
+    "clips": 0,
+    "evidence": 23,
+    "logs": 276,
+    "run_packages": 129709,
+    "tracked": 1673
+  },
+  "hits": [],
+  "profile": "release",
+  "schema": "taketurn-demo/shard-report/1",
+  "shard": {
+    "k": 9,
+    "n": 16
+  },
+  "suppressed": [
+    {
+      "detector": "ttic_token",
+      "line": 25,
+      "masked": "test\u2026atim",
+      "path": "demos/2048game/taketurn-demo/docs/evidence/phase-5-sprint-3/doc-commands/gui.txt",
+      "rule": "PR-1"
+    },
+    {
+      "detector": "ttic_token",
+      "line": 290,
+      "masked": "test\u2026ocks",
+      "path": "demos/2048game/taketurn-demo/tests/harness/test_catalogue_spec.py",
+      "rule": "PR-1"
+    },
+    {
+      "detector": "ttic_token",
+      "line": 190,
+      "masked": "test\u2026once",
+      "path": "demos/2048game/taketurn-demo/tests/harness/test_clip_lifecycle_seams.py",
+      "rule": "PR-1"
+    },
+    {
+      "detector": "ttic_token",
+      "line": 57,
+      "masked": "test\u2026xist",
+      "path": "docs/phase-10-sprint-1-triage.md",
+      "rule": "PR-1"
+    },
+    {
+      "detector": "ttic_token",
+      "line": 164,
+      "masked": "test\u20264_17",
+      "path": "tests/gui/test_window_gui_e2e.py",
+      "rule": "PR-1"
+    },
+    {
+      "detector": "ttic_token",
+      "line": 250,
+      "masked": "test\u2026ions",
+      "path": "tests/test_elevated_target_probe.py",
+      "rule": "PR-1"
+    },
+    {
+      "detector": "ttic_token",
+      "line": 71,
+      "masked": "test\u2026ited",
+      "path": "tests/unit/test_run_lifecycle_matrix.py",
+      "rule": "PR-1"
+    },
+    {
+      "detector": "ttic_token",
+      "line": 100,
+      "masked": "test\u2026ines",
+      "path": "tests/unit/test_run_lifecycle_matrix.py",
+      "rule": "PR-1"
+    },
+    {
+      "detector": "ttic_token",
+      "line": 611,
+      "masked": "test\u2026bute",
+      "path": "tests/unit/test_run_lifecycle_matrix.py",
+      "rule": "PR-1"
+    }
+  ],
+  "target_digest": "76edbc010f92644450faa8ec73fe50ee31cb0fc1529bab3be858ea3c5b0eedd8",
+  "target_total": 131681
+}

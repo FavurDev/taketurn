@@ -1,0 +1,87 @@
+{
+  "baseline_ok": true,
+  "control_detected": true,
+  "controls": {
+    "mcp_bearer": true,
+    "png_text_chunk": true,
+    "ttic_token": true
+  },
+  "elapsed_s": 19.862,
+  "excluded_identifier_shaped": 0,
+  "files_assigned": 8315,
+  "files_scanned": 8315,
+  "groups": {
+    "clips": 0,
+    "evidence": 23,
+    "logs": 276,
+    "run_packages": 129709,
+    "tracked": 1673
+  },
+  "hits": [],
+  "profile": "release",
+  "schema": "taketurn-demo/shard-report/1",
+  "shard": {
+    "k": 6,
+    "n": 16
+  },
+  "suppressed": [
+    {
+      "detector": "ttic_token",
+      "line": 58,
+      "masked": "test\u2026back",
+      "path": "demos/2048game/taketurn-demo/tests/spikes/test_s2_still_path.py",
+      "rule": "PR-1"
+    },
+    {
+      "detector": "ttic_token",
+      "line": 165,
+      "masked": "test\u2026name",
+      "path": "demos/2048game/tests/instrumentation/test_dispatcher_policy.py",
+      "rule": "PR-1"
+    },
+    {
+      "detector": "ttic_token",
+      "line": 63,
+      "masked": "test\u2026ning",
+      "path": "tests/unit/test_capabilities.py",
+      "rule": "PR-1"
+    },
+    {
+      "detector": "ttic_token",
+      "line": 101,
+      "masked": "test\u2026ures",
+      "path": "tests/unit/test_png_codec.py",
+      "rule": "PR-1"
+    },
+    {
+      "detector": "ttic_token",
+      "line": 191,
+      "masked": "test\u2026ypes",
+      "path": "tests/unit/test_png_codec.py",
+      "rule": "PR-1"
+    },
+    {
+      "detector": "ttic_token",
+      "line": 56,
+      "masked": "test\u2026aces",
+      "path": "tests/unit/test_window_scaffold.py",
+      "rule": "PR-1"
+    },
+    {
+      "detector": "ttic_token",
+      "line": 187,
+      "masked": "test\u2026dule",
+      "path": "tests/unit/test_window_scaffold.py",
+      "rule": "PR-1"
+    },
+    {
+      "detector": "ttic_token",
+      "line": 138,
+      "masked": "test\u2026tion",
+      "path": "tests/unit/test_x11_capture_depth.py",
+      "rule": "PR-1"
+    }
+  ],
+  "target_digest": "76edbc010f92644450faa8ec73fe50ee31cb0fc1529bab3be858ea3c5b0eedd8",
+  "target_total": 131681
+}

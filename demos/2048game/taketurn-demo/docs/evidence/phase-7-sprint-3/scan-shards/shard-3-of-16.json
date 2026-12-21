@@ -1,0 +1,136 @@
+{
+  "baseline_ok": true,
+  "control_detected": true,
+  "controls": {
+    "mcp_bearer": true,
+    "png_text_chunk": true,
+    "ttic_token": true
+  },
+  "elapsed_s": 21.433,
+  "excluded_identifier_shaped": 0,
+  "files_assigned": 8389,
+  "files_scanned": 8389,
+  "groups": {
+    "clips": 0,
+    "evidence": 23,
+    "logs": 276,
+    "run_packages": 129709,
+    "tracked": 1673
+  },
+  "hits": [],
+  "profile": "release",
+  "schema": "taketurn-demo/shard-report/1",
+  "shard": {
+    "k": 3,
+    "n": 16
+  },
+  "suppressed": [
+    {
+      "detector": "ttic_token",
+      "line": 48,
+      "masked": "test\u2026atim",
+      "path": "demos/2048game/taketurn-demo/docs/evidence/phase-4-sprint-3/test_integration_guide_commands-pytest.txt",
+      "rule": "PR-1"
+    },
+    {
+      "detector": "ttic_token",
+      "line": 60,
+      "masked": "test\u2026atim",
+      "path": "demos/2048game/taketurn-demo/docs/evidence/phase-4-sprint-3/test_integration_guide_commands-pytest.txt",
+      "rule": "PR-1"
+    },
+    {
+      "detector": "ttic_token",
+      "line": 61,
+      "masked": "test\u2026atim",
+      "path": "demos/2048game/taketurn-demo/docs/evidence/phase-4-sprint-3/test_integration_guide_commands-pytest.txt",
+      "rule": "PR-1"
+    },
+    {
+      "detector": "ttic_token",
+      "line": 71,
+      "masked": "test\u2026atim",
+      "path": "demos/2048game/taketurn-demo/docs/evidence/phase-4-sprint-3/test_integration_guide_commands-pytest.txt",
+      "rule": "PR-1"
+    },
+    {
+      "detector": "ttic_token",
+      "line": 91,
+      "masked": "test\u2026rgon",
+      "path": "demos/2048game/taketurn-demo/tests/docs/test_public_doc_hygiene.py",
+      "rule": "PR-1"
+    },
+    {
+      "detector": "ttic_token",
+      "line": 106,
+      "masked": "test\u2026ment",
+      "path": "demos/2048game/taketurn-demo/tests/docs/test_public_doc_hygiene.py",
+      "rule": "PR-1"
+    },
+    {
+      "detector": "ttic_token",
+      "line": 1206,
+      "masked": "test\u2026ts_2",
+      "path": "demos/2048game/taketurn-demo/tests/harness/test_catalogue_manifest.py",
+      "rule": "PR-1"
+    },
+    {
+      "detector": "ttic_token",
+      "line": 92,
+      "masked": "test\u2026move",
+      "path": "demos/2048game/taketurn-demo/tests/spikes/test_s6_n1_interleaving.py",
+      "rule": "PR-1"
+    },
+    {
+      "detector": "ttic_token",
+      "line": 181,
+      "masked": "test\u2026ture",
+      "path": "demos/2048game/taketurn-demo/tests/spikes/test_s6_n1_interleaving.py",
+      "rule": "PR-1"
+    },
+    {
+      "detector": "ttic_token",
+      "line": 122,
+      "masked": "test\u2026eter",
+      "path": "demos/2048game/tests/instrumentation/test_dependency_guard_hardening_red.py",
+      "rule": "PR-1"
+    },
+    {
+      "detector": "ttic_token",
+      "line": 96,
+      "masked": "test\u2026usal",
+      "path": "tests/integration/test_security_boundaries.py",
+      "rule": "PR-1"
+    },
+    {
+      "detector": "ttic_token",
+      "line": 187,
+      "masked": "test\u2026_url",
+      "path": "tests/unit/test_spike_b_page_server_conditions.py",
+      "rule": "PR-1"
+    },
+    {
+      "detector": "ttic_token",
+      "line": 255,
+      "masked": "test\u2026_url",
+      "path": "tests/unit/test_spike_b_page_server_conditions.py",
+      "rule": "PR-1"
+    },
+    {
+      "detector": "ttic_token",
+      "line": 77,
+      "masked": "test\u2026onse",
+      "path": "tests/unit/test_ttic_wire.py",
+      "rule": "PR-1"
+    },
+    {
+      "detector": "ttic_token",
+      "line": 251,
+      "masked": "test\u2026none",
+      "path": "tests/unit/test_window_management.py",
+      "rule": "PR-1"
+    }
+  ],
+  "target_digest": "76edbc010f92644450faa8ec73fe50ee31cb0fc1529bab3be858ea3c5b0eedd8",
+  "target_total": 131681
+}

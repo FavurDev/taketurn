@@ -1,0 +1,155 @@
+{
+  "baseline_ok": true,
+  "control_detected": true,
+  "controls": {
+    "mcp_bearer": true,
+    "png_text_chunk": true,
+    "ttic_token": true
+  },
+  "elapsed_s": 18.546,
+  "excluded_identifier_shaped": 0,
+  "files_assigned": 8306,
+  "files_scanned": 8306,
+  "groups": {
+    "clips": 0,
+    "evidence": 23,
+    "logs": 276,
+    "run_packages": 129709,
+    "tracked": 1673
+  },
+  "hits": [
+    {
+      "detector": "auth_header",
+      "line": 121,
+      "masked": "cred\u2026ials",
+      "path": "demos/2048game/taketurn-demo/harness/secret_scan_baseline.json"
+    },
+    {
+      "detector": "auth_header",
+      "line": 129,
+      "masked": "cred\u2026ials",
+      "path": "demos/2048game/taketurn-demo/harness/secret_scan_baseline.json"
+    },
+    {
+      "detector": "auth_header",
+      "line": 137,
+      "masked": "cred\u2026ials",
+      "path": "demos/2048game/taketurn-demo/harness/secret_scan_baseline.json"
+    }
+  ],
+  "profile": "release",
+  "schema": "taketurn-demo/shard-report/1",
+  "shard": {
+    "k": 10,
+    "n": 16
+  },
+  "suppressed": [
+    {
+      "detector": "ttic_token",
+      "line": 395,
+      "masked": "0-pp\u2026ch64",
+      "path": "demos/2048game/taketurn-demo/poetry.lock",
+      "rule": "PR-4"
+    },
+    {
+      "detector": "ttic_token",
+      "line": 408,
+      "masked": "test\u2026oint",
+      "path": "demos/2048game/taketurn-demo/tests/harness/test_lifecycle_headless.py",
+      "rule": "PR-1"
+    },
+    {
+      "detector": "ttic_token",
+      "line": 429,
+      "masked": "test\u2026oken",
+      "path": "demos/2048game/taketurn-demo/tests/harness/test_lifecycle_headless.py",
+      "rule": "PR-1"
+    },
+    {
+      "detector": "ttic_token",
+      "line": 249,
+      "masked": "test\u2026ites",
+      "path": "demos/2048game/tests/instrumentation/test_core_tools.py",
+      "rule": "PR-1"
+    },
+    {
+      "detector": "ttic_token",
+      "line": 66,
+      "masked": "test\u2026tors",
+      "path": "demos/2048game/tests/instrumentation/test_ttic_frames_unit.py",
+      "rule": "PR-1"
+    },
+    {
+      "detector": "ttic_token",
+      "line": 98,
+      "masked": "test\u2026ound",
+      "path": "demos/2048game/tests/instrumentation/test_ttic_frames_unit.py",
+      "rule": "PR-1"
+    },
+    {
+      "detector": "ttic_token",
+      "line": 49,
+      "masked": "test\u2026nges",
+      "path": "docs/phase-7-exit-report-inputs.md",
+      "rule": "PR-1"
+    },
+    {
+      "detector": "ttic_token",
+      "line": 49,
+      "masked": "test\u2026nges",
+      "path": "docs/phase-7-exit-report-inputs.md",
+      "rule": "PR-1"
+    },
+    {
+      "detector": "ttic_token",
+      "line": 60,
+      "masked": "test\u2026fety",
+      "path": "tests/gui/fixtures/test_direct3d_fixture.py",
+      "rule": "PR-1"
+    },
+    {
+      "detector": "auth_header",
+      "line": 45,
+      "masked": "eyJh\u2026VCJ9",
+      "path": "tests/regression/test_failures.py",
+      "rule": "PR-5"
+    },
+    {
+      "detector": "ttic_token",
+      "line": 85,
+      "masked": "test\u2026cess",
+      "path": "tests/test_capture_gdi_probe.py",
+      "rule": "PR-1"
+    },
+    {
+      "detector": "ttic_token",
+      "line": 122,
+      "masked": "test\u2026egex",
+      "path": "tests/test_capture_gdi_probe.py",
+      "rule": "PR-1"
+    },
+    {
+      "detector": "ttic_token",
+      "line": 170,
+      "masked": "test\u2026ants",
+      "path": "tests/test_capture_gdi_probe.py",
+      "rule": "PR-1"
+    },
+    {
+      "detector": "ttic_token",
+      "line": 470,
+      "masked": "test\u2026fest",
+      "path": "tests/unit/test_run_package_writer.py",
+      "rule": "PR-1"
+    },
+    {
+      "detector": "ttic_token",
+      "line": 39,
+      "masked": "test\u2026_run",
+      "path": "tests/unit/test_sequence_collaborators.py",
+      "rule": "PR-1"
+    }
+  ],
+  "target_digest": "76edbc010f92644450faa8ec73fe50ee31cb0fc1529bab3be858ea3c5b0eedd8",
+  "target_total": 131681
+}
