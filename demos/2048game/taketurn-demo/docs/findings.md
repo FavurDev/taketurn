@@ -161,9 +161,10 @@ Schema per entry: ID, Title, Platform, Run ID, Steps, Expected, Actual, Severity
 - **Workaround**: none needed post-fix.
 
 ## F-018 — _NET_CLIENT_LIST 32-bit XID parsing defect in LinuxX11Adapter (FIXED, round 6)
+- **Status**: resolved
 - **Platform**: x11
 - **Run ID**: run_39108274f63e73f8 (round-6 run; superseded by run_ef4b39ea3e218622; run_3622bad70a21a2a4 historical)
-- **Steps**: Enumerate windows on tt-x11 DISPLAY=:1 via LinuxX11Adapter.enumerate_windows.
+- **Steps**: 1. Enumerate windows on tt-x11 DISPLAY=:1 via LinuxX11Adapter.enumerate_windows. 2. Observe missing "Favur 2048" client XID (0xa00009) before the LP64 format-32 fix.
 - **Expected**: The "Favur 2048" client window (0xa00009) appears in _NET_CLIENT_LIST enumeration.
 - **Actual**: Xlib returns format-32 properties as arrays of C longs (8 bytes on LP64); the adapter read nitems*4 bytes, dropping every second XID so the game window was never enumerated. Fixed in round 6 by normalizing each long to its low 4 bytes in _read_window_property_with_format plus _parse_xid_list; TDD, 73 adapter tests green, review PASS.
 - **Severity**: major
@@ -179,9 +180,10 @@ Schema per entry: ID, Title, Platform, Run ID, Steps, Expected, Actual, Severity
 - **Workaround**: none needed post-fix; repaired in commit 17dcb51 by `still_path(platform)` + `_STILL_FILENAMES` + platform-scoped export at :649-655, with 5 pinning tests in `tests/spikes/test_s2_still_path.py`; `s2-windows.png` restored byte-exact at 16,891 B.
 
 ## F-019 — LinuxX11Adapter.get_client_bounds subtracted _NET_FRAME_EXTENTS from client geometry (FIXED, round 7)
+- **Status**: resolved
 - **Platform**: x11
 - **Run ID**: run_ea00fbbf020916fd (round-6 repair final exit-0 run; run_ef4b39ea3e218622 historical; round-8 run_bd9ac0a089a2851b historical — all 6 frames verified solid black; round-7 run_3622bad70a21a2a4 historical)
-- **Steps**: Read client bounds for the 700x800 "Favur 2048" window under openbox (frame extents left+right=2, top+bottom=25).
+- **Steps**: 1. Read client bounds for the 700x800 "Favur 2048" window under openbox (frame extents left+right=2, top+bottom=25). 2. Compare reported bounds against xwininfo (700x800).
 - **Expected**: Client bounds 700x800 (xwininfo: 0xa00009 700x800+290+112).
 - **Actual**: The live ctypes path subtracted _NET_FRAME_EXTENTS from the XGetGeometry result, reporting 698x775 and failing SP-E03 (bounds_mismatch). Root cause: XGetGeometry on the client XID already returns the true client size; per EWMH, _NET_FRAME_EXTENTS describes the frame AROUND the client and must only expand the window (frame) bounds. Fixed in round 7 (DR-005-authorized, TD-004): client = raw geometry (space=CLIENT), window = geometry expanded by extents (space=SCREEN), extents decoded as 4-byte LE words. TDD regression test red at 698x775, green at 700x800; 73 adapter tests green; ruff/mypy clean; review PASS (Phase 1 Sprint 1 Task 6 round-7 review).
 - **Severity**: major
@@ -295,9 +297,10 @@ Schema per entry: ID, Title, Platform, Run ID, Steps, Expected, Actual, Severity
 - **Workaround**: s6 drives the real facade via the s5-proven builder+execute pattern; no `src/taketurn/` edits made.
 
 ## F-033 — Sprint 4 Task 2/3: TT-144 runs.load manifest_missing on frames-only Sprint 4 X11 package (recorded, Phase 2 owner)
+- **Status**: accepted-limitation
 - **Platform**: linux (tt-x11 container 0ce44162130b, image sha256:65efeffcbee232868721de574ae0ef1bb1350b166f15301743f38250ebe4a814)
 - **Run ID**: run_d7a5f0828a0f81f4
-- **Steps**: `python scripts/m1_x11_attach_run.py` (single docker exec, exit 0); host listing of `demos/2048game/taketurn-demo/.taketurn/runs/run_d7a5f0828a0f81f4/` shows `frames/` (6 frames frame_000001_152.png … frame_000006_681.png + index.json 1023 B), `observations/`, and no manifest file; `TakeTurn(storage_root=".taketurn").runs.load("run_d7a5f0828a0f81f4")` was not re-executed by Task 3 — outcome carried from the Task 2 report and the Sprint 3 container-store rerun ([TT-144] manifest_missing).
+- **Steps**: 1. Run `python scripts/m1_x11_attach_run.py` (single docker exec, exit 0). 2. Inspect host listing of `demos/2048game/taketurn-demo/.taketurn/runs/run_d7a5f0828a0f81f4/` (`frames/` with 6 frames + `index.json` 1023 B, `observations/`, and no manifest file). 3. Call `TakeTurn(storage_root=".taketurn").runs.load("run_d7a5f0828a0f81f4")` (outcome carried from Task 2 report and Sprint 3 container-store rerun: `[TT-144] manifest_missing`).
 - **Expected**: `runs.load` returns the retained run package.
 - **Actual**: Frames-only packages carry no manifest, so `runs.load` raises `[TT-144] manifest_missing` (TakeTurn runtime defect, not a harness defect). The package itself is retained on the host and inspected by file listing: 6 before/after screenshots present, board_changed true, still `docs/img/s2-x11.png` 15665 B.
 - **Severity**: friction (recorded limitation; does not block AC-3 MET per the Sprint 4 verdict rule)
@@ -366,29 +369,32 @@ Every F-NNN entry carries its final status below. Statuses: resolved (evidence c
 Open items handed forward (owned phases in `docs/phase-exit.md`): TT-144 frames-only load, container-host store sync, s6 still regeneration, facade screenshot persistence. F-NNN numbering preserved with no collisions.
 
 ## F-036 — Phase 4 Sprint 3 Task 2: Clip 10 concurrent windows overlap (no move/resize verb on turn.window)
+- **Status**: accepted-limitation
 - **Platform**: windows
 - **Run ID**: run_5af6b8482d73d35f (children `run_fbd1824365696d3e`, `run_a129e5da3c829baf`)
-- **Steps**: Run `poetry run python -m scripts.clip_10_concurrency --platform windows` from `demos/2048game/taketurn-demo`.
+- **Steps**: 1. Run `poetry run python -m scripts.clip_10_concurrency --platform windows` from `demos/2048game/taketurn-demo`. 2. Inspect `CLIP10_WINDOWS` bounds and `overlap=true` output.
 - **Expected**: Two `Favur 2048` windows visible concurrently, ideally positioned without overlap if `turn.window` supports move/resize.
 - **Actual**: `WindowFacade` exposes no move/resize verb (`attach`, `find_windows`, `attach_window`, `bind`, `bounds`, `focus`, `key`, `type`, `hotkey`, `click`, `drag`, `scroll`, `close` only). Both windows reported `Bounds(x=0, y=0, width=700, height=800, space=CLIENT)` with `overlap=true`. Both concurrent interactions still completed and retained 8 timestamped frames each (`a/` and `b/` prefixed labels), with exit 0 and zero leaked PIDs/sessions.
 - **Severity**: info (recorded per ADR-410 Risk 3 mitigation)
 - **Workaround**: Clip 10 reports geometry/overlap on stdout (`CLIP10_WINDOWS` and `CLIP10_FINDING`) and does not fail on overlap.
 
 ## F-P5-01 — SOW `turn.regression.generate_pytest(...)` does not exist; real public API is `turn.regression.generate(...)`
+- **Status**: accepted-limitation
 - **Platform**: n/a (public API naming)
-- **Run ID**: n/a (discovered during Phase 5 Sprint 2 Task 3 facade inspection and generation)
-- **Steps**: Compare `sow.md` line 165 (`turn.regression.generate_pytest(...)`) with `src/taketurn/facades/regression_facade.py` and `src/taketurn/regression/generator.py`.
+- **Run ID**: n/a — discovered during Phase 5 Sprint 2 Task 3 facade inspection and generation
+- **Steps**: 1. Compare `sow.md` line 165 (`turn.regression.generate_pytest(...)`) with `src/taketurn/facades/regression_facade.py` and `src/taketurn/regression/generator.py`. 2. Verify `RegressionFacade` exposes `generate(...)` rather than `generate_pytest(...)`.
 - **Expected**: `turn.regression.generate_pytest(...)` exists on the public facade.
 - **Actual**: `RegressionFacade` exposes `generate(package, *, expectations, targets, output_path, session_mode=...)` (plus `failure_evidence(...)`); no `generate_pytest` method exists. Additionally, recorded MCP tool step results wrap game state fields under `/structured/...` and `StructuredFieldExpectation.step` is 1-based (`operations.json` position).
 - **Severity**: friction
 - **Workaround**: `scripts/generate_regressions.py` calls `turn.regression.generate(..., session_mode="create")`, maps 0-based `ScenarioAssertion.step_index` to 1-based `step_index + 1`, and prefixes state pointers with `/structured`. No `src/taketurn/` files were modified.
 
 ## F-P5-02 — TakeTurn regression emitter emits `result.steps[i].result` instead of `StepResult.value` (blocker for live generated suite)
-- **Status**: Resolved — Phase 5 Sprint 2 Task 3 (`src/taketurn/regression/emitter.py` fixed to emit `.value`, modules regenerated, and `tests/generated` passes on the shipped build)
+- **Status**: resolved
+- **Resolution**: Phase 5 Sprint 2 Task 3 (`src/taketurn/regression/emitter.py` fixed to emit `.value`, modules regenerated, and `tests/generated` passes on the shipped build)
 - **Origin**: Phase 5 Sprint 2 Task 3 (`scripts/generate_regressions.py` and `src/taketurn/regression/emitter.py`)
 - **Platform**: windows
 - **Run ID**: `run_afdc3950fead643b` (and sibling live runs in `docs/evidence/phase-5-sprint-2/generated-shipped-junit.xml`)
-- **Steps**: Generate the three regression modules with `python -m scripts.generate_regressions`, then run `pytest tests/generated -m gui --junit-xml docs/evidence/phase-5-sprint-2/generated-shipped-junit.xml -v` on Windows.
+- **Steps**: 1. Generate the three regression modules with `python -m scripts.generate_regressions`. 2. Run `pytest tests/generated -m gui --junit-xml docs/evidence/phase-5-sprint-2/generated-shipped-junit.xml -v` on Windows.
 - **Expected**: All three generated tests pass `check_expectations(result)` on the shipped build.
 - **Actual**: All three tests launch the 2048 game, attach, bind MCP, execute `run_regression` cleanly, record `run_id`/`build_id`/`package_path`, and then fail inside `check_expectations(result)` with `AttributeError: 'StepResult' object has no attribute 'result'`. Root cause: `src/taketurn/regression/emitter.py` lines 523–539 emit `resolve_pointer(result.steps[idx].result, ...)`, whereas `taketurn.sequence.results.StepResult` exposes `.value`, not `.result`.
 - **Severity**: blocker (resolved)
@@ -396,7 +402,8 @@ Open items handed forward (owned phases in `docs/phase-exit.md`): TT-144 frames-
 
 ## F-P5-03 — TakeTurn `compare_runs` is structural-only and reports the patch-1 replay as equivalent
 
-- **Status**: Open (TakeTurn `compare_runs` envelope unchanged — structural-only, deferred to the Phase 9 API audit; clip 09 exits 0 for pass-then-drift via harness `compare_payloads` as of Phase 5 Sprint 3 Task 3, commit `98e819c`)
+- **Status**: open
+- **Resolution**: TakeTurn `compare_runs` envelope unchanged — structural-only, deferred to the Phase 9 API audit; clip 09 exits 0 for pass-then-drift via harness `compare_payloads` as of Phase 5 Sprint 3 Task 3, commit `98e819c`.
 - **Origin**: Phase 5 Sprint 3 Task 3 (`scripts/clip_09_replay_drift.py`; cross-referenced as `F-P5-02` in Phase 5 architecture ADR-508 before `F-P5-02` was assigned to the regression emitter `.result`/`.value` finding above)
 - **Platform**: windows (Windows 11, Python 3.13.17, TakeTurn `0.0.1`)
 - **Run ID**: run_4b8d410b8a54ba67 (children `run_f0856a2e3836d1c8` shipped, `run_87840711b6b9fa90` patch-1; source `run_718eda1ab46b6b7a`)
@@ -423,7 +430,8 @@ F-P5-03.
 
 ## F-P6-01 — Intermittent TTIC bind timeout (`TT-137`) on clips 02 and 05 on Windows
 
-- **Status**: `unresolved` (not fixed; no root-cause fix feasible within scope — no bind timeout was widened and no masking retry was added; not reported as passing)
+- **Status**: unresolved
+- **Resolution**: Not fixed; no root-cause fix feasible within scope — no bind timeout was widened and no masking retry was added; not reported as passing.
 - **Origin**: Phase 6 Sprint 3 Task 6 (`docs/evidence/phase-6-sprint-3/clips-01-12-windows.json`), investigated in Phase 6 Sprint 4 Task 1 (`TD-P6S3-1`)
 - **Platform**: windows (Windows 11 build 22631, Python 3.13.17, TakeTurn `0.0.1`)
 - **Run ID**:
@@ -449,7 +457,8 @@ F-P5-03.
 
 ## F-P6-02 — Clips 11 and 12 full live expectimax runs on `--seed 7` blocked by 600 s hard visual runtime budget
 
-- **Status**: Open (confirmed environment/harness 600 s runtime-budget ceiling; not a product defect)
+- **Status**: open
+- **Notes**: Confirmed environment/harness 600 s runtime-budget ceiling; not a product defect.
 - **Origin**: Phase 6 Sprint 3 Task 6 (`docs/evidence/phase-6-sprint-3/clips-01-12-windows.json`)
 - **Platform**: windows (Windows 11, Python 3.13.17, TakeTurn `0.0.1`)
 - **Run ID**: `none` (terminated by harness at 600.0 s; process_results_id `python-779e5f`, `win_000003`, `obs_000009`..`obs_000013`; prior poetry-wrapper attempts `python-4e3285`, `python-67dad0`)
@@ -473,3 +482,45 @@ No other TakeTurn runtime defects were met in Phase 6 Sprints 1–3:
 - Sprint 1: zero new TakeTurn defects (Phase 5 harness/doc repairs, `simulate_move`/`get_rules` game-side tools, and Linux route re-probe verdict `b`).
 - Sprint 2: DR-021 recorded a third-party Pillow 12.3.0 WebP probe finding (`ValueError` rather than `OSError` on invalid `method=99` in `docs/evidence/phase-6-sprint-2/pillow-webp-probe.json`, reconciled in ADR-606), which is a Pillow behaviour fact rather than a TakeTurn defect; `test_no_globals_audit.py` on `src/taketurn/window/adapters/windows_types.py` is pre-existing Phase 5 technical debt (`TD-P6S2-1`).
 - Sprint 3: `F-P6-01` (unresolved above) and `F-P6-02` (environment runtime budget above).
+
+## Phase 7 findings additions
+
+### DR-021 — Pillow 12.3.0 WebP probe raises `ValueError` rather than `OSError` on invalid `method=99`
+
+- **Status**: resolved
+- **Run ID**: n/a — documentation finding (probe evidence retained in `docs/evidence/phase-6-sprint-2/pillow-webp-probe.json`)
+- **Platform**: windows 11
+- **Steps**:
+  1. Run the Pillow 12.3.0 animated WebP probe with an invalid `method=99` save option.
+  2. Observe `ValueError` raised instead of `OSError` and record the behaviour in `docs/evidence/phase-6-sprint-2/pillow-webp-probe.json`.
+- **Resolution**: Reconciled in ADR-606; `taketurn.media.encode_webp` handles Pillow's `ValueError` behaviour directly.
+
+### F-P7-01 — Clip 10 (`scripts.clip_10_concurrency`) passes live but produces no TakeTurn RunPackage for `raw --clip 10`
+
+- **Status**: open
+- **Run ID**: `run_2e18e2fad7fb440f` (harness `RunRecord` only; no TakeTurn `RunPackage` persisted under `.taketurn/runs/`, see `docs/evidence/phase-7-sprint-1/findings-F-P7-01.md`)
+- **Platform**: windows 11
+- **Steps**:
+  1. From `demos/2048game/taketurn-demo`, run `poetry run python -m scripts.clip_10_concurrency --platform windows` (exits `0` with `RUN_ID=run_2e18e2fad7fb440f`, `RUN_STATUS=passed`).
+  2. Run `poetry run python -m scripts.build_clip_catalogue raw --clip 10 --run-id run_2e18e2fad7fb440f`.
+  3. Observe exit `2` with `CATALOGUE=10 STEP=raw STATUS=error REASON=run_not_found RUN_ID=run_2e18e2fad7fb440f` because no loadable TakeTurn `RunPackage` was persisted under `.taketurn/runs/`.
+
+### F-P7-02 — Clips 11 and 12 have no retained Phase 6 TakeTurn RunPackages on this host
+
+- **Status**: accepted-limitation
+- **Run ID**: n/a — no retained Phase 6 package on this host (see `docs/evidence/phase-7-sprint-1/findings-F-P7-01.md` and `F-P6-02`)
+- **Platform**: windows 11
+- **Steps**:
+  1. From `demos/2048game/taketurn-demo`, run `poetry run python -m scripts.build_clip_catalogue inventory --all`.
+  2. Run `poetry run python -m scripts.build_clip_catalogue raw --clip 11` and `raw --clip 12`.
+  3. Observe `selected: null` (`tier-3 disclosed gap (no resolvable candidate)`) and exit `2` (`REASON=run_not_found`) because Phase 6 runs timed out at the 600 s visual runtime budget (`F-P6-02`) with `run_ids: []`.
+
+### F-P7-03 — `taketurn runs export` CLI has no pacing option (ADR-704)
+
+- **Status**: accepted-limitation
+- **Run ID**: n/a — documentation finding (CLI argument surface in `src/taketurn/cli.py`)
+- **Platform**: windows 11 — CLI surface (`src/taketurn/cli.py`)
+- **Steps**:
+  1. Inspect `_build_parser` in `src/taketurn/cli.py` for the `runs export` subparser arguments (`--preset`, `--labels`, `--captions`, `--stop-reason`, `--out`, `--storage-root`, `--verbose`).
+  2. Confirm no `--pacing` flag is exposed on `taketurn runs export`.
+  3. Use the Python API `turn.runs.export_animation(..., pacing=PacingPolicy(...))` when custom pacing is required; the missing CLI option is documented and not built per ADR-704.
