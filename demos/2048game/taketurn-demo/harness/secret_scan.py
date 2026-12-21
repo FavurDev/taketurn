@@ -895,6 +895,21 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="scan only git-tracked files",
     )
+    parser.add_argument(
+        "--release",
+        action="store_true",
+        help="run the sharded Phase 7 release scan profile (requires --shard or --release-merge)",
+    )
+    parser.add_argument(
+        "--shard",
+        default=None,
+        help="1-based shard specification K/N for --release",
+    )
+    parser.add_argument(
+        "--release-merge",
+        default=None,
+        help="directory of shard JSON reports to validate and merge",
+    )
     return parser
 
 
@@ -903,8 +918,10 @@ def main(
     *,
     control_token: str | None = None,
     control_bearer: str | None = None,
+    git_runner: Callable[[list[str]], tuple[int, bytes]] | None = None,
+    clock: Callable[[], float] | None = None,
 ) -> int:
-    """CLI entry point for the Phase 4/5 secret scanner.
+    """CLI entry point for the Phase 4/5/7 secret scanner.
 
     Scans before writing the JSON report so the output file cannot self-hit.
     Never prints raw secret values to stdout, stderr, or the report.
@@ -913,13 +930,33 @@ def main(
         argv: Optional argument list; defaults to ``sys.argv[1:]``.
         control_token: Optional override for the synthetic TTIC control token.
         control_bearer: Optional override for the synthetic bearer control value.
+        git_runner: Optional injectable git runner for ``--release`` target resolution.
+        clock: Optional monotonic clock callable for ``--release`` shard timing.
 
     Returns:
-        Exit code: 0 (no hits with both controls detected), 1 (hits found), or 3
-        (either positive control missed).
+        Exit code: 0 (no hits with controls detected), 1 (hits found), 3
+        (positive control missed), or 4 (release shard/merge incomplete).
     """
     parser = build_parser()
     args = parser.parse_args(argv)
+
+    if args.release or args.release_merge is not None or args.shard is not None:
+        if args.phase4 or args.phase5 or args.tracked_only:
+            parser.error("--release cannot be combined with --phase4, --phase5, or --tracked-only")
+        if args.shard is not None and args.release_merge is not None:
+            parser.error("--shard and --release-merge are mutually exclusive")
+        if args.shard is None and args.release_merge is None:
+            parser.error("--release requires --shard K/N or --release-merge DIR")
+        from harness.release_scan import run_release_cli
+
+        return run_release_cli(
+            args,
+            control_token=control_token,
+            control_bearer=control_bearer,
+            git_runner=git_runner,
+            clock=clock,
+        )
+
     roots = list(args.root)
     phase5_targets: Phase5Targets | None = None
     if args.phase5:
