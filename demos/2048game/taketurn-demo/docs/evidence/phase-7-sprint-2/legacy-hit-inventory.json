@@ -1,0 +1,1989 @@
+{
+  "schema": "taketurn-demo/legacy-hit-inventory/1",
+  "generated_at": "2026-12-21T14:44:48.884463Z",
+  "command": "poetry run python -m harness.secret_scan --tracked-only --precision --baseline harness/secret_scan_baseline.json --out docs/evidence/phase-7-sprint-2/legacy-hit-inventory.json",
+  "elapsed_s": 0.946,
+  "recorded_legacy_count": 41,
+  "phase5_breakdown_sum": 38,
+  "reconciled_count": 246,
+  "reconciliation_note": "Precision scan over 1502 tracked files recorded 246 total suppressed candidates: 205 PR-1 (ADR-503 identifier-shaped strings, previously counted separately in excluded_identifier_shaped) plus 41 non-PR-1 legacy hits (8 PR-4 lockfile hashes + 33 PR-5 reviewed benign test/doc/constant literals). The 41 non-PR-1 legacy hits reconcile exactly with the recorded 41 (Phase 5 breakdown summed to 38 because 3 additional benign hits were omitted from the manual Phase 5 breakdown). 0 real secrets found.",
+  "real_secrets_found": 0,
+  "by_rule": {
+    "PR-1": 205,
+    "PR-2": 0,
+    "PR-3": 0,
+    "PR-4": 8,
+    "PR-5": 33,
+    "PR-6": 0
+  },
+  "hits": [
+    {
+      "path": "decision_log.md",
+      "line": 19,
+      "detector": "ttic_token",
+      "masked": "test\u2026ntry",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "decision_log.md",
+      "line": 62,
+      "detector": "ttic_token",
+      "masked": "test\u2026x800",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "demos/2048game/taketurn-demo/docs/evidence/phase-4-sprint-2/test_integration_guide_commands-pytest.txt",
+      "line": 28,
+      "detector": "ttic_token",
+      "masked": "test\u2026able",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "demos/2048game/taketurn-demo/docs/evidence/phase-4-sprint-2/test_integration_guide_commands-pytest.txt",
+      "line": 168,
+      "detector": "ttic_token",
+      "masked": "test\u2026atim",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "demos/2048game/taketurn-demo/docs/evidence/phase-4-sprint-2/test_integration_guide_commands-pytest.txt",
+      "line": 169,
+      "detector": "ttic_token",
+      "masked": "test\u2026atim",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "demos/2048game/taketurn-demo/docs/evidence/phase-4-sprint-2/test_integration_guide_commands-pytest.txt",
+      "line": 170,
+      "detector": "ttic_token",
+      "masked": "test\u2026atim",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "demos/2048game/taketurn-demo/docs/evidence/phase-4-sprint-2/test_integration_guide_commands-pytest.txt",
+      "line": 171,
+      "detector": "ttic_token",
+      "masked": "test\u2026atim",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "demos/2048game/taketurn-demo/docs/evidence/phase-4-sprint-3/test_integration_guide_commands-pytest.txt",
+      "line": 48,
+      "detector": "ttic_token",
+      "masked": "test\u2026atim",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "demos/2048game/taketurn-demo/docs/evidence/phase-4-sprint-3/test_integration_guide_commands-pytest.txt",
+      "line": 60,
+      "detector": "ttic_token",
+      "masked": "test\u2026atim",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "demos/2048game/taketurn-demo/docs/evidence/phase-4-sprint-3/test_integration_guide_commands-pytest.txt",
+      "line": 61,
+      "detector": "ttic_token",
+      "masked": "test\u2026atim",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "demos/2048game/taketurn-demo/docs/evidence/phase-4-sprint-3/test_integration_guide_commands-pytest.txt",
+      "line": 71,
+      "detector": "ttic_token",
+      "masked": "test\u2026atim",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "demos/2048game/taketurn-demo/docs/evidence/phase-5-sprint-3/doc-commands/gui.txt",
+      "line": 25,
+      "detector": "ttic_token",
+      "masked": "test\u2026atim",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "demos/2048game/taketurn-demo/harness/instrument.py",
+      "line": 23,
+      "detector": "auth_header",
+      "masked": "\u2026",
+      "rule_id": "PR-5",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "demos/2048game/taketurn-demo/harness/secret_scan.py",
+      "line": 559,
+      "detector": "auth_header",
+      "masked": "auth\u2026tion",
+      "rule_id": "PR-5",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "demos/2048game/taketurn-demo/harness/secret_scan.py",
+      "line": 565,
+      "detector": "auth_header",
+      "masked": "cred\u2026tial",
+      "rule_id": "PR-5",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "demos/2048game/taketurn-demo/poetry.lock",
+      "line": 395,
+      "detector": "ttic_token",
+      "masked": "0-pp\u2026ch64",
+      "rule_id": "PR-4",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "demos/2048game/taketurn-demo/spikes/_common.py",
+      "line": 185,
+      "detector": "ttic_token",
+      "masked": "JOB_\u2026LASS",
+      "rule_id": "PR-5",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "demos/2048game/taketurn-demo/spikes/_common.py",
+      "line": 312,
+      "detector": "ttic_token",
+      "masked": "JOB_\u2026LASS",
+      "rule_id": "PR-5",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "demos/2048game/taketurn-demo/spikes/secret_scan.py",
+      "line": 22,
+      "detector": "auth_header",
+      "masked": "\\s*b\u2026/-]{",
+      "rule_id": "PR-5",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "demos/2048game/taketurn-demo/tests/autoplayer/test_bench_headless.py",
+      "line": 1060,
+      "detector": "ttic_token",
+      "masked": "test\u2026ight",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "demos/2048game/taketurn-demo/tests/autoplayer/test_cli_headless.py",
+      "line": 98,
+      "detector": "ttic_token",
+      "masked": "test\u2026it_1",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "demos/2048game/taketurn-demo/tests/autoplayer/test_cli_headless.py",
+      "line": 224,
+      "detector": "ttic_token",
+      "masked": "test\u2026it_2",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "demos/2048game/taketurn-demo/tests/autoplayer/test_engine_model.py",
+      "line": 594,
+      "detector": "ttic_token",
+      "masked": "test\u2026sult",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "demos/2048game/taketurn-demo/tests/autoplayer/test_engine_model.py",
+      "line": 746,
+      "detector": "ttic_token",
+      "masked": "test\u2026ises",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "demos/2048game/taketurn-demo/tests/autoplayer/test_engine_search.py",
+      "line": 234,
+      "detector": "ttic_token",
+      "masked": "test\u2026lues",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "demos/2048game/taketurn-demo/tests/autoplayer/test_engine_search.py",
+      "line": 277,
+      "detector": "ttic_token",
+      "masked": "test\u2026spec",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "demos/2048game/taketurn-demo/tests/conformance/test_launch.py",
+      "line": 229,
+      "detector": "ttic_token",
+      "masked": "test\u2026cess",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "demos/2048game/taketurn-demo/tests/docs/test_integration_guide_accuracy.py",
+      "line": 295,
+      "detector": "ttic_token",
+      "masked": "test\u2026ndow",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "demos/2048game/taketurn-demo/tests/docs/test_integration_guide_commands.py",
+      "line": 809,
+      "detector": "ttic_token",
+      "masked": "test\u2026able",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "demos/2048game/taketurn-demo/tests/docs/test_integration_guide_commands.py",
+      "line": 948,
+      "detector": "ttic_token",
+      "masked": "test\u2026atim",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "demos/2048game/taketurn-demo/tests/docs/test_integration_guide_structure.py",
+      "line": 82,
+      "detector": "ttic_token",
+      "masked": "test\u2026adme",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "demos/2048game/taketurn-demo/tests/docs/test_integration_guide_structure.py",
+      "line": 88,
+      "detector": "ttic_token",
+      "masked": "test\u2026adme",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "demos/2048game/taketurn-demo/tests/docs/test_public_doc_hygiene.py",
+      "line": 91,
+      "detector": "ttic_token",
+      "masked": "test\u2026rgon",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "demos/2048game/taketurn-demo/tests/docs/test_public_doc_hygiene.py",
+      "line": 106,
+      "detector": "ttic_token",
+      "masked": "test\u2026ment",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "demos/2048game/taketurn-demo/tests/harness/test_attach_bind.py",
+      "line": 44,
+      "detector": "ttic_token",
+      "masked": "test\u2026tate",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "demos/2048game/taketurn-demo/tests/harness/test_catalogue_pacing.py",
+      "line": 602,
+      "detector": "ttic_token",
+      "masked": "test\u2026tput",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "demos/2048game/taketurn-demo/tests/harness/test_catalogue_spec.py",
+      "line": 277,
+      "detector": "ttic_token",
+      "masked": "test\u2026ocks",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "demos/2048game/taketurn-demo/tests/harness/test_clip_common.py",
+      "line": 91,
+      "detector": "ttic_token",
+      "masked": "test\u2026item",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "demos/2048game/taketurn-demo/tests/harness/test_clip_lifecycle_seams.py",
+      "line": 190,
+      "detector": "ttic_token",
+      "masked": "test\u2026once",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "demos/2048game/taketurn-demo/tests/harness/test_containment_posix.py",
+      "line": 175,
+      "detector": "ttic_token",
+      "masked": "test\u2026pped",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "demos/2048game/taketurn-demo/tests/harness/test_launch_headless.py",
+      "line": 288,
+      "detector": "ttic_token",
+      "masked": "test\u2026zero",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "demos/2048game/taketurn-demo/tests/harness/test_launch_headless.py",
+      "line": 304,
+      "detector": "ttic_token",
+      "masked": "test\u2026_var",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "demos/2048game/taketurn-demo/tests/harness/test_lifecycle_headless.py",
+      "line": 408,
+      "detector": "ttic_token",
+      "masked": "test\u2026oint",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "demos/2048game/taketurn-demo/tests/harness/test_lifecycle_headless.py",
+      "line": 429,
+      "detector": "ttic_token",
+      "masked": "test\u2026oken",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "demos/2048game/taketurn-demo/tests/harness/test_linux_route_probe.py",
+      "line": 405,
+      "detector": "ttic_token",
+      "masked": "test\u2026ails",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "demos/2048game/taketurn-demo/tests/harness/test_linux_route_probe.py",
+      "line": 554,
+      "detector": "auth_header",
+      "masked": "abcd\u20265678",
+      "rule_id": "PR-5",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "demos/2048game/taketurn-demo/tests/harness/test_portline.py",
+      "line": 68,
+      "detector": "ttic_token",
+      "masked": "test\u2026alue",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "demos/2048game/taketurn-demo/tests/harness/test_portline.py",
+      "line": 144,
+      "detector": "ttic_token",
+      "masked": "test\u2026nput",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "demos/2048game/taketurn-demo/tests/harness/test_runrecord.py",
+      "line": 200,
+      "detector": "ttic_token",
+      "masked": "test\u2026atus",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "demos/2048game/taketurn-demo/tests/harness/test_script_facade_shutdown.py",
+      "line": 333,
+      "detector": "ttic_token",
+      "masked": "test\u2026down",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "demos/2048game/taketurn-demo/tests/harness/test_script_signals.py",
+      "line": 146,
+      "detector": "ttic_token",
+      "masked": "test\u2026read",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "demos/2048game/taketurn-demo/tests/harness/test_secret_scan_p4.py",
+      "line": 121,
+      "detector": "auth_header",
+      "masked": "\u2026",
+      "rule_id": "PR-5",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "demos/2048game/taketurn-demo/tests/harness/test_secret_scan_p4.py",
+      "line": 134,
+      "detector": "auth_header",
+      "masked": "abcd\u20261234",
+      "rule_id": "PR-5",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "demos/2048game/taketurn-demo/tests/harness/test_secret_scan_p5.py",
+      "line": 17,
+      "detector": "ttic_token",
+      "masked": "test\u2026able",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "demos/2048game/taketurn-demo/tests/harness/test_secret_scan_p5.py",
+      "line": 18,
+      "detector": "ttic_token",
+      "masked": "test\u2026atim",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "demos/2048game/taketurn-demo/tests/harness/test_secret_scan_p5.py",
+      "line": 51,
+      "detector": "auth_header",
+      "masked": "cred\u2026tial",
+      "rule_id": "PR-5",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "demos/2048game/taketurn-demo/tests/spikes/test_common.py",
+      "line": 226,
+      "detector": "ttic_token",
+      "masked": "test\u2026noop",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "demos/2048game/taketurn-demo/tests/spikes/test_common.py",
+      "line": 247,
+      "detector": "ttic_token",
+      "masked": "test\u2026_e02",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "demos/2048game/taketurn-demo/tests/spikes/test_common.py",
+      "line": 322,
+      "detector": "ttic_token",
+      "masked": "test\u2026ored",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "demos/2048game/taketurn-demo/tests/spikes/test_common_gauntlet_c3f69683.py",
+      "line": 120,
+      "detector": "ttic_token",
+      "masked": "test\u2026home",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "demos/2048game/taketurn-demo/tests/spikes/test_metrics.py",
+      "line": 66,
+      "detector": "ttic_token",
+      "masked": "test\u2026_two",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "demos/2048game/taketurn-demo/tests/spikes/test_s2_assert.py",
+      "line": 60,
+      "detector": "ttic_token",
+      "masked": "test\u2026_e05",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "demos/2048game/taketurn-demo/tests/spikes/test_s2_assert.py",
+      "line": 69,
+      "detector": "ttic_token",
+      "masked": "test\u2026_e03",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "demos/2048game/taketurn-demo/tests/spikes/test_s2_still_path.py",
+      "line": 58,
+      "detector": "ttic_token",
+      "masked": "test\u2026back",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "demos/2048game/taketurn-demo/tests/spikes/test_s3_probe.py",
+      "line": 319,
+      "detector": "ttic_token",
+      "masked": "test\u2026mpty",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "demos/2048game/taketurn-demo/tests/spikes/test_s3_server.py",
+      "line": 372,
+      "detector": "ttic_token",
+      "masked": "test\u2026cted",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "demos/2048game/taketurn-demo/tests/spikes/test_s4_bridge.py",
+      "line": 95,
+      "detector": "ttic_token",
+      "masked": "test\u2026_e10",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "demos/2048game/taketurn-demo/tests/spikes/test_s4_bridge.py",
+      "line": 470,
+      "detector": "ttic_token",
+      "masked": "test\u2026size",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "demos/2048game/taketurn-demo/tests/spikes/test_s6_n1_interleaving.py",
+      "line": 92,
+      "detector": "ttic_token",
+      "masked": "test\u2026move",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "demos/2048game/taketurn-demo/tests/spikes/test_s6_n1_interleaving.py",
+      "line": 181,
+      "detector": "ttic_token",
+      "masked": "test\u2026ture",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "demos/2048game/taketurn-demo/tests/spikes/test_secret_scan.py",
+      "line": 64,
+      "detector": "auth_header",
+      "masked": "abcd\u20263456",
+      "rule_id": "PR-5",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "demos/2048game/taketurn-demo/tests/spikes/test_secret_scan.py",
+      "line": 64,
+      "detector": "auth_header",
+      "masked": "abcd\u202656\\n",
+      "rule_id": "PR-5",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "demos/2048game/taketurn-demo/tests/spikes/test_secret_scan.py",
+      "line": 83,
+      "detector": "auth_header",
+      "masked": "abcd\u20263456",
+      "rule_id": "PR-5",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "demos/2048game/taketurn-demo/tests/spikes/test_secret_scan.py",
+      "line": 83,
+      "detector": "auth_header",
+      "masked": "abcd\u202656\\n",
+      "rule_id": "PR-5",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "demos/2048game/taketurn-demo/tests/spikes/test_secret_scan.py",
+      "line": 133,
+      "detector": "auth_header",
+      "masked": "abcd\u20263456",
+      "rule_id": "PR-5",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "demos/2048game/taketurn-demo/tests/spikes/test_secret_scan.py",
+      "line": 133,
+      "detector": "auth_header",
+      "masked": "abcd\u202656\\n",
+      "rule_id": "PR-5",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "demos/2048game/taketurn-demo/tests/spikes/test_secret_scan.py",
+      "line": 190,
+      "detector": "auth_header",
+      "masked": "abcd\u2026f1\\n",
+      "rule_id": "PR-5",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "demos/2048game/taketurn-demo/tests/spikes/test_secret_scan.py",
+      "line": 191,
+      "detector": "auth_header",
+      "masked": "\u2026",
+      "rule_id": "PR-5",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "demos/2048game/taketurn-demo/tests/spikes/test_secret_scan.py",
+      "line": 191,
+      "detector": "auth_header",
+      "masked": "abcd\u202612\\n",
+      "rule_id": "PR-5",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "demos/2048game/taketurn-demo/tests/spikes/test_secret_scan.py",
+      "line": 206,
+      "detector": "auth_header",
+      "masked": "\u2026",
+      "rule_id": "PR-5",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "demos/2048game/taketurn-demo/tests/spikes/test_secret_scan.py",
+      "line": 206,
+      "detector": "auth_header",
+      "masked": "abcd\u202612\\n",
+      "rule_id": "PR-5",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "demos/2048game/taketurn-demo/tests/spikes/test_secret_scan.py",
+      "line": 210,
+      "detector": "auth_header",
+      "masked": "\u2026",
+      "rule_id": "PR-5",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "demos/2048game/taketurn-demo/tests/spikes/test_spike_pins.py",
+      "line": 108,
+      "detector": "ttic_token",
+      "masked": "test\u2026_pin",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "demos/2048game/tests/instrumentation/test_adapter_error_parity.py",
+      "line": 403,
+      "detector": "ttic_token",
+      "masked": "test\u2026ject",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "demos/2048game/tests/instrumentation/test_core_bound.py",
+      "line": 92,
+      "detector": "ttic_token",
+      "masked": "test\u2026imit",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "demos/2048game/tests/instrumentation/test_core_invalid.py",
+      "line": 186,
+      "detector": "ttic_token",
+      "masked": "test\u2026alue",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "demos/2048game/tests/instrumentation/test_core_tools.py",
+      "line": 249,
+      "detector": "ttic_token",
+      "masked": "test\u2026ites",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "demos/2048game/tests/instrumentation/test_core_tools_remediation.py",
+      "line": 130,
+      "detector": "ttic_token",
+      "masked": "test\u2026rule",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "demos/2048game/tests/instrumentation/test_dependency_guard_hardening_red.py",
+      "line": 122,
+      "detector": "ttic_token",
+      "masked": "test\u2026eter",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "demos/2048game/tests/instrumentation/test_dispatcher_constants.py",
+      "line": 7,
+      "detector": "ttic_token",
+      "masked": "test\u2026able",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "demos/2048game/tests/instrumentation/test_dispatcher_policy.py",
+      "line": 165,
+      "detector": "ttic_token",
+      "masked": "test\u2026name",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "demos/2048game/tests/instrumentation/test_log.py",
+      "line": 98,
+      "detector": "ttic_token",
+      "masked": "test\u2026sage",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "demos/2048game/tests/instrumentation/test_protocol_mapping.py",
+      "line": 324,
+      "detector": "ttic_token",
+      "masked": "test\u2026json",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "demos/2048game/tests/instrumentation/test_ttic_frames_unit.py",
+      "line": 66,
+      "detector": "ttic_token",
+      "masked": "test\u2026tors",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "demos/2048game/tests/instrumentation/test_ttic_frames_unit.py",
+      "line": 98,
+      "detector": "ttic_token",
+      "masked": "test\u2026ound",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "demos/2048game/tests/test_fix5_baseline_red.py",
+      "line": 21,
+      "detector": "ttic_token",
+      "masked": "test\u2026rded",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "demos/2048game/tests/test_hud_band.py",
+      "line": 23,
+      "detector": "ttic_token",
+      "masked": "test\u2026band",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "demos/2048game/tests/test_hud_band.py",
+      "line": 225,
+      "detector": "ttic_token",
+      "masked": "test\u2026band",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "demos/2048game/tests/test_smoke_frozen_task3.py",
+      "line": 93,
+      "detector": "ttic_token",
+      "masked": "test\u2026ntry",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "demos/2048game/tests/test_task2_feedback_tmp.py",
+      "line": 57,
+      "detector": "ttic_token",
+      "masked": "test\u2026list",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "demos/2048game/tests/test_task2_latches_tmp.py",
+      "line": 74,
+      "detector": "ttic_token",
+      "masked": "test\u2026lock",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "docs/phase-10-sprint-1-triage.md",
+      "line": 57,
+      "detector": "ttic_token",
+      "masked": "test\u2026xist",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "docs/phase-7-exit-report-inputs.md",
+      "line": 49,
+      "detector": "ttic_token",
+      "masked": "test\u2026nges",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "docs/phase-7-exit-report-inputs.md",
+      "line": 49,
+      "detector": "ttic_token",
+      "masked": "test\u2026nges",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "docs/platform/phase-8-sprint-2-gate.md",
+      "line": 37,
+      "detector": "ttic_token",
+      "masked": "test\u2026nges",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "docs/platform/phase-8-sprint-2-gate.md",
+      "line": 38,
+      "detector": "ttic_token",
+      "masked": "test\u2026nges",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "docs/technical-debt.md",
+      "line": 84,
+      "detector": "ttic_token",
+      "masked": "test\u2026once",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "poetry.lock",
+      "line": 380,
+      "detector": "ttic_token",
+      "masked": "1-pp\u2026ch64",
+      "rule_id": "PR-4",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "poetry.lock",
+      "line": 382,
+      "detector": "ttic_token",
+      "masked": "1-pp\u2026ch64",
+      "rule_id": "PR-4",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "poetry.lock",
+      "line": 1024,
+      "detector": "ttic_token",
+      "masked": "0-pp\u2026ch64",
+      "rule_id": "PR-4",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "poetry.lock",
+      "line": 1722,
+      "detector": "ttic_token",
+      "masked": "3-pp\u2026ch64",
+      "rule_id": "PR-4",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "poetry.lock",
+      "line": 1724,
+      "detector": "ttic_token",
+      "masked": "3-pp\u202664le",
+      "rule_id": "PR-4",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "poetry.lock",
+      "line": 1727,
+      "detector": "ttic_token",
+      "masked": "3-pp\u2026cv64",
+      "rule_id": "PR-4",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "poetry.lock",
+      "line": 1958,
+      "detector": "ttic_token",
+      "masked": "1-pp\u2026ch64",
+      "rule_id": "PR-4",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "probes/README.md",
+      "line": 277,
+      "detector": "auth_header",
+      "masked": "cred\u2026ials",
+      "rule_id": "PR-5",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "probes/spikes/spike_c_mcp.py",
+      "line": 390,
+      "detector": "auth_header",
+      "masked": "cred\u2026ials",
+      "rule_id": "PR-5",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "taketurn-design.md",
+      "line": 741,
+      "detector": "auth_header",
+      "masked": "cred\u2026ials",
+      "rule_id": "PR-5",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "tests/contract/test_profile_optionality.py",
+      "line": 249,
+      "detector": "ttic_token",
+      "masked": "test\u2026ools",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "tests/contract/test_ttic_matrix.py",
+      "line": 182,
+      "detector": "ttic_token",
+      "masked": "test\u2026port",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "tests/contract/test_ttic_matrix_cpp.py",
+      "line": 242,
+      "detector": "ttic_token",
+      "masked": "test\u2026tion",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "tests/gate/test_skip_reasons.py",
+      "line": 88,
+      "detector": "ttic_token",
+      "masked": "test\u2026form",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "tests/gate/test_skip_reasons.py",
+      "line": 146,
+      "detector": "ttic_token",
+      "masked": "test\u2026ason",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "tests/gui/fixtures/test_direct3d_fixture.py",
+      "line": 60,
+      "detector": "ttic_token",
+      "masked": "test\u2026fety",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "tests/gui/test_window_gui_e2e.py",
+      "line": 164,
+      "detector": "ttic_token",
+      "masked": "test\u20264_17",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "tests/integration/test_instrument_facade.py",
+      "line": 75,
+      "detector": "ttic_token",
+      "masked": "test\u2026usal",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "tests/integration/test_run_persistence_exit_paths.py",
+      "line": 287,
+      "detector": "ttic_token",
+      "masked": "test\u2026sked",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "tests/integration/test_runs_facade.py",
+      "line": 129,
+      "detector": "ttic_token",
+      "masked": "test\u2026uses",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "tests/integration/test_runs_facade.py",
+      "line": 235,
+      "detector": "ttic_token",
+      "masked": "test\u2026_utc",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "tests/integration/test_security_boundaries.py",
+      "line": 96,
+      "detector": "ttic_token",
+      "masked": "test\u2026usal",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "tests/integration/test_sequence_evidence.py",
+      "line": 100,
+      "detector": "auth_header",
+      "masked": "plan\u2026_jwt",
+      "rule_id": "PR-5",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "tests/integration/test_sequence_evidence.py",
+      "line": 214,
+      "detector": "auth_header",
+      "masked": "plan\u2026_jwt",
+      "rule_id": "PR-5",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "tests/integration/test_session_lifecycle.py",
+      "line": 79,
+      "detector": "ttic_token",
+      "masked": "test\u2026eout",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "tests/regression/test_failures.py",
+      "line": 45,
+      "detector": "auth_header",
+      "masked": "eyJh\u2026VCJ9",
+      "rule_id": "PR-5",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "tests/regression/test_generator_determinism.py",
+      "line": 72,
+      "detector": "ttic_token",
+      "masked": "test\u2026_1_3",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "tests/test_adr609_verdict.py",
+      "line": 68,
+      "detector": "ttic_token",
+      "masked": "test\u2026path",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "tests/test_capture_accelerated_probe.py",
+      "line": 69,
+      "detector": "ttic_token",
+      "masked": "test\u2026ffer",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "tests/test_capture_accelerated_probe.py",
+      "line": 79,
+      "detector": "ttic_token",
+      "masked": "test\u2026ffer",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "tests/test_capture_gdi_probe.py",
+      "line": 85,
+      "detector": "ttic_token",
+      "masked": "test\u2026cess",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "tests/test_capture_gdi_probe.py",
+      "line": 122,
+      "detector": "ttic_token",
+      "masked": "test\u2026egex",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "tests/test_capture_gdi_probe.py",
+      "line": 170,
+      "detector": "ttic_token",
+      "masked": "test\u2026ants",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "tests/test_elevated_target_probe.py",
+      "line": 250,
+      "detector": "ttic_token",
+      "masked": "test\u2026ions",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "tests/test_enumerate_windows_probe.py",
+      "line": 136,
+      "detector": "ttic_token",
+      "masked": "test\u2026ract",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "tests/test_fixture_server.py",
+      "line": 518,
+      "detector": "ttic_token",
+      "masked": "test\u20261_25",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "tests/test_linux_focus_input_probe.py",
+      "line": 186,
+      "detector": "ttic_token",
+      "masked": "test\u2026ords",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "tests/test_linux_platform_report.py",
+      "line": 240,
+      "detector": "ttic_token",
+      "masked": "test\u2026nges",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "tests/test_mcp_support_matrix.py",
+      "line": 149,
+      "detector": "ttic_token",
+      "masked": "test\u2026ings",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "tests/test_nested_pytest_guard.py",
+      "line": 27,
+      "detector": "ttic_token",
+      "masked": "test\u2026ring",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "tests/test_probe_transports.py",
+      "line": 173,
+      "detector": "ttic_token",
+      "masked": "test\u2026sent",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "tests/test_probe_transports.py",
+      "line": 215,
+      "detector": "ttic_token",
+      "masked": "test\u2026dary",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "tests/test_sdk_gate.py",
+      "line": 51,
+      "detector": "ttic_token",
+      "masked": "test\u2026usal",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "tests/test_ttic_v1_contract.py",
+      "line": 164,
+      "detector": "ttic_token",
+      "masked": "test\u2026sent",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "tests/test_ttic_v1_examples.py",
+      "line": 305,
+      "detector": "ttic_token",
+      "masked": "test\u2026sent",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "tests/test_windows_platform_report.py",
+      "line": 281,
+      "detector": "ttic_token",
+      "masked": "test\u2026nges",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "tests/unit/media/test_caption.py",
+      "line": 46,
+      "detector": "ttic_token",
+      "masked": "test\u2026t162",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "tests/unit/test_capabilities.py",
+      "line": 63,
+      "detector": "ttic_token",
+      "masked": "test\u2026ning",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "tests/unit/test_ci_workflow.py",
+      "line": 10,
+      "detector": "ttic_token",
+      "masked": "test\u2026_job",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "tests/unit/test_compat_checker.py",
+      "line": 130,
+      "detector": "ttic_token",
+      "masked": "test\u2026usal",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "tests/unit/test_compat_checker.py",
+      "line": 475,
+      "detector": "ttic_token",
+      "masked": "test\u2026ters",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "tests/unit/test_docs_verification.py",
+      "line": 183,
+      "detector": "ttic_token",
+      "masked": "test\u2026rals",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "tests/unit/test_documentation_alignment.py",
+      "line": 90,
+      "detector": "ttic_token",
+      "masked": "test\u2026ates",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "tests/unit/test_error_path_suite.py",
+      "line": 303,
+      "detector": "ttic_token",
+      "masked": "test\u2026tion",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "tests/unit/test_errors.py",
+      "line": 129,
+      "detector": "ttic_token",
+      "masked": "test\u2026rror",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "tests/unit/test_evidence_determinism.py",
+      "line": 233,
+      "detector": "ttic_token",
+      "masked": "test\u2026seam",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "tests/unit/test_gate_modules.py",
+      "line": 203,
+      "detector": "ttic_token",
+      "masked": "test\u2026ries",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "tests/unit/test_gauntlet_4a3c800c_png_validation.py",
+      "line": 42,
+      "detector": "ttic_token",
+      "masked": "test\u2026mage",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "tests/unit/test_gauntlet_5aaa92b0_arena.py",
+      "line": 281,
+      "detector": "ttic_token",
+      "masked": "test\u2026ames",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "tests/unit/test_gauntlet_9d99f518_fix.py",
+      "line": 127,
+      "detector": "ttic_token",
+      "masked": "test\u2026_csp",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "tests/unit/test_held_input.py",
+      "line": 255,
+      "detector": "ttic_token",
+      "masked": "test\u2026ates",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "tests/unit/test_held_input.py",
+      "line": 388,
+      "detector": "ttic_token",
+      "masked": "test\u2026rror",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "tests/unit/test_held_input.py",
+      "line": 415,
+      "detector": "ttic_token",
+      "masked": "test\u2026mpty",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "tests/unit/test_instrument_mcp_provider.py",
+      "line": 370,
+      "detector": "ttic_token",
+      "masked": "test\u2026t138",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "tests/unit/test_instrument_models.py",
+      "line": 104,
+      "detector": "ttic_token",
+      "masked": "test\u2026less",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "tests/unit/test_linux_x11_adapter.py",
+      "line": 46,
+      "detector": "ttic_token",
+      "masked": "test\u2026_x11",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "tests/unit/test_linux_x11_adapter.py",
+      "line": 433,
+      "detector": "ttic_token",
+      "masked": "test\u20263_17",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "tests/unit/test_linux_x11_adapter.py",
+      "line": 1105,
+      "detector": "ttic_token",
+      "masked": "test\u2026_xid",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "tests/unit/test_logging_seam.py",
+      "line": 370,
+      "detector": "ttic_token",
+      "masked": "test\u2026sked",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "tests/unit/test_logging_seam.py",
+      "line": 408,
+      "detector": "auth_header",
+      "masked": "eyJh\u2026An0M",
+      "rule_id": "PR-5",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "tests/unit/test_logging_seam.py",
+      "line": 408,
+      "detector": "ttic_token",
+      "masked": "t-ID\u2026An0M",
+      "rule_id": "PR-5",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "tests/unit/test_loopback_provider.py",
+      "line": 52,
+      "detector": "ttic_token",
+      "masked": "test\u2026tors",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "tests/unit/test_models.py",
+      "line": 225,
+      "detector": "ttic_token",
+      "masked": "test\u2026alue",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "tests/unit/test_phase10_policy_scan.py",
+      "line": 556,
+      "detector": "ttic_token",
+      "masked": "test\u2026cess",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "tests/unit/test_phase10_policy_scan.py",
+      "line": 575,
+      "detector": "ttic_token",
+      "masked": "test\u2026sses",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "tests/unit/test_png_codec.py",
+      "line": 101,
+      "detector": "ttic_token",
+      "masked": "test\u2026ures",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "tests/unit/test_png_codec.py",
+      "line": 191,
+      "detector": "ttic_token",
+      "masked": "test\u2026ypes",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "tests/unit/test_readme_verification.py",
+      "line": 86,
+      "detector": "ttic_token",
+      "masked": "test\u2026xist",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "tests/unit/test_regression_citation_scan.py",
+      "line": 113,
+      "detector": "ttic_token",
+      "masked": "test\u2026ling",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "tests/unit/test_regression_emitter.py",
+      "line": 436,
+      "detector": "ttic_token",
+      "masked": "test\u2026ring",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "tests/unit/test_release_docs_alignment.py",
+      "line": 61,
+      "detector": "ttic_token",
+      "masked": "test\u2026ties",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "tests/unit/test_release_integrity.py",
+      "line": 341,
+      "detector": "ttic_token",
+      "masked": "test\u2026ails",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "tests/unit/test_release_needs_chain.py",
+      "line": 95,
+      "detector": "ttic_token",
+      "masked": "test\u2026y313",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "tests/unit/test_run_catalog.py",
+      "line": 198,
+      "detector": "ttic_token",
+      "masked": "test\u2026t145",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "tests/unit/test_run_lifecycle_matrix.py",
+      "line": 71,
+      "detector": "ttic_token",
+      "masked": "test\u2026ited",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "tests/unit/test_run_lifecycle_matrix.py",
+      "line": 100,
+      "detector": "ttic_token",
+      "masked": "test\u2026ines",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "tests/unit/test_run_lifecycle_matrix.py",
+      "line": 611,
+      "detector": "ttic_token",
+      "masked": "test\u2026bute",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "tests/unit/test_run_package_codec.py",
+      "line": 240,
+      "detector": "ttic_token",
+      "masked": "test\u2026t144",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "tests/unit/test_run_package_writer.py",
+      "line": 470,
+      "detector": "ttic_token",
+      "masked": "test\u2026fest",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "tests/unit/test_runs_facade_replay.py",
+      "line": 217,
+      "detector": "ttic_token",
+      "masked": "test\u2026t145",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "tests/unit/test_sequence_builder.py",
+      "line": 36,
+      "detector": "ttic_token",
+      "masked": "test\u2026acks",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "tests/unit/test_sequence_builder.py",
+      "line": 252,
+      "detector": "ttic_token",
+      "masked": "test\u2026lder",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "tests/unit/test_sequence_capture_guard.py",
+      "line": 49,
+      "detector": "ttic_token",
+      "masked": "test\u2026uire",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "tests/unit/test_sequence_collaborators.py",
+      "line": 39,
+      "detector": "ttic_token",
+      "masked": "test\u2026_run",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "tests/unit/test_sequence_redaction.py",
+      "line": 52,
+      "detector": "auth_header",
+      "masked": "secr\u2026_xyz",
+      "rule_id": "PR-5",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "tests/unit/test_sequence_redaction.py",
+      "line": 95,
+      "detector": "ttic_token",
+      "masked": "test\u2026load",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "tests/unit/test_sequence_redaction.py",
+      "line": 129,
+      "detector": "ttic_token",
+      "masked": "test\u2026apes",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "tests/unit/test_sequence_scope_guards.py",
+      "line": 334,
+      "detector": "ttic_token",
+      "masked": "test\u2026_set",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "tests/unit/test_sequence_scope_guards.py",
+      "line": 541,
+      "detector": "ttic_token",
+      "masked": "test\u2026cess",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "tests/unit/test_sequence_verbs.py",
+      "line": 6,
+      "detector": "ttic_token",
+      "masked": "test\u2026urce",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "tests/unit/test_session_close.py",
+      "line": 112,
+      "detector": "ttic_token",
+      "masked": "test\u2026ated",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "tests/unit/test_session_routing.py",
+      "line": 151,
+      "detector": "ttic_token",
+      "masked": "test\u2026stry",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "tests/unit/test_spike_a_harness.py",
+      "line": 141,
+      "detector": "ttic_token",
+      "masked": "test\u2026cted",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "tests/unit/test_spike_b_c_evidence.py",
+      "line": 386,
+      "detector": "ttic_token",
+      "masked": "test\u2026port",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "tests/unit/test_spike_b_page_server.py",
+      "line": 171,
+      "detector": "ttic_token",
+      "masked": "test\u2026rror",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "tests/unit/test_spike_b_page_server.py",
+      "line": 326,
+      "detector": "ttic_token",
+      "masked": "test\u2026_url",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "tests/unit/test_spike_b_page_server.py",
+      "line": 415,
+      "detector": "ttic_token",
+      "masked": "test\u2026_url",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "tests/unit/test_spike_b_page_server_conditions.py",
+      "line": 187,
+      "detector": "ttic_token",
+      "masked": "test\u2026_url",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "tests/unit/test_spike_b_page_server_conditions.py",
+      "line": 255,
+      "detector": "ttic_token",
+      "masked": "test\u2026_url",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "tests/unit/test_spike_c_harness.py",
+      "line": 192,
+      "detector": "auth_header",
+      "masked": "secr\u2026_123",
+      "rule_id": "PR-5",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "tests/unit/test_spike_c_harness.py",
+      "line": 204,
+      "detector": "auth_header",
+      "masked": "secr\u2026_123",
+      "rule_id": "PR-5",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "tests/unit/test_spike_contract.py",
+      "line": 145,
+      "detector": "ttic_token",
+      "masked": "test\u2026stic",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "tests/unit/test_storage_manager.py",
+      "line": 102,
+      "detector": "ttic_token",
+      "masked": "test\u2026ment",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "tests/unit/test_storage_manager_gap.py",
+      "line": 108,
+      "detector": "ttic_token",
+      "masked": "test\u2026temp",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "tests/unit/test_td001_x11_prototypes.py",
+      "line": 300,
+      "detector": "ttic_token",
+      "masked": "test\u2026able",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "tests/unit/test_ttic_annotations.py",
+      "line": 78,
+      "detector": "ttic_token",
+      "masked": "test\u2026lete",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "tests/unit/test_ttic_guidance_docs.py",
+      "line": 159,
+      "detector": "ttic_token",
+      "masked": "test\u2026ails",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "tests/unit/test_ttic_handshake.py",
+      "line": 86,
+      "detector": "ttic_token",
+      "masked": "test\u2026ical",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "tests/unit/test_ttic_wire.py",
+      "line": 77,
+      "detector": "ttic_token",
+      "masked": "test\u2026onse",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "tests/unit/test_window_control.py",
+      "line": 516,
+      "detector": "ttic_token",
+      "masked": "test\u2026sent",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "tests/unit/test_window_control.py",
+      "line": 1112,
+      "detector": "ttic_token",
+      "masked": "test\u2026elds",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "tests/unit/test_window_management.py",
+      "line": 251,
+      "detector": "ttic_token",
+      "masked": "test\u2026none",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "tests/unit/test_window_registry.py",
+      "line": 408,
+      "detector": "ttic_token",
+      "masked": "test\u2026igin",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "tests/unit/test_window_registry.py",
+      "line": 565,
+      "detector": "ttic_token",
+      "masked": "test\u2026igin",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "tests/unit/test_window_scaffold.py",
+      "line": 56,
+      "detector": "ttic_token",
+      "masked": "test\u2026aces",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "tests/unit/test_window_scaffold.py",
+      "line": 187,
+      "detector": "ttic_token",
+      "masked": "test\u2026dule",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "tests/unit/test_window_scope_guards.py",
+      "line": 457,
+      "detector": "ttic_token",
+      "masked": "audi\u2026cess",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "tests/unit/test_window_scope_guards.py",
+      "line": 697,
+      "detector": "ttic_token",
+      "masked": "audi\u2026cess",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "tests/unit/test_window_scope_guards.py",
+      "line": 704,
+      "detector": "ttic_token",
+      "masked": "test\u2026tion",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "tests/unit/test_window_scope_guards.py",
+      "line": 720,
+      "detector": "ttic_token",
+      "masked": "audi\u2026cess",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "tests/unit/test_window_scope_guards.py",
+      "line": 746,
+      "detector": "ttic_token",
+      "masked": "audi\u2026cess",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "tests/unit/test_window_scope_guards.py",
+      "line": 770,
+      "detector": "ttic_token",
+      "masked": "audi\u2026cess",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "tests/unit/test_window_scope_guards.py",
+      "line": 790,
+      "detector": "ttic_token",
+      "masked": "audi\u2026cess",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "tests/unit/test_window_scope_guards.py",
+      "line": 841,
+      "detector": "ttic_token",
+      "masked": "audi\u2026cess",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "tests/unit/test_window_scope_guards.py",
+      "line": 854,
+      "detector": "ttic_token",
+      "masked": "audi\u2026cess",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "tests/unit/test_window_scope_guards.py",
+      "line": 873,
+      "detector": "ttic_token",
+      "masked": "audi\u2026cess",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "tests/unit/test_window_session_target.py",
+      "line": 445,
+      "detector": "ttic_token",
+      "masked": "test\u2026lity",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "tests/unit/test_windows_adapter.py",
+      "line": 66,
+      "detector": "ttic_token",
+      "masked": "test\u2026ance",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    },
+    {
+      "path": "tests/unit/test_x11_capture_depth.py",
+      "line": 138,
+      "detector": "ttic_token",
+      "masked": "test\u2026tion",
+      "rule_id": "PR-1",
+      "disposition": "suppressed"
+    }
+  ]
+}
