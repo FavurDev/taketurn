@@ -567,3 +567,265 @@ def test_emit_masks_secret_shaped_values() -> None:
     assert token not in output
     assert "CATALOGUE=01 STEP=verify STATUS=error" in output
     assert "ELAPSED_S=1.2" in output
+
+
+def _export_all_clips(
+    store: Path,
+    demo: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Export all 12 clips from fixture storage using ``run_0000000000a1``."""
+    for idx in range(1, 13):
+        clip_id = f"{idx:02d}"
+        code, out, _err = _run_cli(
+            [
+                "raw",
+                "--clip",
+                clip_id,
+                "--run-id",
+                "run_0000000000a1",
+                "--storage-root",
+                str(store),
+            ],
+            capsys,
+            demo,
+        )
+        assert code == 0, f"raw export failed for clip {clip_id}"
+        assert any("STEP=raw STATUS=ok" in line for line in out)
+
+
+def _write_twelve_entry_manifest(demo: Path, *, status: str) -> None:
+    """Write a minimal 12-entry ``clips/MANIFEST.md`` with the given status."""
+    clips_dir = demo / "clips"
+    clips_dir.mkdir(parents=True, exist_ok=True)
+    sections = [
+        f"## Clip {i:02d} — title\n\n| Field | Value |\n| --- | --- |\n| Status | {status} |\n"
+        for i in range(1, 13)
+    ]
+    (clips_dir / "MANIFEST.md").write_text("\n".join(sections), encoding="utf-8")
+
+
+def test_verify_all_default_exits_0_with_twelve_ok_lines_after_all_raws(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """AC-4: Default verify --all over 12 valid raws exits 0 with 12 STATUS=ok lines."""
+    # Arrange
+    store = _copy_store(tmp_path)
+    demo = tmp_path / "demo"
+    _export_all_clips(store, demo, capsys)
+
+    # Act
+    code, out, _err = _run_cli(
+        ["verify", "--all", "--storage-root", str(store)],
+        capsys,
+        demo,
+    )
+
+    # Assert
+    assert code == 0
+    ok_lines = [line for line in out if line.startswith("CATALOGUE=") and " STEP=verify STATUS=ok" in line]
+    assert len(ok_lines) == 12
+    assert [line.split()[0] for line in ok_lines] == [f"CATALOGUE={i:02d}" for i in range(1, 13)]
+    assert not any("STATUS=violations" in line for line in out)
+    assert not any("STATUS=error" in line for line in out)
+
+
+def test_verify_all_default_reports_cut_watch_pending_on_stderr_without_violations(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """AC-5: Default verify --all reports cut/watch pending on one stderr hint line."""
+    # Arrange
+    from scripts.build_clip_catalogue import _PENDING_HINT
+
+    store = _copy_store(tmp_path)
+    demo = tmp_path / "demo"
+    _export_all_clips(store, demo, capsys)
+
+    # Act
+    code, out, err = _run_cli(
+        ["verify", "--all", "--storage-root", str(store)],
+        capsys,
+        demo,
+    )
+
+    # Assert
+    assert code == 0
+    assert len(out) == 12
+    assert all(line.startswith("CATALOGUE=") and "STATUS=ok" in line for line in out)
+    assert err.splitlines() == [_PENDING_HINT]
+    assert "pending" in err.lower()
+
+
+def test_verify_clip_default_ignores_stub_manifest(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """AC-5: Default verify --clip 01 ignores a stub MANIFEST.md and emits the pending hint."""
+    # Arrange
+    from scripts.build_clip_catalogue import _PENDING_HINT
+
+    store = _copy_store(tmp_path)
+    demo = tmp_path / "demo"
+    code_raw, _out_raw, _err_raw = _run_cli(
+        ["raw", "--clip", "01", "--run-id", "run_0000000000a1", "--storage-root", str(store)],
+        capsys,
+        demo,
+    )
+    assert code_raw == 0
+    (demo / "clips").mkdir(parents=True, exist_ok=True)
+    (demo / "clips" / "MANIFEST.md").write_text("# Clip Manifest — PROVISIONAL STUB\n", encoding="utf-8")
+
+    # Act
+    code, out, err = _run_cli(
+        ["verify", "--clip", "01", "--storage-root", str(store)],
+        capsys,
+        demo,
+    )
+
+    # Assert
+    assert code == 0
+    assert any(line.startswith("CATALOGUE=01 STEP=verify STATUS=ok") for line in out)
+    assert not any("STATUS=violations" in line for line in out)
+    assert err.splitlines() == [_PENDING_HINT]
+
+
+def test_verify_all_require_watch_missing_manifest_exits_1(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """AC-6: Strict verify --all --require-watch with missing MANIFEST.md exits 1."""
+    # Arrange
+    store = _copy_store(tmp_path)
+    demo = tmp_path / "demo"
+    _export_all_clips(store, demo, capsys)
+
+    # Act
+    code, out, err = _run_cli(
+        ["verify", "--all", "--require-watch", "--storage-root", str(store)],
+        capsys,
+        demo,
+    )
+
+    # Assert
+    assert code == 1
+    assert any(line.startswith("CATALOGUE=ALL STEP=verify STATUS=violations REASON=manifest") for line in out)
+    assert "clips/MANIFEST.md missing" in err
+
+
+def test_verify_all_require_watch_missing_watch_records_exits_1(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """AC-6: Strict verify --all --require-watch with pending entries and no watch records exits 1."""
+    # Arrange
+    store = _copy_store(tmp_path)
+    demo = tmp_path / "demo"
+    _export_all_clips(store, demo, capsys)
+    code_m, _out_m, _err_m = _run_cli(
+        ["manifest", "--all", "--storage-root", str(store)],
+        capsys,
+        demo,
+    )
+    assert code_m == 0
+    assert (demo / "clips" / "MANIFEST.md").is_file()
+
+    # Act
+    code, out, err = _run_cli(
+        ["verify", "--all", "--require-watch", "--storage-root", str(store)],
+        capsys,
+        demo,
+    )
+
+    # Assert
+    assert code == 1
+    assert any("STATUS=violations" in line and "REASON=manifest" in line for line in out)
+    assert any("missing watch record" in line for line in err.splitlines())
+
+
+def test_verify_clip_require_watch_is_usage_error(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """SR-9: Passing --require-watch with --clip is a usage error (exit 64)."""
+    # Arrange
+    store = _copy_store(tmp_path)
+    demo = tmp_path / "demo"
+
+    # Act
+    code, out, err = _run_cli(
+        ["verify", "--clip", "01", "--require-watch", "--storage-root", str(store)],
+        capsys,
+        demo,
+    )
+
+    # Assert
+    assert code == 64
+    assert not any(line.startswith("CATALOGUE=") for line in out)
+    assert err.strip() != ""
+
+
+def test_require_watch_on_other_subcommand_is_rejected(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """SR-9: Passing --require-watch on a non-verify subcommand exits 64."""
+    # Arrange
+    store = _copy_store(tmp_path)
+    demo = tmp_path / "demo"
+
+    # Act
+    code, out, err = _run_cli(
+        ["inventory", "--all", "--require-watch", "--storage-root", str(store)],
+        capsys,
+        demo,
+    )
+
+    # Assert
+    assert code == 64
+    assert not any(line.startswith("CATALOGUE=") for line in out)
+    assert err.strip() != ""
+
+
+def test_cut_stage_pending_detection_cases(tmp_path: Path) -> None:
+    """AC-5: _cut_stage_pending returns True until manifest, cut, and watch are complete."""
+    # Arrange
+    from scripts.build_clip_catalogue import _cut_stage_pending
+
+    demo_a = tmp_path / "a"
+    (demo_a / "clips").mkdir(parents=True)
+
+    demo_b = tmp_path / "b"
+    (demo_b / "clips").mkdir(parents=True)
+    (demo_b / "clips" / "MANIFEST.md").write_text("# Clip Manifest — PROVISIONAL STUB\n", encoding="utf-8")
+
+    demo_c = tmp_path / "c"
+    _write_twelve_entry_manifest(demo_c, status="pending")
+
+    demo_d = tmp_path / "d"
+    _write_twelve_entry_manifest(demo_d, status="passed")
+    (demo_d / "clips" / "cuts").mkdir(parents=True)
+    for idx in range(1, 13):
+        (demo_d / "clips" / "cuts" / f"clip-{idx:02d}.webp").write_bytes(b"RIFF")
+
+    demo_e = tmp_path / "e"
+    _write_twelve_entry_manifest(demo_e, status="passed")
+    (demo_e / "clips" / "cuts").mkdir(parents=True)
+    (demo_e / "clips" / "watch").mkdir(parents=True)
+    (demo_e / "clips" / "cuts" / "clip-01.webp").write_bytes(b"RIFF")
+    (demo_e / "clips" / "watch" / "clip-01.md").write_text("# watch\n", encoding="utf-8")
+
+    # Act
+    result_a = _cut_stage_pending(demo_a, ("01",))
+    result_b = _cut_stage_pending(demo_b, ("01",))
+    result_c = _cut_stage_pending(demo_c, ("01",))
+    result_d = _cut_stage_pending(demo_d, ("01",))
+    result_e = _cut_stage_pending(demo_e, ("01",))
+
+    # Assert
+    assert result_a is True
+    assert result_b is True
+    assert result_c is True
+    assert result_d is True
+    assert result_e is False

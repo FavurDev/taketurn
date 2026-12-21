@@ -29,6 +29,7 @@ from harness.cuts import build_cut, probe_webp
 from harness.errors import CatalogueError, HarnessConfigError, HarnessError
 from harness.manifest import (
     CutFacts,
+    ManifestEntry,
     RawFacts,
     WatchFacts,
     parse_manifest,
@@ -68,6 +69,10 @@ REASON_STORAGE_UNAVAILABLE: Final[str] = "storage_unavailable"
 REASON_UNKNOWN_CLIP: Final[str] = "unknown_clip"
 REASON_INTERNAL: Final[str] = "internal_error"
 REASON_MANIFEST: Final[str] = "manifest"
+_PENDING_HINT: Final[str] = (
+    "pending: cut/watch validation deferred (cut stage not reached); "
+    "pass --require-watch to enforce strict manifest validation"
+)
 
 _CLIP_ID_RE: Final[re.Pattern[str]] = re.compile(r"^[0-9]{2}$")
 _MANIFEST_CLIP_RE: Final[re.Pattern[str]] = re.compile(r"\bclip\s+([0-9]{2})\b")
@@ -209,7 +214,14 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     subparsers = parser.add_subparsers(dest="command", required=True)
     for name in STEP_NAMES:
-        subparsers.add_parser(name, parents=[shared])
+        sub = subparsers.add_parser(name, parents=[shared])
+        if name == "verify":
+            sub.add_argument(
+                "--require-watch",
+                action="store_true",
+                default=False,
+                help="Strict manifest validation: missing MANIFEST.md and watch records are violations.",
+            )
     return parser
 
 
@@ -590,18 +602,56 @@ def _run_manifest(args: argparse.Namespace, demo_root: Path) -> int:
     return EXIT_OK if not violations else EXIT_VIOLATIONS
 
 
+def _cut_stage_pending(demo_root: Path, clip_ids: Sequence[str]) -> bool:
+    """Return ``True`` when the cut/watch stage has not been reached for ``clip_ids``."""
+    manifest_path = demo_root / MANIFEST_REL_PATH
+    if not manifest_path.is_file():
+        return True
+    try:
+        text = manifest_path.read_text(encoding="utf-8")
+        entries = parse_manifest(text)
+    except (OSError, UnicodeDecodeError):
+        return True
+    if len(entries) < len(CLIP_SPECS):
+        return True
+
+    by_clip: dict[str, ManifestEntry] = {}
+    for entry in entries:
+        by_clip.setdefault(entry.clip_id, entry)
+
+    for clip_id in clip_ids:
+        clip_entry = by_clip.get(clip_id)
+        if clip_entry is None:
+            return True
+        status = clip_entry.get("Status")
+        if status is None or status.strip() in ("", "pending"):
+            return True
+        cut_path = demo_root / CUTS_REL_ROOT / f"clip-{clip_id}.webp"
+        if not cut_path.is_file():
+            return True
+        watch_path = demo_root / WATCH_REL_ROOT / f"clip-{clip_id}.md"
+        if not watch_path.is_file():
+            return True
+
+    return False
+
+
 def _run_verify(
     args: argparse.Namespace,
     storage_root: Path,
     demo_root: Path,
 ) -> int:
-    """Execute the ``verify`` subcommand: raw integrity per clip plus manifest under ``--all``."""
+    """Execute the ``verify`` subcommand with staged raw and optional strict manifest gating."""
     specs = _target_specs(args)
+    require_watch = bool(getattr(args, "require_watch", False))
+    if require_watch and not args.all:
+        raise _UsageError("--require-watch requires --all")
+
     any_violation = False
     for spec in specs:
         start = time.monotonic()
         raw_dir = demo_root / RAW_REL_ROOT / f"clip-{spec.clip_id}"
-        if not raw_dir.exists():
+        if not raw_dir.is_dir():
             violations = [f"clip {spec.clip_id}: raw directory missing"]
         else:
             try:
@@ -620,21 +670,27 @@ def _run_verify(
         else:
             _emit("verify", spec.clip_id, "ok", elapsed_s=elapsed)
 
-    if args.all:
+    if args.all and require_watch:
         manifest_path = demo_root / MANIFEST_REL_PATH
-        if manifest_path.exists():
+        if manifest_path.is_file():
             entries = parse_manifest(manifest_path.read_text(encoding="utf-8"))
             manifest_violations = validate_manifest(entries, demo_root, require_watch=True)
-            for violation in manifest_violations:
+            for violation in manifest_violations[:_MAX_HINTS_PER_CLIP]:
                 match = _MANIFEST_CLIP_RE.search(violation)
                 clip_id = match.group(1) if match is not None else "ALL"
                 _emit("verify", clip_id, "violations", reason=REASON_MANIFEST)
                 _hint(violation, demo_root=demo_root)
+            if manifest_violations:
                 any_violation = True
         else:
             _emit("verify", "ALL", "violations", reason=REASON_MANIFEST)
             _hint("clips/MANIFEST.md missing", demo_root=demo_root)
             any_violation = True
+
+    if not require_watch and not any_violation:
+        clip_ids = tuple(spec.clip_id for spec in specs)
+        if _cut_stage_pending(demo_root, clip_ids):
+            _hint(_PENDING_HINT, demo_root=demo_root)
 
     return EXIT_VIOLATIONS if any_violation else EXIT_OK
 
