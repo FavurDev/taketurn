@@ -1,0 +1,46 @@
+{
+  "items": [
+    {
+      "after_ms": 0,
+      "args": {
+        "label": "pre_failure"
+      },
+      "before_ms": 0,
+      "family": "observe",
+      "label": null,
+      "operation_id": "op_0001",
+      "origin": "direct",
+      "position": 1,
+      "timeout_ms": null,
+      "verb": "screenshot"
+    },
+    {
+      "after_ms": 0,
+      "args": {
+        "name": "get_state"
+      },
+      "before_ms": 0,
+      "family": "instrument",
+      "label": null,
+      "operation_id": "op_0002",
+      "origin": "direct",
+      "position": 2,
+      "timeout_ms": null,
+      "verb": "call"
+    },
+    {
+      "after_ms": 0,
+      "args": {
+        "label": "post_failure"
+      },
+      "before_ms": 0,
+      "family": "observe",
+      "label": null,
+      "operation_id": "op_0003",
+      "origin": "direct",
+      "position": 3,
+      "timeout_ms": null,
+      "verb": "screenshot"
+    }
+  ]
+}

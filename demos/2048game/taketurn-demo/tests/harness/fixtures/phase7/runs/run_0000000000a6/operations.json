@@ -1,0 +1,18 @@
+{
+  "items": [
+    {
+      "after_ms": 0,
+      "args": {
+        "name": "get_state"
+      },
+      "before_ms": 0,
+      "family": "instrument",
+      "label": null,
+      "operation_id": "op_0001",
+      "origin": "direct",
+      "position": 1,
+      "timeout_ms": null,
+      "verb": "call"
+    }
+  ]
+}

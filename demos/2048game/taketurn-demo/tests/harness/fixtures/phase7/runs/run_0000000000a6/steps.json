@@ -1,0 +1,17 @@
+{
+  "items": [
+    {
+      "artifact_ref": null,
+      "ended_ms": 50,
+      "error_code": null,
+      "family": "instrument",
+      "index": 0,
+      "operation_id": "op_0001",
+      "started_ms": 0,
+      "status": "failed",
+      "value": null,
+      "verb": "call",
+      "warnings": []
+    }
+  ]
+}

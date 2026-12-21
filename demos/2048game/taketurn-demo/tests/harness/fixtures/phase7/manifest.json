@@ -1,0 +1,41 @@
+{
+  "schema": "phase7-fixtures/1",
+  "packages": [
+    {
+      "id": "blackbox",
+      "run_ids": [
+        "run_0000000000a1"
+      ],
+      "status": "completed"
+    },
+    {
+      "id": "instrumented",
+      "run_ids": [
+        "run_0000000000a2"
+      ],
+      "status": "completed"
+    },
+    {
+      "id": "failed-tt137",
+      "run_ids": [
+        "run_0000000000a3"
+      ],
+      "status": "failed"
+    },
+    {
+      "id": "two-run",
+      "run_ids": [
+        "run_0000000000a4",
+        "run_0000000000a5"
+      ],
+      "status": "completed"
+    },
+    {
+      "id": "zero-screenshot",
+      "run_ids": [
+        "run_0000000000a6"
+      ],
+      "status": "failed"
+    }
+  ]
+}

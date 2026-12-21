@@ -1,0 +1,47 @@
+{
+  "items": [
+    {
+      "artifact_ref": "runs/run_0000000000a2/observations/op_0001.png",
+      "ended_ms": 50,
+      "error_code": null,
+      "family": "observe",
+      "index": 0,
+      "operation_id": "op_0001",
+      "started_ms": 0,
+      "status": "ok",
+      "value": null,
+      "verb": "screenshot",
+      "warnings": []
+    },
+    {
+      "artifact_ref": null,
+      "ended_ms": 150,
+      "error_code": null,
+      "family": "instrument",
+      "index": 1,
+      "operation_id": "op_0002",
+      "started_ms": 100,
+      "status": "ok",
+      "value": {
+        "max": 64,
+        "move": 3,
+        "score": 120
+      },
+      "verb": "call",
+      "warnings": []
+    },
+    {
+      "artifact_ref": "runs/run_0000000000a2/observations/op_0003.png",
+      "ended_ms": 250,
+      "error_code": null,
+      "family": "observe",
+      "index": 2,
+      "operation_id": "op_0003",
+      "started_ms": 200,
+      "status": "ok",
+      "value": null,
+      "verb": "screenshot",
+      "warnings": []
+    }
+  ]
+}

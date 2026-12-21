@@ -43,3 +43,54 @@ class AttachError(HarnessError):
 
 class InstrumentError(HarnessError):
     """Failure binding or invoking an instrumentation provider."""
+
+
+CAT_ERROR_SLUGS: tuple[tuple[str, str], ...] = (
+    ("CAT-01", "unknown_clip"),
+    ("CAT-02", "run_not_found"),
+    ("CAT-03", "run_not_passed_unlabelled"),
+    ("CAT-04", "frame_missing"),
+    ("CAT-05", "containment_escape"),
+    ("CAT-06", "hash_mismatch"),
+    ("CAT-07", "raw_exists"),
+    ("CAT-08", "no_screenshots"),
+    ("CAT-09", "unfittable_frame_count"),
+    ("CAT-10", "media_dependency_missing"),
+    ("CAT-11", "size_budget"),
+    ("CAT-12", "export_output"),
+    ("CAT-13", "duration_out_of_window"),
+    ("CAT-14", "probe_failed"),
+    ("CAT-15", "source_unreadable"),
+)
+
+
+class CatalogueError(HarnessError):
+    """Failure in the Phase 7 clip-catalogue pipeline.
+
+    ``reason`` is drawn from the closed CAT-01..CAT-15 slug vocabulary in
+    :data:`CAT_ERROR_SLUGS`. Optional context fields ``clip_id``, ``run_id``,
+    and ``tt_code`` carry structured diagnostic identifiers when available.
+    """
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        reason: str,
+        clip_id: str | None = None,
+        run_id: str | None = None,
+        tt_code: str | None = None,
+    ) -> None:
+        """Initialise the catalogue error with message, reason, and optional context.
+
+        Args:
+            message: Human-readable failure description.
+            reason: Machine-readable CAT-01..CAT-15 reason slug.
+            clip_id: Optional two-digit clip identifier (e.g. ``"03"``).
+            run_id: Optional TakeTurn run identifier (e.g. ``"run_..."``).
+            tt_code: Optional TakeTurn error code (e.g. ``"TT-137"``).
+        """
+        self.clip_id = clip_id
+        self.run_id = run_id
+        self.tt_code = tt_code
+        super().__init__(message, reason=reason)
