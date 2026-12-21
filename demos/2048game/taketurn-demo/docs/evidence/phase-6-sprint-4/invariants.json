@@ -1,0 +1,168 @@
+{
+  "schema": "taketurn-demo/phase-6-invariants/1",
+  "phase": 6,
+  "sprint": 4,
+  "task": 3,
+  "checks": {
+    "dependency_guard_subsuite3_fingerprint_guard": {
+      "status": "pass",
+      "source": "retained_round_1",
+      "process_results_id": "pytest-b268dd",
+      "command": "pytest demos/2048game/tests/instrumentation/test_dependency_guard.py demos/2048game/tests/instrumentation/test_enablement_default.py demos/2048game/tests/instrumentation/test_tool_fingerprints_stable.py",
+      "exit_code": 0,
+      "observed": {
+        "passed": 27,
+        "failed": 0,
+        "suites": [
+          "test_dependency_guard.py",
+          "test_enablement_default.py",
+          "test_tool_fingerprints_stable.py"
+        ]
+      }
+    },
+    "live_mcp_listing": {
+      "status": "pass",
+      "source": "retained_round_1",
+      "process_results_id": "poetry-e0054b",
+      "artifact": "demos/2048game/taketurn-demo/docs/evidence/phase-3-sprint-3/run-28828-1/subsuite4_mcp.json",
+      "command": "poetry run pytest demos/2048game/taketurn-demo/tests/conformance/test_subsuite4_mcp.py -m contract_live",
+      "exit_code": 0,
+      "observed": {
+        "passed": 2,
+        "negotiated_revision": "2026-07-28",
+        "tool_count": 10,
+        "tool_names": [
+          "get_capabilities",
+          "get_ready",
+          "get_rules",
+          "get_state",
+          "list_achievements",
+          "load_board",
+          "reset",
+          "set_high_score_path",
+          "set_seed",
+          "simulate_move"
+        ],
+        "resource_count": 2,
+        "resource_uris": [
+          "game://achievements",
+          "game://state"
+        ]
+      }
+    },
+    "frozen_src_game_diff": {
+      "status": "pass",
+      "source": "retained_round_1",
+      "process_results_id": "git-e3544b",
+      "related_process_results_id": "git-6fa0d5",
+      "command": "git diff 6e598b0 -- demos/2048game/src/game",
+      "exit_code": 0,
+      "observed": {
+        "files_changed": [
+          "demos/2048game/src/game/main.py"
+        ],
+        "hunk_count": 1,
+        "hunk_header": "@@ -44,6 +44,14 @@",
+        "insertions": 8,
+        "deletions": 0
+      }
+    },
+    "ac1_evidence_blob_recheck": {
+      "status": "pass",
+      "restore_command": "python tmp/restore_phase34_evidence.py (git show HEAD:<path> written to disk; git checkout is banned by policy)",
+      "restore_process_results_id": "python-4e0633",
+      "restore_exit_code": 0,
+      "status_command": "git status --short -- demos/2048game/taketurn-demo/docs/evidence/phase-3-sprint-3/ttic-gui-runlog.json demos/2048game/taketurn-demo/docs/evidence/phase-3-sprint-3/ttic-post-detach-before.png demos/2048game/taketurn-demo/docs/evidence/phase-3-sprint-3/ttic-post-detach-after.png demos/2048game/taketurn-demo/docs/evidence/phase-4-sprint-3/secret-scan-report.json",
+      "status_process_results_id": "git-355cf0",
+      "status_exit_code": 0,
+      "status_stdout": "",
+      "rev_parse_process_results_id": "git-11763c",
+      "hash_object_process_results_id": "python-91816d",
+      "command": "python tmp/check_ac1_blobs.py (git hash-object <path> vs git rev-parse HEAD:<path>)",
+      "exit_code": 0,
+      "observed": {
+        "all_match": true,
+        "files": [
+          {
+            "path": "demos/2048game/taketurn-demo/docs/evidence/phase-3-sprint-3/ttic-gui-runlog.json",
+            "work_blob": "f174665cebff27484ee57681be903601c0e0ffc7",
+            "head_blob": "f174665cebff27484ee57681be903601c0e0ffc7",
+            "match": true
+          },
+          {
+            "path": "demos/2048game/taketurn-demo/docs/evidence/phase-3-sprint-3/ttic-post-detach-before.png",
+            "work_blob": "fddf5c2d45790569f406b3fe3f1f029920bf24ec",
+            "head_blob": "fddf5c2d45790569f406b3fe3f1f029920bf24ec",
+            "match": true
+          },
+          {
+            "path": "demos/2048game/taketurn-demo/docs/evidence/phase-3-sprint-3/ttic-post-detach-after.png",
+            "work_blob": "eb5466e91413aac70583c9070d10648425a269e1",
+            "head_blob": "eb5466e91413aac70583c9070d10648425a269e1",
+            "match": true
+          },
+          {
+            "path": "demos/2048game/taketurn-demo/docs/evidence/phase-4-sprint-3/secret-scan-report.json",
+            "work_blob": "d8d5261da0fdd1f005d22929344ff5b9492f05c1",
+            "head_blob": "d8d5261da0fdd1f005d22929344ff5b9492f05c1",
+            "match": true
+          }
+        ]
+      }
+    },
+    "secret_scan_phase5_full": {
+      "status": "fail",
+      "command": "python tmp/run_phase6_secret_scan.py",
+      "process_results_id": "python-5bc708",
+      "earlier_attempt_id": "python-d5eb6e",
+      "diagnostic_process_results_id": "python-c88afe",
+      "exit_code": 15,
+      "quoted_output": "PROCESS TERMINATED BY SYSTEM\nREASON: MAX_RUNTIME_EXCEEDED\nCAUSE: Process exceeded its hard runtime budget: 120.0s",
+      "observed": {
+        "tracked_files": 1421,
+        "phase5_run_roots_files": 129220,
+        "phase5_evidence_roots_files": 62,
+        "note": "PHASE5_RUN_ROOTS (.taketurn*, demos/2048game/taketurn-demo/.taketurn*) contains 129,220 accumulated files; scanning exceeds the 120s hard command budget without modifying harness/secret_scan.py."
+      }
+    },
+    "secret_scan_phase6_outputs": {
+      "status": "fail",
+      "command": "python tmp/run_phase6_secret_scan_scoped.py",
+      "process_results_id": "python-8ed0a9",
+      "report_path": "demos/2048game/taketurn-demo/docs/evidence/phase-6-sprint-4/secret-scan-report.json",
+      "exit_code": 1,
+      "quoted_output": "SECRET_SCAN profile=phase4 files_scanned=192 hits=1 excluded_identifier_shaped=0 controls_ttic_token=true controls_mcp_bearer=true control_detected=true exit_code=1 report=demos\\2048game\\taketurn-demo\\docs\\evidence\\phase-6-sprint-4\\secret-scan-report.json",
+      "observed": {
+        "profile": "phase4",
+        "files_scanned": 192,
+        "control_detected": true,
+        "controls": {
+          "ttic_token": true,
+          "mcp_bearer": true
+        },
+        "hits": [
+          {
+            "detector": "ttic_token",
+            "line": 850,
+            "masked": "UUUU\u2026UUUS",
+            "path": "demos\\2048game\\taketurn-demo\\autoplayer\\replays\\2-run_0f4f94096bdfbbf3.webp"
+          }
+        ],
+        "note": "Both positive controls detected. 1 hit reported verbatim in binary WebP replay file; scanner and allowlist were not modified."
+      }
+    }
+  },
+  "unresolved_items": [
+    {
+      "id": "F-P6-01",
+      "status": "unresolved",
+      "summary": "TT-137 intermittent on clips 02/05"
+    },
+    {
+      "id": "missing-clip02-image",
+      "status": "unresolved",
+      "path": "docs/img/phase-6-sprint-4-clip02.png",
+      "summary": "docs/img/phase-6-sprint-4-clip02.png is missing"
+    }
+  ]
+}
