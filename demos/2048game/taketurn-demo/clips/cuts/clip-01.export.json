@@ -1,0 +1,25 @@
+{
+  "schema": "taketurn-demo/animation-export/1",
+  "preset": "social",
+  "run_ids": [
+    "run_0e3485d33fa5fdf3"
+  ],
+  "width": 700,
+  "height": 800,
+  "frames": 2,
+  "planned_frames": 2,
+  "bytes": 12510,
+  "quality": 90,
+  "decimation": 1,
+  "stop_reason": "PASSED",
+  "durations_ms": [
+    1500,
+    58500
+  ],
+  "labels": [
+    "start",
+    "final"
+  ],
+  "webp": "animation.webp",
+  "poster": "animation-poster.png"
+}

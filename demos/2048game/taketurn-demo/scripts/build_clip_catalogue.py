@@ -486,6 +486,30 @@ def _run_raw(
     return EXIT_OK
 
 
+def _load_caption_package(
+    raw_package: Mapping[str, Any],
+    storage_root: Path,
+    run_id: str,
+) -> Mapping[str, Any]:
+    """Return a full RunPackage mapping for caption derivation.
+
+    Sprint 1 ``RawExporter`` copies ``manifest.json`` to ``clips/raw/clip-NN/package.json``.
+    When ``raw_package`` is a flat manifest (no ``"manifest"`` wrapper key), assemble the
+    full multi-part package from ``storage_root/runs/<run_id>/`` so ``derive_captions``
+    and ``derive_stop_reason`` receive the expected ``manifest``/``operations``/``steps``
+    /``timeline``/``instrumentation``/``diagnostics`` structure.
+    """
+    if "manifest" in raw_package:
+        return raw_package
+    run_dir = storage_root / "runs" / run_id
+    assembled: dict[str, Any] = {"manifest": raw_package}
+    for part_name in ("operations", "steps", "timeline", "instrumentation", "diagnostics"):
+        part_data = try_read_json(run_dir / f"{part_name}.json")
+        if part_data is not None:
+            assembled[part_name] = part_data
+    return assembled
+
+
 def _run_cut(
     args: argparse.Namespace,
     turn: Any,
@@ -493,7 +517,6 @@ def _run_cut(
     demo_root: Path,
 ) -> int:
     """Execute the ``cut`` subcommand for the selected clip(s)."""
-    del storage_root
     specs = _target_specs(args)
     cuts_root = demo_root / CUTS_REL_ROOT
     for spec in specs:
@@ -507,13 +530,14 @@ def _run_cut(
                 clip_id=spec.clip_id,
             )
         raw = RawSource.from_dict(source_payload, raw_dir=raw_dir)
-        package = try_read_json(raw_dir / "package.json")
-        if not isinstance(package, Mapping):
+        raw_package = try_read_json(raw_dir / "package.json")
+        if not isinstance(raw_package, Mapping):
             raise CatalogueError(
                 f"package.json missing or invalid for clip {spec.clip_id}",
                 reason="source_unreadable",
                 clip_id=spec.clip_id,
             )
+        package = _load_caption_package(raw_package, storage_root, raw.run_ids[0])
         captions = derive_captions(package, spec)
         stop_reason = derive_stop_reason(package, spec)
         build_cut(

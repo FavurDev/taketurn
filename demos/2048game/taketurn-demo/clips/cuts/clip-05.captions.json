@@ -1,0 +1,13 @@
+{
+  "schema": "taketurn-demo/captions/1",
+  "clip_id": "05",
+  "run_ids": [
+    "run_1fc48652d9642641"
+  ],
+  "captions": {
+    "start": "Clip 05 · step 1/11 · screenshot",
+    "setup": "Clip 05 · step 2/11 · screenshot",
+    "final": "Clip 05 · step 4/11 · key left"
+  },
+  "stop_reason": "PASSED"
+}

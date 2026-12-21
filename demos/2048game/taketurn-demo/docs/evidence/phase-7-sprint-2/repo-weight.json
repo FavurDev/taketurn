@@ -1,0 +1,21 @@
+{
+  "schema": "taketurn-demo/repo-weight/1",
+  "root": "demos/2048game/taketurn-demo/clips",
+  "total_bytes": 911037,
+  "total_megabytes": 0.8688,
+  "threshold_bytes": 157286400,
+  "threshold_megabytes": 150.0,
+  "exceeds_threshold": false,
+  "file_count": 80,
+  "per_clip_bytes": {
+    "clip-01": 82652,
+    "clip-02": 111878,
+    "clip-03": 111344,
+    "clip-04": 139018,
+    "clip-05": 107928,
+    "clip-06": 106567,
+    "clip-07": 82967,
+    "clip-08": 84153,
+    "clip-09": 84185
+  }
+}
