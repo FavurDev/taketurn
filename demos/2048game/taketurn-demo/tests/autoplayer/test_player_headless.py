@@ -675,3 +675,89 @@ def test_seeded_player_passes_seed_to_reset_across_all_play_paths(
     assert len(reset_calls) == 1
     assert reset_calls[0]["arguments"] == {"seed": 3}
     assert outcome.status == expected_status
+
+def test_move_screenshot_captured_after_move_count_advancement(
+    game_dir: Path,
+    capture: GameCapture,
+) -> None:
+    """GR-ace8aea2.2.1 (T1): move screenshot is captured strictly after move_count advancement."""
+    # Arrange
+    game = FakeGame(_ONE_MOVE_TO_GAME_OVER_BOARD, spawn_script=_ONE_MOVE_SPAWN_SCRIPT)
+    turn = FakeTurn(game)
+    policy = ScriptedPolicy(["left", "down", "right", "up"])
+    player = ClosedLoopPlayer(turn, "sess-fake", policy=policy, capture=capture)
+
+    # Act
+    outcome = player.run()
+
+    # Assert
+    assert outcome.status == "completed"
+    # For each move n >= 1, the observe("move-0000n") call must happen AFTER a
+    # post-key get_state call (not inside the same execute as window_key).
+    key_indices = [i for i, e in enumerate(turn.call_log) if e["kind"] == "window_key"]
+    assert len(key_indices) >= 1
+    for move_num, key_idx in enumerate(key_indices, start=1):
+        label = f"move-{move_num:05d}"
+        observe_indices = [
+            i for i, e in enumerate(turn.call_log)
+            if e["kind"] == "observe" and e.get("label") == label
+        ]
+        assert len(observe_indices) == 1, f"Expected exactly one observe for {label}"
+        obs_idx = observe_indices[0]
+        between = turn.call_log[key_idx + 1 : obs_idx]
+        confirming_states = [
+            e for e in between if e["kind"] == "instrument" and e.get("name") == "get_state"
+        ]
+        assert len(confirming_states) >= 1, (
+            f"Observe {label!r} at log index {obs_idx} occurred before post-key get_state "
+            f"(key_idx={key_idx}, between={between!r})"
+        )
+
+
+def test_player_source_has_no_time_sleep() -> None:
+    """GR-ace8aea2.2.1 (T2): autoplayer/player.py has zero wall-clock time.sleep calls."""
+    # Arrange
+    import ast
+
+    source = _PLAYER_SOURCE_PATH.read_text(encoding="utf-8")
+    tree = ast.parse(source, filename=str(_PLAYER_SOURCE_PATH))
+
+    # Act
+    sleep_calls: list[int] = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call):
+            func = node.func
+            if isinstance(func, ast.Attribute) and func.attr == "sleep":
+                sleep_calls.append(node.lineno)
+            elif isinstance(func, ast.Name) and func.id == "sleep":
+                sleep_calls.append(node.lineno)
+
+    # Assert
+    assert sleep_calls == [], (
+        f"autoplayer/player.py must not use wall-clock sleep retries; found at lines {sleep_calls}"
+    )
+
+
+def test_move_screenshot_not_captured_on_key_drop(
+    game_dir: Path,
+    capture: GameCapture,
+) -> None:
+    """GR-ace8aea2.2.1 (T7): key-drop halt captures start and halt screenshots only, never move-00001."""
+    # Arrange
+    game = FakeGame(_MULTI_MOVE_BOARD, spawn_script=_MULTI_MOVE_SPAWN_SCRIPT)
+    game.faults.drop_key_once = True
+    turn = FakeTurn(game)
+    policy = ScriptedPolicy(["left", "down"])
+    player = ClosedLoopPlayer(turn, "sess-fake", policy=policy, capture=capture)
+
+    # Act
+    outcome = player.run()
+
+    # Assert
+    assert outcome.status == "halted"
+    assert outcome.halt is not None
+    assert outcome.halt.reason == "key_dropped"
+    observe_labels = [e["label"] for e in turn.call_log if e["kind"] == "observe"]
+    assert observe_labels == ["start", "halt"], (
+        f"Expected only ['start', 'halt'] observe calls on key drop, got {observe_labels!r}"
+    )

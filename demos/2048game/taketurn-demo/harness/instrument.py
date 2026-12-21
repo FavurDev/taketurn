@@ -178,10 +178,32 @@ def bind_instrument(
         try:
             handshake = turn.instrument.await_ttic(session_id, timeout_ms)
         except Exception as exc:
-            raise InstrumentError(
-                f"ttic bind failed: {_redact(str(exc), secrets)}",
-                reason="ttic_bind_failed",
-            ) from exc
+            stderr_tail = ""
+            stderr_tail_fn = getattr(game, "stderr_tail", None)
+            stderr_snapshot_fn = getattr(game, "stderr_snapshot", None)
+            try:
+                if callable(stderr_tail_fn):
+                    stderr_tail = str(stderr_tail_fn(20))
+                elif callable(stderr_snapshot_fn):
+                    lines = stderr_snapshot_fn()
+                    stderr_tail = "\n".join(str(line) for line in lines[-20:])
+            except Exception:  # noqa: BLE001 — best-effort diagnostic capture
+                stderr_tail = ""
+            redacted_stderr = _redact(stderr_tail, secrets)[-500:]
+            message = f"ttic bind failed: {_redact(str(exc), secrets)}"
+            if redacted_stderr:
+                message = f"{message}; game stderr tail: {redacted_stderr}"
+            err = InstrumentError(message, reason="ttic_bind_failed")
+            try:
+                alive_fn = getattr(game, "alive", None)
+                game_alive = bool(alive_fn()) if callable(alive_fn) else None
+            except Exception:  # noqa: BLE001 — best-effort diagnostic capture
+                game_alive = None
+            err.bind_diagnostic = {  # type: ignore[attr-defined]
+                "stderr_tail": redacted_stderr,
+                "game_alive": game_alive,
+            }
+            raise err from exc
         return InstrumentBinding(
             session_id=str(session_id),
             instrument_id="ttic",

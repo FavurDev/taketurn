@@ -85,10 +85,23 @@ def bounded_teardown(
             except Exception as exc:
                 errors.append(f"reap({pid_label}): {exc}")
             try:
-                if game.alive():
-                    leftover_pids.append(game.pid)
+                still_alive = bool(game.alive())
             except Exception as exc:
                 errors.append(f"alive({pid_label}): {exc}")
+                still_alive = False
+            if still_alive:
+                force_kill_fn = getattr(game, "force_kill", None)
+                if callable(force_kill_fn):
+                    try:
+                        force_kill_fn()
+                    except Exception as exc:
+                        errors.append(f"force_kill({pid_label}): {exc}")
+                    try:
+                        still_alive = bool(game.alive())
+                    except Exception as exc:
+                        errors.append(f"alive({pid_label}): {exc}")
+                if still_alive:
+                    leftover_pids.append(game.pid)
     except Exception as exc:
         errors.append(f"teardown: {exc}")
 

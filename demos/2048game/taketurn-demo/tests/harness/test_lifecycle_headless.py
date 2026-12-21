@@ -789,3 +789,212 @@ def test_bounded_teardown_default_calls_shutdown() -> None:
 
     # Assert
     assert "shutdown:5.0" in turn.calls
+
+
+def test_bind_instrument_ttic_failure_includes_redacted_stderr_tail() -> None:
+    """GR-ace8aea2.2.2 (T8): TTIC bind failure includes redacted game stderr tail and no raw token."""
+    # Arrange
+    class _GameWithStderr(StubGame):
+        def stderr_tail(self, lines: int = 20) -> str:
+            return "TTIC_BRIDGE=started\ntoken=tok-secret-9\nws handshake refused"
+
+    prep = TticPrep(url="ws://127.0.0.1:9/ttic", session="s1", token="tok-secret-9")
+    turn = StubTurn(await_ttic_raises=RuntimeError("TT-137 timed out waiting for TTIC"))
+    game = _GameWithStderr(pid=42, alive_value=True)
+
+    # Act
+    with pytest.raises(InstrumentError) as ei:
+        bind_instrument(turn, "s1", instrument_id="ttic", game=game, prep=prep, timeout_ms=1000)
+
+    # Assert
+    msg = str(ei.value)
+    assert ei.value.reason == "ttic_bind_failed"
+    assert "tok-secret-9" not in msg
+    assert "ws handshake refused" in msg, f"Expected redacted stderr tail in error message, got: {msg!r}"
+
+
+def test_bind_instrument_ttic_threshold_unchanged() -> None:
+    """GR-ace8aea2.2.2 (T9): default TTIC bind timeout remains <= 10,000 ms."""
+    # Arrange
+    import inspect
+
+    # Act
+    sig = inspect.signature(bind_instrument)
+    default_timeout = sig.parameters["timeout_ms"].default
+
+    # Assert
+    assert isinstance(default_timeout, int)
+    assert default_timeout <= 10000, f"TTIC bind timeout widened above 10,000 ms: {default_timeout}"
+
+
+def test_launch_game_ttic_waits_for_bridge_started_line(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """GR-ace8aea2.2.2 (T11): launch_game(TTIC) fails fast if child exits before TTIC_BRIDGE=started."""
+    # Arrange
+    import io
+    from harness import launch as launch_mod
+    from harness.config import HarnessConfig
+    from harness.errors import LaunchError
+    from harness.launch import LaunchMode, launch_game
+
+    monkeypatch.setattr(
+        launch_mod,
+        "create_containment",
+        lambda *_a, **_kw: SimpleNamespace(
+            established=True,
+            kind="stub",
+            popen_kwargs=dict,
+            assign=lambda _pid: True,
+            close=lambda: None,
+            terminate=lambda _proc, _timeout: None,
+        ),
+    )
+
+    class _DeadTticPopen:
+        pid = 9999
+        stdout = io.StringIO("")
+        stderr = io.StringIO("booting...\n")
+
+        def poll(self) -> int:
+            return 1
+
+        def terminate(self) -> None:
+            pass
+
+        def wait(self, timeout: float | None = None) -> int:
+            return 1
+
+        def kill(self) -> None:
+            pass
+
+    fake_py = tmp_path / "python.exe"
+    fake_py.write_text("", encoding="utf-8")
+    cfg = HarnessConfig(
+        game_root=tmp_path,
+        game_python=fake_py,
+        storage_root=tmp_path / "storage",
+        window_title="Favur 2048",
+        launch_timeout_s=1.0,
+        teardown_budget_s=5.0,
+        platform="windows",
+    )
+    prep = TticPrep(url="ws://127.0.0.1:9/ttic", session="s1", token="tok-1")
+
+    # Act & Assert
+    with pytest.raises(LaunchError) as ei:
+        with launch_game(
+            cfg,
+            LaunchMode.TTIC,
+            ttic=prep,
+            popen=lambda *a, **kw: _DeadTticPopen(),
+        ):
+            pass
+    assert ei.value.reason in {"early_exit", "ttic_not_ready"}
+
+
+def test_ttic_listener_start_returns_only_when_accepting(tmp_path: Path) -> None:
+    """GR-ace8aea2.2.2 (T12): TticListener / start_ttic_listener is accepting immediately on return."""
+    # Arrange
+    import socket
+    import taketurn
+
+    turn = taketurn.TakeTurn(storage_root=tmp_path / "tt_storage")
+    try:
+        # Act
+        turn.instrument.start_ttic_listener()
+        endpoint = turn.instrument.ttic_endpoint("sess-ready-check")
+
+        # Assert: immediate loopback connect with zero sleep succeeds
+        with socket.create_connection((endpoint.host, endpoint.port), timeout=1.0):
+            pass
+    finally:
+        turn.shutdown(timeout_s=5.0)
+
+
+def test_bounded_teardown_escalates_alive_game_to_force_kill() -> None:
+    """GR-ace8aea2.2.2 (T14): bounded_teardown calls force_kill() when game is still alive after reap()."""
+    # Arrange
+    class _StubbornGame(StubGame):
+        def __init__(self, pid: int) -> None:
+            super().__init__(pid=pid, alive_value=True)
+            self.reap_calls = 0
+            self.force_kill_calls = 0
+
+        def reap(self) -> None:
+            self.reap_calls += 1
+            # Simulate process surviving reap()
+
+        def force_kill(self) -> None:
+            self.force_kill_calls += 1
+            self._alive = False
+
+    turn = StubTurn()
+    game = _StubbornGame(pid=777)
+
+    # Act
+    report = bounded_teardown(turn, [], [game], clock=FakeClock())
+
+    # Assert
+    assert game.reap_calls == 1
+    assert game.force_kill_calls == 1, "bounded_teardown must escalate to force_kill() when game.alive()"
+    assert report.leftover_pids == ()
+
+
+def test_bounded_teardown_records_force_kill_error_and_never_raises() -> None:
+    """GR-ace8aea2.2.2 (T15): bounded_teardown records force_kill() failure without raising."""
+    # Arrange
+    class _UnkillableGame(StubGame):
+        def __init__(self, pid: int) -> None:
+            super().__init__(pid=pid, alive_value=True)
+            self.reap_calls = 0
+            self.force_kill_calls = 0
+
+        def reap(self) -> None:
+            self.reap_calls += 1
+
+        def force_kill(self) -> None:
+            self.force_kill_calls += 1
+            raise OSError("Access denied")
+
+    turn = StubTurn()
+    game = _UnkillableGame(pid=888)
+
+    # Act
+    report = bounded_teardown(turn, [], [game], clock=FakeClock())
+
+    # Assert
+    assert game.force_kill_calls == 1
+    assert any("force_kill" in err or "Access denied" in err for err in report.errors), (
+        f"Expected force_kill error recorded in report.errors, got {report.errors!r}"
+    )
+    assert 888 in report.leftover_pids
+
+
+def test_bounded_teardown_no_leftover_pids_after_reap_success() -> None:
+    """GR-ace8aea2.2.2 (T17): when reap() terminates the game, force_kill() is not called."""
+    # Arrange
+    class _CleanGame(StubGame):
+        def __init__(self, pid: int) -> None:
+            super().__init__(pid=pid, alive_value=True)
+            self.reap_calls = 0
+            self.force_kill_calls = 0
+
+        def reap(self) -> None:
+            self.reap_calls += 1
+            self._alive = False
+
+        def force_kill(self) -> None:
+            self.force_kill_calls += 1
+
+    turn = StubTurn()
+    game = _CleanGame(pid=555)
+
+    # Act
+    report = bounded_teardown(turn, [], [game], clock=FakeClock())
+
+    # Assert
+    assert game.reap_calls == 1
+    assert game.force_kill_calls == 0
+    assert report.leftover_pids == ()

@@ -166,6 +166,9 @@ class TticListener:
             self._requested_port,
             max_size=_MAX_MESSAGE_BYTES,
         )
+        if self.port == 0:
+            await self.stop()
+            raise RuntimeError("TTIC listener failed to bind an ephemeral port")
         try:
             setattr(self._service, "_ttic_listener", self)
         except Exception as exc:

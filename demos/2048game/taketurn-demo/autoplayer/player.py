@@ -379,6 +379,22 @@ class ClosedLoopPlayer:
         run_id_str = str(run_id) if run_id is not None else None
         return run_id_str, _extract_screenshot_path(seq_result, label)
 
+    def _settle_barrier(self, prev_move_count: int) -> dict[str, Any]:
+        """Deterministically synchronize post-key state without wall-clock sleep.
+
+        Args:
+            prev_move_count: ``move_count`` observed before sending the keystroke.
+
+        Returns:
+            Post-key ``get_state`` payload, after a single ``get_ready`` fence if
+            the initial ``get_state`` has not yet reflected the keystroke.
+        """
+        post_state = self._call_tool("get_state")
+        if int(post_state["move_count"]) != prev_move_count:
+            return post_state
+        self._call_tool("get_ready", {})
+        return self._call_tool("get_state")
+
     def _validate_rules(self) -> RulesSpec:
         payload = self._call_tool("get_rules")
         spec = RulesSpec.from_payload(payload)
@@ -559,11 +575,11 @@ class ClosedLoopPlayer:
                 except TypeError:
                     builder.window.key(DIRECTION_TO_KEY[direction])
             builder.instrument.call("get_ready", {})
-            builder.observe.screenshot(label=label)
             interaction = builder.run()
 
             try:
-                seq_result = self._turn.execute(interaction)
+                self._turn.execute(interaction)
+                post_state = self._settle_barrier(prev_move_count)
             except Exception as exc:  # classify settle timeout vs generic error
                 if _is_settle_timeout_error(exc):
                     return self._halt(
@@ -579,27 +595,21 @@ class ClosedLoopPlayer:
                     )
                 raise
 
-            run_id = getattr(seq_result, "run_id", None) or f"run-{move_index:05d}"
-            shot_path = _extract_screenshot_path(seq_result, label)
-
-            post_state = self._call_tool("get_state")
             if int(post_state["move_count"]) == prev_move_count:
-                if self._settle_ms > 0:
-                    time.sleep(self._settle_ms / 1000.0)
-                self._call_tool("get_ready", {})
-                post_state = self._call_tool("get_state")
-                if int(post_state["move_count"]) == prev_move_count:
-                    return self._halt(
-                        reason=HALT_KEY_DROPPED,
-                        exit_code=EXIT_HALT,
-                        message=f"move_count stayed {prev_move_count} after key {direction}",
-                        move_index=move_index,
-                        final_score=score,
-                        max_tile=max_tile,
-                        direction=direction,
-                        expected={"move_count": prev_move_count + 1},
-                        actual={"move_count": int(post_state["move_count"])},
-                    )
+                return self._halt(
+                    reason=HALT_KEY_DROPPED,
+                    exit_code=EXIT_HALT,
+                    message=f"move_count stayed {prev_move_count} after key {direction}",
+                    move_index=move_index,
+                    final_score=score,
+                    max_tile=max_tile,
+                    direction=direction,
+                    expected={"move_count": prev_move_count + 1},
+                    actual={"move_count": int(post_state["move_count"])},
+                )
+
+            shot_run_id, shot_path = self._capture_screenshot_interaction(label)
+            run_id = shot_run_id or f"run-{move_index:05d}"
 
             post_board: list[list[int]] = post_state["board"]
             post_score = int(post_state["score"])

@@ -370,3 +370,157 @@ def test_platform_scope_documents_addopts_and_linux_x11_unverified() -> None:
     assert has_linux_x11_unverified, (
         "guide must state the Linux X11 UNVERIFIED platform boundary"
     )
+
+
+def _extract_shell_fences(guide_text: str) -> list[tuple[str, str]]:
+    """Return ``(lang, body)`` for every fenced bash/sh/zsh/shell code block."""
+    blocks: list[tuple[str, str]] = []
+    in_fence = False
+    lang = ""
+    current: list[str] = []
+    for raw in guide_text.splitlines():
+        stripped = raw.strip()
+        if not in_fence:
+            if stripped.startswith("```"):
+                lang = stripped[3:].strip().lower()
+                in_fence = True
+                current = []
+            continue
+        if stripped == "```":
+            if lang in {"bash", "sh", "zsh", "shell"}:
+                blocks.append((lang, "\n".join(current)))
+            in_fence = False
+            lang = ""
+            continue
+        current.append(raw)
+    assert not in_fence, "unterminated fenced block in guide"
+    return blocks
+
+
+def test_posix_autoplayer_play_and_bench_blocks_use_platform_linux() -> None:
+    """GR-ace8aea2.2.3 (T18): POSIX autoplayer play/bench snippets pass --platform linux."""
+    # Arrange
+    guide_text = _read_guide()
+    shell_blocks = _extract_shell_fences(guide_text)
+
+    # Act
+    offending: list[str] = []
+    for _lang, body in shell_blocks:
+        # Join backslash-continued lines for logical command inspection.
+        logical = re.sub(r"\\\n\s*", " ", body)
+        for line in logical.splitlines():
+            if re.search(r"python3?\s+-m\s+autoplayer\s+(play|bench)\b", line):
+                if "--platform linux" not in line and "--platform=linux" not in line:
+                    offending.append(line.strip())
+
+    # Assert
+    assert offending == [], (
+        f"POSIX autoplayer play/bench commands missing '--platform linux': {offending}"
+    )
+
+
+def test_replay_example_uses_seed_policy_stamp_path() -> None:
+    """GR-ace8aea2.2.3 (T19): replay example uses seed-<seed>-<policy>-<UTC stamp>, not runs/game-01."""
+    # Arrange
+    guide_text = _read_guide()
+
+    # Act
+    has_stale_path = "runs/game-01" in guide_text
+    has_canonical_pattern = "seed-<seed>-<policy>-" in guide_text
+
+    # Assert
+    assert not has_stale_path, "Guide must not use stale 'runs/game-01' path example"
+    assert has_canonical_pattern, (
+        "Guide must document the canonical 'seed-<seed>-<policy>-<UTC stamp>' game directory path"
+    )
+
+
+def test_guide_documents_force_failure_debug_and_rules_spec_changed() -> None:
+    """GR-ace8aea2.2.3 (T20): guide documents --force-failure, --debug, rules_spec_changed, and defaults."""
+    # Arrange
+    guide_text = _read_guide()
+
+    # Act
+    required_tokens = [
+        "--force-failure",
+        "--debug",
+        "rules_spec_changed",
+        "--policy",
+        "--max-moves",
+        "--settle-ms",
+    ]
+    missing = [tok for tok in required_tokens if tok not in guide_text]
+
+    # Assert
+    assert not missing, f"Guide missing required autoplayer CLI/halt tokens: {missing}"
+
+
+def test_clips_11_12_section_lists_flags_stdout_and_exit_codes() -> None:
+    """GR-ace8aea2.2.3 (T21): guide documents Clips 11 and 12 flags, exact stdout tokens, and exit codes."""
+    # Arrange
+    guide_text = _read_guide()
+
+    # Act
+    required_tokens = [
+        "clip_11_autoplayer.py",
+        "clip_12_head_to_head.py",
+        "GAME=",
+        "EXPORT=",
+        "STAGE=",
+        "VERDICT=",
+        "RUN_ID=",
+        "RUN_PACKAGE=",
+        "RUN_STATUS=",
+    ]
+    missing = [tok for tok in required_tokens if tok not in guide_text]
+
+    # Assert
+    assert not missing, f"Guide missing Clips 11-12 documentation tokens: {missing}"
+
+
+def test_simulate_tools_demo_snippet_has_expected_stdout() -> None:
+    """GR-ace8aea2.2.3 (T22): simulate_tools_demo.py snippet documents expected stdout tokens."""
+    # Arrange
+    guide_text = _read_guide()
+
+    # Act
+    required_tokens = [
+        "simulate_tools_demo.py",
+        "TOOLS_MCP=",
+        "TOOLS_TTIC=",
+        "PARITY=identical",
+        "SIMULATE_MOVE",
+    ]
+    missing = [tok for tok in required_tokens if tok not in guide_text]
+
+    # Assert
+    assert not missing, f"Guide missing simulate_tools_demo.py stdout tokens: {missing}"
+
+
+def test_troubleshooting_documents_tt137_bind_timeout() -> None:
+    """GR-ace8aea2.2.3 (T23): Troubleshooting section documents TT-137 / ttic_bind_failed."""
+    # Arrange
+    guide_text = _read_guide()
+    section = _extract_section(guide_text, "Troubleshooting")
+
+    # Act
+    has_tt137 = "TT-137" in section or "ttic_bind_failed" in section
+
+    # Assert
+    assert has_tt137, (
+        "Troubleshooting section must document TT-137 / ttic_bind_failed symptom and remediation"
+    )
+
+
+def test_guide_explains_live_cap_and_not_executed_markers() -> None:
+    """GR-ace8aea2.2.3 (T24): guide explains the --max-moves live cap and [not executed] marker."""
+    # Arrange
+    guide_text = _read_guide()
+
+    # Act
+    has_not_executed = "not executed" in guide_text.lower()
+    has_max_moves_cap = "--max-moves" in guide_text and "cap" in guide_text.lower()
+
+    # Assert
+    assert has_not_executed, "Guide must explain the '[not executed]' marker convention"
+    assert has_max_moves_cap, "Guide must explain the '--max-moves' live-run cap"

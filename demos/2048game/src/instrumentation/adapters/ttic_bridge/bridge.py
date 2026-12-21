@@ -273,6 +273,7 @@ class TticBridge:
         executor: object = None
         try:
             executor = self._build_dispatch_executor()
+            _log.emit_line(self.stderr, "TTIC_BRIDGE=started")
             with self._lock:
                 self._dispatch_executor = executor
                 self._main_task = loop.create_task(self._run())

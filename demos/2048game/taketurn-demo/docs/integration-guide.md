@@ -711,6 +711,10 @@ cd demos/2048game/taketurn-demo
 poetry run python demos/simulate_tools_demo.py
 ```
 
+Expected stdout includes `TOOLS_MCP=`, `TOOLS_TTIC=`, `PARITY=identical`, and
+`SIMULATE_MOVE` verification lines confirming identical tool schemas and
+read-only `simulate_move` parity across MCP and TTIC.
+
 ## Autoplayer CLI
 
 The `autoplayer` package (`python -m autoplayer`) drives the 2048 game through
@@ -719,7 +723,7 @@ read-only instrumentation for state observation.
 
 | Subcommand | Purpose | Key flags | Stdout summary | Exit codes |
 | --- | --- | --- | --- | --- |
-| `play` | Play one seeded game live (`--policy` choices: `expectimax`, `random`) | `--seed`, `--policy`, `--max-moves`, `--settle-ms`, `--platform`, `--debug` | `GAME=<path> STATUS=... SCORE=... MAX_TILE=... MOVES=...` | `0` ok, `1` halt/error, `2` setup/usage |
+| `play` | Play one seeded game live (`--policy` default `expectimax`, choices `expectimax`/`random`) | `--seed`, `--policy`, `--max-moves`, `--settle-ms` (default `100`), `--force-failure` (`key-drop`, `rules-mismatch`), `--platform`, `--debug` (default off) | `GAME=<path> STATUS=... SCORE=... MAX_TILE=... MOVES=...` | `0` ok, `1` halt/error, `2` `rules_spec_changed` or setup/usage |
 | `bench` | Run a resumable multi-seed benchmark (expectimax vs random) | `--seeds`, `--resume`, `--out`, `--platform`, `--settle-ms`, `--max-moves`, `--unattended`, `--debug` | Per-game `GAME=...` lines plus `RESULTS=<path>` | `0` ok, `2` setup/usage, `130` interrupted |
 | `replay` | Assemble a WebP replay and poster from a recorded game | `--game`, `--preset` (`social` or `github`), `--debug` | `EXPORT=<webp>` | `0` ok, `1` export error, `2` setup/usage |
 | `audit` | Run packages-only fair-play and replay audit | `--results`, `--out`, `--debug` | `AUDIT=<path> VIOLATIONS=<n>` | `0` clean, `1` violations, `2` setup/usage |
@@ -728,6 +732,15 @@ read-only instrumentation for state observation.
 Each subcommand prints machine-readable summary line(s) to stdout as listed
 above (`bench` prints one `GAME=...` line per completed game followed by
 `RESULTS=<path>`, or `INTERRUPTED=1` with exit code `130` on interrupt).
+Defaults: `--policy` defaults to `expectimax`, `--max-moves` is uncapped unless
+set (use `--max-moves` to enforce a live-run cap), `--settle-ms` defaults to
+`100`, `--force-failure` accepts `key-drop` or `rules-mismatch` for fault
+injection, and `--debug` (default off) prints full tracebacks on error. A
+`rules_spec_changed` halt exits with code `2`. Snippets tagged `# LIVE_CAP:`
+run within the 120 s doc-command budget; snippets tagged `# NOT_EXECUTED:`
+(also noted as `[not executed]`) are documentation-only examples excluded from
+automated execution because they exceed the live cap or require a prior run
+artifact.
 
 Inspect the `corpus` and `audit` CLI help headlessly:
 
@@ -754,7 +767,7 @@ POSIX:
 ```bash
 # LIVE_CAP: 120
 cd demos/2048game/taketurn-demo
-poetry run python -m autoplayer play --seed 7 --max-moves 20
+poetry run python -m autoplayer play --platform linux --seed 7 --max-moves 20
 ```
 
 PowerShell:
@@ -762,7 +775,7 @@ PowerShell:
 ```powershell
 # LIVE_CAP: 120
 cd demos/2048game/taketurn-demo
-poetry run python -m autoplayer play --seed 7 --max-moves 20
+poetry run python -m autoplayer play --platform windows --seed 7 --max-moves 20
 ```
 
 Run the full multi-seed benchmark (not executed in the doc-command suite):
@@ -772,7 +785,7 @@ POSIX:
 ```bash
 # NOT_EXECUTED: full 40-game benchmark exceeds the 120 s live cap
 cd demos/2048game/taketurn-demo
-poetry run python -m autoplayer bench --seeds 1-20
+poetry run python -m autoplayer bench --platform linux --seeds 1-20
 ```
 
 PowerShell:
@@ -780,17 +793,18 @@ PowerShell:
 ```powershell
 # NOT_EXECUTED: full 40-game benchmark exceeds the 120 s live cap
 cd demos/2048game/taketurn-demo
-poetry run python -m autoplayer bench --seeds 1-20
+poetry run python -m autoplayer bench --platform windows --seeds 1-20
 ```
 
-Assemble a replay from a recorded game package:
+Assemble a replay from a recorded game package (canonical directory layout
+`seed-<seed>-<policy>-<UTC stamp>`):
 
 POSIX:
 
 ```bash
 # NOT_EXECUTED: requires a pre-recorded game.json path from a prior play or bench run
 cd demos/2048game/taketurn-demo
-poetry run python -m autoplayer replay --game autoplayer/games/seed-7/game.json --preset social
+poetry run python -m autoplayer replay --game autoplayer/games/seed-<seed>-<policy>-<UTC stamp>/game.json --preset social
 ```
 
 PowerShell:
@@ -798,7 +812,7 @@ PowerShell:
 ```powershell
 # NOT_EXECUTED: requires a pre-recorded game.json path from a prior play or bench run
 cd demos/2048game/taketurn-demo
-poetry run python -m autoplayer replay --game autoplayer/games/seed-7/game.json --preset social
+poetry run python -m autoplayer replay --game autoplayer/games/seed-<seed>-<policy>-<UTC stamp>/game.json --preset social
 ```
 
 ## Animation export
@@ -862,10 +876,14 @@ poetry run python -m taketurn runs export <run_id> --preset github
 
 ## Clips 11 and 12
 
-Clip 11 (`clip_11_autoplayer`) runs one seeded expectimax autoplayer game and
-assembles its WebP replay; Clip 12 (`clip_12_head_to_head`) compares expectimax
-against the random-legal baseline on the same seed. Both are uncapped live
-games and are marked not executed under the 120 s live cap.
+Clip 11 (`clip_11_autoplayer.py`) runs one seeded expectimax autoplayer game and
+assembles its WebP replay; Clip 12 (`clip_12_head_to_head.py`) compares expectimax
+against the random-legal baseline on the same seed. Both accept `--platform`,
+`--seed`, `--max-moves`, `--settle-ms`, and `--debug`, exit `0` on success, `1`
+on halt/error, or `2` on setup/usage error, and emit machine-readable stdout
+tokens (`GAME=`, `EXPORT=`, `STAGE=`, `VERDICT=`, `RUN_ID=`, `RUN_PACKAGE=`,
+`RUN_STATUS=`). Both are uncapped live games and are marked `[not executed]`
+under the 120 s live cap.
 
 Clip 11 — seeded expectimax autoplayer game and replay (`clip_11_autoplayer`):
 
@@ -1406,3 +1424,9 @@ Phase 5 script CLI flags:
   tracked source; inspect the JSON report
   (`docs/evidence/phase-5-sprint-<n>/secret-scan-report.json`) and never
   allowlist a positive control.
+- **TTIC bind timeout (`TT-137` / `InstrumentError(reason="ttic_bind_failed")`)**:
+  The child process did not complete the TTIC WebSocket registration handshake
+  within the 10,000 ms bound. Inspect the redacted `game stderr tail` included
+  in the error message, confirm `TTIC_BRIDGE=started` was emitted before
+  connect, and verify the loopback listener and game process are healthy rather
+  than widening the 10,000 ms timeout.

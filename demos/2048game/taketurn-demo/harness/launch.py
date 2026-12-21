@@ -84,6 +84,7 @@ BASE_ENV_ALLOWLIST: tuple[str, ...] = (
 
 MCP_HOST_DEFAULT: str = "127.0.0.1"
 MCP_PORT_DEFAULT: str = "0"
+TTIC_BRIDGE_STARTED_MARKER: str = "TTIC_BRIDGE=started"
 
 
 class LaunchMode(str, Enum):
@@ -275,6 +276,36 @@ class GameProcess:
                 except RuntimeError:
                     pass
 
+    def force_kill(self) -> None:
+        """Escalate to hard OS termination for a surviving child process."""
+        proc = self._proc
+        if proc is not None:
+            if self._containment is not None:
+                try:
+                    self._containment.terminate(proc, REAP_WAIT_S)
+                except OSError:
+                    pass
+            try:
+                proc.kill()
+            except OSError:
+                pass
+            try:
+                proc.wait(timeout=REAP_WAIT_S)
+            except (subprocess.TimeoutExpired, OSError):
+                pass
+            try:
+                if proc.poll() is not None:
+                    self._reaped = True
+            except OSError:
+                pass
+        current = threading.current_thread()
+        for thread in (self._stdout_thread, self._stderr_thread):
+            if thread is not None and thread is not current:
+                try:
+                    thread.join(timeout=READER_JOIN_S)
+                except RuntimeError:
+                    pass
+
 
 def _record_failure(
     state: dict[str, Any],
@@ -402,14 +433,21 @@ def _read_stdout(
                 pass
 
 
-def _read_stderr(stream: Any, sink: list[str], lock: threading.Lock) -> None:
-    """Drain child stderr into ``sink``."""
+def _read_stderr(
+    stream: Any,
+    sink: list[str],
+    lock: threading.Lock,
+    ttic_ready_event: threading.Event | None = None,
+) -> None:
+    """Drain child stderr into ``sink`` and signal TTIC bridge startup when seen."""
     try:
         if stream is not None:
             for raw_line in stream:
                 line = raw_line.rstrip("\r\n")
                 with lock:
                     sink.append(line)
+                if ttic_ready_event is not None and TTIC_BRIDGE_STARTED_MARKER in line:
+                    ttic_ready_event.set()
     except (OSError, ValueError):
         pass
     finally:
@@ -527,6 +565,7 @@ def launch_game(
     stderr_lines: list[str] = []
     lock = threading.Lock()
     port_event = threading.Event()
+    ttic_ready_event = threading.Event()
     failure_event = threading.Event()
     state: dict[str, Any] = {"port": None, "failure": None}
 
@@ -547,7 +586,12 @@ def launch_game(
     )
     stderr_thread = threading.Thread(
         target=_read_stderr,
-        args=(proc.stderr, stderr_lines, lock),
+        args=(
+            proc.stderr,
+            stderr_lines,
+            lock,
+            ttic_ready_event if resolved_mode is LaunchMode.TTIC else None,
+        ),
         name=f"harness-stderr-{proc.pid}",
         daemon=True,
     )
@@ -586,6 +630,37 @@ def launch_game(
                     )
                 port_event.wait(POLL_S)
             port: int | None = state["port"]
+        elif resolved_mode is LaunchMode.TTIC:
+            deadline = clock() + config.launch_timeout_s
+            while True:
+                if failure_event.is_set():
+                    raise state["failure"]
+                if ttic_ready_event.is_set():
+                    break
+                code = proc.poll()
+                if code is not None:
+                    ttic_ready_event.wait(0.05)
+                    if failure_event.is_set():
+                        raise state["failure"]
+                    if ttic_ready_event.is_set():
+                        break
+                    tail = _stderr_tail(stderr_lines, lock, secrets)
+                    raise LaunchError(
+                        f"game exited with code {code} (pid={proc.pid}) before emitting "
+                        f"{TTIC_BRIDGE_STARTED_MARKER}; stderr: {tail}",
+                        reason="early_exit",
+                    )
+                if clock() >= deadline:
+                    tail = _stderr_tail(stderr_lines, lock, secrets)
+                    raise LaunchError(
+                        f"no {TTIC_BRIDGE_STARTED_MARKER} marker within {config.launch_timeout_s}s "
+                        f"(pid={proc.pid}); stderr: {tail}",
+                        reason="ttic_not_ready",
+                    )
+                ttic_ready_event.wait(POLL_S)
+            if failure_event.is_set():
+                raise state["failure"]
+            port = None
         else:
             effective_settle = PLAIN_SETTLE_S if settle_s is None else settle_s
             settle_deadline = clock() + effective_settle

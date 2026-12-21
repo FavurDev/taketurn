@@ -284,7 +284,7 @@ def test_connect_failure_ends_in_gave_up():
         bridge.start()
         _wait_until(lambda: bridge.state is bridge_mod.BridgeState.GAVE_UP)
         # Assert
-        lines = stderr.getvalue().splitlines()
+        lines = [ln for ln in stderr.getvalue().splitlines() if "TTIC_BRIDGE=started" not in ln]
         assert len(lines) == 1
         assert "ttic unavailable: connect failed (OSError)" in lines[0]
         assert len(connector.calls) == 1
@@ -310,7 +310,7 @@ def test_registration_rejected_ends_in_failed():
         bridge.start()
         _wait_until(lambda: bridge.state is bridge_mod.BridgeState.FAILED)
         # Assert
-        lines = stderr.getvalue().splitlines()
+        lines = [ln for ln in stderr.getvalue().splitlines() if "TTIC_BRIDGE=started" not in ln]
         assert len(lines) == 1
         assert "ttic unavailable: registration rejected (-32000)" in lines[0]
         assert ws.close_calls != []
@@ -337,7 +337,7 @@ def test_registration_timeout_ends_in_gave_up():
         _wait_until(lambda: bridge.state is bridge_mod.BridgeState.GAVE_UP)
         # Assert
         assert clock.now >= 5.0
-        lines = stderr.getvalue().splitlines()
+        lines = [ln for ln in stderr.getvalue().splitlines() if "TTIC_BRIDGE=started" not in ln]
         assert len(lines) == 1
         assert "ttic unavailable: registration timed out" in lines[0]
         assert ws.close_calls != []
@@ -358,7 +358,10 @@ def test_close_1000_while_serving_yields_detached():
         bridge.start()
         _wait_until(lambda: bridge.state is bridge_mod.BridgeState.DETACHED)
         # Assert
-        assert stderr.getvalue() == ""
+        non_startup = [
+            ln for ln in stderr.getvalue().splitlines() if "TTIC_BRIDGE=started" not in ln
+        ]
+        assert non_startup == []
         assert len(connector.calls) == 1
         assert sleep.delays == []
         assert ws.close_calls != []
@@ -387,7 +390,7 @@ def test_first_abnormal_close_reconnects_once_second_gives_up():
         first = json.loads(ws1.sent[0])
         assert first["params"]["sessionId"] == "sess-1"
         assert first["params"]["token"] == "tok-secret-9f3a"
-        lines = stderr.getvalue().splitlines()
+        lines = [ln for ln in stderr.getvalue().splitlines() if "TTIC_BRIDGE=started" not in ln]
         assert len(lines) == 1
         assert "ttic disconnected; giving up" in lines[0]
     finally:
@@ -611,6 +614,44 @@ def test_non_close_exception_while_serving_is_transient():
         # Assert
         assert sleep.delays.count(0.5) == 1
         assert len(connector.calls) == 2
-        assert stderr.getvalue() == ""
+        non_startup = [
+            ln for ln in stderr.getvalue().splitlines() if "TTIC_BRIDGE=started" not in ln
+        ]
+        assert non_startup == []
+    finally:
+        bridge.stop()
+
+
+def test_ttic_bridge_emits_started_line_before_connect():
+    """GR-ace8aea2.2.2 (T10): TticBridge emits TTIC_BRIDGE=started before opening the websocket."""
+    # Arrange
+    stderr_at_connect: list[str] = []
+    ws = FakeWebSocket(script=[_register_ok(), FakeConnectionClosed(rcvd_code=1000)])
+    base_connector = FakeConnector(contexts=[FakeConnectionContext(ws=ws)])
+
+    class ObservingConnector:
+        def __init__(self, inner, stderr_buf):
+            self._inner = inner
+            self._stderr_buf = stderr_buf
+
+        def __call__(self, uri, **kwargs):
+            stderr_at_connect.append(self._stderr_buf.getvalue())
+            return self._inner(uri, **kwargs)
+
+    stderr = io.StringIO()
+    connector = ObservingConnector(base_connector, stderr)
+    bridge, bridge_mod, _ = _make_bridge(connector, stderr=stderr)
+
+    try:
+        # Act
+        bridge.start()
+        _wait_until(lambda: bridge.state is bridge_mod.BridgeState.DETACHED)
+
+        # Assert
+        assert len(stderr_at_connect) == 1
+        assert (
+            "TTIC_BRIDGE=started" in stderr_at_connect[0]
+        ), f"Expected TTIC_BRIDGE=started on stderr before connect(), got {stderr_at_connect[0]!r}"
+        assert "tok-secret-9f3a" not in stderr_at_connect[0]
     finally:
         bridge.stop()
