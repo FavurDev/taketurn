@@ -25,6 +25,10 @@
 - [Main-Thread Model](#main-thread-model)
 - [Sub-suite commands](#sub-suite-commands)
 - [Harness and scripts](#harness-and-scripts)
+- [Simulation and rules tools](#simulation-and-rules-tools)
+- [Autoplayer CLI](#autoplayer-cli)
+- [Animation export](#animation-export)
+- [Clips 11 and 12](#clips-11-and-12)
 - [Regression generation and re-pointing](#regression-generation-and-re-pointing)
 - [Regression patches](#regression-patches)
 - [Sub-suite 6 — shipped-vs-patch regression matrix](#sub-suite-6--shipped-vs-patch-regression-matrix)
@@ -39,10 +43,6 @@
 - [Secret scan (Phase 5)](#secret-scan-phase-5)
 - [Clip 08 and clip 09 behaviour](#clip-08-and-clip-09-behaviour)
 - [Phase 5 harness APIs, fixtures and CLI flags](#phase-5-harness-apis-fixtures-and-cli-flags)
-- [Simulation and rules tools](#simulation-and-rules-tools)
-- [Autoplayer CLI](#autoplayer-cli)
-- [Animation export](#animation-export)
-- [Clips 11 and 12](#clips-11-and-12)
 - [Troubleshooting](#troubleshooting)
 
 ## Prerequisites
@@ -805,7 +805,7 @@ poetry run python -m autoplayer replay --game autoplayer/games/seed-7/game.json 
 
 Recorded runs can be exported to animated WebP via
 `turn.runs.export_animation(run_ids, *, preset="social", labels=None, pacing=None, captions=None, stop_reason=None, output_dir=None)`
-or the `taketurn runs export` CLI. See [Media export](../../../docs/media.md)
+or the `taketurn runs export` CLI. See [Media export](../../../../docs/media.md)
 for the full API reference.
 
 - **Optional extra**: `pip install "taketurn[media]"` installs Pillow for WebP encoding.
