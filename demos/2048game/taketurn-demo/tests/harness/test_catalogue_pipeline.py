@@ -162,3 +162,134 @@ def test_rawcopy_two_run_fixture_lists_both_run_ids(tmp_path: Path) -> None:
     assert "package.json" in ledger_paths
     assert "package-run_0000000000a5.json" in ledger_paths
     assert verify_raw(raw.raw_dir, storage_root=store) == []
+
+
+def test_cuts_build_cut_real_pillow_probe_in_window_and_caption_keys(
+    tmp_path: Path,
+) -> None:
+    """AC-2: Real Pillow cut export probes in window, within budget, with matching caption keys."""
+    # Arrange
+    from harness.cuts import build_cut
+    from harness.rawcopy import export_raw
+
+    store = _copy_store(tmp_path)
+    spec = get_spec("01")
+    dest_root = tmp_path / "clips" / "cuts"
+    turn = TakeTurn(storage_root=store)
+    captions = {
+        "frame_0": "Clip 01 · step 1/2 · screenshot",
+        "frame_1": "Clip 01 · step 2/2 · screenshot",
+    }
+    stop_reason = "PASSED"
+
+    # Act
+    try:
+        raw = export_raw(
+            turn,
+            spec,
+            ["run_0000000000a1"],
+            storage_root=store,
+            dest_root=tmp_path / "clips" / "raw",
+        )
+        result = build_cut(
+            turn,
+            spec,
+            raw,
+            captions,
+            stop_reason,
+            dest_root=dest_root,
+        )
+    finally:
+        turn.shutdown()
+
+    # Assert
+    assert 30_000 <= result.probe.duration_ms <= 90_000
+    assert result.probe.bytes <= 15 * 1024 * 1024
+    assert result.probe.frames == 2
+    assert result.probe.size == (700, 800)
+    assert result.audio == "none"
+    assert result.github_compatible == (result.probe.bytes <= 5 * 1024 * 1024)
+    assert result.webp_path == dest_root / "clip-01.webp"
+
+    for name in (
+        "clip-01.webp",
+        "clip-01.poster.png",
+        "clip-01.export.json",
+        "clip-01.captions.json",
+    ):
+        assert (dest_root / name).is_file(), f"Missing cut artifact: {name}"
+
+    assert result.webp_path.stat().st_size == result.probe.bytes
+
+    sidecar = json.loads((dest_root / "clip-01.export.json").read_text(encoding="utf-8"))
+    assert sidecar["schema"] == "taketurn-demo/animation-export/1"
+    assert sidecar["decimation"] == 1
+    assert set(sidecar["labels"]) == set(captions.keys()) == {"frame_0", "frame_1"}
+
+    captions_bytes = (dest_root / "clip-01.captions.json").read_bytes()
+    assert b"\r\n" not in captions_bytes
+    captions_payload = json.loads(captions_bytes)
+    assert captions_payload["schema"] == "taketurn-demo/captions/1"
+    assert captions_payload["clip_id"] == "01"
+    assert captions_payload["captions"] == captions
+    assert captions_payload["stop_reason"] == "PASSED"
+    assert captions_payload["run_ids"] == ["run_0000000000a1"]
+
+    staging_leftovers = [
+        entry.name for entry in dest_root.iterdir() if entry.name.startswith(".clip-01.staging-")
+    ]
+    assert staging_leftovers == []
+
+
+def test_cuts_tt163_leaves_cuts_dir_unchanged(tmp_path: Path) -> None:
+    """AC-3: TT-163 export failure raises CatalogueError(reason='size_budget') and leaves clips/cuts/ unchanged."""
+    # Arrange
+    import pytest
+    from harness.cuts import build_cut
+    from harness.errors import CatalogueError
+    from harness.rawcopy import export_raw
+    from taketurn.errors import AnimationSizeBudgetError
+
+    store = _copy_store(tmp_path)
+    spec = get_spec("01")
+    real_turn = TakeTurn(storage_root=store)
+    try:
+        raw = export_raw(
+            real_turn,
+            spec,
+            ["run_0000000000a1"],
+            storage_root=store,
+            dest_root=tmp_path / "clips" / "raw",
+        )
+    finally:
+        real_turn.shutdown()
+
+    dest_root = tmp_path / "clips" / "cuts"
+
+    class _FailingRuns:
+        def export_animation(self, *args: object, **kwargs: object) -> object:
+            raise AnimationSizeBudgetError(
+                reason="budget_exceeded",
+                smallest_bytes=16_000_000,
+                max_bytes=15 * 1024 * 1024,
+            )
+
+    class _FakeTurn:
+        runs = _FailingRuns()
+
+    # Act / Assert
+    with pytest.raises(CatalogueError) as exc_info:
+        build_cut(
+            _FakeTurn(),
+            spec,
+            raw,
+            {"frame_0": "c0", "frame_1": "c1"},
+            "PASSED",
+            dest_root=dest_root,
+        )
+
+    assert exc_info.value.reason == "size_budget"
+    assert exc_info.value.tt_code == "TT-163"
+    assert exc_info.value.clip_id == "01"
+    assert not dest_root.exists() or list(dest_root.iterdir()) == []
+    assert not (store / "exports" / "phase-7" / "clip-01" / "clip-01.webp").exists()
