@@ -18,7 +18,7 @@ FRAME_PATTERN: re.Pattern[str] = re.compile(
     r"^raw/clip-[0-9]{2}/frames/[0-9]{4}-[A-Za-z0-9._-]+\.png$"
 )
 RAW_META_PATTERN: re.Pattern[str] = re.compile(
-    r"^raw/clip-[0-9]{2}/(package\.json|SOURCE\.json)$"
+    r"^raw/clip-[0-9]{2}/(package(-[A-Za-z0-9._-]+)?\.json|SOURCE\.json)$"
 )
 CUT_PATTERN: re.Pattern[str] = re.compile(
     r"^cuts/clip-[0-9]{2}\.(webp|poster\.png|export\.json|captions\.json)$"
@@ -86,6 +86,27 @@ def test_valid_layout_produces_no_violations(tmp_path: Path) -> None:
         "cuts/clip-01.export.json",
         "cuts/clip-01.captions.json",
         "watch/clip-01.md",
+    ):
+        _touch(clips_root / rel)
+
+    # Act
+    violations = _layout_violations(clips_root)
+
+    # Assert
+    assert violations == []
+
+
+def test_multi_run_package_metadata_produces_no_violations(tmp_path: Path) -> None:
+    """SR-6: Multi-run package-<run_id>.json metadata files produce zero violations."""
+    # Arrange
+    clips_root = tmp_path / "clips"
+    for rel in (
+        "raw/clip-08/package.json",
+        "raw/clip-08/package-run_4bb836c29498af62.json",
+        "raw/clip-08/SOURCE.json",
+        "raw/clip-09/package.json",
+        "raw/clip-09/package-run_050beeb8efab71d4.json",
+        "raw/clip-09/SOURCE.json",
     ):
         _touch(clips_root / rel)
 
