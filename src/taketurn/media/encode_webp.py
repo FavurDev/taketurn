@@ -95,6 +95,11 @@ def _get_image_font(image_module: Any) -> Any:
     return pil_font
 
 
+def _close_quietly(image: Any) -> None:
+    if image is not None and hasattr(image, "close"):
+        image.close()
+
+
 def _letterbox(image_module: Any, frame_image: Any, size: tuple[int, int]) -> Any:
     target_w, target_h = size
     source_w, source_h = frame_image.size
@@ -102,10 +107,17 @@ def _letterbox(image_module: Any, frame_image: Any, size: tuple[int, int]) -> An
     new_w = max(1, round(source_w * scale))
     new_h = max(1, round(source_h * scale))
     resized = frame_image.resize((new_w, new_h))
-    canvas = image_module.new("RGB", (target_w, target_h), BACKGROUND_RGB)
-    offset_x = (target_w - new_w) // 2
-    offset_y = (target_h - new_h) // 2
-    canvas.paste(resized, (offset_x, offset_y))
+    canvas: Any = None
+    try:
+        canvas = image_module.new("RGB", (target_w, target_h), BACKGROUND_RGB)
+        offset_x = (target_w - new_w) // 2
+        offset_y = (target_h - new_h) // 2
+        canvas.paste(resized, (offset_x, offset_y))
+    except Exception:
+        _close_quietly(canvas)
+        raise
+    finally:
+        _close_quietly(resized)
     return canvas
 
 
@@ -160,12 +172,19 @@ def _build_single_frame(
             path=frame.path,
         ) from exc
     finally:
-        if opened is not None and hasattr(opened, "close"):
-            opened.close()
-    canvas = _letterbox(image_module, rgb, preset.size)
-    canvas = _draw_caption_strip(image_module, canvas, caption, preset.size)
-    if stop_reason is not None:
-        canvas = _draw_stop_card(image_module, canvas, stop_reason, preset.size)
+        _close_quietly(opened)
+    canvas: Any = None
+    try:
+        canvas = _letterbox(image_module, rgb, preset.size)
+    finally:
+        _close_quietly(rgb)
+    try:
+        canvas = _draw_caption_strip(image_module, canvas, caption, preset.size)
+        if stop_reason is not None:
+            canvas = _draw_stop_card(image_module, canvas, stop_reason, preset.size)
+    except Exception:
+        _close_quietly(canvas)
+        raise
     return canvas
 
 
@@ -199,6 +218,9 @@ class _StreamingAppendImage:
     def seek(self, frame_index: int) -> None:
         idx = self._indices[frame_index]
         frame_stop = self._stop_reason if idx == self._last_global_index else None
+        previous = self._current
+        self._current = None
+        _close_quietly(previous)
         self._current = _build_single_frame(
             self._image_module,
             self._frames[idx],
@@ -212,6 +234,11 @@ class _StreamingAppendImage:
         if self._current is None:
             self.seek(0)
         return self._current.getim()
+
+    def close(self) -> None:
+        previous = self._current
+        self._current = None
+        _close_quietly(previous)
 
 
 def _make_temp_path(output_dir: Path, prefix: str, suffix: str) -> Path:
@@ -237,50 +264,56 @@ def _encode_once(
     first = _build_single_frame(
         image_module, frames[first_idx], captions[first_idx], preset, first_stop
     )
-    rest_indices = indices[1:]
-    if len(rest_indices) > _STREAMING_FRAME_THRESHOLD and hasattr(first, "getim"):
-        # IMPLEMENTATION DECISION: pass a single seekable multi-frame adapter when encoding
-        # large animations with real Pillow. Rationale: PIL.WebPImagePlugin._save_all calls
-        # list(append_images) before encoding, which would hold all uncompressed RGB frames in
-        # RAM simultaneously (~6.8 GB for 3,000 700x800 frames). Using n_frames + seek() keeps
-        # peak memory O(1) while preserving identical libwebp output.
-        append_images: list[Any] = [
-            _StreamingAppendImage(
-                image_module,
-                frames,
-                captions,
-                rest_indices,
-                preset,
-                stop_reason,
-                last_global,
-            )
-        ]
-    else:
-        append_images = [
-            _build_single_frame(
-                image_module,
-                frames[idx],
-                captions[idx],
-                preset,
-                stop_reason if idx == last_global else None,
-            )
-            for idx in rest_indices
-        ]
+    append_images: list[Any] = []
     try:
-        first.save(
-            tmp_path,
-            format="WEBP",
-            save_all=True,
-            append_images=append_images,
-            duration=list(durations),
-            loop=WEBP_LOOP,
-            method=WEBP_METHOD,
-            quality=quality,
-        )
-    except AnimationInputError:
-        raise
-    except Exception as exc:
-        raise AnimationOutputError(reason="encode_failed", path=tmp_path) from exc
+        rest_indices = indices[1:]
+        if len(rest_indices) > _STREAMING_FRAME_THRESHOLD and hasattr(first, "getim"):
+            # IMPLEMENTATION DECISION: pass a single seekable multi-frame adapter when encoding
+            # large animations with real Pillow. Rationale: PIL.WebPImagePlugin._save_all calls
+            # list(append_images) before encoding, which would hold all uncompressed RGB frames in
+            # RAM simultaneously (~6.8 GB for 3,000 700x800 frames). Using n_frames + seek() keeps
+            # peak memory O(1) while preserving identical libwebp output.
+            append_images.append(
+                _StreamingAppendImage(
+                    image_module,
+                    frames,
+                    captions,
+                    rest_indices,
+                    preset,
+                    stop_reason,
+                    last_global,
+                )
+            )
+        else:
+            for idx in rest_indices:
+                append_images.append(
+                    _build_single_frame(
+                        image_module,
+                        frames[idx],
+                        captions[idx],
+                        preset,
+                        stop_reason if idx == last_global else None,
+                    )
+                )
+        try:
+            first.save(
+                tmp_path,
+                format="WEBP",
+                save_all=True,
+                append_images=append_images,
+                duration=list(durations),
+                loop=WEBP_LOOP,
+                method=WEBP_METHOD,
+                quality=quality,
+            )
+        except AnimationInputError:
+            raise
+        except Exception as exc:
+            raise AnimationOutputError(reason="encode_failed", path=tmp_path) from exc
+    finally:
+        for img in append_images:
+            _close_quietly(img)
+        _close_quietly(first)
     return tmp_path.stat().st_size
 
 
@@ -475,9 +508,12 @@ def encode_webp(
             preset,
             effective_stop,
         )
-        poster_tmp = _make_temp_path(out_dir, prefix=f"{stem}_poster_", suffix=".png")
-        temp_paths.append(poster_tmp)
-        poster_image.save(poster_tmp, format="PNG")
+        try:
+            poster_tmp = _make_temp_path(out_dir, prefix=f"{stem}_poster_", suffix=".png")
+            temp_paths.append(poster_tmp)
+            poster_image.save(poster_tmp, format="PNG")
+        finally:
+            _close_quietly(poster_image)
         os.replace(poster_tmp, poster_path)
         temp_paths.remove(poster_tmp)
 

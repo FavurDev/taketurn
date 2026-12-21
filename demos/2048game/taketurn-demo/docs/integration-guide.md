@@ -4,7 +4,7 @@
 > game (`demos/2048game/`) and the `taketurn-demo` harness and clip scripts. It
 > covers the MCP server adapter, the TTIC bridge, the frozen enablement
 > configuration, the registered tools and resources, the frozen error codes, the
-> size limits and timeouts, the Sub-suite 2–5 commands, and the harness/scripts
+> size limits and timeouts, the Sub-suite 2–6 commands, and the harness/scripts
 > idiom. The Phase 1 spike modules under `demos/2048game/taketurn-demo/spikes/`
 > are throwaway and are removed in the Phase 9 cleanup; they are not documented
 > here (historical spike evidence stays in `docs/discovery.md`).
@@ -26,8 +26,10 @@
 - [Sub-suite commands](#sub-suite-commands)
 - [Harness API](#harness-api)
 - [Clips](#clips)
+  - [Clips 11 and 12](#clips-11-and-12)
 - [Simulation and rules tools](#simulation-and-rules-tools)
 - [Autoplayer](#autoplayer)
+  - [Animation export](#animation-export)
 - [Regression generation and re-pointing](#regression-generation-and-re-pointing)
 - [Regression patches](#regression-patches)
 - [Sub-suite 6 — shipped-vs-patch regression matrix](#sub-suite-6--shipped-vs-patch-regression-matrix)
@@ -790,8 +792,10 @@ poetry run python -m scripts.clip_10_concurrency --platform windows
   lines printed).
 - **`--source-run`** (clip 09): Overrides the source run ID read from
   `docs/evidence/phase-5-sprint-2/regression-sources.json`.
-- **`--seed`** (clip 08), **`--platform`**, **`--debug`**: See the script flags
-  table below.
+- **`--seed`** (clip 08): Integer RNG seed for deterministic board setup.
+  **`--platform`**: Target host platform (`windows` or `linux`; omit to
+  auto-detect). **`--debug`**: Print full tracebacks on error (default off).
+  See also [Autoplayer CLI](#autoplayer-cli) for autoplayer-specific flags.
 
 ### Clips 11 and 12
 
@@ -809,17 +813,17 @@ Clip 11 — seeded expectimax autoplayer game and replay (`clip_11_autoplayer`):
 POSIX:
 
 ```bash
-# NOT_EXECUTED: uncapped live autoplayer game exceeds the 120 s live cap
 cd demos/2048game/taketurn-demo
 poetry run python -m scripts.clip_11_autoplayer --platform linux
+# NOT_EXECUTED: uncapped live autoplayer game exceeds the 120 s live cap
 ```
 
 PowerShell:
 
 ```powershell
-# NOT_EXECUTED: uncapped live autoplayer game exceeds the 120 s live cap
 cd demos/2048game/taketurn-demo
 poetry run python -m scripts.clip_11_autoplayer --platform windows
+# NOT_EXECUTED: uncapped live autoplayer game exceeds the 120 s live cap
 ```
 
 Clip 12 — expectimax vs baseline head-to-head (`clip_12_head_to_head`):
@@ -827,17 +831,17 @@ Clip 12 — expectimax vs baseline head-to-head (`clip_12_head_to_head`):
 POSIX:
 
 ```bash
-# NOT_EXECUTED: uncapped live head-to-head comparison exceeds the 120 s live cap
 cd demos/2048game/taketurn-demo
 poetry run python -m scripts.clip_12_head_to_head --platform linux
+# NOT_EXECUTED: uncapped live head-to-head comparison exceeds the 120 s live cap
 ```
 
 PowerShell:
 
 ```powershell
-# NOT_EXECUTED: uncapped live head-to-head comparison exceeds the 120 s live cap
 cd demos/2048game/taketurn-demo
 poetry run python -m scripts.clip_12_head_to_head --platform windows
+# NOT_EXECUTED: uncapped live head-to-head comparison exceeds the 120 s live cap
 ```
 
 ## Simulation and rules tools
@@ -886,7 +890,7 @@ read-only instrumentation for state observation.
 
 | Subcommand | Purpose | Key flags | Stdout summary | Exit codes |
 | --- | --- | --- | --- | --- |
-| `play` | Play one seeded game live (`--policy` default `expectimax`, choices `expectimax`/`random`) | `--seed`, `--policy`, `--max-moves`, `--settle-ms` (default `100`), `--force-failure` (`key-drop`, `rules-mismatch`), `--platform`, `--debug` (default off) | `GAME=<path> STATUS=... SCORE=... MAX_TILE=... MOVES=...` | `0` ok, `1` halt/error, `2` `rules_spec_changed` or setup/usage |
+| `play` | Play one seeded game live (`--policy` default `expectimax`, choices `expectimax`/`random`) | `--seed`, `--policy`, `--max-moves`, `--settle-ms` (default `60`), `--force-failure` (`key-drop`, `rules-mismatch`), `--platform`, `--debug` (default off) | `GAME=<path> STATUS=... SCORE=... MAX_TILE=... MOVES=...` | `0` ok, `1` halt/error, `2` `rules_spec_changed` or setup/usage |
 | `bench` | Run a resumable multi-seed benchmark (expectimax vs random) | `--seeds`, `--resume`, `--out`, `--platform`, `--settle-ms`, `--max-moves`, `--unattended`, `--debug` | Per-game `GAME=...` lines plus `RESULTS=<path>` | `0` ok, `2` setup/usage, `130` interrupted |
 | `replay` | Assemble a WebP replay and poster from a recorded game | `--game`, `--preset` (`social` or `github`), `--debug` | `EXPORT=<webp>` | `0` ok, `1` export error, `2` setup/usage |
 | `audit` | Run packages-only fair-play and replay audit | `--results`, `--out`, `--debug` | `AUDIT=<path> VIOLATIONS=<n>` | `0` clean, `1` violations, `2` setup/usage |
@@ -897,13 +901,14 @@ above (`bench` prints one `GAME=...` line per completed game followed by
 `RESULTS=<path>`, or `INTERRUPTED=1` with exit code `130` on interrupt).
 Defaults: `--policy` defaults to `expectimax`, `--max-moves` is uncapped unless
 set (use `--max-moves` to enforce a live-run cap), `--settle-ms` defaults to
-`100`, `--force-failure` accepts `key-drop` or `rules-mismatch` for fault
+`60`, `--force-failure` accepts `key-drop` or `rules-mismatch` for fault
 injection, and `--debug` (default off) prints full tracebacks on error. A
-`rules_spec_changed` halt exits with code `2`. Snippets tagged `# LIVE_CAP:`
-run within the 120 s doc-command budget; snippets tagged `# NOT_EXECUTED:`
-(also noted as `[not executed]`) are documentation-only examples excluded from
-automated execution because they exceed the live cap or require a prior run
-artifact.
+`rules_spec_changed` halt exits with code `2`. Trailing `# LIVE_CAP:`,
+`# NOT_EXECUTED:` (also noted as `[not executed]`), and `# EXPECTED_NONZERO`
+comment lines in code blocks are doc-test harness annotations that users may
+omit when copying commands: `# LIVE_CAP:` caps automated doc-command runs at
+120 s, and `# NOT_EXECUTED:` marks examples excluded from automated execution
+because they exceed the live cap or require a prior run artifact.
 
 Inspect the `corpus` and `audit` CLI help headlessly:
 
@@ -928,17 +933,17 @@ Run a bounded live game (20 moves, seed 7) within the 120 s live cap:
 POSIX:
 
 ```bash
-# LIVE_CAP: 120
 cd demos/2048game/taketurn-demo
 poetry run python -m autoplayer play --platform linux --seed 7 --max-moves 20
+# LIVE_CAP: 120
 ```
 
 PowerShell:
 
 ```powershell
-# LIVE_CAP: 120
 cd demos/2048game/taketurn-demo
 poetry run python -m autoplayer play --platform windows --seed 7 --max-moves 20
+# LIVE_CAP: 120
 ```
 
 Run the full multi-seed benchmark (not executed in the doc-command suite):
@@ -946,17 +951,17 @@ Run the full multi-seed benchmark (not executed in the doc-command suite):
 POSIX:
 
 ```bash
-# NOT_EXECUTED: full 40-game benchmark exceeds the 120 s live cap
 cd demos/2048game/taketurn-demo
 poetry run python -m autoplayer bench --platform linux --seeds 1-20
+# NOT_EXECUTED: full 40-game benchmark exceeds the 120 s live cap
 ```
 
 PowerShell:
 
 ```powershell
-# NOT_EXECUTED: full 40-game benchmark exceeds the 120 s live cap
 cd demos/2048game/taketurn-demo
 poetry run python -m autoplayer bench --platform windows --seeds 1-20
+# NOT_EXECUTED: full 40-game benchmark exceeds the 120 s live cap
 ```
 
 Assemble a replay from a recorded game package (canonical directory layout
@@ -965,17 +970,17 @@ Assemble a replay from a recorded game package (canonical directory layout
 POSIX:
 
 ```bash
-# NOT_EXECUTED: requires a pre-recorded game.json path from a prior play or bench run
 cd demos/2048game/taketurn-demo
 poetry run python -m autoplayer replay --game autoplayer/games/seed-<seed>-<policy>-<UTC stamp>/game.json --preset social
+# NOT_EXECUTED: requires a pre-recorded game.json path from a prior play or bench run
 ```
 
 PowerShell:
 
 ```powershell
-# NOT_EXECUTED: requires a pre-recorded game.json path from a prior play or bench run
 cd demos/2048game/taketurn-demo
 poetry run python -m autoplayer replay --game autoplayer/games/seed-<seed>-<policy>-<UTC stamp>/game.json --preset social
+# NOT_EXECUTED: requires a pre-recorded game.json path from a prior play or bench run
 ```
 
 ### Animation export
@@ -1024,17 +1029,17 @@ Export a recorded run with the `github` preset:
 POSIX:
 
 ```bash
-# NOT_EXECUTED: requires a recorded run_id in the local TakeTurn storage root
 cd demos/2048game/taketurn-demo
 poetry run python -m taketurn runs export <run_id> --preset github
+# NOT_EXECUTED: requires a recorded run_id in the local TakeTurn storage root
 ```
 
 PowerShell:
 
 ```powershell
-# NOT_EXECUTED: requires a recorded run_id in the local TakeTurn storage root
 cd demos/2048game/taketurn-demo
 poetry run python -m taketurn runs export <run_id> --preset github
+# NOT_EXECUTED: requires a recorded run_id in the local TakeTurn storage root
 ```
 
 ## Regression generation and re-pointing
@@ -1050,7 +1055,7 @@ writes `tests/generated/<module>.py` together with `tests/generated/raw/` and
 against the shipped build.
 
 The harness command runner used by the doc tests rejects `--platform` on `python -m`, so direct
-CLI invocations use the host-default form (omit `--platform`).
+CLI invocations use the host-default form (omit `--platform`). The command blocks
 below keep the explicit `--platform` token so the doc-command tests can pin the
 platform. The POSIX blocks are UNVERIFIED on this host (Linux route verdict (b),
 see the [Linux route probe](#linux-route-probe) section).
@@ -1367,18 +1372,18 @@ tests):
 POSIX block UNVERIFIED — see `docs/evidence/phase-5-linux/linux-route-record.json` (`ac7_verdict` (b)).
 
 ```bash
-# EXPECTED_NONZERO
 cd demos/2048game
 TAKETURN_RUN_SEED=not-a-number poetry run python -m pytest tests/instrumentation/test_run_seed.py -q
 unset TAKETURN_RUN_SEED
+# EXPECTED_NONZERO
 ```
 
 ```powershell
-# EXPECTED_NONZERO
 cd demos/2048game
 $env:TAKETURN_RUN_SEED = 'not-a-number'
 poetry run python -m pytest tests/instrumentation/test_run_seed.py -q
 Remove-Item Env:TAKETURN_RUN_SEED
+# EXPECTED_NONZERO
 ```
 
 ## Troubleshooting
@@ -1429,3 +1434,24 @@ Remove-Item Env:TAKETURN_RUN_SEED
   in the error message, confirm `TTIC_BRIDGE=started` was emitted before
   connect, and verify the loopback listener and game process are healthy rather
   than widening the 10,000 ms timeout.
+- **Autoplayer halts (exit `1` or `2`)**: A closed-loop `autoplayer play` run
+  exits `1` on runtime halt (e.g. `key_drop`, `rules_mismatch`, or unexpected
+  board state) and `2` on `rules_spec_changed` or setup/usage errors. Re-run
+  with `--debug` (`poetry run python -m autoplayer play --seed <n> --debug`) to
+  print the full traceback and inspect the recorded `game.json` stop reason.
+- **Fair-play audit violations (`AUDIT=<path> VIOLATIONS=<n>`, exit `1`)**:
+  `autoplayer audit` exits `1` when one or more recorded games violate the
+  fair-play or replay invariants. Open the JSON report at `<path>` to inspect
+  each violation entry, fix the offending run or capture, and re-run
+  `poetry run python -m autoplayer audit --results <results.json>`.
+- **Benchmark resume mismatch (exit `2`)**: `autoplayer bench --resume` exits
+  `2` when the existing results file was produced with different seeds,
+  policies, or configuration than the current invocation. Regenerate from
+  scratch by omitting `--resume` or passing a fresh `--out <path>` directory.
+- **Media export error codes (`TT-160`..`TT-164`)**: Animation export failures
+  raise `TT-160`..`TT-164` (`TT-161` missing Pillow — install
+  `taketurn[media]`; `TT-162` invalid/unreadable input frames; `TT-163` size
+  budget exceeded after quality ladder and decimation; `TT-164` output
+  containment, decode check, or write failure). See
+  [Animation export](#animation-export) for the full code table and preset
+  budgets.
