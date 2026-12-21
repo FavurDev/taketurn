@@ -234,10 +234,19 @@ unavailable on this host), `TT-130` (instrument unavailable, e.g. missing `mcp` 
 `TT-131` (non-loopback endpoint rejected by policy), `TT-134` (TTIC authentication
 rejected). See [Troubleshooting](docs/troubleshooting.md) for recovery hints.
 
+## Where to find things
+
+- **Integrate your own app over MCP or TTIC**: [Integrate your own app](demos/2048game/taketurn-demo/docs/integration-guide.md#integrate-your-own-app)
+- **Reproduce a showcase clip**: [Reproduce a clip](demos/2048game/taketurn-demo/docs/integration-guide.md#reproduce-a-clip) — [01](demos/2048game/taketurn-demo/docs/integration-guide.md#clip-01), [02](demos/2048game/taketurn-demo/docs/integration-guide.md#clip-02), [03](demos/2048game/taketurn-demo/docs/integration-guide.md#clip-03), [04](demos/2048game/taketurn-demo/docs/integration-guide.md#clip-04), [05](demos/2048game/taketurn-demo/docs/integration-guide.md#clip-05), [06](demos/2048game/taketurn-demo/docs/integration-guide.md#clip-06), [07](demos/2048game/taketurn-demo/docs/integration-guide.md#clip-07), [08](demos/2048game/taketurn-demo/docs/integration-guide.md#clip-08), [09](demos/2048game/taketurn-demo/docs/integration-guide.md#clip-09), [10](demos/2048game/taketurn-demo/docs/integration-guide.md#clip-10), [11](demos/2048game/taketurn-demo/docs/integration-guide.md#clip-11), [12](demos/2048game/taketurn-demo/docs/integration-guide.md#clip-12)
+- **Commands not executed live**: [Not-executed register](demos/2048game/taketurn-demo/docs/integration-guide.md#commands-not-executed-live)
+- **Clip manifest**: [Clip manifest](demos/2048game/taketurn-demo/clips/MANIFEST.md)
+- **User guide index**: [docs/index.md](docs/index.md)
+- **2048 game README**: [demos/2048game/README.md](demos/2048game/README.md)
+
 ## 2048 demo integration guide
 
-- [2048 demo harness README](demos/2048game/taketurn-demo/README.md) — `taketurn-demo` package overview, setup, test suites (Sub-suites 4–6), 10 clip scripts, and secret scan.
-- [2048 instrumentation integration guide](demos/2048game/taketurn-demo/docs/integration-guide.md) — shipped MCP adapter and TTIC bridge enablement, tool/resource catalog, frozen error codes, limits and timeouts, Sub-suite 2–6 commands, and all 10 clip-script commands (POSIX and PowerShell).
+- [2048 demo harness README](demos/2048game/taketurn-demo/README.md) — `taketurn-demo` package overview, setup, test suites (Sub-suites 4–6), 12 clip scripts, and secret scan.
+- [2048 instrumentation integration guide](demos/2048game/taketurn-demo/docs/integration-guide.md) — shipped MCP adapter and TTIC bridge enablement, tool/resource catalog, frozen error codes, limits and timeouts, Sub-suite 2–6 commands, and all 12 clip-script commands (POSIX and PowerShell).
 - [2048 demo findings](demos/2048game/taketurn-demo/docs/findings.md) — observed platform and instrumentation findings.
 - [2048 regression patches](demos/2048game/taketurn-demo/regressions/README.md) — throwaway regression patches (`patch-1`, `patch-2`, `patch-3`) used by Sub-suite 6 and clips 08–09.
 - [Generated regression edits log](demos/2048game/taketurn-demo/tests/generated/EDITS.md) — re-pointing audit log and E1–E4 edit definitions.

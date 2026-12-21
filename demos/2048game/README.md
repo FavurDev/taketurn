@@ -6,9 +6,18 @@ Favur 2048 is a shipped 4×4 2048 game. Launch it from the repo root with `pytho
 
 The game ships with an opt-in instrumentation surface (an MCP server adapter and a TTIC bridge, both off by default) that exposes read and setup tools without moving tiles. See the [taketurn-demo README](taketurn-demo/README.md) for harness setup and clip scripts, the [instrumentation integration guide](taketurn-demo/docs/integration-guide.md) for enablement, the tool/resource catalog, frozen error codes, limits and timeouts, and Sub-suite commands, and [findings](taketurn-demo/docs/findings.md) for observed platform and instrumentation findings.
 
+## Where to find things
+
+- **Integrate your own app over MCP or TTIC**: [Integrate your own app](taketurn-demo/docs/integration-guide.md#integrate-your-own-app)
+- **Reproduce a showcase clip**: [Reproduce a clip](taketurn-demo/docs/integration-guide.md#reproduce-a-clip) — [01](taketurn-demo/docs/integration-guide.md#clip-01), [02](taketurn-demo/docs/integration-guide.md#clip-02), [03](taketurn-demo/docs/integration-guide.md#clip-03), [04](taketurn-demo/docs/integration-guide.md#clip-04), [05](taketurn-demo/docs/integration-guide.md#clip-05), [06](taketurn-demo/docs/integration-guide.md#clip-06), [07](taketurn-demo/docs/integration-guide.md#clip-07), [08](taketurn-demo/docs/integration-guide.md#clip-08), [09](taketurn-demo/docs/integration-guide.md#clip-09), [10](taketurn-demo/docs/integration-guide.md#clip-10), [11](taketurn-demo/docs/integration-guide.md#clip-11), [12](taketurn-demo/docs/integration-guide.md#clip-12)
+- **Commands not executed live**: [Not-executed register](taketurn-demo/docs/integration-guide.md#commands-not-executed-live)
+- **Clip manifest**: [Clip manifest](taketurn-demo/clips/MANIFEST.md)
+- **Harness README**: [taketurn-demo/README.md](taketurn-demo/README.md)
+
 ## Table of Contents
 
 - [Overview](#overview)
+- [Where to find things](#where-to-find-things)
 - [Table of Contents](#table-of-contents)
 - [Stack](#stack)
 - [Prerequisites](#prerequisites)

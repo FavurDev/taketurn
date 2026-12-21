@@ -27,6 +27,21 @@
 - [Harness API](#harness-api)
 - [Clips](#clips)
   - [Clips 11 and 12](#clips-11-and-12)
+- [Reproduce a clip](#reproduce-a-clip)
+  - [Clip 01](#clip-01)
+  - [Clip 02](#clip-02)
+  - [Clip 03](#clip-03)
+  - [Clip 04](#clip-04)
+  - [Clip 05](#clip-05)
+  - [Clip 06](#clip-06)
+  - [Clip 07](#clip-07)
+  - [Clip 08](#clip-08)
+  - [Clip 09](#clip-09)
+  - [Clip 10](#clip-10)
+  - [Clip 11](#clip-11)
+  - [Clip 12](#clip-12)
+- [Integrate your own app](#integrate-your-own-app)
+- [Commands not executed live](#commands-not-executed-live)
 - [Simulation and rules tools](#simulation-and-rules-tools)
 - [Autoplayer](#autoplayer)
   - [Animation export](#animation-export)
@@ -843,6 +858,308 @@ cd demos/2048game/taketurn-demo
 poetry run python -m scripts.clip_12_head_to_head --platform windows
 # NOT_EXECUTED: uncapped live head-to-head comparison exceeds the 120 s live cap
 ```
+
+## Reproduce a clip
+
+Each subsection below gives the verbatim PowerShell command to reproduce one showcase
+clip from `demos/2048game/taketurn-demo`, its expected exit code, where the run
+package and cut land, and the matching `clips/MANIFEST.md` entry (or current sourcing
+status for Clips 10–12).
+
+### Clip 01
+
+Uninstrumented black-box play (`scripts.clip_01_blackbox`).
+
+```powershell
+cd demos/2048game/taketurn-demo
+poetry run python -m scripts.clip_01_blackbox --platform windows
+# EXPECTED_EXIT: 0
+```
+
+- **Expected exit**: `0`
+- **Run package**: `.taketurn/runs/<run_id>/` (raw export: `clips/raw/clip-01`)
+- **Cut**: `clips/cuts/clip-01.webp` (`social` preset, 60.0 s, 12510 bytes)
+- **Manifest entry**: `clips/MANIFEST.md` — `run_0e3485d33fa5fdf3` (`passed`)
+
+### Clip 02
+
+TTIC seeded setup (`scripts.clip_02_ttic_setup`). Known limitation: `F-P6-01`.
+
+```powershell
+cd demos/2048game/taketurn-demo
+poetry run python -m scripts.clip_02_ttic_setup --platform windows
+# EXPECTED_EXIT: 0
+```
+
+- **Expected exit**: `0`
+- **Run package**: `.taketurn/runs/<run_id>/` (raw export: `clips/raw/clip-02`)
+- **Cut**: `clips/cuts/clip-02.webp` (`social` preset, 60.0 s, 15420 bytes)
+- **Manifest entry**: `clips/MANIFEST.md` — `run_d021cefac90d5157` (`passed`)
+
+### Clip 03
+
+MCP seeded setup (`scripts.clip_03_mcp_setup`).
+
+```powershell
+cd demos/2048game/taketurn-demo
+poetry run python -m scripts.clip_03_mcp_setup --platform windows
+# EXPECTED_EXIT: 0
+```
+
+- **Expected exit**: `0`
+- **Run package**: `.taketurn/runs/<run_id>/` (raw export: `clips/raw/clip-03`)
+- **Cut**: `clips/cuts/clip-03.webp` (`social` preset, 60.0 s, 12794 bytes)
+- **Manifest entry**: `clips/MANIFEST.md` — `run_2b1fc2532d95841e` (`passed`)
+
+### Clip 04
+
+Achievement unlock (`scripts.clip_04_achievement`).
+
+```powershell
+cd demos/2048game/taketurn-demo
+poetry run python -m scripts.clip_04_achievement --platform windows
+# EXPECTED_EXIT: 0
+```
+
+- **Expected exit**: `0`
+- **Run package**: `.taketurn/runs/<run_id>/` (raw export: `clips/raw/clip-04`)
+- **Cut**: `clips/cuts/clip-04.webp` (`social` preset, 60.0 s, 16952 bytes)
+- **Manifest entry**: `clips/MANIFEST.md` — `run_e5379a862ee4f1f4` (`passed`)
+
+### Clip 05
+
+Twist in action (`scripts.clip_05_twist`). Known limitation: `F-P6-01`.
+
+```powershell
+cd demos/2048game/taketurn-demo
+poetry run python -m scripts.clip_05_twist --platform windows
+# EXPECTED_EXIT: 0
+```
+
+- **Expected exit**: `0`
+- **Run package**: `.taketurn/runs/<run_id>/` (raw export: `clips/raw/clip-05`)
+- **Cut**: `clips/cuts/clip-05.webp` (`social` preset, 60.0 s, 11964 bytes)
+- **Manifest entry**: `clips/MANIFEST.md` — `run_1fc48652d9642641` (`passed`)
+
+### Clip 06
+
+Undo and game-over (`scripts.clip_06_undo_gameover`).
+
+```powershell
+cd demos/2048game/taketurn-demo
+poetry run python -m scripts.clip_06_undo_gameover --platform windows
+# EXPECTED_EXIT: 0
+```
+
+- **Expected exit**: `0`
+- **Run package**: `.taketurn/runs/<run_id>/` (raw export: `clips/raw/clip-06`)
+- **Cut**: `clips/cuts/clip-06.webp` (`social` preset, 60.0 s, 17850 bytes)
+- **Manifest entry**: `clips/MANIFEST.md` — `run_78e47cf68ad6da46` (`passed`)
+
+### Clip 07
+
+Run-package tour (`scripts.clip_07_package_tour`).
+
+```powershell
+cd demos/2048game/taketurn-demo
+poetry run python -m scripts.clip_07_package_tour --platform windows
+# EXPECTED_EXIT: 0
+```
+
+- **Expected exit**: `0`
+- **Run package**: `.taketurn/runs/<run_id>/` (raw export: `clips/raw/clip-07`)
+- **Cut**: `clips/cuts/clip-07.webp` (`social` preset, 60.0 s, 13622 bytes)
+- **Manifest entry**: `clips/MANIFEST.md` — `run_d9a534650e3f3dd7` (`passed`)
+
+### Clip 08
+
+Green-then-red double-merge regression (`scripts.clip_08_regression`). Hand edits:
+`E1, E2, E3, E4 (tests/generated/EDITS.md)`.
+
+```powershell
+cd demos/2048game/taketurn-demo
+poetry run python -m scripts.clip_08_regression --platform windows
+# EXPECTED_EXIT: 0
+```
+
+- **Expected exit**: `0`
+- **Run package**: `.taketurn/runs/<run_id>/` (2 runs; raw export: `clips/raw/clip-08`)
+- **Cut**: `clips/cuts/clip-08.webp` (`social` preset, 60.0 s, 12216 bytes)
+- **Manifest entry**: `clips/MANIFEST.md` — `run_fc1f834ccfae19df`, `run_4bb836c29498af62` (`passed`)
+
+### Clip 09
+
+Replay pass-then-drift (`scripts.clip_09_replay_drift`).
+
+```powershell
+cd demos/2048game/taketurn-demo
+poetry run python -m scripts.clip_09_replay_drift --platform windows
+# EXPECTED_EXIT: 0
+```
+
+- **Expected exit**: `0`
+- **Run package**: `.taketurn/runs/<run_id>/` (2 runs; raw export: `clips/raw/clip-09`)
+- **Cut**: `clips/cuts/clip-09.webp` (`social` preset, 60.0 s, 12212 bytes)
+- **Manifest entry**: `clips/MANIFEST.md` — `run_1cc1cb014f0a4a71`, `run_050beeb8efab71d4` (`passed`)
+
+### Clip 10
+
+Concurrency and safe cleanup (`scripts.clip_10_concurrency`).
+
+```powershell
+cd demos/2048game/taketurn-demo
+poetry run python -m scripts.clip_10_concurrency --platform windows
+# EXPECTED_EXIT: 0
+```
+
+- **Expected exit**: `0`
+- **Run package**: `.taketurn/clip10-<id>/` (2 concurrent plain game instances)
+- **Sourcing status**: Finding `F-P7-01` — no committed cut or `clips/MANIFEST.md` row exists yet for Clip 10; run the command above on an interactive desktop to produce a local run package.
+
+### Clip 11
+
+Seeded expectimax autoplayer game and replay (`scripts.clip_11_autoplayer`). Known
+limitations: `F-P6-02`, `60-move cap`.
+
+```powershell
+cd demos/2048game/taketurn-demo
+poetry run python -m scripts.clip_11_autoplayer --platform windows
+# NOT_EXECUTED: uncapped live autoplayer game exceeds the 120 s live cap
+```
+
+- **Expected exit**: `0`
+- **Run package**: `.taketurn/runs/<run_id>/`
+- **Sourcing status**: Finding `F-P7-02` — registered as `over-cap` in [Commands not executed live](#commands-not-executed-live) because an uncapped live autoplayer game exceeds the 120 s doc-command cap; no committed cut or `clips/MANIFEST.md` row exists yet.
+
+### Clip 12
+
+Expectimax vs baseline head-to-head (`scripts.clip_12_head_to_head`). Known
+limitations: `F-P6-02`, `60-move cap`.
+
+```powershell
+cd demos/2048game/taketurn-demo
+poetry run python -m scripts.clip_12_head_to_head --platform windows
+# NOT_EXECUTED: uncapped live head-to-head comparison exceeds the 120 s live cap
+```
+
+- **Expected exit**: `0`
+- **Run package**: `.taketurn/runs/<run_id>/` (2 runs)
+- **Sourcing status**: Finding `F-P7-02` — registered as `over-cap` in [Commands not executed live](#commands-not-executed-live) because an uncapped live head-to-head comparison exceeds the 120 s doc-command cap; no committed cut or `clips/MANIFEST.md` row exists yet.
+
+## Integrate your own app
+
+This walkthrough shows how to instrument any desktop application so TakeTurn can
+drive its window, query internal state, and record reproducible runs over either
+**MCP** (Model Context Protocol, Streamable HTTP on loopback) or **TTIC**
+(TakeTurn Instrumentation Contract, outbound WebSocket on loopback). Every step
+uses only the public `taketurn` API and committed repository examples.
+
+### 1. Install TakeTurn and adapter dependencies
+
+Install TakeTurn in your test/harness environment (keep the target application's
+own runtime separate so the app never imports `taketurn`):
+
+- **Harness environment**: `pip install taketurn` (or `poetry add taketurn`). Add
+  the `mcp` extra if you use the MCP provider.
+- **Target application environment**:
+  - For **MCP**: install an MCP Streamable HTTP server stack (`mcp`, `uvicorn`,
+    `starlette`, `sse-starlette`, `python-multipart`).
+  - For **TTIC**: install a WebSocket client library (`websockets` in Python, or
+    any standard WebSocket client in C#, C++, Go, Java, or Rust — see
+    `docs/ttic/authoring-guide.md` and `protocol/ttic-v1.md`).
+
+### 2. Wire opt-in enablement environment variables
+
+Keep instrumentation **off by default** so normal launches open zero listening
+sockets and zero outbound connections. Gate activation behind explicit loopback
+environment variables:
+
+- **MCP enablement**:
+  - `FAVUR2048_MCP=1` — enables the in-process MCP server.
+  - `FAVUR2048_MCP_HOST=127.0.0.1` — loopback bind address (reject non-loopback).
+  - `FAVUR2048_MCP_PORT=0` — ephemeral port (`0` lets the OS pick a free port;
+    emit `MCP_PORT=<port>` on stdout once bound).
+- **TTIC enablement**:
+  - `TAKETURN_ENABLED=1` — enables the outbound TTIC client.
+  - `TAKETURN_TTIC_URL=ws://127.0.0.1:<port>/ttic` — loopback listener URL.
+  - `TAKETURN_TTIC_TOKEN=<secret>` — per-run bearer token validated on registration.
+  - `TAKETURN_TTIC_SESSION=<session_id>` — session identifier echoed in the
+    registration frame.
+- **Optional determinism**: `TAKETURN_RUN_SEED=<int>` seeds your application's
+  RNG for reproducible runs.
+
+Expose read-only inspection tools (for example, `get_state`) and setup-only tools
+on your application's main thread. Keep gameplay or UI actions driven through real
+window input rather than hidden shortcuts.
+
+### 3. Launch the target application
+
+Start the application as a child process with only the chosen enablement
+variables set:
+
+- **MCP path**: set `FAVUR2048_MCP=1`, `FAVUR2048_MCP_HOST=127.0.0.1`,
+  `FAVUR2048_MCP_PORT=0`, and read the `MCP_PORT=<port>` readiness line from
+  stdout.
+- **TTIC path**: start TakeTurn's loopback TTIC listener first to obtain its
+  `url`, `token`, and `session_id`, then launch the application with
+  `TAKETURN_ENABLED=1`, `TAKETURN_TTIC_URL`, `TAKETURN_TTIC_TOKEN`, and
+  `TAKETURN_TTIC_SESSION`.
+
+### 4. Bind through the public `TakeTurn` facade
+
+Use only names exported from the `taketurn` package root (see
+`examples/workflow_2_mcp.py`, `examples/workflow_3_ttic.py`, and
+`examples/workflow_9_ttic_reference.py` for complete runnable scripts):
+
+1. Construct `tt = TakeTurn(storage_root=Path(".taketurn"))`.
+2. Discover and attach to the application window with `tt.window.find_windows(...)` and
+   `tt.window.attach_window(title_contains=..., assume_ownership=True)` to obtain a session.
+3. Bind instrumentation to that session:
+   - **MCP**: `tt.instrument.attach_mcp(session_id, endpoint=f"http://127.0.0.1:{port}/mcp")`.
+   - **TTIC**: start the listener before launch (`tt.instrument.start_ttic_listener(...)`),
+     issue `tt.instrument.ttic_endpoint(session_id)`, and call `tt.instrument.await_ttic(session_id, timeout_ms=...)`.
+
+### 5. Observe, interact, and assert
+
+Drive the application through the public facade and verify both visual and
+instrumented state:
+
+- Send physical input via `tt.window.key(session_id, key, action="press")` or record ordered steps
+  with `tt.interact(session_id)` and run them with `tt.execute(interaction)`.
+- Capture visual observations with `tt.observe.capture(session_id, label=...)`.
+- Query or seed application state with `tt.instrument.call(session_id, name, arguments=...)`.
+- Inspect persisted run packages with `tt.runs.list()`, replay them with
+  `tt.runs.replay(...)`, or export animated WebP clips with
+  `tt.runs.export_animation(...)`.
+
+### 6. Teardown
+
+Always wrap the session in `try / finally` so held keys, listeners, and child
+processes are released on both success and failure:
+
+1. Close the TakeTurn session (`tt.sessions.close(session_id)`).
+2. Shut down the facade runtime (`tt.shutdown()`).
+3. Terminate and reap the target application process.
+
+## Commands not executed live
+
+Every PowerShell command block marked `# NOT_EXECUTED:` across
+`demos/2048game/taketurn-demo/docs/integration-guide.md` and
+`demos/2048game/taketurn-demo/README.md` is registered below. Allowed categories:
+`over-cap`, `linux-unavailable`, `install`, `expected-red-patch`,
+`expected-nonzero-teaching`.
+
+| Block | Section | Reason | Category |
+| --- | --- | --- | --- |
+| clips-11-and-12-L838 | demos/2048game/taketurn-demo/docs/integration-guide.md — Clips 11 and 12 | Uncapped live autoplayer game exceeds the 120 s live cap | over-cap |
+| clips-11-and-12-L856 | demos/2048game/taketurn-demo/docs/integration-guide.md — Clips 11 and 12 | Uncapped live head-to-head comparison exceeds the 120 s live cap | over-cap |
+| clip-11-L1024 | demos/2048game/taketurn-demo/docs/integration-guide.md — Clip 11 | Uncapped live autoplayer game exceeds the 120 s live cap | over-cap |
+| clip-12-L1039 | demos/2048game/taketurn-demo/docs/integration-guide.md — Clip 12 | Uncapped live head-to-head comparison exceeds the 120 s live cap | over-cap |
+| autoplayer-cli-L1278 | demos/2048game/taketurn-demo/docs/integration-guide.md — Autoplayer CLI | Full 40-game benchmark exceeds the 120 s live cap | over-cap |
+| autoplayer-cli-L1297 | demos/2048game/taketurn-demo/docs/integration-guide.md — Autoplayer CLI | Requires a pre-recorded game.json path from a prior play or bench run | expected-nonzero-teaching |
+| animation-export-L1356 | demos/2048game/taketurn-demo/docs/integration-guide.md — Animation export | Requires a recorded run_id in the local TakeTurn storage root | expected-nonzero-teaching |
+| harness-setup-L42 | demos/2048game/taketurn-demo/README.md — Harness setup | One-time harness dependency install via poetry | install |
+| game-side-venv-separate-gitignored-L62 | demos/2048game/taketurn-demo/README.md — Game-side venv (separate, gitignored) | One-time game-side venv creation and pip install | install |
 
 ## Simulation and rules tools
 
