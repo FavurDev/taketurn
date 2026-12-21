@@ -570,11 +570,11 @@ def _collect_manifest_facts(
         raw_dir = demo_root / RAW_REL_ROOT / f"clip-{clip_id}"
         payload = try_read_json(raw_dir / "SOURCE.json")
         if not isinstance(payload, Mapping):
-            raise CatalogueError(
-                f"SOURCE.json missing for clip {clip_id}",
-                reason="source_unreadable",
-                clip_id=clip_id,
-            )
+            # IMPLEMENTATION DECISION: Skip unsourced clips (e.g. clips 10-12, F-P7-01/F-P7-02)
+            # instead of raising so partial manifests can be rendered without weakening
+            # validate_manifest's 12-entry rule. Present-but-malformed mappings still raise
+            # via RawSource.from_dict. Alternatives: relax render_manifest or validate_manifest.
+            continue
         raw = RawSource.from_dict(payload, raw_dir=raw_dir)
         raws[clip_id] = RawFacts(
             clip_id=clip_id,
@@ -606,10 +606,17 @@ def _collect_manifest_facts(
 
 def _run_manifest(args: argparse.Namespace, demo_root: Path) -> int:
     """Execute the ``manifest`` subcommand: render, write LF-terminated, and validate."""
-    specs = _target_specs(args)
+    requested_specs = _target_specs(args)
     start = time.monotonic()
     raws, cuts, watches = _collect_manifest_facts(demo_root)
-    text = render_manifest(CLIP_SPECS, raws, cuts, watches)
+    sourced_specs = tuple(spec for spec in requested_specs if spec.clip_id in raws)
+    skipped_specs = tuple(spec for spec in requested_specs if spec.clip_id not in raws)
+    if not sourced_specs:
+        raise CatalogueError(
+            "no sourced clips to render",
+            reason="source_unreadable",
+        )
+    text = render_manifest(sourced_specs, raws, cuts, watches)
     manifest_path = demo_root / MANIFEST_REL_PATH
     manifest_path.parent.mkdir(parents=True, exist_ok=True)
     with manifest_path.open("w", encoding="utf-8", newline="\n") as handle:
@@ -619,8 +626,14 @@ def _run_manifest(args: argparse.Namespace, demo_root: Path) -> int:
     status = "ok" if not violations else "violations"
     reason = None if not violations else REASON_MANIFEST
     elapsed = time.monotonic() - start
-    for spec in specs:
+    for spec in sourced_specs:
         _emit("manifest", spec.clip_id, status, reason=reason, elapsed_s=elapsed)
+    for spec in skipped_specs:
+        _hint(
+            f"clip {spec.clip_id}: no SOURCE.json — not rendered "
+            "(unsourced clip, gap reported by validate_manifest)",
+            demo_root=demo_root,
+        )
     for violation in violations[:_MAX_HINTS_PER_CLIP]:
         _hint(violation, demo_root=demo_root)
     return EXIT_OK if not violations else EXIT_VIOLATIONS

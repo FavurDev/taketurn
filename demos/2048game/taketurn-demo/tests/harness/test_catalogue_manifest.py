@@ -926,3 +926,368 @@ def test_social_max_bytes_matches_preset() -> None:
 
     # Assert
     assert budget == SOCIAL_MAX_BYTES
+
+
+# ---------------------------------------------------------------------------
+# Phase 7 Sprint 2 Task 2 — committed manifest, watch records, and driver tests
+# ---------------------------------------------------------------------------
+
+_SOURCED_CLIP_IDS: tuple[str, ...] = tuple(f"{i:02d}" for i in range(1, 10))
+_UNSOURCED_CLIP_IDS: tuple[str, ...] = ("10", "11", "12")
+_ALLOWED_WATCH_VERDICTS: tuple[str, ...] = (
+    "accepted",
+    "accepted_with_limitations",
+    "rejected",
+)
+_WATCH_FRONT_MATTER_KEYS: tuple[str, ...] = (
+    "clip",
+    "cut_sha256",
+    "reviewer",
+    "date",
+    "watched",
+    "verdict",
+    "defects",
+    "notes",
+)
+
+
+def _normalize_lf(text: str) -> str:
+    """Normalize CRLF/CR line endings to LF for deterministic comparison."""
+    return text.replace("\r\n", "\n").replace("\r", "\n")
+
+
+def _write_driver_raw(
+    demo_root: Path,
+    clip_id: str,
+    *,
+    statuses: dict[str, str],
+    failure_label: str | None = None,
+    frame_count: int = 10,
+) -> Path:
+    """Write a complete ``RawSource.from_dict``-compatible ``SOURCE.json``."""
+    raw_dir = demo_root / "clips" / "raw" / f"clip-{clip_id}"
+    raw_dir.mkdir(parents=True, exist_ok=True)
+    payload = {
+        "schema": "taketurn-demo/raw-source/1",
+        "clip_id": clip_id,
+        "run_ids": list(statuses.keys()),
+        "package_status": dict(statuses),
+        "failure_label": failure_label,
+        "source_commit": None,
+        "platform": "windows",
+        "backend": "win32",
+        "files": [],
+        "frame_count": frame_count,
+        "copied_at": "2026-12-21T00:00:00Z",
+    }
+    source_path = raw_dir / "SOURCE.json"
+    source_path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+    return source_path
+
+
+def test_committed_manifest_is_consistent() -> None:
+    """T1 (AC-2, AC-3): Committed manifest validates for 01-09 and matches re-render."""
+    # Arrange
+    from harness.manifest import parse_manifest, render_manifest, validate_manifest
+    from scripts.build_clip_catalogue import _collect_manifest_facts
+
+    manifest_path = DEMO_ROOT / "clips" / "MANIFEST.md"
+    assert manifest_path.is_file(), f"Committed manifest missing: {manifest_path}"
+    committed_text = manifest_path.read_text(encoding="utf-8")
+    entries = parse_manifest(committed_text)
+    present_ids = [entry.clip_id for entry in entries]
+    expected_ids = [spec.clip_id for spec in CLIP_SPECS]
+    missing_ids = [cid for cid in expected_ids if cid not in present_ids]
+
+    # Act
+    violations = validate_manifest(entries, DEMO_ROOT, require_watch=True)
+    raws, cuts, watches = _collect_manifest_facts(DEMO_ROOT)
+    sourced_specs = tuple(spec for spec in CLIP_SPECS if spec.clip_id in raws)
+    re_rendered = render_manifest(sourced_specs, raws, cuts, watches)
+
+    # Assert (AC-2)
+    assert present_ids == list(_SOURCED_CLIP_IDS), (
+        f"Expected committed manifest entries {_SOURCED_CLIP_IDS}, got {present_ids}"
+    )
+    assert missing_ids == list(_UNSOURCED_CLIP_IDS), (
+        f"Expected missing clip ids {_UNSOURCED_CLIP_IDS}, got {missing_ids}"
+    )
+    expected_count_violation = "manifest: expected 12 entries, found 9"
+    for violation in violations:
+        if violation == expected_count_violation:
+            continue
+        assert violation.startswith("clip "), f"Unexpected manifest violation: {violation}"
+        clip_token = violation.split()[1].rstrip(":")
+        assert clip_token in _UNSOURCED_CLIP_IDS, (
+            f"Violation outside unsourced clips 10-12: {violation}"
+        )
+    for cid in present_ids:
+        assert not any(v.startswith(f"clip {cid}:") for v in violations), (
+            f"Unexpected violation for sourced clip {cid}: {violations}"
+        )
+
+    # Assert (AC-3)
+    assert _normalize_lf(committed_text) == _normalize_lf(re_rendered), (
+        "Committed clips/MANIFEST.md drifted from re-rendered output"
+    )
+
+
+def test_committed_watch_records_match_cut_sha256() -> None:
+    """T2 (AC-1): Watch records 01-09 parse, match cut sha256, and populate all fields."""
+    # Arrange
+    from harness.manifest import parse_watch_record
+
+    # Act & Assert
+    for cid in _SOURCED_CLIP_IDS:
+        watch_path = DEMO_ROOT / "clips" / "watch" / f"clip-{cid}.md"
+        cut_path = DEMO_ROOT / "clips" / "cuts" / f"clip-{cid}.webp"
+        assert watch_path.is_file(), f"clip {cid}: missing watch record {watch_path}"
+        assert cut_path.is_file(), f"clip {cid}: missing committed cut {cut_path}"
+
+        record = parse_watch_record(watch_path.read_text(encoding="utf-8"))
+        assert record is not None, f"clip {cid}: watch record front matter unreadable"
+        digest = hashlib.sha256(cut_path.read_bytes()).hexdigest()
+
+        assert record.clip == cid, (
+            f"clip {cid}: watch record clip={record.clip!r} (reviewer={record.reviewer!r})"
+        )
+        assert record.cut_sha256 == digest, (
+            f"clip {cid}: watch cut_sha256 mismatch "
+            f"(record={record.cut_sha256!r}, actual={digest!r}, reviewer={record.reviewer!r})"
+        )
+        assert record.reviewer.strip(), f"clip {cid}: watch record reviewer is empty"
+        assert record.date.strip(), f"clip {cid}: watch record date is empty"
+        assert f"clips/cuts/clip-{cid}.webp" in record.watched.strip(), (
+            f"clip {cid}: watch record watched={record.watched!r} missing cut path"
+        )
+        assert record.verdict.strip() in _ALLOWED_WATCH_VERDICTS, (
+            f"clip {cid}: unexpected verdict={record.verdict!r}"
+        )
+        assert record.defects.strip(), f"clip {cid}: watch record defects is empty"
+        assert record.notes.strip(), f"clip {cid}: watch record notes is empty"
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason=(
+        "F-P7-01 clip 10 has no RunPackage; F-P7-02 clips 11/12 have no retained "
+        "packages — the full 12-entry manifest cannot be produced until they are sourced"
+    ),
+)
+def test_full_twelve_entry_rule_is_expected_failure() -> None:
+    """T3 (AC-4): Full 12-entry rule is a strict xfail citing F-P7-01/F-P7-02."""
+    # Arrange
+    from harness.manifest import parse_manifest, validate_manifest
+
+    text = (DEMO_ROOT / "clips" / "MANIFEST.md").read_text(encoding="utf-8")
+    entries = parse_manifest(text)
+
+    # Act
+    violations = validate_manifest(entries, DEMO_ROOT, require_watch=True)
+
+    # Assert
+    assert len(entries) == len(CLIP_SPECS)
+    assert violations == []
+
+
+def test_manifest_driver_renders_only_sourced_specs(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """T4 (AC-2): Driver renders 01-09 only, exits 1 with count violation, skips 10-12."""
+    # Arrange
+    from harness.cuts import WebpProbeResult
+    from harness.manifest import parse_manifest
+    from scripts import build_clip_catalogue
+
+    for cid in _SOURCED_CLIP_IDS:
+        _write_driver_raw(
+            tmp_path,
+            cid,
+            statuses={f"run_{cid}": "passed"},
+            failure_label=None,
+            frame_count=10,
+        )
+        sha = _write_cut(
+            tmp_path,
+            cid,
+            size_bytes=2_000_000,
+            durations_ms=[15_000, 15_000, 15_000],
+            preset="social",
+        )
+        _write_watch(tmp_path, cid, cut_sha256=sha)
+
+    monkeypatch.setattr(
+        build_clip_catalogue,
+        "probe_webp",
+        lambda path: WebpProbeResult(
+            frames=3,
+            duration_ms=45_000,
+            bytes=path.stat().st_size,
+            size=(700, 800),
+        ),
+    )
+
+    # Act
+    code = build_clip_catalogue.main(["manifest", "--all"], demo_root=tmp_path)
+    captured = capsys.readouterr()
+
+    # Assert
+    assert code == 1, f"Expected EXIT_VIOLATIONS (1) after driver adaptation, got {code}"
+    manifest_path = tmp_path / "clips" / "MANIFEST.md"
+    assert manifest_path.is_file()
+    entries = parse_manifest(manifest_path.read_text(encoding="utf-8"))
+    assert [entry.clip_id for entry in entries] == list(_SOURCED_CLIP_IDS)
+    assert "CATALOGUE=09 STEP=manifest STATUS=violations REASON=manifest" in captured.out
+    assert "CATALOGUE=10 STEP=manifest" not in captured.out
+    assert "manifest: expected 12 entries, found 9" in captured.err
+
+
+def test_collect_manifest_facts_skips_unsourced_spec(tmp_path: Path) -> None:
+    """T5 (AC-2): _collect_manifest_facts skips specs without SOURCE.json."""
+    # Arrange
+    from scripts.build_clip_catalogue import _collect_manifest_facts
+
+    for cid in _SOURCED_CLIP_IDS:
+        _write_driver_raw(
+            tmp_path,
+            cid,
+            statuses={f"run_{cid}": "passed"},
+            failure_label=None,
+            frame_count=10,
+        )
+
+    # Act
+    raws, cuts, watches = _collect_manifest_facts(tmp_path)
+
+    # Assert
+    assert sorted(raws) == list(_SOURCED_CLIP_IDS)
+    assert all(cid not in raws for cid in _UNSOURCED_CLIP_IDS)
+    assert cuts == {}
+    assert watches == {}
+
+
+def test_collect_manifest_facts_malformed_source_still_raises(tmp_path: Path) -> None:
+    """T6 (AC-2): Present-but-malformed SOURCE.json mapping still raises."""
+    # Arrange
+    from scripts.build_clip_catalogue import _collect_manifest_facts
+
+    raw_dir = tmp_path / "clips" / "raw" / "clip-01"
+    raw_dir.mkdir(parents=True, exist_ok=True)
+    (raw_dir / "SOURCE.json").write_text(
+        json.dumps({"schema": "taketurn-demo/raw-source/1"}) + "\n",
+        encoding="utf-8",
+    )
+
+    # Act & Assert
+    with pytest.raises((CatalogueError, KeyError, TypeError, ValueError, AssertionError)):
+        _collect_manifest_facts(tmp_path)
+
+
+def test_manifest_driver_no_sourced_clips_exits_2(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """T7 (AC-2): manifest --all with zero sourced clips exits 2 and writes no file."""
+    # Arrange
+    from scripts.build_clip_catalogue import main
+
+    # Act
+    code = main(["manifest", "--all"], demo_root=tmp_path)
+    captured = capsys.readouterr()
+
+    # Assert
+    assert code == 2
+    assert "REASON=source_unreadable" in captured.out
+    assert not (tmp_path / "clips" / "MANIFEST.md").exists()
+
+
+def test_manifest_driver_clip_unsourced_exits_2(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """T8 (AC-2): manifest --clip 10 when clip 10 is unsourced exits 2."""
+    # Arrange
+    from scripts.build_clip_catalogue import main
+
+    for cid in _SOURCED_CLIP_IDS:
+        _write_driver_raw(
+            tmp_path,
+            cid,
+            statuses={f"run_{cid}": "passed"},
+            failure_label=None,
+            frame_count=10,
+        )
+
+    # Act
+    code = main(["manifest", "--clip", "10"], demo_root=tmp_path)
+    captured = capsys.readouterr()
+
+    # Assert
+    assert code == 2
+    assert "REASON=source_unreadable" in captured.out
+    assert not (tmp_path / "clips" / "MANIFEST.md").exists()
+
+
+def test_committed_manifest_has_no_entry_for_clips_10_to_12() -> None:
+    """T9 (AC-2): Committed manifest has entries 01-09 and no placeholder for 10-12."""
+    # Arrange
+    from harness.manifest import NOT_PRODUCIBLE_SENTINEL, parse_manifest
+
+    text = (DEMO_ROOT / "clips" / "MANIFEST.md").read_text(encoding="utf-8")
+    entries = parse_manifest(text)
+
+    # Act
+    ids = {entry.clip_id for entry in entries}
+
+    # Assert
+    assert ids == set(_SOURCED_CLIP_IDS), (
+        f"Expected committed manifest clip ids {_SOURCED_CLIP_IDS}, got {sorted(ids)}"
+    )
+    for cid in _UNSOURCED_CLIP_IDS:
+        assert cid not in ids
+        assert f"## Clip {cid}" not in text
+    assert NOT_PRODUCIBLE_SENTINEL not in text
+
+
+def test_committed_watch_record_front_matter_is_single_line() -> None:
+    """T10 (AC-1): Watch record front matter uses single-line key: value pairs."""
+    # Arrange
+    from harness.manifest import parse_watch_record
+
+    # Act & Assert
+    for cid in _SOURCED_CLIP_IDS:
+        watch_path = DEMO_ROOT / "clips" / "watch" / f"clip-{cid}.md"
+        assert watch_path.is_file(), f"clip {cid}: missing watch record {watch_path}"
+        text = watch_path.read_text(encoding="utf-8")
+        lines = _normalize_lf(text).splitlines()
+        assert lines and lines[0].strip() == "---", (
+            f"clip {cid}: watch record must begin with '---'"
+        )
+        closing_idx = next(
+            (idx for idx in range(1, len(lines)) if lines[idx].strip() == "---"),
+            None,
+        )
+        assert closing_idx is not None, (
+            f"clip {cid}: watch record missing closing '---'"
+        )
+        fm_lines = [line for line in lines[1:closing_idx] if line.strip()]
+        for line in fm_lines:
+            assert not line[0].isspace(), (
+                f"clip {cid}: indented continuation line in front matter: {line!r}"
+            )
+        for key in _WATCH_FRONT_MATTER_KEYS:
+            matching = [line for line in fm_lines if line.startswith(f"{key}:")]
+            assert len(matching) == 1, (
+                f"clip {cid}: expected 1 front-matter line for {key!r}, found {len(matching)}"
+            )
+            _, raw_value = matching[0].split(":", 1)
+            assert raw_value.strip(), f"clip {cid}: empty front-matter value for {key!r}"
+
+        record = parse_watch_record(text)
+        assert record is not None, f"clip {cid}: parse_watch_record returned None"
+        for key in _WATCH_FRONT_MATTER_KEYS:
+            assert getattr(record, key).strip(), (
+                f"clip {cid}: parsed WatchRecord.{key} is empty"
+            )
