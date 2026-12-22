@@ -359,18 +359,32 @@ class WindowController:
         await self._ensure_focus_gate(session_id, binding.handle)
 
         async def op() -> None:
-            for item in keys:
+            pressed: list[str] = []
+            failed = False
+            try:
+                for item in keys:
 
-                def down_call(item: str = item) -> None:
-                    self._adapter.send_key(handle=binding.handle, key=item, action=KeyAction.DOWN)
+                    def down_call(item: str = item) -> None:
+                        self._adapter.send_key(handle=binding.handle, key=item, action=KeyAction.DOWN)
 
-                self._dispatch_adapter(down_call)
-            for item in reversed(keys):
+                    self._dispatch_adapter(down_call)
+                    pressed.append(item)
+            except BaseException:
+                failed = True
+                raise
+            finally:
+                for item in reversed(pressed):
 
-                def up_call(item: str = item) -> None:
-                    self._adapter.send_key(handle=binding.handle, key=item, action=KeyAction.UP)
+                    def up_call(item: str = item) -> None:
+                        self._adapter.send_key(handle=binding.handle, key=item, action=KeyAction.UP)
 
-                self._dispatch_adapter(up_call)
+                    if failed:
+                        try:
+                            self._dispatch_adapter(up_call)
+                        except Exception:
+                            pass
+                    else:
+                        self._dispatch_adapter(up_call)
 
         await apply(active, op, self._clock)
         return None

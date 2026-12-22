@@ -613,3 +613,256 @@ async def test_unmapped_mcp_error_fallthrough_to_tt130() -> None:
     assert exc_info.value.code == "TT-130"
     assert exc_info.value.__cause__ is cause
     await provider.close()
+
+
+@pytest.mark.asyncio
+async def test_stdio_endpoint_env_values_redacted_in_errors_and_logs() -> None:
+    # Arrange
+    from loguru import logger as loguru_logger
+
+    from taketurn.instrument.models import StdioEndpoint
+
+    secret_value = "tt-secret-env-token-998877"
+    endpoint = StdioEndpoint(
+        command=("fake-mcp",),
+        env={"API_TOKEN": secret_value},
+    )
+    captured_logs: list[str] = []
+    sink_id = loguru_logger.add(captured_logs.append, level="TRACE")
+
+    def failing_factory(ep: McpEndpointUnion) -> AbstractAsyncContextManager[Any]:
+        raise MockSDKNetworkError("connection failed")
+
+    provider = McpProvider(endpoint=endpoint, session_factory=failing_factory)
+    # Act
+    try:
+        with pytest.raises(InstrumentUnavailableError) as exc_info:
+            await provider.connect(timeout_ms=1000)
+    finally:
+        loguru_logger.remove(sink_id)
+    # Assert
+    assert secret_value not in str(exc_info.value)
+    assert all(secret_value not in line for line in captured_logs)
+
+@pytest.mark.asyncio
+async def test_http_endpoint_url_and_headers_redacted_in_errors_and_logs() -> None:
+    """MCP HTTP endpoint secret URL tokens and headers must not appear in errors or logs."""
+    # Arrange
+    from loguru import logger as loguru_logger
+
+    from taketurn.instrument.models import HttpEndpoint
+
+    url_secret = "tt-secret-url-token-112233"
+    header_secret = "tt-secret-header-token-445566"
+    endpoint = HttpEndpoint(
+        url=f"http://127.0.0.1:9999/mcp?token={url_secret}",
+        headers_ref=f"Bearer {header_secret}",
+    )
+    captured_logs: list[str] = []
+    sink_id = loguru_logger.add(captured_logs.append, level="TRACE")
+
+    def failing_factory(ep: McpEndpointUnion) -> AbstractAsyncContextManager[Any]:
+        raise MockSDKNetworkError(
+            f"connection failed for token={url_secret} auth={header_secret} header=Bearer {header_secret}"
+        )
+
+    provider = McpProvider(endpoint=endpoint, session_factory=failing_factory)
+
+    # Act
+    try:
+        with pytest.raises(InstrumentUnavailableError) as exc_info:
+            await provider.connect(timeout_ms=1000)
+    finally:
+        loguru_logger.remove(sink_id)
+
+    # Assert
+    err_text = str(exc_info.value)
+    assert url_secret not in err_text
+    assert header_secret not in err_text
+    assert all(url_secret not in line and header_secret not in line for line in captured_logs)
+
+
+@pytest.mark.asyncio
+async def test_stdio_endpoint_command_args_redacted_in_errors_and_logs() -> None:
+    """MCP stdio endpoint command arguments must not leak into errors or logs."""
+    # Arrange
+    from loguru import logger as loguru_logger
+
+    from taketurn.instrument.models import StdioEndpoint
+
+    arg_secret = "tt-secret-stdio-arg-776655"
+    flag_secret = "tt-secret-stdio-flag-443322"
+    endpoint = StdioEndpoint(
+        command=("fake-mcp", "--api-key", arg_secret, f"--token={flag_secret}"),
+        env={},
+    )
+    captured_logs: list[str] = []
+    sink_id = loguru_logger.add(captured_logs.append, level="TRACE")
+
+    def failing_factory(ep: McpEndpointUnion) -> AbstractAsyncContextManager[Any]:
+        raise MockSDKNetworkError(
+            f"spawn failed with --api-key {arg_secret} --token={flag_secret}"
+        )
+
+    provider = McpProvider(endpoint=endpoint, session_factory=failing_factory)
+
+    # Act
+    try:
+        with pytest.raises(InstrumentUnavailableError) as exc_info:
+            await provider.connect(timeout_ms=1000)
+    finally:
+        loguru_logger.remove(sink_id)
+
+    # Assert
+    err_text = str(exc_info.value)
+    assert arg_secret not in err_text
+    assert flag_secret not in err_text
+    assert all(arg_secret not in line and flag_secret not in line for line in captured_logs)
+
+
+@pytest.mark.asyncio
+async def test_http_endpoint_url_path_redacted_in_errors_and_logs() -> None:
+    """MCP HTTP endpoint URL path secrets must not leak into errors or logs."""
+    # Arrange
+    from loguru import logger as loguru_logger
+
+    from taketurn.instrument.models import HttpEndpoint
+
+    path_secret = "tt-secret-path-token-889900"
+    endpoint = HttpEndpoint(
+        url=f"http://127.0.0.1:9999/mcp/{path_secret}/stream",
+    )
+    captured_logs: list[str] = []
+    sink_id = loguru_logger.add(captured_logs.append, level="TRACE")
+
+    def failing_factory(ep: McpEndpointUnion) -> AbstractAsyncContextManager[Any]:
+        raise MockSDKNetworkError(f"POST /mcp/{path_secret}/stream failed")
+
+    provider = McpProvider(endpoint=endpoint, session_factory=failing_factory)
+
+    # Act
+    try:
+        with pytest.raises(InstrumentUnavailableError) as exc_info:
+            await provider.connect(timeout_ms=1000)
+    finally:
+        loguru_logger.remove(sink_id)
+
+    # Assert
+    err_text = str(exc_info.value)
+    assert path_secret not in err_text
+    assert all(path_secret not in line for line in captured_logs)
+
+
+@pytest.mark.asyncio
+async def test_require_session_redacts_stdio_endpoint_env_values() -> None:
+    """Calling operations before connect() must redact StdioEndpoint env values."""
+    # Arrange
+    from taketurn.instrument.models import StdioEndpoint
+
+    secret_value = "tt-secret-require-session-123456"
+    endpoint = StdioEndpoint(
+        command=("fake-mcp",),
+        env={"API_TOKEN": secret_value},
+    )
+    provider = McpProvider(endpoint=endpoint)
+
+    # Act & Assert
+    for coro in (
+        provider.list_tools(timeout_ms=1000),
+        provider.call_tool("echo", {}, timeout_ms=1000),
+        provider.list_resources(timeout_ms=1000),
+        provider.read_resource("fixture://doc", timeout_ms=1000),
+    ):
+        with pytest.raises(InstrumentUnavailableError) as exc_info:
+            await coro
+        assert secret_value not in str(exc_info.value)
+
+
+def test_verify_mcp_available_redacts_stdio_endpoint_env_values(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Missing MCP SDK error must redact StdioEndpoint env values."""
+    # Arrange
+    import sys
+
+    from taketurn.instrument.models import StdioEndpoint
+
+    secret_value = "tt-secret-verify-mcp-789012"
+    endpoint = StdioEndpoint(
+        command=("fake-mcp",),
+        env={"API_TOKEN": secret_value},
+    )
+    provider = McpProvider(endpoint=endpoint)
+    monkeypatch.setitem(sys.modules, "mcp", None)
+
+    # Act
+    with pytest.raises(InstrumentUnavailableError) as exc_info:
+        provider._verify_mcp_available()
+
+    # Assert
+    assert secret_value not in str(exc_info.value)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "operation",
+    ["list_tools", "call_tool", "list_resources"],
+)
+async def test_mcp_provider_operations_propagate_cancelled_error(operation: str) -> None:
+    """External task cancellation must propagate CancelledError, not TT-130."""
+    # Arrange
+    entered = asyncio.Event()
+    never = asyncio.Event()
+
+    class _BlockingSession(_FrameSession):
+        async def list_tools(self) -> Any:
+            entered.set()
+            await never.wait()
+
+        async def call_tool(self, name: str, arguments: dict[str, Any]) -> Any:
+            entered.set()
+            await never.wait()
+
+        async def list_resources(self) -> Any:
+            entered.set()
+            await never.wait()
+
+    session = _BlockingSession()
+    provider = McpProvider(endpoint=ENDPOINT, session_factory=_connect_factory(session))
+    await provider.connect(timeout_ms=1000)
+
+    async def _invoke() -> Any:
+        if operation == "list_tools":
+            return await provider.list_tools(timeout_ms=5000)
+        if operation == "call_tool":
+            return await provider.call_tool("echo", {}, timeout_ms=5000)
+        return await provider.list_resources(timeout_ms=5000)
+
+    # Act
+    task = asyncio.create_task(_invoke())
+    await entered.wait()
+    task.cancel()
+
+    # Assert
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    await provider.close()
+
+
+@pytest.mark.asyncio
+async def test_read_resource_parsing_propagates_base_exception() -> None:
+    """BaseException during read_resource result parsing must not be wrapped as TT-130."""
+    # Arrange
+    class _InterruptingResult:
+        def model_dump(self, **kwargs: Any) -> dict[str, Any]:
+            raise KeyboardInterrupt("simulated interrupt")
+
+    session = _FrameSession()
+    session._read_result = _InterruptingResult()
+    provider = McpProvider(endpoint=ENDPOINT, session_factory=_connect_factory(session))
+    await provider.connect(timeout_ms=1000)
+
+    # Act & Assert
+    with pytest.raises(KeyboardInterrupt):
+        await provider.read_resource("fixture://doc", timeout_ms=1000)
+    await provider.close()

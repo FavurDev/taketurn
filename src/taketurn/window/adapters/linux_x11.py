@@ -23,6 +23,7 @@ import os
 import sys
 import time
 from collections.abc import Mapping
+from pathlib import Path
 from typing import Any
 
 from taketurn.capabilities import Capability, CapabilityRecord
@@ -605,6 +606,27 @@ def _read_window_pid(library: Any, display: Any, xid: int) -> int | None:
     return pid_value
 
 
+def _read_process_name(pid: int) -> str:
+    """Resolve the process name for *pid* from ``/proc/<pid>/comm``.
+
+    Args:
+        pid: Positive operating-system process identifier.
+
+    Returns:
+        Stripped process name from ``/proc/<pid>/comm``, or ``"unknown"``
+        when the procfs entry cannot be read or is empty.
+    """
+    if pid <= 0:
+        return "unknown"
+    try:
+        comm = Path(f"/proc/{pid}/comm").read_text(encoding="utf-8", errors="replace").strip()
+        if comm:
+            return comm
+    except OSError:
+        pass
+    return "unknown"
+
+
 def _read_window_geometry(
     library: Any, display: Any, root: int, xid: int
 ) -> tuple[int, int, int, int] | None:
@@ -689,7 +711,7 @@ def _build_window_info(library: Any, display: Any, root: int, xid: int) -> Windo
     return WindowInfo(
         handle=str(xid),
         process_id=pid,
-        process_name="x11_proc",
+        process_name=_read_process_name(pid),
         title=title,
         client_size=Size(width=width, height=height),
         is_visible=True,
@@ -824,10 +846,14 @@ class LinuxX11Adapter:
                             width, height = int(size_pair[0]), int(size_pair[1])
                         else:
                             width, height = 1, 1
+                        item_proc_name = item.get("process_name")
+                        resolved_proc_name = (
+                            str(item_proc_name) if item_proc_name else _read_process_name(pid)
+                        )
                         info = WindowInfo(
                             handle=handle,
                             process_id=pid,
-                            process_name="x11_proc",
+                            process_name=resolved_proc_name,
                             title=title_str,
                             client_size=Size(width=width, height=height),
                             is_visible=True,

@@ -17,7 +17,7 @@ from collections.abc import Callable, Mapping
 from contextlib import AbstractAsyncContextManager, AsyncExitStack
 from importlib import metadata as _metadata
 from typing import Any
-from urllib.parse import urlparse
+from urllib.parse import parse_qsl, urlparse, urlunparse
 
 from taketurn.errors import (
     CapabilityNotAdvertisedError,
@@ -221,6 +221,83 @@ def _caps_from_object(obj: Any) -> set[str]:
     return found
 
 
+def _redact_endpoint(endpoint: McpEndpointUnion) -> str:
+    """Return a safe string representation of an MCP endpoint with secrets redacted.
+
+    Redacts ``StdioEndpoint.command`` arguments and ``env`` values, as well as
+    ``HttpEndpoint`` URL path/query/userinfo segments and ``headers_ref``, so
+    credentials never leak into errors or logs.
+
+    Args:
+        endpoint: Configured MCP stdio or HTTP endpoint.
+
+    Returns:
+        Redacted human-readable endpoint summary.
+    """
+    if isinstance(endpoint, StdioEndpoint):
+        redacted_command = (
+            (endpoint.command[0], *("***" for _ in endpoint.command[1:]))
+            if endpoint.command
+            else ()
+        )
+        redacted_env = {k: "***" for k in endpoint.env}
+        return (
+            f"StdioEndpoint(command={redacted_command!r}, "
+            f"cwd={endpoint.cwd!r}, env={redacted_env!r})"
+        )
+    parsed = urlparse(endpoint.url)
+    host = parsed.hostname or ""
+    if parsed.port is not None:
+        netloc = f"{host}:{parsed.port}"
+    else:
+        netloc = host
+    safe_path = "/***" if parsed.path and parsed.path != "/" else parsed.path
+    safe_url = urlunparse((parsed.scheme, netloc, safe_path, "", "", ""))
+    safe_headers = "***" if endpoint.headers_ref else None
+    return f"HttpEndpoint(url={safe_url!r}, headers_ref={safe_headers!r})"
+
+
+def _redact_secrets_from_text(text: str, endpoint: McpEndpointUnion) -> str:
+    """Scrub any known secret values from *text* for *endpoint*.
+
+    Covers ``StdioEndpoint.command`` arguments and ``env`` values, plus
+    ``HttpEndpoint`` ``headers_ref``, URL path, query, and password segments.
+    """
+    result = text
+    if isinstance(endpoint, StdioEndpoint):
+        for arg in endpoint.command[1:]:
+            if not arg:
+                continue
+            result = result.replace(arg, "***")
+            if "=" in arg:
+                _, aval = arg.split("=", 1)
+                if aval:
+                    result = result.replace(aval, "***")
+        for val in endpoint.env.values():
+            if val:
+                result = result.replace(val, "***")
+    else:
+        if endpoint.headers_ref:
+            result = result.replace(endpoint.headers_ref, "***")
+            parts = endpoint.headers_ref.split()
+            if len(parts) >= 2 and parts[-1]:
+                result = result.replace(parts[-1], "***")
+        parsed = urlparse(endpoint.url)
+        if parsed.path and parsed.path != "/":
+            result = result.replace(parsed.path, "/***")
+            for segment in parsed.path.split("/"):
+                if len(segment) >= 8:
+                    result = result.replace(segment, "***")
+        if parsed.query:
+            result = result.replace(parsed.query, "***")
+            for _, qval in parse_qsl(parsed.query):
+                if qval:
+                    result = result.replace(qval, "***")
+        if parsed.password:
+            result = result.replace(parsed.password, "***")
+    return result
+
+
 class McpProvider(InstrumentProvider):
     """MCP instrumentation provider communicating via official mcp SDK."""
 
@@ -268,7 +345,7 @@ class McpProvider(InstrumentProvider):
             raise _UnavailableError(
                 session_id="",
                 kind="mcp",
-                endpoint=str(self.endpoint),
+                endpoint=_redact_endpoint(self.endpoint),
                 reason="MCP SDK is not installed. To use the MCP instrument provider, "
                 'install with: pip install "taketurn[mcp]"',
             ) from exc
@@ -399,8 +476,8 @@ class McpProvider(InstrumentProvider):
             raise InstrumentUnavailableError(
                 session_id="",
                 kind="mcp",
-                endpoint=str(self.endpoint),
-                reason=f"Failed to connect: {err}",
+                endpoint=_redact_endpoint(self.endpoint),
+                reason=_redact_secrets_from_text(f"Failed to connect: {err}", self.endpoint),
             ) from err
 
     async def _connect_inner(self) -> ProviderHandshake:
@@ -472,7 +549,7 @@ class McpProvider(InstrumentProvider):
                 raise InstrumentUnavailableError(
                     session_id="",
                     kind="mcp",
-                    endpoint=str(self.endpoint),
+                    endpoint=_redact_endpoint(self.endpoint),
                     reason="Unsupported endpoint type",
                 )
 
@@ -632,7 +709,7 @@ class McpProvider(InstrumentProvider):
             raise InstrumentUnavailableError(
                 session_id="",
                 kind="mcp",
-                endpoint=str(self.endpoint),
+                endpoint=_redact_endpoint(self.endpoint),
                 reason=f"Provider not connected; call connect() first ({operation})",
             )
         return self._session
@@ -663,11 +740,15 @@ class McpProvider(InstrumentProvider):
         except TakeTurnError:
             raise
         except Exception as err:
+            safe_ep = _redact_endpoint(self.endpoint)
+            safe_reason = _redact_secrets_from_text(
+                f"Failed to list MCP tools: {err}", self.endpoint
+            )
             raise InstrumentUnavailableError(
                 session_id="",
                 kind="mcp",
-                endpoint=str(self.endpoint),
-                reason=f"Failed to list tools: {err}",
+                endpoint=safe_ep,
+                reason=safe_reason,
             ) from err
         try:
             raw_tools: Any = getattr(result, "tools", result)
@@ -722,15 +803,15 @@ class McpProvider(InstrumentProvider):
             raise InstrumentUnavailableError(
                 session_id="",
                 kind="mcp",
-                endpoint=str(self.endpoint),
-                reason=f"Failed to list tools: {err}",
+                endpoint=_redact_endpoint(self.endpoint),
+                reason=_redact_secrets_from_text(f"Failed to list tools: {err}", self.endpoint),
             ) from err
         except Exception as err:
             raise InstrumentUnavailableError(
                 session_id="",
                 kind="mcp",
-                endpoint=str(self.endpoint),
-                reason=f"Failed to list tools: {err}",
+                endpoint=_redact_endpoint(self.endpoint),
+                reason=_redact_secrets_from_text(f"Failed to list tools: {err}", self.endpoint),
             ) from err
 
     async def call_tool(
@@ -771,11 +852,15 @@ class McpProvider(InstrumentProvider):
         except TakeTurnError:
             raise
         except Exception as err:
+            safe_ep = _redact_endpoint(self.endpoint)
+            safe_reason = _redact_secrets_from_text(
+                f"Failed to call MCP tool '{name}': {err}", self.endpoint
+            )
             raise InstrumentUnavailableError(
                 session_id="",
                 kind="mcp",
-                endpoint=str(self.endpoint),
-                reason=f"Failed to call tool: {err}",
+                endpoint=safe_ep,
+                reason=safe_reason,
             ) from err
         try:
             dump_fn = getattr(result, "model_dump", None)
@@ -855,15 +940,15 @@ class McpProvider(InstrumentProvider):
             raise InstrumentUnavailableError(
                 session_id="",
                 kind="mcp",
-                endpoint=str(self.endpoint),
-                reason=f"Failed to call tool: {err}",
+                endpoint=_redact_endpoint(self.endpoint),
+                reason=_redact_secrets_from_text(f"Failed to call tool: {err}", self.endpoint),
             ) from err
         except Exception as err:
             raise InstrumentUnavailableError(
                 session_id="",
                 kind="mcp",
-                endpoint=str(self.endpoint),
-                reason=f"Failed to call tool: {err}",
+                endpoint=_redact_endpoint(self.endpoint),
+                reason=_redact_secrets_from_text(f"Failed to call tool: {err}", self.endpoint),
             ) from err
 
     async def list_resources(self, timeout_ms: int) -> tuple[ResourceDescriptor, ...]:
@@ -891,11 +976,15 @@ class McpProvider(InstrumentProvider):
         except TakeTurnError:
             raise
         except Exception as err:
+            safe_ep = _redact_endpoint(self.endpoint)
+            safe_reason = _redact_secrets_from_text(
+                f"Failed to list MCP resources: {err}", self.endpoint
+            )
             raise InstrumentUnavailableError(
                 session_id="",
                 kind="mcp",
-                endpoint=str(self.endpoint),
-                reason=f"Failed to list resources: {err}",
+                endpoint=safe_ep,
+                reason=safe_reason,
             ) from err
         try:
             raw_items: Any = getattr(result, "resources", result)
@@ -948,15 +1037,15 @@ class McpProvider(InstrumentProvider):
             raise InstrumentUnavailableError(
                 session_id="",
                 kind="mcp",
-                endpoint=str(self.endpoint),
-                reason=f"Failed to list resources: {err}",
+                endpoint=_redact_endpoint(self.endpoint),
+                reason=_redact_secrets_from_text(f"Failed to list resources: {err}", self.endpoint),
             ) from err
         except Exception as err:
             raise InstrumentUnavailableError(
                 session_id="",
                 kind="mcp",
-                endpoint=str(self.endpoint),
-                reason=f"Failed to list resources: {err}",
+                endpoint=_redact_endpoint(self.endpoint),
+                reason=_redact_secrets_from_text(f"Failed to list resources: {err}", self.endpoint),
             ) from err
 
     async def read_resource(self, uri: str, timeout_ms: int) -> ResourceContent:
@@ -1021,8 +1110,10 @@ class McpProvider(InstrumentProvider):
             raise InstrumentUnavailableError(
                 session_id="",
                 kind="mcp",
-                endpoint=str(self.endpoint),
-                reason=f"Failed to read resource: {server_msg}",
+                endpoint=_redact_endpoint(self.endpoint),
+                reason=_redact_secrets_from_text(
+                    f"Failed to read resource: {server_msg}", self.endpoint
+                ),
             ) from err
         except Exception as err:
             msg = str(err).lower()
@@ -1033,8 +1124,8 @@ class McpProvider(InstrumentProvider):
             raise InstrumentUnavailableError(
                 session_id="",
                 kind="mcp",
-                endpoint=str(self.endpoint),
-                reason=f"Failed to read resource: {err}",
+                endpoint=_redact_endpoint(self.endpoint),
+                reason=_redact_secrets_from_text(f"Failed to read resource: {err}", self.endpoint),
             ) from err
         try:
             dump_fn = getattr(result, "model_dump", None)
@@ -1088,13 +1179,17 @@ class McpProvider(InstrumentProvider):
             raise InstrumentUnavailableError(
                 session_id="",
                 kind="mcp",
-                endpoint=str(self.endpoint),
-                reason=f"Failed to read resource: {err}",
+                endpoint=_redact_endpoint(self.endpoint),
+                reason=_redact_secrets_from_text(f"Failed to read resource: {err}", self.endpoint),
             ) from err
         except Exception as err:
+            safe_ep = _redact_endpoint(self.endpoint)
+            safe_reason = _redact_secrets_from_text(
+                f"Failed to read resource: {err}", self.endpoint
+            )
             raise InstrumentUnavailableError(
                 session_id="",
                 kind="mcp",
-                endpoint=str(self.endpoint),
-                reason=f"Failed to read resource: {err}",
+                endpoint=safe_ep,
+                reason=safe_reason,
             ) from err

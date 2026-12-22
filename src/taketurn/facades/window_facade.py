@@ -11,8 +11,8 @@ from typing import TYPE_CHECKING, Any, cast
 
 from collections.abc import Mapping
 import os
-from taketurn.models import CloseReport, OperationTiming, SessionId
 from taketurn.facades.bounds import parse_bounds
+from taketurn.models import CloseReport, OperationTiming, SessionId
 from taketurn.window.models import WindowInfo
 
 
@@ -34,7 +34,7 @@ class WindowFacade:
         """Bind the facade to its owning TakeTurn composition root.
 
         Args:
-            taketurn: Owning facade providing sessions, storage, and registries.
+            taketurn: Owning facade providing sessions, runtime, and bounds.
         """
         self._tt = taketurn
         self._attached_handles: dict[SessionId, str] = {}

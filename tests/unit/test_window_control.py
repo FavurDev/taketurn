@@ -1444,3 +1444,66 @@ async def test_type_text_focus_gate_unchanged_ut_3_9() -> None:
     with pytest.raises(WindowFocusError):
         await controller.type_text(session_id, "a\nb", handle=_HANDLE)
     assert [r for r in adapter.dispatch_log() if r.operation == "send_key"] == []
+
+
+@pytest.mark.asyncio
+async def test_hotkey_releases_held_keys_in_finally_when_step_raises() -> None:
+    # Arrange
+    _, adapter, _, _, _, controller, session_id = _harness()
+    original_send_key = adapter.send_key
+
+    def failing_send_key(handle: str, key: str, action: KeyAction) -> None:
+        if key == "a" and action == KeyAction.DOWN:
+            raise RuntimeError("injected send_key failure on third key")
+        original_send_key(handle=handle, key=key, action=action)
+
+    adapter.send_key = failing_send_key  # type: ignore[method-assign]
+    # Act
+    with pytest.raises(WindowAdapterError):
+        await controller.hotkey(session_id, ["ctrl", "shift", "a"], handle=_HANDLE)
+    # Assert
+    key_events = [r for r in adapter.dispatch_log() if r.operation == "send_key"]
+    down_keys = [r.arguments["key"] for r in key_events if r.arguments["action"] == KeyAction.DOWN]
+    up_keys = [r.arguments["key"] for r in key_events if r.arguments["action"] == KeyAction.UP]
+    assert down_keys == ["ctrl", "shift"]
+    assert up_keys == ["shift", "ctrl"]
+
+@pytest.mark.asyncio
+async def test_hotkey_releases_pressed_keys_when_body_raises(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """WindowController.hotkey must release already-pressed keys if a subsequent key DOWN raises."""
+    # Arrange
+    _, adapter, _, _, _, controller, session_id = _harness()
+    recorded: list[tuple[str, KeyAction]] = []
+
+    def _failing_send_key(handle: str, key: str, action: KeyAction) -> None:
+        recorded.append((key, action))
+        if key == "c" and action is KeyAction.DOWN:
+            raise OSError("injected send_key failure on second key")
+
+    monkeypatch.setattr(adapter, "send_key", _failing_send_key)
+
+    # Act & Assert
+    with pytest.raises(WindowAdapterError):
+        await controller.hotkey(session_id, ["ctrl", "c"], handle=_HANDLE)
+
+    assert ("ctrl", KeyAction.DOWN) in recorded
+    assert ("ctrl", KeyAction.UP) in recorded, (
+        "hotkey must release already-pressed keys via KeyAction.UP in a finally block"
+    )
+
+
+def test_window_facade_does_not_expose_unowned_controller(tmp_path: object) -> None:
+    """TakeTurn.window must not expose a session-unowned WindowController property."""
+    # Arrange
+    from pathlib import Path
+
+    from taketurn import TakeTurn
+
+    tt = TakeTurn(storage_root=str(Path(str(tmp_path)) / "store"))
+    try:
+        # Act & Assert
+        assert not hasattr(tt.window, "controller")
+    finally:
+        tt.shutdown()

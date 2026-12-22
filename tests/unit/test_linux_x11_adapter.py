@@ -1296,3 +1296,75 @@ def test_get_bounds_live_path_multibyte_extents_not_truncated(
         400,
     )
     assert pair.window.space == CoordinateSpace.SCREEN
+
+
+def test_enumerate_windows_resolves_real_process_name_from_proc_comm(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Arrange
+    import builtins
+    import io
+
+    fake = _FakeX11RealPath(
+        xids=[0x1E],
+        properties={0x1E: {"_NET_WM_NAME": b"Real Proc Win"}},
+        width=640,
+        height=480,
+    )
+    fake._properties[0x1E]["_NET_WM_PID"] = _td002_pid_bytes(4242)
+    _install_td002_fake(monkeypatch, fake)
+
+    real_read_text = Path.read_text
+    real_open = builtins.open
+
+    def fake_read_text(self: Path, *args: Any, **kwargs: Any) -> str:
+        if str(self).replace("\\", "/") == "/proc/4242/comm":
+            return "my_real_app\n"
+        return real_read_text(self, *args, **kwargs)
+
+    def fake_open(file: Any, *args: Any, **kwargs: Any) -> Any:
+        if str(file).replace("\\", "/") == "/proc/4242/comm":
+            return io.StringIO("my_real_app\n")
+        return real_open(file, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "read_text", fake_read_text)
+    monkeypatch.setattr(builtins, "open", fake_open)
+    adapter = linux_x11_module.LinuxX11Adapter()
+    # Act
+    windows = adapter.enumerate_windows(None)
+    # Assert
+    assert len(windows) == 1
+    assert windows[0].process_id == 4242
+    assert windows[0].process_name == "my_real_app"
+    assert windows[0].process_name != "x11_proc"
+
+def test_mocked_enumeration_returns_owning_process_name_not_placeholder(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """LinuxX11Adapter.enumerate_windows must return the owning process name, not 'x11_proc'."""
+    # Arrange
+    monkeypatch.setattr("sys.platform", "linux")
+    monkeypatch.setenv("DISPLAY", ":0")
+    monkeypatch.delenv("WAYLAND_DISPLAY", raising=False)
+    fake_x11 = mock.MagicMock()
+    fake_x11.enumerate_client_list.return_value = [
+        {"handle": "0x200", "pid": 4242, "title": "Favur 2048"},
+    ]
+    monkeypatch.setattr(linux_x11_module, "_load_x11", lambda: fake_x11)
+    orig_read_text = Path.read_text
+
+    def _fake_read_text(self: Path, *args: Any, **kwargs: Any) -> str:
+        if str(self).replace("\\", "/") == "/proc/4242/comm":
+            return "favur2048\n"
+        return orig_read_text(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "read_text", _fake_read_text)
+    adapter = linux_x11_module.LinuxX11Adapter()
+
+    # Act
+    windows = adapter.enumerate_windows()
+
+    # Assert
+    assert len(windows) == 1
+    assert windows[0].process_name != "x11_proc"
+    assert windows[0].process_name == "favur2048"

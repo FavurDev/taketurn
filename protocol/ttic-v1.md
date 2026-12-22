@@ -21,7 +21,7 @@ TakeTurn hosts a loopback WebSocket listener on 127.0.0.1 (and ::1) on a random
 free port. The instrumented application connects outward to that endpoint
 (application-to-TakeTurn direction). Lifecycle: connect, register
 (taketurn/register), exchange (tools/resources calls), disconnect, reconnect.
-JSON-RPC 2.0 text frames. Token required before capability access; origin validated.
+JSON-RPC 2.0 text frames. Token required before capability access; loopback binding is enforced by default (the listener does not perform HTTP Origin header validation).
 
 ## 3. Registration Handshake — taketurn/register
 
@@ -31,11 +31,23 @@ Request (JSON-RPC 2.0):
 {"jsonrpc": "2.0", "id": 1, "method": "taketurn/register", "params": {"protocolVersion": 1, "token": "SECRET", "sessionId": "sess-123", "application": {"name": "demo-app", "version": "1.0.0", "language": "python"}}}
 ```
 
-- protocolVersion (integer, value 1): TTIC major version.
-- token (string): per-session credential minted by TakeTurn.
+- First-frame enforcement: the first frame sent after connecting MUST be a
+  JSON-RPC 2.0 `taketurn/register` request within `register_timeout_ms`
+  (default 5000 ms). Any non-register frame, malformed JSON, missing `params`
+  object, or missing `sessionId`/`token` receives JSON-RPC error `-32600` and
+  closes the WebSocket with close code `1002`.
+- protocolVersion (integer, value 1, or list of integers containing 1): TTIC
+  major version. The loopback listener accepts either `1` or a list of integers
+  containing `1`; unsupported versions receive JSON-RPC error `-32600` naming
+  supported version `1` and close the WebSocket with close code `1002`.
+- token (string): per-session credential minted by TakeTurn. Verified in
+  constant time against the active `SessionRegistry` session secret (or the
+  service-issued `ttic_endpoint` token); unknown sessions and mismatches fail
+  closed with JSON-RPC error `-32000` and WebSocket close code `1008`.
 - sessionId (string): session identity the connection binds to.
-- application (descriptor object): required fields name (string), version (string);
-  optional fields language, capabilities, extra metadata.
+- application (descriptor object): optional in the listener; when validated by
+  `TticHandshake`, defaults to `{"name": "unnamed", "version": "0.0.0"}` and
+  retains only `name` and `version`.
 
 Success response — result with status "registered", protocolVersion, server capabilities:
 
@@ -43,8 +55,9 @@ Success response — result with status "registered", protocolVersion, server ca
 {"jsonrpc": "2.0", "id": 1, "result": {"status": "registered", "protocolVersion": 1, "capabilities": {"tools": true, "resources": true}}}
 ```
 
-Failure response — JSON-RPC error envelope, code -32000 (registration/auth) or
--32001 (session conflict):
+Failure response — JSON-RPC error envelope, code -32000 (registration/auth failure,
+WebSocket close code 1008) or -32600 (invalid request/params/version, WebSocket
+close code 1002):
 
 ```json
 {"jsonrpc": "2.0", "id": 1, "error": {"code": -32000, "message": "registration rejected: invalid token", "data": {"reason": "invalid token"}}}
@@ -126,7 +139,6 @@ Code table:
 | -32600 | invalid request |
 | -32601 | method not found |
 | -32000 | registration/auth failure |
-| -32001 | session conflict |
 | -32002 | oversized message |
 
 Application tool failure example with isError:true:
@@ -139,13 +151,16 @@ Application tool failure example with isError:true:
 
 Version identifier: ttic/1.0. Wire field: protocolVersion integer with value 1. Supported versions: [1].
 
-TTIC v1 uses major-version matching. The client sends protocolVersion integer;
-the listener accepts major version 1. An unsupported major version yields an
-actionable rejection naming the supported version. Unsupported major version
-response: JSON-RPC error noting supported version 1 (supports version 1):
+TTIC v1 uses major-version matching. The client sends `protocolVersion` as an
+integer (`1`) or a list of integers containing `1` (e.g., `[1]`); the listener
+accepts major version `1`. An unsupported major version yields an actionable
+rejection naming the supported version (`data.supported` is `[1]` in the
+listener and `1` in `TticHandshake`) and closes the WebSocket with close code
+`1002`. Unsupported major version response: JSON-RPC error noting supported
+version 1 (supports version 1):
 
 ```json
-{"jsonrpc": "2.0", "id": 1, "error": {"code": -32600, "message": "unsupported major version 2; supported version: 1", "data": {"supported": 1}}}
+{"jsonrpc": "2.0", "id": 1, "error": {"code": -32600, "message": "Unsupported protocol version", "data": {"supported": [1]}}}
 ```
 
 ## 8. Protocol Bounds & Concurrency Policy
@@ -156,11 +171,11 @@ response: JSON-RPC error noting supported version 1 (supports version 1):
 - connection timeout: 10 seconds (10s connection timeout) waiting for the
   outbound application connection.
 - connection limit: max 4 connections per listener (connection limit 4).
-- Reconnect policy with competing-instance disambiguation: a legitimate reconnect
-  presenting the same sessionId and token (competing-instance check) within limits
-  is tolerated; pending calls from the replaced connection are invalidated; a
-  second competing instance presenting another active session's credentials is
-  rejected with session conflict (-32001).
+- Reconnect policy: a reconnect presenting a valid `sessionId` and matching
+  `token` is accepted by the listener and replaces the active connection via
+  the registration callback; unknown sessions or mismatched tokens are rejected
+  with JSON-RPC error `-32000` and WebSocket close code `1008` (the listener
+  does not enforce a `-32001` session-conflict error).
 
 ## 9. Extensibility & Unknown-Field Preservation
 
@@ -173,12 +188,12 @@ messages solely for carrying unknown fields.
 
 | # | Failure mode | Specified response |
 |---|---|---|
-| 1 | invalid token | JSON-RPC error -32000 registration rejected; no capability access; response sent, connection may stay open |
-| 2 | wrong session identity (wrong session) | JSON-RPC error -32001 session conflict; response sent, no capability access |
-| 3 | rejected origin | JSON-RPC error -32000 origin rejected; connection refused; response recorded |
-| 4 | unsupported major version | JSON-RPC error -32600 unsupported major version; supported version: 1 named; response sent |
+| 1 | invalid token | JSON-RPC error -32000 Authentication rejected; no capability access; response sent and WebSocket closed with code 1008 |
+| 2 | unknown or inactive session identity | JSON-RPC error -32000 Authentication rejected; response sent and WebSocket closed with code 1008 (listener does not emit -32001) |
+| 3 | HTTP Origin header | Not enforced by TticListener; loopback host binding is enforced by default instead of Origin header validation |
+| 4 | unsupported major version | JSON-RPC error -32600 Unsupported protocol version with `data.supported: [1]`; response sent and WebSocket closed with code 1002 |
 | 5 | oversized message | JSON-RPC error -32002 oversized message exceeding 1048576 bytes; response sent without buffering unbounded data |
-| 6 | malformed JSON | JSON-RPC error -32700 parse error; socket stays open; response with null id |
+| 6 | malformed JSON | JSON-RPC error -32600 Invalid Request: first frame must be taketurn/register (with null id); response sent and WebSocket closed with code 1002 |
 | 7 | unknown request ID | JSON-RPC error -32600 unknown request ID; affected call fails only; response sent |
 | 8 | duplicate response | JSON-RPC error -32600 duplicate response; first request unaffected; response sent |
 
@@ -267,7 +282,7 @@ resources/read response:
 Unsupported major version rejection naming supported version 1:
 
 ```json
-{"jsonrpc": "2.0", "id": 1, "error": {"code": -32600, "message": "unsupported major version 2; supported version: 1", "data": {"supported": 1}}}
+{"jsonrpc": "2.0", "id": 1, "error": {"code": -32600, "message": "Unsupported protocol version", "data": {"supported": [1]}}}
 ```
 
 ### 11.5 Error Envelope Examples by Failure Code
@@ -294,12 +309,6 @@ Registration/auth failure (-32000):
 
 ```json
 {"jsonrpc": "2.0", "id": 11, "error": {"code": -32000, "message": "Registration rejected: token invalid", "data": {"token": "provided_invalid"}}}
-```
-
-Session conflict (-32001):
-
-```json
-{"jsonrpc": "2.0", "id": 12, "error": {"code": -32001, "message": "Session conflict: credentials already bound", "data": {"sessionId": "sess-001"}}}
 ```
 
 Oversized message (-32002):
