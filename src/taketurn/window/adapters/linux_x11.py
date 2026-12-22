@@ -1109,7 +1109,10 @@ class LinuxX11Adapter:
 
         Args:
             handle: Target window handle (display-scoped injection).
-            key: Key name resolvable via XStringToKeysym.
+            key: Key name. Cross-platform names (e.g. ``"left"``) are
+                normalized to canonical X11 keysym names before
+                XStringToKeysym; explicit keysym names and single
+                characters pass through unchanged.
             action: PRESS, DOWN, or UP key action.
 
         Raises:

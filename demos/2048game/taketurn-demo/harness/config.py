@@ -57,7 +57,9 @@ def load_config(
         platform: Optional explicit platform (``"windows"`` or ``"linux"``).
             When omitted, derived from ``sys.platform``.
         storage_root: Optional override for the TakeTurn storage root.
-            Defaults to ``<taketurn-demo>/.taketurn``.
+            Precedence: explicit argument, then the
+            ``TAKETURN_STORAGE_ROOT`` environment variable, then
+            ``<taketurn-demo>/.taketurn``.
 
     Returns:
         Frozen :class:`HarnessConfig` populated with resolved paths and defaults.
