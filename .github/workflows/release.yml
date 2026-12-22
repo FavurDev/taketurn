@@ -21,12 +21,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
+        id: setup-python
         with:
           python-version: "3.13"
       - name: Install Poetry
-        run: pipx install poetry==2.1.2
+        run: pipx install poetry==2.1.2 --python "${{ steps.setup-python.outputs.python-path }}"
       - name: Install dependencies
-        run: poetry install --with dev --no-interaction
+        run: |
+          poetry env use "${{ steps.setup-python.outputs.python-path }}"
+          poetry install --with dev --no-interaction
       - name: Lint (ruff check)
         run: poetry run ruff check .
       - name: Tests (pytest headless)
@@ -37,12 +40,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
+        id: setup-python
         with:
           python-version: "3.13"
       - name: Install Poetry
-        run: pipx install poetry==2.1.2
+        run: pipx install poetry==2.1.2 --python "${{ steps.setup-python.outputs.python-path }}"
       - name: Install dependencies
-        run: poetry install --with dev --no-interaction
+        run: |
+          poetry env use "${{ steps.setup-python.outputs.python-path }}"
+          poetry install --with dev --no-interaction
       - name: Build sdist and wheel
         run: poetry build
       - name: Compute SHA256 checksums
@@ -68,12 +74,15 @@ jobs:
         with:
           fetch-depth: 0
       - uses: actions/setup-python@v5
+        id: setup-python
         with:
           python-version: "3.13"
       - name: Install Poetry
-        run: pipx install poetry==2.1.2
+        run: pipx install poetry==2.1.2 --python "${{ steps.setup-python.outputs.python-path }}"
       - name: Install dependencies
-        run: poetry install --with dev --no-interaction
+        run: |
+          poetry env use "${{ steps.setup-python.outputs.python-path }}"
+          poetry install --with dev --no-interaction
       - name: Download dist artifacts
         uses: actions/download-artifact@v4
         with:
@@ -91,10 +100,11 @@ jobs:
         with:
           fetch-depth: 0
       - uses: actions/setup-python@v5
+        id: setup-python
         with:
           python-version: "3.13"
       - name: Install Poetry
-        run: pipx install poetry==2.1.2
+        run: pipx install poetry==2.1.2 --python "${{ steps.setup-python.outputs.python-path }}"
       - name: Verify annotated tag matches pyproject version
         run: |
           python - <<'EOF'
@@ -132,12 +142,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
+        id: setup-python
         with:
           python-version: "3.13"
       - name: Install Poetry
-        run: pipx install poetry==2.1.2
+        run: pipx install poetry==2.1.2 --python "${{ steps.setup-python.outputs.python-path }}"
       - name: Install dependencies
-        run: poetry install --with dev --no-interaction
+        run: |
+          poetry env use "${{ steps.setup-python.outputs.python-path }}"
+          poetry install --with dev --no-interaction
       - name: Download dist artifacts
         uses: actions/download-artifact@v4
         with:
@@ -166,10 +179,11 @@ jobs:
         with:
           fetch-depth: 0
       - uses: actions/setup-python@v5
+        id: setup-python
         with:
           python-version: "3.13"
       - name: Install Poetry
-        run: pipx install poetry==2.1.2
+        run: pipx install poetry==2.1.2 --python "${{ steps.setup-python.outputs.python-path }}"
       - name: Download dist artifacts
         uses: actions/download-artifact@v4
         with:
@@ -217,10 +231,11 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/setup-python@v5
+        id: setup-python
         with:
           python-version: "3.13"
       - name: Install Poetry
-        run: pipx install poetry==2.1.2
+        run: pipx install poetry==2.1.2 --python "${{ steps.setup-python.outputs.python-path }}"
       - name: Post-publish smoke (clean venv install)
         run: |
           python -m venv /tmp/venv-release-smoke

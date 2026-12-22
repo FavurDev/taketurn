@@ -14,12 +14,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
+        id: setup-python
         with:
           python-version: "3.13"
       - name: Install Poetry
-        run: pipx install poetry==2.1.2
+        run: pipx install poetry==2.1.2 --python "${{ steps.setup-python.outputs.python-path }}"
       - name: Install dependencies
-        run: poetry install --with dev --no-interaction
+        run: |
+          poetry env use "${{ steps.setup-python.outputs.python-path }}"
+          poetry install --with dev --no-interaction
       - name: Lint (ruff check)
         run: poetry run ruff check .
       - name: Format check (ruff format)
@@ -34,12 +37,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
+        id: setup-python
         with:
           python-version: "3.13"
       - name: Install Poetry
-        run: pipx install poetry==2.1.2
+        run: pipx install poetry==2.1.2 --python "${{ steps.setup-python.outputs.python-path }}"
       - name: Install dependencies
-        run: poetry install --with dev --no-interaction
+        run: |
+          poetry env use "${{ steps.setup-python.outputs.python-path }}"
+          poetry install --with dev --no-interaction
       - name: Lint (ruff check)
         run: poetry run ruff check .
       - name: Format check (ruff format)
@@ -56,12 +62,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
+        id: setup-python
         with:
           python-version: ${{ matrix.python-version }}
       - name: Install Poetry
-        run: pipx install poetry==2.1.2
+        run: pipx install poetry==2.1.2 --python "${{ steps.setup-python.outputs.python-path }}"
       - name: Install dependencies
-        run: poetry install --with dev --no-interaction
+        run: |
+          poetry env use "${{ steps.setup-python.outputs.python-path }}"
+          poetry install --with dev --no-interaction
       - name: Tests (headless)
         run: poetry run pytest tests/ -q -rs -m "not gui and not linux and not interactive and not contract_live"
   test-linux-headless:
@@ -74,12 +83,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
+        id: setup-python
         with:
           python-version: ${{ matrix.python-version }}
       - name: Install Poetry
-        run: pipx install poetry==2.1.2
+        run: pipx install poetry==2.1.2 --python "${{ steps.setup-python.outputs.python-path }}"
       - name: Install dependencies
-        run: poetry install --with dev --no-interaction
+        run: |
+          poetry env use "${{ steps.setup-python.outputs.python-path }}"
+          poetry install --with dev --no-interaction
       - name: Tests (headless)
         run: poetry run pytest tests/ -q -rs -m "not gui and not windows and not d3d and not interactive and not contract_live"
   test-linux-gui:
@@ -88,12 +100,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
+        id: setup-python
         with:
           python-version: "3.13"
       - name: Install Poetry
-        run: pipx install poetry==2.1.2
+        run: pipx install poetry==2.1.2 --python "${{ steps.setup-python.outputs.python-path }}"
       - name: Install dependencies
-        run: poetry install --with dev --no-interaction
+        run: |
+          poetry env use "${{ steps.setup-python.outputs.python-path }}"
+          poetry install --with dev --no-interaction
       - name: Tests (linux/gui under xvfb)
         run: xvfb-run -a poetry run pytest tests/ -q -rs -m "linux or gui"
   ttic-contract:
@@ -102,12 +117,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
+        id: setup-python
         with:
           python-version: "3.13"
       - name: Install Poetry
-        run: pipx install poetry==2.1.2
+        run: pipx install poetry==2.1.2 --python "${{ steps.setup-python.outputs.python-path }}"
       - name: Install dependencies
-        run: poetry install --with dev --no-interaction
+        run: |
+          poetry env use "${{ steps.setup-python.outputs.python-path }}"
+          poetry install --with dev --no-interaction
       - name: TTIC contract matrix
         run: poetry run pytest tests/contract -q -rs
   build:
@@ -116,12 +134,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
+        id: setup-python
         with:
           python-version: "3.13"
       - name: Install Poetry
-        run: pipx install poetry==2.1.2
+        run: pipx install poetry==2.1.2 --python "${{ steps.setup-python.outputs.python-path }}"
       - name: Install dependencies
-        run: poetry install --with dev --no-interaction
+        run: |
+          poetry env use "${{ steps.setup-python.outputs.python-path }}"
+          poetry install --with dev --no-interaction
       - name: Build sdist and wheel
         run: poetry build
       - name: Check distributions
@@ -138,12 +159,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
+        id: setup-python
         with:
           python-version: "3.13"
       - name: Install Poetry
-        run: pipx install poetry==2.1.2
+        run: pipx install poetry==2.1.2 --python "${{ steps.setup-python.outputs.python-path }}"
       - name: Install dependencies
-        run: poetry install --with dev --no-interaction
+        run: |
+          poetry env use "${{ steps.setup-python.outputs.python-path }}"
+          poetry install --with dev --no-interaction
       - name: Lint 2048 game (ruff check)
         run: poetry run ruff check demos/2048game
       - name: Tests 2048 game suite (headless)
