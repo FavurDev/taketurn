@@ -5,6 +5,7 @@ Headless: FakeWindowAdapter + monkeypatched select_adapter only.
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from typing import Any
 from unittest import mock
@@ -78,8 +79,11 @@ def test_find_windows_returns_window_info_without_adapter(tmp_path: Path, monkey
 
 
 def test_attach_window_from_selector_alone(tmp_path: Path, monkeypatch: Any) -> None:
-    # Arrange
-    adapter = FakeWindowAdapter(initial_windows=[_make_info("win-unique", 2001, "Unique App")])
+    # Arrange — use os.getpid() so the synthetic window is treated as owned regardless of
+    # container PID space (small PIDs in Docker would otherwise trigger foreign focus_window gating).
+    adapter = FakeWindowAdapter(
+        initial_windows=[_make_info("win-unique", os.getpid(), "Unique App")]
+    )
     _patch_select_adapter(monkeypatch, adapter)
     tt = TakeTurn(storage_root=tmp_path)
     # Act
@@ -165,7 +169,9 @@ def test_explicit_adapter_injection_overrides_host_selection(
     # Arrange
     import taketurn.window.adapters as adapters_mod
 
-    fake_injected = FakeWindowAdapter(initial_windows=[_make_info("win-injected", 3001, "Inj")])
+    fake_injected = FakeWindowAdapter(
+        initial_windows=[_make_info("win-injected", os.getpid(), "Inj")]
+    )
     spy = mock.Mock(side_effect=AssertionError("select_adapter must not be used"))
     monkeypatch.setattr(adapters_mod, "select_adapter", spy)
     tt = TakeTurn(storage_root=tmp_path)

@@ -381,8 +381,11 @@ def test_select_adapter_win32_path_unchanged() -> None:
 
 
 def test_read_window_property_returns_full_long_expanded_payload_for_format32_nitems2() -> None:
-    # Arrange
+    # Arrange — XGetWindowProperty returns c_long elements (8 bytes on LP64, 4 on LLP64)
+    # carrying 32-bit values; _read_window_property normalizes each item to 4-byte uint32
+    # so callers unpack 4-byte items uniformly across platforms (linux_x11.py:474-497).
     import ctypes as _ctypes
+    import struct as _struct
 
     from taketurn.window.adapters.linux_x11 import _read_window_property
 
@@ -390,6 +393,7 @@ def test_read_window_property_returns_full_long_expanded_payload_for_format32_ni
     xid_a = 0x1A00009
     xid_b = 0x0C01234
     raw = xid_a.to_bytes(item_size, "little") + xid_b.to_bytes(item_size, "little")
+    expected = _struct.pack("@2I", xid_a, xid_b)
     _payload = _ctypes.create_string_buffer(raw)
 
     lib = _make_fake(X11_NAMES)
@@ -407,5 +411,5 @@ def test_read_window_property_returns_full_long_expanded_payload_for_format32_ni
     result = _read_window_property(lib, 1, 2, 3)
     # Assert
     assert result is not None
-    assert len(result) == 2 * item_size, f"Expected {2 * item_size} bytes, got {len(result)}"
-    assert result == raw
+    assert len(result) == 8, f"Expected 8 normalized bytes, got {len(result)}"
+    assert result == expected

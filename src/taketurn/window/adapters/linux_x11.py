@@ -489,6 +489,9 @@ def _read_window_property_with_format(
         except (OSError, ValueError):
             return None
         order = sys.byteorder
+        # Mask to 32 bits: Xlib stores format=32 values in signed c_long slots
+        # (8 bytes on LP64), so sign-extension or high bits must be stripped
+        # before packing as 4-byte unsigned little-endian values.
         payload = b"".join(
             (
                 int.from_bytes(raw_longs[i * long_size : (i + 1) * long_size], order) & 0xFFFFFFFF

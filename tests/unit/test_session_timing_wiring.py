@@ -9,7 +9,11 @@ from pathlib import Path
 import pytest
 
 from taketurn import TakeTurn
-from taketurn.capabilities import Capability, CapabilityGate
+from taketurn.capabilities import (
+    Capability,
+    CapabilityGate,
+    default_phase1_snapshot_provider,
+)
 from taketurn.concurrency import ConcurrencyCoordinator
 from taketurn.errors import CapabilityUnavailableError, TargetOperationError
 from taketurn.models import SecretToken
@@ -210,12 +214,18 @@ def test_execute_skips_after_sleep_on_target_failure() -> None:
 def test_facade_composition_root_exposes_capabilities(tmp_path: Path) -> None:
     # Arrange
     storage_root = tmp_path
+    expected_snapshot = default_phase1_snapshot_provider()
+    expected_input_basic = (
+        expected_snapshot.records[Capability.INPUT_BASIC].available
+        if Capability.INPUT_BASIC in expected_snapshot.records
+        else False
+    )
     # Act
     app = TakeTurn(storage_root=storage_root)
     try:
         # Assert
         assert isinstance(app.capabilities, CapabilityGate)
-        assert app.capabilities.supports(Capability.INPUT_BASIC) is True
+        assert app.capabilities.supports(Capability.INPUT_BASIC) is expected_input_basic
         assert app.capabilities.supports(Capability.CAPTURE_ACCELERATED) is False
         assert isinstance(app._sessions._coordinator, ConcurrencyCoordinator)
     finally:

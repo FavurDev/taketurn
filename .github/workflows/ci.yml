@@ -120,6 +120,12 @@ jobs:
         id: setup-python
         with:
           python-version: "3.13"
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "stable"
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
       - name: Install Poetry
         run: pipx install poetry==2.1.2 --python "${{ steps.setup-python.outputs.python-path }}"
       - name: Install dependencies

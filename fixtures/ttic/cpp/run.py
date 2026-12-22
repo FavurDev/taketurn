@@ -36,7 +36,9 @@ def main() -> int:
         Process exit code of the configure, build, or fixture run.
     """
     fixture_dir = Path(__file__).resolve().parent
-    build_dir = fixture_dir / "build"
+    # Use a platform-scoped build dir on non-Windows so a shared workspace
+    # containing a Windows CMakeCache.txt does not break Linux CMake builds.
+    build_dir = fixture_dir / ("build" if os.name == "nt" else f"build-{sys.platform}")
     source = fixture_dir / "main.cpp"
     exe: Path | None = next((p for p in _candidates(build_dir) if p.is_file()), None)
     if exe is None or source.stat().st_mtime > exe.stat().st_mtime:
