@@ -408,7 +408,7 @@ class TestComparison:
         comparison: ReplayComparison = compare_runs(original, replay)
         # Assert
         assert comparison.equivalent is True
-        assert len(comparison.differences) == 0
+        assert comparison.differences == ()
         assert comparison.original_run_id == original.run_id
         assert comparison.replay_run_id == replay.run_id
 
@@ -494,7 +494,7 @@ class TestComparison:
         assert comparison.differences[0].expected == "click"
         assert comparison.differences[0].actual == "key"
 
-    def test_compare_runs_differing_values_remain_equivalent(self) -> None:
+    def test_compare_runs_differing_values_are_not_equivalent(self) -> None:
         # Arrange
         import dataclasses as _dc
 
@@ -526,8 +526,9 @@ class TestComparison:
         # Act
         comparison: ReplayComparison = compare_runs(original, replay)
         # Assert
-        assert comparison.equivalent is True
-        assert len(comparison.differences) == 0
+        assert comparison.equivalent is False
+        assert len(comparison.differences) == 1
+        assert comparison.differences[0].field == "value"
 
     def test_compare_runs_missing_or_mismatched_linkage_raises_value_error(self) -> None:
         # Arrange
@@ -536,3 +537,43 @@ class TestComparison:
         # Act / Assert
         with pytest.raises(ValueError):
             compare_runs(original, bad)
+
+
+def test_compare_runs_reports_differing_step_result_outcomes_with_same_structure() -> None:
+    """compare_runs must report a difference when StepResult values differ despite identical structure."""
+    # Arrange
+    from taketurn.sequence.results import StepResult
+
+    step_orig = StepResult(
+        operation_id="op_1",
+        index=0,
+        family="instrument",
+        verb="call_tool",
+        status="ok",
+        started_ms=10,
+        ended_ms=20,
+        value={"score": 100},
+    )
+    step_replay = StepResult(
+        operation_id="op_1",
+        index=0,
+        family="instrument",
+        verb="call_tool",
+        status="ok",
+        started_ms=10,
+        ended_ms=20,
+        value={"score": 999},
+    )
+    original = _pkg_base(run_id="run_orig_val", steps=(step_orig,))
+    replay = _pkg_base(
+        run_id="run_repl_val",
+        source_run_id="run_orig_val",
+        steps=(step_replay,),
+    )
+
+    # Act
+    comparison = compare_runs(original, replay)
+
+    # Assert
+    assert comparison.equivalent is False
+    assert len(comparison.differences) > 0

@@ -117,7 +117,7 @@ class SequenceLimits:
 class EvidencePolicy:
     """Frozen evidence retention policy."""
 
-    retention: Literal["off", "on_failure", "always"] = "on_failure"
+    retention: Literal["off", "on_failure", "always"] = "always"
 
     def __post_init__(self) -> None:
         """Validate the retention literal at construction time."""

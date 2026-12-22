@@ -84,3 +84,18 @@ def test_packaging_version_single_sourced() -> None:
     src = pathlib.Path(packaging.__file__).read_text(encoding="utf-8")
     assert 'PACKAGE_VERSION: str = "0.0.1"' not in src
     assert "get_library_version" in src
+
+
+def test_packaging_taketurn_version_matches_installed_metadata() -> None:
+    """taketurn.packaging.taketurn_version must equal the installed package metadata version."""
+    # Arrange
+    from taketurn import packaging
+
+    expected = importlib.metadata.version("taketurn")
+
+    # Act
+    attr = packaging.taketurn_version  # type: ignore[attr-defined]
+    actual = attr() if callable(attr) else attr
+
+    # Assert
+    assert actual == expected

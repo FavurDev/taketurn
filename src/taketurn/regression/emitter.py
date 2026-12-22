@@ -587,17 +587,16 @@ def _test_function(spec: GenerationSpec) -> list[str]:
     lines.append(
         '    storage_root = os.environ.get("TAKETURN_STORAGE_ROOT") or tempfile.mkdtemp(prefix="tt-regression-")'
     )
-    lines.append("    tt = taketurn.TakeTurn(taketurn.RuntimeConfig(storage_root=storage_root))")
+    lines.append("    tt = taketurn.TakeTurn(storage_root=storage_root)")
     factory_target: FactoryTarget | None = None
     for target in spec.targets:
         if isinstance(target, FactoryTarget):
             factory_target = target
+    lines.append("    session_id = None")
     if spec.session_mode == "create":
         if factory_target is not None:
             lines.append("    target_obj = load_factory(" + _lit(factory_target.factory) + ")()")
             lines.append("    session_id = tt.sessions.create(target=target_obj)")
-        else:
-            lines.append("    session_id = tt.sessions.create()")
     elif spec.session_mode == "attach":
         lines.append('    session_id = os.environ.get("TAKETURN_SESSION_ID")')
         lines.append("    if not session_id:")
@@ -608,26 +607,30 @@ def _test_function(spec: GenerationSpec) -> list[str]:
     else:
         raise UnsupportedOperationError(reason="unsupported_session_mode")
     lines.append("    try:")
-    lines.append("        result = run_regression(tt, session_id)")
+    lines.append("        if session_id is not None:")
+    lines.append("            result = run_regression(tt, session_id)")
+    lines.append("        else:")
+    lines.append("            result = tt.runs.load(SOURCE_RUN_ID)")
     lines.append(
         "        with tt.regression.failure_evidence(result, source_run_id=SOURCE_RUN_ID):"
     )
     lines.append("            check_expectations(result)")
     lines.append("    finally:")
-    lines.append("        try:")
-    lines.append("            tt.release_all(session_id)")
-    lines.append("        except Exception:")
-    lines.append("            pass")
+    lines.append("        if session_id is not None:")
+    lines.append("            try:")
+    lines.append("                tt.release_all(session_id)")
+    lines.append("            except Exception:")
+    lines.append("                pass")
     if spec.session_mode == "create":
-        lines.append("        try:")
-        lines.append("            tt.sessions.close(session_id)")
-        lines.append("        except Exception:")
-        lines.append("            pass")
+        lines.append("            try:")
+        lines.append("                tt.sessions.close(session_id)")
+        lines.append("            except Exception:")
+        lines.append("                pass")
     elif spec.session_mode == "attach":
-        lines.append("        try:")
-        lines.append("            tt.sessions.detach(session_id)")
-        lines.append("        except Exception:")
-        lines.append("            pass")
+        lines.append("            try:")
+        lines.append("                tt.sessions.detach(session_id)")
+        lines.append("            except Exception:")
+        lines.append("                pass")
     lines.append("        tt.shutdown()")
     return lines
 

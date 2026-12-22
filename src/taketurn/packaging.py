@@ -4,6 +4,11 @@ from taketurn import get_library_version
 
 PACKAGE_NAME: str = "taketurn"
 PACKAGE_VERSION: str = get_library_version()
+
+
+def taketurn_version() -> str:
+    """Return the installed TakeTurn package version from importlib.metadata."""
+    return get_library_version()
 EXTRA_MCP: str = "mcp"
 EXTRA_TTIC: str = "ttic"
 EXTRA_ALL: str = "all"

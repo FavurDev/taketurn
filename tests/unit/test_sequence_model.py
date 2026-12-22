@@ -53,7 +53,7 @@ class TestPolicyValidation:
 
     def test_evidence_defaults(self) -> None:
         policy = EvidencePolicy()
-        assert policy.retention == "on_failure"
+        assert policy.retention == "always"
 
     def test_evidence_invalid_retention_rejected(self) -> None:
         with pytest.raises(ValueError, match="retention"):
@@ -151,7 +151,7 @@ class TestInteractionModel:
             operations=(op,),
         )
         assert interaction.limits.max_steps == 256
-        assert interaction.evidence.retention == "on_failure"
+        assert interaction.evidence.retention == "always"
 
     def test_bad_interaction_id_rejected(self) -> None:
         with pytest.raises(ValueError, match="interaction_id"):

@@ -339,3 +339,26 @@ def test_no_json_import_in_executor() -> None:
         elif isinstance(node, ast.ImportFrom) and node.module is not None:
             imported.append(node.module.split(".")[0])
     assert "json" not in imported
+
+
+def test_passing_run_package_kept_by_default_without_keep_passing_flag(tmp_path: Path) -> None:
+    """Passing runs must persist their run package by default without any keep-passing flag."""
+    # Arrange
+    registry, _target, sid = _make_registry(tmp_path)
+    try:
+        storage = StorageManager(tmp_path)
+        executor = _make_executor(registry, storage)
+        b = InteractionBuilder(session_id=sid)
+        b.window.key("a")
+        interaction = b.run()
+
+        # Act
+        result = executor.run(interaction)
+
+        # Assert
+        assert result.status == "completed"
+        assert result.evidence_dir == "runs/" + result.run_id
+        manifest_path = tmp_path / "runs" / result.run_id / "manifest.json"
+        assert manifest_path.is_file(), "passing run package must be persisted by default"
+    finally:
+        registry._runtime.shutdown()

@@ -22,7 +22,7 @@ from taketurn.sequence.model import Interaction
 from taketurn.sequence.package import RunPackage
 from taketurn.sequence.results import SequenceResult
 
-DifferenceField = Literal["count", "family", "verb", "status"]
+DifferenceField = Literal["count", "family", "verb", "status", "value", "error_code"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -95,6 +95,26 @@ def compare_runs(
                     field="status",
                     expected=str(orig_step.status),
                     actual=str(rep_step.status),
+                )
+            )
+        if orig_step.value != rep_step.value:
+            differences.append(
+                StepDifference(
+                    index=step_index,
+                    field="value",
+                    expected=repr(orig_step.value),
+                    actual=repr(rep_step.value),
+                )
+            )
+        orig_err = getattr(orig_step, "error_code", None)
+        rep_err = getattr(rep_step, "error_code", None)
+        if orig_err != rep_err:
+            differences.append(
+                StepDifference(
+                    index=step_index,
+                    field="error_code",
+                    expected=repr(orig_err),
+                    actual=repr(rep_err),
                 )
             )
     equivalent = len(differences) == 0

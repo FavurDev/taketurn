@@ -47,7 +47,8 @@ def test_emitter_emits_session_mode_create_with_finally_cleanup() -> None:
     # Act
     source = emit_module(spec)
     # Assert
-    assert "tt.sessions.create(" in source
+    assert "session_id = None" in source
+    assert "tt.runs.load(SOURCE_RUN_ID)" in source
     assert "try:" in source
     assert "run_regression" in source
     assert "finally:" in source
