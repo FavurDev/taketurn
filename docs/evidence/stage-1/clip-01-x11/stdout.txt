@@ -1,0 +1,3 @@
+RUN_ID=run_95cf394b4bff36c2
+RUN_PACKAGE=/config/.taketurn/runs/run_95cf394b4bff36c2
+RUN_STATUS=passed

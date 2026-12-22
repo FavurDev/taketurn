@@ -100,7 +100,11 @@ def load_config(
         subdir = "Scripts/python.exe" if os.name == "nt" else "bin/python"
         game_python = game_root / ".venv-spike" / subdir
 
-    resolved_storage = Path(storage_root) if storage_root is not None else demo_root / ".taketurn"
+    if storage_root is not None:
+        resolved_storage = Path(storage_root)
+    else:
+        env_storage = os.environ.get("TAKETURN_STORAGE_ROOT", "")
+        resolved_storage = Path(env_storage) if env_storage else demo_root / ".taketurn"
 
     return HarnessConfig(
         game_root=game_root,

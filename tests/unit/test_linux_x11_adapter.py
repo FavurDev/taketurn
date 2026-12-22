@@ -1368,3 +1368,110 @@ def test_mocked_enumeration_returns_owning_process_name_not_placeholder(
     assert len(windows) == 1
     assert windows[0].process_name != "x11_proc"
     assert windows[0].process_name == "favur2048"
+
+
+
+@pytest.mark.parametrize(
+    ("raw_key", "expected_keysym"),
+    [
+        ("left", b"Left"),
+        ("down", b"Down"),
+        ("right", b"Right"),
+        ("up", b"Up"),
+        ("LEFT", b"Left"),
+        ("Up", b"Up"),
+        ("enter", b"Return"),
+        ("Enter", b"Return"),
+        ("tab", b"Tab"),
+        ("escape", b"Escape"),
+        ("esc", b"Escape"),
+        ("space", b"space"),
+        ("backspace", b"BackSpace"),
+        ("delete", b"Delete"),
+        ("shift", b"Shift_L"),
+        ("ctrl", b"Control_L"),
+        ("control", b"Control_L"),
+        ("alt", b"Alt_L"),
+    ],
+)
+def test_send_key_normalizes_cross_platform_key_names_for_x11(
+    monkeypatch: pytest.MonkeyPatch,
+    raw_key: str,
+    expected_keysym: bytes,
+) -> None:
+    """LinuxX11Adapter.send_key normalizes Windows-adapter key names to X11 keysyms."""
+    from taketurn.window.adapters.base import KeyAction
+
+    # Arrange
+    monkeypatch.setattr("sys.platform", "linux")
+    monkeypatch.setenv("DISPLAY", ":1")
+    monkeypatch.delenv("WAYLAND_DISPLAY", raising=False)
+    fake_x11 = mock.MagicMock()
+    fake_x11.XOpenDisplay.return_value = 1
+    fake_x11.XStringToKeysym.side_effect = (
+        lambda name: 0xFF51 if name == expected_keysym else 0
+    )
+    fake_x11.XKeysymToKeycode.return_value = 113
+    fake_xtst = mock.MagicMock()
+    monkeypatch.setattr(linux_x11_module, "_load_x11", lambda: fake_x11)
+    monkeypatch.setattr(linux_x11_module, "_load_xtst", lambda: fake_xtst)
+    adapter = linux_x11_module.LinuxX11Adapter()
+
+    # Act
+    adapter.send_key(handle="0x1", key=raw_key, action=KeyAction.PRESS)
+
+    # Assert
+    fake_x11.XStringToKeysym.assert_called_once_with(expected_keysym)
+    assert fake_xtst.XTestFakeKeyEvent.call_count == 2
+
+
+@pytest.mark.parametrize("raw_key", ["a", "Z", "1", "Left", "Return", "F1"])
+def test_send_key_preserves_single_chars_and_canonical_x11_keysyms(
+    monkeypatch: pytest.MonkeyPatch,
+    raw_key: str,
+) -> None:
+    """LinuxX11Adapter.send_key passes single characters and canonical X11 keysyms unchanged."""
+    from taketurn.window.adapters.base import KeyAction
+
+    # Arrange
+    monkeypatch.setattr("sys.platform", "linux")
+    monkeypatch.setenv("DISPLAY", ":1")
+    monkeypatch.delenv("WAYLAND_DISPLAY", raising=False)
+    fake_x11 = mock.MagicMock()
+    fake_x11.XOpenDisplay.return_value = 1
+    fake_x11.XStringToKeysym.return_value = 0x0061
+    fake_x11.XKeysymToKeycode.return_value = 38
+    fake_xtst = mock.MagicMock()
+    monkeypatch.setattr(linux_x11_module, "_load_x11", lambda: fake_x11)
+    monkeypatch.setattr(linux_x11_module, "_load_xtst", lambda: fake_xtst)
+    adapter = linux_x11_module.LinuxX11Adapter()
+
+    # Act
+    adapter.send_key(handle="0x1", key=raw_key, action=KeyAction.PRESS)
+
+    # Assert
+    fake_x11.XStringToKeysym.assert_called_once_with(raw_key.encode("utf-8"))
+
+
+def test_send_key_raises_input_rejected_for_unmappable_key_name(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """LinuxX11Adapter.send_key still raises InputRejectedError for unknown key names."""
+    from taketurn.errors import InputRejectedError
+    from taketurn.window.adapters.base import KeyAction
+
+    # Arrange
+    monkeypatch.setattr("sys.platform", "linux")
+    monkeypatch.setenv("DISPLAY", ":1")
+    monkeypatch.delenv("WAYLAND_DISPLAY", raising=False)
+    fake_x11 = mock.MagicMock()
+    fake_x11.XOpenDisplay.return_value = 1
+    fake_x11.XStringToKeysym.return_value = 0
+    fake_xtst = mock.MagicMock()
+    monkeypatch.setattr(linux_x11_module, "_load_x11", lambda: fake_x11)
+    monkeypatch.setattr(linux_x11_module, "_load_xtst", lambda: fake_xtst)
+    adapter = linux_x11_module.LinuxX11Adapter()
+
+    # Act / Assert
+    with pytest.raises(InputRejectedError, match="Unmappable key name"):
+        adapter.send_key(handle="0x1", key="not_a_real_key", action=KeyAction.PRESS)

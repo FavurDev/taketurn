@@ -1140,7 +1140,10 @@ class LinuxX11Adapter:
         if display is None or display == 0:
             raise InputRejectedError(key_repr=key, reason="X11 display connection unavailable")
         try:
-            keysym = x11.XStringToKeysym(key.encode("utf-8") if isinstance(key, str) else key)
+            keysym_name = _normalize_keysym_name(key) if isinstance(key, str) else key
+            keysym = x11.XStringToKeysym(
+                keysym_name.encode("utf-8") if isinstance(keysym_name, str) else keysym_name
+            )
             if not keysym:
                 raise InputRejectedError(key_repr=key, reason="Unmappable key name")
             keycode = x11.XKeysymToKeycode(display, keysym)
@@ -1544,3 +1547,38 @@ class LinuxX11Adapter:
             (WindowAdapterError, origin_type),
             {},
         )
+
+
+def _normalize_keysym_name(key: str) -> str:
+    """Normalize cross-platform key names to canonical X11 keysym names.
+
+    Matches the named key vocabulary accepted by ``windows_input.resolve_vk``
+    case-insensitively so scripts using lowercase names such as ``"left"`` or
+    ``"enter"`` work identically on Windows and Linux X11. Single characters
+    and explicit X11 keysym names are returned unchanged.
+
+    Args:
+        key: Key name supplied to ``LinuxX11Adapter.send_key``.
+
+    Returns:
+        Canonical X11 keysym name suitable for ``XStringToKeysym``.
+    """
+    named = {
+        "enter": "Return",
+        "return": "Return",
+        "tab": "Tab",
+        "escape": "Escape",
+        "esc": "Escape",
+        "space": "space",
+        "backspace": "BackSpace",
+        "delete": "Delete",
+        "shift": "Shift_L",
+        "ctrl": "Control_L",
+        "control": "Control_L",
+        "alt": "Alt_L",
+        "left": "Left",
+        "up": "Up",
+        "right": "Right",
+        "down": "Down",
+    }
+    return named.get(key.lower(), key)
