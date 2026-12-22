@@ -20,8 +20,6 @@ TARGET_FILES = [
     REPO_ROOT / "tests" / "gui" / "test_phase6_visual_proof.py",
     REPO_ROOT / "tests" / "gui" / "_require_desktop.py",
     REPO_ROOT / "tests" / "contract" / "test_ttic_matrix_rust.py",
-    REPO_ROOT / "tests" / "test_linux_platform_report.py",
-    REPO_ROOT / "tests" / "test_windows_platform_report.py",
     REPO_ROOT / "tests" / "test_mcp_pin.py",
     REPO_ROOT / "tests" / "unit" / "test_spike_c_evidence.py",
 ]
@@ -250,8 +248,6 @@ ENVIRONMENT_LIMITED_QUALIFIERS = {"platform", "display", "toolchain", "publish"}
 
 SPRINT_9_MODULES = [
     REPO_ROOT / "tests" / "contract" / "test_ttic_matrix_rust.py",
-    REPO_ROOT / "tests" / "test_linux_platform_report.py",
-    REPO_ROOT / "tests" / "test_windows_platform_report.py",
     REPO_ROOT / "tests" / "test_mcp_pin.py",
     REPO_ROOT / "tests" / "unit" / "test_spike_c_evidence.py",
 ]

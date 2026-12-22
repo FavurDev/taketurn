@@ -289,7 +289,9 @@ def _resolve_scan_and_flags(user32: Any, vk: int) -> tuple[int, int]:
     # prefix for navigation VKs; without KEYEVENTF_EXTENDEDKEY, SDL2 decodes
     # those scan codes as numpad keys instead of arrow/delete keys.
     extended_vks = {0x25, 0x26, 0x27, 0x28, 0x2E}
-    is_extended = vk in extended_vks or (raw & 0xFF00) in (0xE000, 0xE100)
+    # MapVirtualKeyW returns either a plain scan code (<= 0xFF) or a 0xE0/0xE1
+    # prefixed code (0xE0xx / 0xE1xx); any value above 0xFF carries a prefix.
+    is_extended = vk in extended_vks or raw > 0xFF
     ext_flag = 0x0001 if is_extended else 0
     return (scan, ext_flag)
 

@@ -26,7 +26,7 @@ from taketurn.window.adapters.base import KeyAction, PointerAction, ScreenPoint
 
 _BACKEND = "win32_gdi"
 
-_PrototypeSpec = tuple[str, tuple[Any, ...], Any]
+type _PrototypeSpec = tuple[str, tuple[Any, ...], Any]
 
 _USER32_PROTOTYPES: tuple[_PrototypeSpec, ...] = (
     ("GetForegroundWindow", (), wintypes.HWND),

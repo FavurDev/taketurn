@@ -19,7 +19,7 @@ jobs:
       - name: Install Poetry
         run: pipx install poetry==2.1.2
       - name: Install dependencies
-        run: poetry install --no-interaction
+        run: poetry install --with dev --no-interaction
       - name: Lint (ruff check)
         run: poetry run ruff check .
       - name: Format check (ruff format)
@@ -47,7 +47,7 @@ jobs:
       - name: Type check (mypy --strict)
         run: poetry run mypy --strict src
   test-windows-headless:
-    runs-on: windows-latest
+    runs-on: windows-2022
     timeout-minutes: 30
     strategy:
       fail-fast: false
@@ -132,3 +132,19 @@ jobs:
         run: python -m venv /tmp/venv-bare && /tmp/venv-bare/bin/pip install dist/*.whl && /tmp/venv-bare/bin/python -c "import taketurn"
       - name: Clean-venv smoke (all extra)
         run: python -m venv /tmp/venv-all && /tmp/venv-all/bin/pip install "dist/*.whl[all]" && /tmp/venv-all/bin/python -c "import taketurn; import mcp"
+  game-suite:
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install Poetry
+        run: pipx install poetry==2.1.2
+      - name: Install dependencies
+        run: poetry install --with dev --no-interaction
+      - name: Lint 2048 game (ruff check)
+        run: poetry run ruff check demos/2048game
+      - name: Tests 2048 game suite (headless)
+        run: poetry run pytest demos/2048game/tests demos/2048game/taketurn-demo/tests -m "not gui" --import-mode=importlib -q -rs

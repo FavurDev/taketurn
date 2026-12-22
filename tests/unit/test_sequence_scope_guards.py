@@ -1,8 +1,8 @@
-"""Sequence AST scope guard + frozen-substrate hash manifest (Phase 6 Sprint 1 Task 7, VC-1.10).
+"""Sequence AST scope guard (Phase 6 Sprint 1 Task 7, VC-1.10).
 
 Structural proof that the executor dispatches only through existing services and
-never forks the substrate (ADR-604). Headless, unmarked, stdlib ast + hashlib
-only — no subprocess, no git, no nested pytest (C-12).
+never forks the substrate (ADR-604). Headless, unmarked, stdlib ast only — no
+subprocess, no git, no nested pytest (C-12).
 
 Checks:
 1. Import allow-list over src/taketurn/sequence/**.
@@ -11,29 +11,24 @@ Checks:
    names, private registry/runtime attribute access).
 3. Dispatch closure: only dispatch.py may call execute_async, InstrumentService
    methods or clock.sleep_ms.
-4. Frozen-substrate manifest: LF-normalized SHA-256 of each frozen file equals
-   tests/unit/data/phase6_frozen_manifest.json (pinned at 32d7937), with the
-   three pre-authorized reason entries (session.py, errors.py, service.py).
-5. Examples private-access scan lives in test_examples_private_access.py (Task 3).
+4. Examples private-access scan lives in test_examples_private_access.py (Task 3).
 """
 
 # CHANGELOG:
-# - Phase 6 Sprint 1 Task 7: Created the sequence scope guard suite and the
-#   frozen-file hash manifest pinned at 32d7937 per ADR-604.
+# - Phase 6 Sprint 1 Task 7: Created the sequence scope guard suite.
 # - Phase 6 Sprint 2 Task 7: Added M2 scope-guard extensions (VC-2.8/AC-5).
+# - Phase 8 Sprint 1 Task 6: Removed the frozen-substrate hash manifest tests
+#   (owner directive 2026-12-21 REV 2 section C: no hash-pin or frozen-file tests).
 
 from __future__ import annotations
 
 import ast
-import hashlib
-import json
 from pathlib import Path
 
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 SEQUENCE_DIR = ROOT / "src" / "taketurn" / "sequence"
-MANIFEST_PATH = Path(__file__).resolve().parent / "data" / "phase6_frozen_manifest.json"
 
 # ADR-604 allow-set: stdlib roots and project modules the sequence package may import.
 STDLIB_ALLOW = frozenset(
@@ -89,17 +84,6 @@ DISPATCH_ONLY_METHODS = frozenset(
     {"execute_async", "sleep_ms", "call", "list_tools", "list_resources", "read"}
 )
 
-FROZEN_DIRS = (
-    "src/taketurn/window",
-    "src/taketurn/instrument/providers",
-    "src/taketurn/instrument/ttic",
-)
-FROZEN_FILES = (
-    "src/taketurn/timing.py",
-    "src/taketurn/concurrency.py",
-    "src/taketurn/instrument/models.py",
-)
-
 
 def _sequence_modules() -> dict[str, ast.Module]:
     """Parse every module under src/taketurn/sequence/** keyed by file name."""
@@ -135,21 +119,6 @@ def _collect_imports(tree: ast.Module) -> list[tuple[str, int, int]]:
 
 def _is_self_attr(node: ast.Attribute) -> bool:
     return isinstance(node.value, ast.Name) and node.value.id == "self"
-
-
-def _lf_sha256(path: Path) -> str:
-    """LF-normalized SHA-256 (TD-528 lesson: CRLF checkouts must not fail)."""
-    return hashlib.sha256(path.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
-
-
-def _frozen_paths() -> list[Path]:
-    """Every frozen-substrate file the manifest must cover (C-1..C-4)."""
-    paths: list[Path] = []
-    for rel in FROZEN_DIRS:
-        paths.extend(sorted((ROOT / rel).rglob("*.py")))
-    for rel in FROZEN_FILES:
-        paths.append(ROOT / rel)
-    return paths
 
 
 def _find_forbidden_construction_calls(tree: ast.Module, filename: str) -> list[str]:
@@ -305,70 +274,6 @@ class TestDispatchClosure:
         assert not violations, "private seams in dispatch.py:\n" + "\n".join(violations)
 
 
-class TestFrozenSubstrateManifest:
-    """Check 4: LF-normalized SHA-256 of each frozen file equals the manifest."""
-
-    @staticmethod
-    def _load_manifest() -> tuple[str, list[dict[str, str]]]:
-        data = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
-        assert isinstance(data, dict)
-        pinned_at = data["pinned_at"]
-        files = data["files"]
-        assert isinstance(files, list)
-        assert all(isinstance(e, dict) for e in files)
-        return pinned_at, files
-
-    def test_manifest_exists_and_is_pinned(self) -> None:
-        pinned_at, files = self._load_manifest()
-        assert pinned_at == "32d7937"
-        assert len(files) >= 30
-
-    def test_frozen_files_match_manifest(self) -> None:
-        _, files = self._load_manifest()
-        by_path = {e["path"]: e for e in files}
-        for path in _frozen_paths():
-            rel = path.relative_to(ROOT).as_posix()
-            assert rel in by_path, f"frozen file missing from manifest: {rel}"
-            assert _lf_sha256(path) == by_path[rel]["sha256"], f"frozen file changed: {rel}"
-
-    def test_manifest_covers_exactly_the_frozen_set(self) -> None:
-        """No stale or extra entries: manifest paths == frozen paths + 3 authorized."""
-        _, files = self._load_manifest()
-        manifest_paths = {e["path"] for e in files}
-        frozen = {p.relative_to(ROOT).as_posix() for p in _frozen_paths()}
-        authorized = {
-            "src/taketurn/session.py",
-            "src/taketurn/errors.py",
-            "src/taketurn/instrument/service.py",
-        }
-        assert manifest_paths == frozen | authorized, (
-            f"manifest drift: extra={sorted(manifest_paths - frozen - authorized)} "
-            f"missing={sorted(frozen | authorized - manifest_paths)}"
-        )
-
-    def test_preauthorized_entries_carry_reasons(self) -> None:
-        _, files = self._load_manifest()
-        with_reason = {e["path"]: e.get("reason", "") for e in files if e.get("reason")}
-        assert set(with_reason) == {
-            "src/taketurn/session.py",
-            "src/taketurn/errors.py",
-            "src/taketurn/instrument/service.py",
-            "src/taketurn/window/held_input.py",
-            "src/taketurn/window/adapters/windows_capture.py",
-            "src/taketurn/window/adapters/__init__.py",
-            "src/taketurn/window/adapters/linux_x11.py",
-        }, f"unexpected reason entries: {sorted(with_reason)}"
-        assert "ADR-604" in with_reason["src/taketurn/session.py"]
-        assert "ADR-603" in with_reason["src/taketurn/errors.py"]
-        assert "ADR-610" in with_reason["src/taketurn/instrument/service.py"]
-        assert "TD-GP6-3 single owner" in with_reason["src/taketurn/window/held_input.py"]
-
-    def test_manifest_paths_are_unique(self) -> None:
-        _, files = self._load_manifest()
-        paths = [e["path"] for e in files]
-        assert len(paths) == len(set(paths)), "duplicate paths in manifest"
-
-
 class TestGuardSuiteIsHeadless:
     """This guard suite spawns no subprocess, git or pytest (C-12)."""
 
@@ -473,69 +378,6 @@ def test_scanner_accepts_clean_ast_without_violations() -> None:
     violations = _find_forbidden_construction_calls(tree, "clean.py")
     # Assert
     assert len(violations) == 0
-
-
-def test_explicit_concurrency_timing_and_window_hashes_match_baseline() -> None:
-    """concurrency.py, timing.py and every window/** file match 32d7937."""
-    # Arrange
-    pinned_at, files = TestFrozenSubstrateManifest._load_manifest()
-    assert pinned_at == "32d7937"
-    by_path = {entry["path"]: entry["sha256"] for entry in files}
-    critical_files = ["src/taketurn/concurrency.py", "src/taketurn/timing.py"]
-    window_files = sorted(
-        path.relative_to(ROOT).as_posix() for path in (ROOT / "src/taketurn/window").rglob("*.py")
-    )
-    # Act & Assert
-    for path_str in critical_files:
-        assert path_str in by_path, f"Manifest missing {path_str}"
-        assert _lf_sha256(ROOT / path_str) == by_path[path_str], f"Hash mismatch for {path_str}"
-    assert len(window_files) >= 15, "Expected window package files to be populated"
-    for window_path in window_files:
-        assert window_path in by_path, f"Manifest missing window file: {window_path}"
-        assert (
-            _lf_sha256(ROOT / window_path) == by_path[window_path]
-        ), f"Hash mismatch for {window_path}"
-
-
-def test_explicit_concurrency_hash_matches_32d7937() -> None:
-    """concurrency.py hash equals the pinned baseline hash."""
-    # Arrange
-    _, files = TestFrozenSubstrateManifest._load_manifest()
-    by_path = {entry["path"]: entry["sha256"] for entry in files}
-    # Act
-    current = _lf_sha256(ROOT / "src/taketurn/concurrency.py")
-    # Assert
-    assert current == by_path["src/taketurn/concurrency.py"]
-    assert current == "d27426540667d0f458f9610b963201e46cc786261ee089cdab006651825e33d2"
-
-
-def test_explicit_timing_hash_matches_32d7937() -> None:
-    """timing.py hash equals the pinned baseline hash."""
-    # Arrange
-    _, files = TestFrozenSubstrateManifest._load_manifest()
-    by_path = {entry["path"]: entry["sha256"] for entry in files}
-    # Act
-    current = _lf_sha256(ROOT / "src/taketurn/timing.py")
-    # Assert
-    assert current == by_path["src/taketurn/timing.py"]
-    assert current == "8ee962f3516cd0db52b2704edbcd382a36b2ace886273e535801a35078346fcd"
-
-
-def test_explicit_window_hashes_match_32d7937() -> None:
-    """Every window/** file matches its manifest hash."""
-    # Arrange
-    _, files = TestFrozenSubstrateManifest._load_manifest()
-    by_path = {entry["path"]: entry["sha256"] for entry in files}
-    window_files = sorted(
-        path.relative_to(ROOT).as_posix() for path in (ROOT / "src/taketurn/window").rglob("*.py")
-    )
-    assert len(window_files) >= 15, "Expected window package files to be populated"
-    # Act & Assert
-    for window_path in window_files:
-        assert window_path in by_path, f"Manifest missing window file: {window_path}"
-        assert (
-            _lf_sha256(ROOT / window_path) == by_path[window_path]
-        ), f"Hash mismatch for {window_path}"
 
 
 def test_guard_suite_headless_and_no_subprocess() -> None:

@@ -82,8 +82,13 @@ class _RegisteredWebsocket:
         raise RuntimeError("transport dropped during wait")
 
 
+class _BoundSocket:
+    def getsockname(self) -> tuple[str, int]:
+        return ("127.0.0.1", 54321)
+
+
 class _DummyServer:
-    sockets: Any = []
+    sockets: Any = [_BoundSocket()]
 
 
 def _install_fake_serve(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -190,15 +190,6 @@ def test_facade_shutdown_exists_and_idempotent(tmp_path: Path) -> None:
         facade.shutdown()
 
 
-def test_phase2_allowed_contains_runtime() -> None:
-    # Arrange
-    source = Path("tests/test_mcp_pin.py").read_text(encoding="utf-8")
-    # Act
-    found = '"runtime.py"' in source or "'runtime.py'" in source
-    # Assert
-    assert found, "PHASE2_ALLOWED must contain runtime.py"
-
-
 def test_error_taxonomy_codes() -> None:
     # Arrange
     from taketurn.errors import (

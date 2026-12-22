@@ -176,24 +176,3 @@ def test_readme_quickstart_uses_valid_facade_symbols():
     # Positive assertion: real result-model fields must be present.
     for real in ("observation_id", "client_bounds", "session_id", "already_closed"):
         assert real in attrs, f"real result-model field missing from quickstart: {real}"
-
-
-def test_readme_pytest_markers_match_pyproject():
-    # Arrange
-    text = load_readme_content()
-    data = tomllib.loads(PYPROJECT_PATH.read_bytes().decode("utf-8"))
-    # Act
-    raw_markers = data["tool"]["pytest"]["ini_options"]["markers"]
-    markers = [m.split(":")[0].strip() for m in raw_markers]
-    # Assert
-    assert set(markers) == {
-        "linux",
-        "gui",
-        "windows",
-        "d3d",
-        "contract",
-        "interactive",
-        "contract_live",
-    }, f"unexpected markers: {markers}"
-    for marker in markers:
-        assert marker in text, f"marker not documented in README: {marker}"

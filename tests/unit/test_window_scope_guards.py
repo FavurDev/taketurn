@@ -89,6 +89,9 @@ ALLOWED_NUMERIC_CONSTANTS = frozenset(
 # ADR-307 mandates stdlib ctypes as the X11 adapter mechanism (lazy libX11/
 # libXtst/libXcomposite bindings); shutil.which is the X-server/Xvfb
 # detection seam — both are permitted adapter imports.
+# Stage 1 (2026-12-21): pathlib is a stdlib path module used by the X11 adapter
+# to read /proc/<pid>/comm for real process names — same stdlib class as os and
+# shutil, no registry/target coupling.
 # T7 WindowsAdapter (Phase 3 Sprint 4 Task 7): the host-selection seam in
 # adapters/__init__.py lazily imports the sibling windows adapter module;
 # sibling-module import is permitted (same terminal-leaf package, no
@@ -104,6 +107,7 @@ ALLOWED_ADAPTER_IMPORT_ROOTS = frozenset(
         "inspect",
         "math",
         "os",
+        "pathlib",
         "shutil",
         "sys",
         "time",

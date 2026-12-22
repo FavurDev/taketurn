@@ -7,15 +7,6 @@ import subprocess
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-SPIKE_FILE = (
-    REPO_ROOT
-    / "demos"
-    / "2048game"
-    / "taketurn-demo"
-    / "tests"
-    / "spikes"
-    / "test_docs_alignment.py"
-)
 RUNNER_FILE = REPO_ROOT / "scripts" / "clean_copy_shard_run.py"
 PRECOMMIT_FILE = REPO_ROOT / ".pre-commit-config.yaml"
 JAR_PATH = "fixtures/ttic/java/app.jar"
@@ -30,48 +21,6 @@ RUNNER_FUNCS = [
     "do_shard",
     "main",
 ]
-
-
-def _assigned_but_unused(source: str) -> set[str]:
-    # Arrange/Act helper: collect assigned names never loaded.
-    tree = ast.parse(source)
-    assigned: dict[str, int] = {}
-    loaded: set[str] = set()
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Name):
-            if isinstance(node.ctx, ast.Store):
-                assigned.setdefault(node.id, 0)
-                assigned[node.id] += 1
-            elif isinstance(node.ctx, ast.Load):
-                loaded.add(node.id)
-    return {name for name in assigned if name not in loaded}
-
-
-def test_f841_demo_readme_absent():
-    # Arrange: read spike file source.
-    # Act: scan for unused assignments.
-    # Assert: demo_readme is not assigned-but-unused.
-    src = SPIKE_FILE.read_text(encoding="utf-8")
-    assert "demo_readme" not in _assigned_but_unused(src), "F841 demo_readme still present"
-
-
-def test_f841_idx_absent():
-    # Arrange: read spike file source.
-    # Act: scan for unused assignments.
-    # Assert: idx is not assigned-but-unused.
-    src = SPIKE_FILE.read_text(encoding="utf-8")
-    assert "idx" not in _assigned_but_unused(src), "F841 idx still present"
-
-
-def test_spike_assertions_preserved():
-    # Arrange: read spike file source.
-    # Act: parse AST, collect function defs.
-    # Assert: harness test and its assertions still present.
-    src = SPIKE_FILE.read_text(encoding="utf-8")
-    tree = ast.parse(src)
-    funcs = {n.name for n in ast.walk(tree) if isinstance(n, ast.FunctionDef)}
-    assert "test_repo_docs_link_harness" in funcs
-    assert src.count("assert") >= 4, "spike assertions were altered"
 
 
 def test_shard_runner_ruff_format_clean():

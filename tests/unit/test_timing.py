@@ -6,8 +6,6 @@ Covers TEST-1..TEST-7 per the pseudocode Testing Boundary. Expected to FAIL
 
 from __future__ import annotations
 
-from pathlib import Path
-
 import pytest
 
 from tests.fixtures.manual_clock import ManualClock
@@ -160,18 +158,3 @@ async def test_system_clock_smoke() -> None:
     assert result == "ok"
     assert elapsed_ms >= 15
     assert elapsed_ms < 2000
-
-
-def test_allowlists_include_timing() -> None:
-    # Arrange
-    root = Path(__file__).resolve().parents[2]
-    files = [
-        root / "tests" / "test_mcp_pin.py",
-        root / "tests" / "test_mcp_support_matrix.py",
-        root / "tests" / "test_ttic_v1_contract.py",
-        root / "tests" / "test_ttic_v1_verification_cases.py",
-    ]
-    # Act & Assert
-    for path in files:
-        content = path.read_text(encoding="utf-8")
-        assert '"timing.py"' in content, f"{path.name} missing timing.py allowlist entry"

@@ -46,6 +46,13 @@ _FROZEN_ALLOWLIST = frozenset(
         # single-assignment str constant derived from get_library_version();
         # never reassigned or mutated. Frozen per frozen-allowlist precedent.
         "PACKAGE_VERSION",
+        # Phase 8 Sprint 1: Win32 ctypes prototype tables in
+        # taketurn/window/adapters/windows_types.py. Immutable tuples of
+        # (name, argtypes, restype) specs; never reassigned or mutated at
+        # runtime (read-only consumers: _apply_prototypes and tests).
+        "_USER32_PROTOTYPES",
+        "_GDI32_PROTOTYPES",
+        "_KERNEL32_PROTOTYPES",
     }
 )
 
