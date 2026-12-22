@@ -89,7 +89,7 @@ def focus_once_impl(handle: str) -> bool:
             # ForegroundLockTimeout mutation and keybd_event Alt taps are
             # deliberately avoided.
             try:
-                kernel32 = _ctypes.WinDLL("kernel32", use_last_error=True)
+                kernel32 = _ctypes.WinDLL("kernel32", use_last_error=True)  # type: ignore[attr-defined, unused-ignore]
                 _types._configure_kernel32(kernel32)
                 try:
                     user32.AllowSetForegroundWindow(-1)

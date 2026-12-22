@@ -490,9 +490,9 @@ def _read_window_property_with_format(
             return None
         order = sys.byteorder
         payload = b"".join(
-            int.from_bytes(raw_longs[i * long_size : (i + 1) * long_size], order).to_bytes(
-                4, "little"
-            )
+            (
+                int.from_bytes(raw_longs[i * long_size : (i + 1) * long_size], order) & 0xFFFFFFFF
+            ).to_bytes(4, "little")
             for i in range(nitems.value)
         )
     else:
@@ -884,11 +884,11 @@ class LinuxX11Adapter:
             for xid in xids:
                 if xid <= 0:
                     continue
-                info = _build_window_info(x11, display, root, xid)
-                if info is None:
+                built_info = _build_window_info(x11, display, root, xid)
+                if built_info is None:
                     continue
-                if selector is None or _matches_selector(info, selector):
-                    found.append(info)
+                if selector is None or _matches_selector(built_info, selector):
+                    found.append(built_info)
             return found
         except OSError:
             return []

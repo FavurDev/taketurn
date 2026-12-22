@@ -199,12 +199,11 @@ def enumerate_windows_impl(selector: WindowSelector | None = None) -> list[Windo
         user32.GetWindowThreadProcessId.restype = wintypes.DWORD
         user32.IsIconic.argtypes = [wintypes.HWND]
         user32.IsIconic.restype = wintypes.BOOL
-        user32.EnumWindows.argtypes = [
-            ctypes.WINFUNCTYPE(ctypes.c_bool, wintypes.HWND, wintypes.LPARAM),
-            wintypes.LPARAM,
-        ]
+        enum_proc_type = ctypes.WINFUNCTYPE(  # type: ignore[attr-defined, unused-ignore]
+            ctypes.c_bool, wintypes.HWND, wintypes.LPARAM
+        )
+        user32.EnumWindows.argtypes = [enum_proc_type, wintypes.LPARAM]
         user32.EnumWindows.restype = wintypes.BOOL
-        enum_proc_type = ctypes.WINFUNCTYPE(ctypes.c_bool, wintypes.HWND, wintypes.LPARAM)  # type: ignore[attr-defined, unused-ignore]
         user32.EnumWindows(enum_proc_type(_callback), 0)
     except (OSError, AttributeError):
         return []

@@ -251,12 +251,15 @@ def test_storage_writes_json_with_0600_posix(
 
 
 def test_storage_windows_noop_guard(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    # Arrange: simulate a Windows host and spy permission calls.
+    # Arrange: build RuntimeConfig before simulating Windows os.name (Python 3.13 Path() checks os.name).
+    from taketurn.config import RuntimeConfig
+
+    cfg = RuntimeConfig(storage_root=tmp_path)
     monkeypatch.setattr(os, "name", "nt")
     chmod_calls: list[tuple[str, int]] = []
     monkeypatch.setattr(os, "chmod", lambda path, mode: chmod_calls.append((str(path), mode)))
     # Act: construction and write must succeed without POSIX permission calls.
-    sm = StorageManager(tmp_path)
+    sm = StorageManager(cfg)
     written = sm.write_json("runs/probe.json", {"ok": True})
     # Assert
     assert written.exists()

@@ -311,6 +311,7 @@ def _module_skipif_applies_in_process(module_name: str) -> bool:
     return bool(outcomes) and all(outcomes)
 
 
+@pytest.mark.windows
 def test_no_linux_marked_test_passes_on_windows_host() -> None:
     """UT-4.7: no Linux-marked test passes on this Windows host; all skip cleanly."""
     # Arrange

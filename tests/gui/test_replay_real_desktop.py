@@ -326,7 +326,7 @@ def test_headless_skip_states_reason(monkeypatch: pytest.MonkeyPatch) -> None:
     try:
         _require_windows_interactive_desktop()
     except pytest.skip.Exception as exc:
-        assert "non-Windows host" in str(exc)
+        assert "Windows platform required" in str(exc)
     else:
         raise AssertionError("expected pytest.skip.Exception")
 
