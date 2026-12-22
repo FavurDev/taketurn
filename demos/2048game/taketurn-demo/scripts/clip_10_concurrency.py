@@ -464,7 +464,28 @@ def _run_child(
 
         run_id = recorded.run_id
         package_path = recorded.package_path or None
-        recording = {"requested": "video", "used": "frames", "frame_count": 0}
+        frame_count = 0
+        used = "frames"
+        if package_path is not None:
+            pkg_dir = Path(package_path)
+            frames_dir = pkg_dir / "frames"
+            if frames_dir.is_dir():
+                frame_count = sum(1 for item in frames_dir.iterdir() if item.is_file())
+            if pkg_dir.is_dir() and any(
+                item.is_file() and item.suffix.lower() in {".mp4", ".mkv", ".webm", ".mov", ".avi"}
+                for item in pkg_dir.iterdir()
+            ):
+                used = "video"
+        if frame_count == 0 and run_id:
+            try:
+                loaded_pkg = turn.runs.load(run_id)
+                loaded_summary = _recording_summary(loaded_pkg)
+                frame_count = int(loaded_summary.get("frame_count", 0) or 0)
+                if loaded_summary.get("used") == "video":
+                    used = "video"
+            except Exception:
+                pass
+        recording = {"requested": "video", "used": used, "frame_count": frame_count}
 
         if force_failure and tag == "b":
             failure = {
