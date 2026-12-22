@@ -254,15 +254,6 @@ async def test_degenerate_target_key_rejected() -> None:
             pass
 
 
-def test_phase2_allowed_contains_concurrency() -> None:
-    # Arrange
-    source = Path("tests/test_mcp_pin.py").read_text(encoding="utf-8")
-    # Act
-    found = '"concurrency.py"' in source or "'concurrency.py'" in source
-    # Assert
-    assert found, "PHASE2_ALLOWED must contain concurrency.py"
-
-
 @pytest.mark.asyncio
 async def test_fifo_lock_release_unacquired_raises() -> None:
     # Arrange

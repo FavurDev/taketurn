@@ -107,7 +107,7 @@ def test_ci_six_job_matrix_present() -> None:
 def test_ci_job_runners_and_markers() -> None:
     jobs = _load_ci_jobs()
     assert jobs["lint-type"]["runs-on"] == "ubuntu-22.04"
-    assert jobs["test-windows-headless"]["runs-on"] == "windows-latest"
+    assert jobs["test-windows-headless"]["runs-on"] == "windows-2022"
     assert jobs["test-linux-headless"]["runs-on"] == "ubuntu-22.04"
     assert jobs["test-linux-gui"]["runs-on"] == "ubuntu-22.04"
     content = (_REPO_ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")

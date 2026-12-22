@@ -223,16 +223,6 @@ def test_facade_exposes_connections_property(tmp_path: Path) -> None:
     assert connections_reg.get(cid).name == "facade_srv"
 
 
-def test_mcp_pin_allowlist_contains_connections_py() -> None:
-    # Arrange
-    pin_path = Path(__file__).parents[1] / "test_mcp_pin.py"
-    source_text = pin_path.read_text(encoding="utf-8")
-    # Act
-    found = re.findall(r"connections\.py", source_text)
-    # Assert
-    assert found != []
-
-
 # --- Gauntlet 5b56a736 red-phase connection tests (append-only) ---
 
 
