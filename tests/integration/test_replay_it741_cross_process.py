@@ -83,7 +83,8 @@ def test_it741_cross_process_inspect_and_replay_equivalence(tmp_path: Path) -> N
         loaded_pkg = tt.runs.load(original_run_id)
         assert loaded_pkg.run_id == original_run_id
         assert loaded_pkg.package_schema_version == 1
-        handle_2 = tt.open(fake_target)
+        replay_target = FakeTarget(target_key="fake_target_it741")
+        handle_2 = tt.open(replay_target)
         tt.instrument.attach_mcp(handle_2.session_id, provider=spy_provider)
         try:
             replay_result = tt.runs.replay(original_run_id, session_id=handle_2.session_id)

@@ -64,7 +64,7 @@ def _interaction() -> Interaction:
     )
 
 
-def _ok_step() -> StepResult:
+def _ok_step(target_key: str = "target_comp_1") -> StepResult:
     """Build the single ok step matching _interaction()."""
     return StepResult(
         operation_id="op_0001",
@@ -74,6 +74,14 @@ def _ok_step() -> StepResult:
         status="ok",
         started_ms=10,
         ended_ms=40,
+        value={
+            "status": "ok",
+            "op": "click",
+            "target_key": target_key,
+            "echo": {"x": 10, "y": 20},
+            "marker": "execute:click:1",
+            "call_index": 1,
+        },
     )
 
 
@@ -99,9 +107,10 @@ def _seed_package(
     primary_code: str | None = None,
     primary_class: str | None = None,
     primary_message: str | None = None,
+    target_key: str = "target_comp_1",
 ) -> RunPackage:
     """Persist one package under tmp_path/store and return it."""
-    steps = (_ok_step(),) if status == "completed" else (_failed_step(),)
+    steps = (_ok_step(target_key=target_key),) if status == "completed" else (_failed_step(),)
     result = SequenceResult(
         interaction_id=_INTERACTION_ID,
         run_id=run_id,
@@ -357,7 +366,13 @@ def test_runs_facade_compare_accepts_objects(tmp_path: Path) -> None:
     # Arrange
     tt = _make_tt(tmp_path)
     try:
-        _seed_package(tmp_path, "run_cccccccc0001", "2026-10-03T12:00:00+00:00", "completed")
+        _seed_package(
+            tmp_path,
+            "run_cccccccc0001",
+            "2026-10-03T12:00:00+00:00",
+            "completed",
+            target_key="target_comp_2",
+        )
         orig_pkg = _runs(tt).load("run_cccccccc0001")
         sid = tt.sessions.create(FakeTarget(target_key="target_comp_2"))
         replay_result = _runs(tt).replay(orig_pkg, session_id=sid)
