@@ -26,9 +26,7 @@ FIXTURES_DIR = Path(__file__).resolve().parent / "fixtures" / "phase7"
 def _load_fixture_run_ids() -> tuple[str, ...]:
     """Read all fixture run IDs from ``manifest.json`` in manifest order."""
     manifest = json.loads((FIXTURES_DIR / "manifest.json").read_text(encoding="utf-8"))
-    return tuple(
-        run_id for package in manifest["packages"] for run_id in package["run_ids"]
-    )
+    return tuple(run_id for package in manifest["packages"] for run_id in package["run_ids"])
 
 
 FIXTURE_RUN_IDS: tuple[str, ...] = _load_fixture_run_ids()
@@ -280,7 +278,6 @@ def test_windows_preset_policy_run_count_subject_edits_limitations(
     assert spec.subject == expected_subject
     assert spec.hand_edits == expected_edits
     assert spec.known_limitations == expected_limitations
-
 
 
 def test_no_module_level_mutable_containers() -> None:

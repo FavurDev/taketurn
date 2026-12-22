@@ -177,10 +177,7 @@ def _test_preset(*, max_bytes: int = 1024) -> ExportPreset:
 def _sample_frames(
     count: int = 3,
 ) -> tuple[list[FrameRef], tuple[int, ...], tuple[str, ...]]:
-    frames = [
-        FrameRef(label=f"f{i}", path=f"frame_{i}.png", index=i)
-        for i in range(count)
-    ]
+    frames = [FrameRef(label=f"f{i}", path=f"frame_{i}.png", index=i) for i in range(count)]
     durations = tuple([1500] + [40] * max(0, count - 2) + ([3000] if count >= 2 else []))
     captions = tuple(frame.label for frame in frames)
     return frames, durations, captions
@@ -201,9 +198,9 @@ def test_build_single_frame_closes_converted_rgb_image() -> None:
     assert len(opened_images) == 1
     assert opened_images[0].closed is True, "Opened source image must be closed"
     assert len(converted_images) == 1
-    assert converted_images[0].closed is True, (
-        "RGB-converted intermediate image from opened.convert('RGB') must be closed"
-    )
+    assert (
+        converted_images[0].closed is True
+    ), "RGB-converted intermediate image from opened.convert('RGB') must be closed"
     assert canvas.closed is False, "Returned canvas image must remain open for caller"
 
 
@@ -218,9 +215,9 @@ def test_letterbox_closes_intermediate_resized_image() -> None:
     # Assert
     resized_images = fake.by_role("resized")
     assert len(resized_images) == 1
-    assert resized_images[0].closed is True, (
-        "Intermediate resized image produced in _letterbox must be closed"
-    )
+    assert (
+        resized_images[0].closed is True
+    ), "Intermediate resized image produced in _letterbox must be closed"
     assert canvas.closed is False, "Returned canvas image must remain open for caller"
 
 
@@ -248,9 +245,9 @@ def test_streaming_append_image_seek_closes_previous_frame() -> None:
 
     # Assert
     assert second_frame is not first_frame
-    assert first_frame.closed is True, (
-        "_StreamingAppendImage.seek() must close the previously held _current frame"
-    )
+    assert (
+        first_frame.closed is True
+    ), "_StreamingAppendImage.seek() must close the previously held _current frame"
     assert second_frame is not None and second_frame.closed is False
 
 

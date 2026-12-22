@@ -520,9 +520,7 @@ def _run_stage(
                     if getattr(exc, "code", None) == TT125_CODE:
                         partial = getattr(exc, "result", None)
                         if partial is not None:
-                            run_id = run_id or (
-                                str(getattr(partial, "run_id", "") or "") or None
-                            )
+                            run_id = run_id or (str(getattr(partial, "run_id", "") or "") or None)
                             package_path = package_path or _resolve_package_path(
                                 partial,
                                 build_config,

@@ -217,14 +217,21 @@ def test_wrong_token_is_refused(tt: Any, game_interpreter: str) -> None:
         wrong_token = "wrong-token-" + secrets.token_hex(8)
         env = _ttic_env(endpoint.url, wrong_token, session_id)
         # Act
-        with launch_game(env, interpreter=game_interpreter, timeout_s=60.0,
-                         cwd=GAME_ROOT, evidence_dir=EVIDENCE_ROOT) as handle:
+        with launch_game(
+            env,
+            interpreter=game_interpreter,
+            timeout_s=60.0,
+            cwd=GAME_ROOT,
+            evidence_dir=EVIDENCE_ROOT,
+        ) as handle:
             raised = False
             try:
                 tt.instrument.await_ttic(session_id, timeout_ms=WRONG_TOKEN_TIMEOUT_MS)
             except InstrumentTimeoutError:
                 raised = True
-            rejected = _wait_for_line(handle.stderr_snapshot, lambda line: REJECTED_MARKER in line, STDERR_WAIT_S)
+            rejected = _wait_for_line(
+                handle.stderr_snapshot, lambda line: REJECTED_MARKER in line, STDERR_WAIT_S
+            )
             stderr_lines = handle.stderr_snapshot()
             # Assert
             assert raised, "wrong token was accepted"
@@ -254,8 +261,13 @@ def test_session_binding_and_four_methods(tt: Any, game_interpreter: str, tmp_pa
         token = endpoint.reveal_token()
         env = _ttic_env(endpoint.url, token, session_id)
         # Act
-        with launch_game(env, interpreter=game_interpreter, timeout_s=60.0,
-                         cwd=GAME_ROOT, evidence_dir=EVIDENCE_ROOT) as handle:
+        with launch_game(
+            env,
+            interpreter=game_interpreter,
+            timeout_s=60.0,
+            cwd=GAME_ROOT,
+            evidence_dir=EVIDENCE_ROOT,
+        ) as handle:
             handshake = tt.instrument.await_ttic(session_id, timeout_ms=REGISTER_TIMEOUT_MS)
             tools = tt.instrument.list_tools(session_id, instrument="ttic")
             resources = tt.instrument.list_resources(session_id, instrument="ttic")
@@ -272,9 +284,13 @@ def test_session_binding_and_four_methods(tt: Any, game_interpreter: str, tmp_pa
                 ("simulate_move", {"direction": "up"}),
                 ("get_rules", {}),
             ]
-            results = [tt.instrument.call(session_id, name, arguments=args, instrument="ttic")
-                       for name, args in call_order]
-            contents = [tt.instrument.read(session_id, uri, instrument="ttic") for uri in RESOURCE_URIS]
+            results = [
+                tt.instrument.call(session_id, name, arguments=args, instrument="ttic")
+                for name, args in call_order
+            ]
+            contents = [
+                tt.instrument.read(session_id, uri, instrument="ttic") for uri in RESOURCE_URIS
+            ]
             # Assert (AC-2)
             assert endpoint.session_id == session_id
             assert handshake.provider_kind == "ttic"
@@ -309,8 +325,13 @@ def test_detach_keeps_game_alive(tt: Any, game_interpreter: str) -> None:
         endpoint = tt.instrument.ttic_endpoint(session_id)
         env = _ttic_env(endpoint.url, endpoint.reveal_token(), session_id)
         # Act
-        with launch_game(env, interpreter=game_interpreter, timeout_s=60.0,
-                         cwd=GAME_ROOT, evidence_dir=EVIDENCE_ROOT) as handle:
+        with launch_game(
+            env,
+            interpreter=game_interpreter,
+            timeout_s=60.0,
+            cwd=GAME_ROOT,
+            evidence_dir=EVIDENCE_ROOT,
+        ) as handle:
             handshake = tt.instrument.await_ttic(session_id, timeout_ms=REGISTER_TIMEOUT_MS)
             tt.instrument.detach(session_id, instrument="ttic")
             time.sleep(ALIVE_WAIT_S)
@@ -330,7 +351,10 @@ def test_detach_keeps_game_alive(tt: Any, game_interpreter: str) -> None:
 @_contract_live
 @_gui_mark
 def test_gui_post_detach_physical_key_slides_tiles(
-    tt: Any, game_interpreter: str, evidence_dir: Path, monkeypatch: pytest.MonkeyPatch,
+    tt: Any,
+    game_interpreter: str,
+    evidence_dir: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     # Arrange
     monkeypatch.delenv("SDL_VIDEODRIVER", raising=False)
@@ -341,13 +365,20 @@ def test_gui_post_detach_physical_key_slides_tiles(
         token = endpoint.reveal_token()
         env = _ttic_env(endpoint.url, token, ttic_session)
         # Act
-        with launch_game(env, interpreter=game_interpreter, timeout_s=60.0,
-                         cwd=GAME_ROOT, evidence_dir=EVIDENCE_ROOT) as handle:
+        with launch_game(
+            env,
+            interpreter=game_interpreter,
+            timeout_s=60.0,
+            cwd=GAME_ROOT,
+            evidence_dir=EVIDENCE_ROOT,
+        ) as handle:
             tt.instrument.await_ttic(ttic_session, timeout_ms=REGISTER_TIMEOUT_MS)
             tt.instrument.call(ttic_session, "reset", arguments={"seed": SEED}, instrument="ttic")
             mcp_url = "http://127.0.0.1:" + str(handle.port) + "/mcp"
             tt.instrument.attach_mcp(ttic_session, HttpEndpoint(url=mcp_url))
-            pre_state = tt.instrument.call(ttic_session, "get_state", arguments={}, instrument="mcp")
+            pre_state = tt.instrument.call(
+                ttic_session, "get_state", arguments={}, instrument="mcp"
+            )
             pre_payload = _read_payload(pre_state)
             pre_move_count = int(pre_payload.get("move_count", 0))
             pre_grid = pre_payload.get("board", [[0] * 4 for _ in range(4)])
@@ -358,7 +389,8 @@ def test_gui_post_detach_physical_key_slides_tiles(
             while window_session is None:
                 try:
                     window_session = tt.window.attach_window(
-                        title_contains=GAME_TITLE, assume_ownership=True)
+                        title_contains=GAME_TITLE, assume_ownership=True
+                    )
                 except Exception:
                     if time.monotonic() >= attach_deadline:
                         raise
@@ -372,7 +404,9 @@ def test_gui_post_detach_physical_key_slides_tiles(
                 time.sleep(0.5)
                 after = tt.observe.capture(window_session, label="ttic-post-detach-after")
                 _write_png(evidence_dir / "ttic-post-detach-after.png", after.image_bytes)
-                post_state = tt.instrument.call(ttic_session, "get_state", arguments={}, instrument="mcp")
+                post_state = tt.instrument.call(
+                    ttic_session, "get_state", arguments={}, instrument="mcp"
+                )
                 post_move_count = int(_read_payload(post_state).get("move_count", 0))
                 runlog = {
                     "before_observation_id": before.observation_id,
@@ -384,7 +418,9 @@ def test_gui_post_detach_physical_key_slides_tiles(
                     "evidence_dir": str(handle.evidence_dir),
                     "pid": handle.pid,
                 }
-                (evidence_dir / "ttic-gui-runlog.json").write_text(json.dumps(runlog), encoding="utf-8")
+                (evidence_dir / "ttic-gui-runlog.json").write_text(
+                    json.dumps(runlog), encoding="utf-8"
+                )
                 # Assert
                 assert before.image_bytes and after.image_bytes
                 assert before.image_bytes != after.image_bytes
@@ -443,7 +479,8 @@ def test_ttic_module_uses_shared_game_interpreter_resolver() -> None:
         for node in ast.walk(tree)
     )
     game_interp_funcs = [
-        node for node in tree.body
+        node
+        for node in tree.body
         if isinstance(node, ast.FunctionDef) and node.name == "game_interpreter"
     ]
     uses_sys_executable = any(
@@ -455,6 +492,10 @@ def test_ttic_module_uses_shared_game_interpreter_resolver() -> None:
         for child in ast.walk(func)
     )
     # Assert
-    assert imported_resolver, "test_subsuite4_ttic.py must import resolve_game_interpreter from tests.conformance._launch"
+    assert (
+        imported_resolver
+    ), "test_subsuite4_ttic.py must import resolve_game_interpreter from tests.conformance._launch"
     assert len(game_interp_funcs) == 1, "expected exactly one game_interpreter fixture"
-    assert not uses_sys_executable, "game_interpreter must use resolve_game_interpreter, not sys.executable"
+    assert (
+        not uses_sys_executable
+    ), "game_interpreter must use resolve_game_interpreter, not sys.executable"

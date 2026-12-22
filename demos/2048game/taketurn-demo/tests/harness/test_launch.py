@@ -26,9 +26,7 @@ def test_game_fixture_launches_in_all_modes(game: GameProcess) -> None:
         assert 1 <= game.port <= 65535
     elif game.mode is LaunchMode.PLAIN:
         assert game.port is None
-        assert not any(
-            line.strip().startswith("MCP_PORT=") for line in game.stdout_snapshot()
-        )
+        assert not any(line.strip().startswith("MCP_PORT=") for line in game.stdout_snapshot())
     else:
         assert game.mode is LaunchMode.TTIC
         assert game.port is None

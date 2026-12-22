@@ -228,7 +228,9 @@ def test_settle_barrier_returns_none_when_polls_exhausted(
 
     ready_calls = [0]
 
-    def _stale_call_tool(name: str, arguments: dict[str, object] | None = None) -> dict[str, object]:
+    def _stale_call_tool(
+        name: str, arguments: dict[str, object] | None = None
+    ) -> dict[str, object]:
         del arguments
         if name == "get_state":
             return {"move_count": 0, "board": _make_board_with_moves(), "score": 0}

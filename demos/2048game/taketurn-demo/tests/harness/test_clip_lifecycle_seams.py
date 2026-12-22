@@ -64,9 +64,7 @@ def _seed_package(storage_root: Path, run_id: str) -> Path:
     return pkg
 
 
-def test_clip11_no_shutdown_before_replay(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_clip11_no_shutdown_before_replay(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Clip 11 must not call TakeTurn.shutdown() before assemble_replay runs."""
     events: list[str] = []
     turn = _LifecycleTurn(events)
@@ -125,9 +123,7 @@ def test_clip11_no_shutdown_before_replay(
     assert turn.shutdown_count >= 1
 
 
-def test_clip12_no_shutdown_before_stage2(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_clip12_no_shutdown_before_stage2(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Clip 12 must not call TakeTurn.shutdown() during Stage 1 before Stage 2 runs."""
     events: list[str] = []
     turn = _LifecycleTurn(events)
@@ -264,9 +260,9 @@ def test_clip11_12_no_silent_except_pass() -> None:
                     isinstance(node.type, ast.Name) and node.type.id == "Exception"
                 )
                 is_pass_only = len(node.body) == 1 and isinstance(node.body[0], ast.Pass)
-                assert not (is_bare_or_exc and is_pass_only), (
-                    f"{path.name}:{node.lineno} has silent except-pass"
-                )
+                assert not (
+                    is_bare_or_exc and is_pass_only
+                ), f"{path.name}:{node.lineno} has silent except-pass"
 
 
 def test_clip11_12_teardown_failure_logged(

@@ -122,11 +122,7 @@ def expected_spawn_after_move(
     resolved, delta, changed = replay_board.slide(direction)
     replay_twist.apply(replay_board)
     peeked = replay_twist.peek()
-    preview = (
-        None
-        if peeked is None
-        else {"value": peeked[0], "row": peeked[1], "col": peeked[2]}
-    )
+    preview = None if peeked is None else {"value": peeked[0], "row": peeked[1], "col": peeked[2]}
     return {
         "preview": preview,
         "post_slide": resolved,
@@ -153,11 +149,7 @@ def _expected_spawn_after_reset_move(
     resolved, delta, changed = replay_board.slide(direction)
     replay_twist.apply(replay_board)
     peeked = replay_twist.peek()
-    preview = (
-        None
-        if peeked is None
-        else {"value": peeked[0], "row": peeked[1], "col": peeked[2]}
-    )
+    preview = None if peeked is None else {"value": peeked[0], "row": peeked[1], "col": peeked[2]}
     return {
         "preview": preview,
         "post_slide": resolved,
@@ -299,7 +291,9 @@ def main(argv: Sequence[str] | None = None) -> None:
 
                 a3_ok = state_has_preview(before_state)
                 pre_move_preview = before_state.get("twist", {}).get("preview") if a3_ok else None
-                print(f"CLIP05_PREVIEW_PREMOVE={pre_move_preview if pre_move_preview is not None else 'none'}")
+                print(
+                    f"CLIP05_PREVIEW_PREMOVE={pre_move_preview if pre_move_preview is not None else 'none'}"
+                )
 
                 expected = _expected_spawn_after_reset_move(seed, TWIST_DIRECTION)
                 print(f"CLIP05_POST_SLIDE={expected['post_slide']}")

@@ -288,7 +288,9 @@ TOOLS: dict[str, ToolSpec] = {
         description="Predict a slide plus the pending twist spawn on copies; never mutates live state.",
         input_schema={
             "type": "object",
-            "properties": {"direction": {"type": "string", "enum": ["up", "down", "left", "right"]}},
+            "properties": {
+                "direction": {"type": "string", "enum": ["up", "down", "left", "right"]}
+            },
             "required": ["direction"],
             "additionalProperties": False,
         },

@@ -19,24 +19,37 @@ import taketurn
 import pytest
 from taketurn.regression import resolve_pointer
 
-SOURCE_RUN_ID: str = 'run_f057a87e7b392f67'
+SOURCE_RUN_ID: str = "run_f057a87e7b392f67"
 
 
 def run_regression(tt: taketurn.TakeTurn, session_id: str) -> taketurn.SequenceResult:
     ix = tt.interact(session_id, evidence=taketurn.EvidencePolicy(retention="always"))
-    ix.instrument.call(name='load_board', arguments={'board': [[2, 2, 0, 0], [0, 4, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]], 'score': 0}, before_ms=0, after_ms=0, timeout_ms=5000)
-    ix.instrument.call(name='get_state', arguments={}, before_ms=0, after_ms=0, timeout_ms=5000)
-    ix.window.key('left', before_ms=0, after_ms=200)
-    ix.window.key('u', before_ms=0, after_ms=200)
-    ix.instrument.call(name='get_state', arguments={}, before_ms=0, after_ms=0, timeout_ms=5000)
-    ix.observe.screenshot(label='final', before_ms=0, after_ms=0)
+    ix.instrument.call(
+        name="load_board",
+        arguments={"board": [[2, 2, 0, 0], [0, 4, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]], "score": 0},
+        before_ms=0,
+        after_ms=0,
+        timeout_ms=5000,
+    )
+    ix.instrument.call(name="get_state", arguments={}, before_ms=0, after_ms=0, timeout_ms=5000)
+    ix.window.key("left", before_ms=0, after_ms=200)
+    ix.window.key("u", before_ms=0, after_ms=200)
+    ix.instrument.call(name="get_state", arguments={}, before_ms=0, after_ms=0, timeout_ms=5000)
+    ix.observe.screenshot(label="final", before_ms=0, after_ms=0)
     return tt.execute(ix.run())
 
 
 def check_expectations(result: taketurn.SequenceResult) -> None:
-    assert resolve_pointer(result.steps[4].value, '/structured/score') == 0, "Expectation failed at step 5: step 5 field '/structured/score' == 0"
-    assert resolve_pointer(result.steps[4].value, '/structured/board') == [[2, 2, 0, 0], [0, 4, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]], "Expectation failed at step 5: step 5 field '/structured/board' == [[2, 2, 0, 0], [0, 4, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]]"
-    assert resolve_pointer(result.steps[4].value, '/structured/history_depth') == 0, "Expectation failed at step 5: step 5 field '/structured/history_depth' == 0"
+    assert (
+        resolve_pointer(result.steps[4].value, "/structured/score") == 0
+    ), "Expectation failed at step 5: step 5 field '/structured/score' == 0"
+    assert (
+        resolve_pointer(result.steps[4].value, "/structured/board")
+        == [[2, 2, 0, 0], [0, 4, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]]
+    ), "Expectation failed at step 5: step 5 field '/structured/board' == [[2, 2, 0, 0], [0, 4, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]]"
+    assert (
+        resolve_pointer(result.steps[4].value, "/structured/history_depth") == 0
+    ), "Expectation failed at step 5: step 5 field '/structured/history_depth' == 0"
 
 
 @pytest.mark.gui

@@ -95,7 +95,11 @@ def _module_string_constants(tree: ast.Module) -> dict[str, str]:
     """Return module-level string literal assignments keyed by identifier name."""
     constants: dict[str, str] = {}
     for node in tree.body:
-        if isinstance(node, ast.Assign) and isinstance(node.value, ast.Constant) and isinstance(node.value.value, str):
+        if (
+            isinstance(node, ast.Assign)
+            and isinstance(node.value, ast.Constant)
+            and isinstance(node.value.value, str)
+        ):
             for target in node.targets:
                 if isinstance(target, ast.Name):
                     constants[target.id] = node.value.value
@@ -273,7 +277,9 @@ def test_achievement_transition_helper_requires_locked_to_unlocked() -> None:
     # Act
     ok = check_achievement_transition(before, after, "Tile 128")
     still_locked = check_achievement_transition(before, {"achievements_unlocked": []}, "Tile 128")
-    already = check_achievement_transition({"achievements_unlocked": ["Tile 128"]}, after, "Tile 128")
+    already = check_achievement_transition(
+        {"achievements_unlocked": ["Tile 128"]}, after, "Tile 128"
+    )
 
     # Assert
     assert ok is None
@@ -297,9 +303,7 @@ def test_clips_use_only_physical_moves_and_allowed_instrument_tools() -> None:
         # Act
         instrument_tools: list[str] = []
         window_key_directions: list[str] = []
-        top_level_funcs = {
-            node.name for node in tree.body if isinstance(node, ast.FunctionDef)
-        }
+        top_level_funcs = {node.name for node in tree.body if isinstance(node, ast.FunctionDef)}
 
         for node in ast.walk(tree):
             if not isinstance(node, ast.Call):
@@ -327,14 +331,16 @@ def test_clips_use_only_physical_moves_and_allowed_instrument_tools() -> None:
             f"{clip_path.name} called disallowed instrument tools: "
             f"{set(instrument_tools) - ALLOWED_INSTRUMENT_TOOLS}"
         )
-        assert len(window_key_directions) >= 1, f"{clip_path.name} must perform at least one physical window.key move"
+        assert (
+            len(window_key_directions) >= 1
+        ), f"{clip_path.name} must perform at least one physical window.key move"
         assert set(window_key_directions).issubset(ALLOWED_DIRECTIONS), (
             f"{clip_path.name} used invalid key directions: "
             f"{set(window_key_directions) - ALLOWED_DIRECTIONS}"
         )
-        assert "_extract_state" not in top_level_funcs, (
-            f"{clip_path.name} must import extract_state from scripts._clip_common, not define _extract_state"
-        )
+        assert (
+            "_extract_state" not in top_level_funcs
+        ), f"{clip_path.name} must import extract_state from scripts._clip_common, not define _extract_state"
 
 
 # --- Live GUI functional tests (TEST 8..TEST 9) ---
@@ -375,7 +381,9 @@ def test_clip04_live_run() -> None:
     record = json.loads(record_path.read_text(encoding="utf-8"))
     assert record["status"] == "passed"
     assert record["exit_code"] == 0
-    assert _has_package_evidence(Path(record["package_path"])), f"Package lacks evidence: {record!r}"
+    assert _has_package_evidence(
+        Path(record["package_path"])
+    ), f"Package lacks evidence: {record!r}"
     assert "CLIP04_ACHIEVEMENT=Tile 128" in completed.stdout, f"Missing achievement marker.\n{diag}"
     assert "CLIP04_A3_FALLBACK=1" not in completed.stdout, f"Unexpected A-3 fallback.\n{diag}"
     assert new_pids == [], f"Leftover game PIDs after clip 04 run: {new_pids}"
@@ -416,7 +424,9 @@ def test_clip05_live_run() -> None:
     record = json.loads(record_path.read_text(encoding="utf-8"))
     assert record["status"] == "passed"
     assert record["exit_code"] == 0
-    assert _has_package_evidence(Path(record["package_path"])), f"Package lacks evidence: {record!r}"
+    assert _has_package_evidence(
+        Path(record["package_path"])
+    ), f"Package lacks evidence: {record!r}"
     assert "CLIP05_PREVIEW_MATCH=ok" in completed.stdout, f"Missing preview-match marker.\n{diag}"
     assert "CLIP05_PREVIEW_PREMOVE=" in completed.stdout, f"Missing pre-move preview line.\n{diag}"
     assert "CLIP05_PREVIEW_EXPECTED=" in completed.stdout, f"Missing expected preview line.\n{diag}"

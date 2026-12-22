@@ -410,7 +410,9 @@ def run_shard(
         "mcp_bearer": bool(report.controls.get("mcp_bearer", False)),
         "png_text_chunk": bool(report.controls.get("png_text_chunk", False)),
     }
-    control_detected = all(controls[key] for key in RELEASE_CONTROL_KEYS) and bool(report.baseline_ok)
+    control_detected = all(controls[key] for key in RELEASE_CONTROL_KEYS) and bool(
+        report.baseline_ok
+    )
 
     return ShardReport(
         shard={"k": spec.k, "n": spec.n},
@@ -639,7 +641,9 @@ def merge_shards(
                 hits_list.append(
                     {"path": key[0], "line": key[1], "detector": key[2], "masked": key[3]}
                 )
-    hits_list.sort(key=lambda h: (str(h["path"]), int(h["line"]), str(h["detector"]), str(h["masked"])))  # type: ignore[arg-type]
+    hits_list.sort(
+        key=lambda h: (str(h["path"]), int(h["line"]), str(h["detector"]), str(h["masked"]))
+    )  # type: ignore[arg-type]
 
     supp_keys: set[tuple[str, int, str, str, str]] = set()
     supp_list: list[dict[str, object]] = []
@@ -666,7 +670,13 @@ def merge_shards(
                     }
                 )
     supp_list.sort(
-        key=lambda s: (str(s["path"]), int(s["line"]), str(s["detector"]), str(s["rule"]), str(s["masked"]))  # type: ignore[arg-type]
+        key=lambda s: (
+            str(s["path"]),
+            int(s["line"]),
+            str(s["detector"]),
+            str(s["rule"]),
+            str(s["masked"]),
+        )  # type: ignore[arg-type]
     )
     supp_counts = Counter(str(s["rule"]) for s in supp_list)
     suppressed_by_rule = {rule: int(supp_counts[rule]) for rule in sorted(supp_counts)}

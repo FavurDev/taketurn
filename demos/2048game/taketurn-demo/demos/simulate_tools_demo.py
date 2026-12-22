@@ -72,7 +72,9 @@ async def _mcp_transcript(url: str, seed: int) -> dict[str, Any]:
         await session.discover()
         tools = await session.list_tools()
         reset_result = await session.call_tool("reset", {"seed": seed})
-        simulate_result = await session.call_tool("simulate_move", {"direction": SIMULATE_DIRECTION})
+        simulate_result = await session.call_tool(
+            "simulate_move", {"direction": SIMULATE_DIRECTION}
+        )
         rules_result = await session.call_tool("get_rules", {})
         return {
             "tool_names": [tool.name for tool in tools.tools],
@@ -246,7 +248,9 @@ def main() -> int:
             if required_tool not in ttic["tool_names"]:
                 raise ValueError("TTIC missing tool: " + required_tool)
 
-        if encode_bounded(mcp["simulate_structured"]) != encode_bounded(ttic["simulate_structured"]):
+        if encode_bounded(mcp["simulate_structured"]) != encode_bounded(
+            ttic["simulate_structured"]
+        ):
             raise ValueError("simulate_move bytes differ across providers")
         if encode_bounded(mcp["rules_structured"]) != encode_bounded(ttic["rules_structured"]):
             raise ValueError("get_rules bytes differ across providers")

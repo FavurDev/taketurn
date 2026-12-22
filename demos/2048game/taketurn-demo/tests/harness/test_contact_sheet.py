@@ -125,9 +125,9 @@ def test_select_frame_indices_for_1_2_5_40() -> None:
     # Act & Assert
     for frame_count, expected_indices in expected.items():
         actual = contact_sheet.select_frame_indices(frame_count)
-        assert actual == expected_indices, (
-            f"Expected {expected_indices} for n={frame_count}, got {actual}"
-        )
+        assert (
+            actual == expected_indices
+        ), f"Expected {expected_indices} for n={frame_count}, got {actual}"
 
 
 @pytest.mark.parametrize("invalid_count", [0, -3])
@@ -259,11 +259,14 @@ def test_repeated_clip_flag_renders_once(
     # Assert
     captured = capsys.readouterr()
     assert rc == 0
-    clip_lines = [line for line in captured.out.splitlines() if line.startswith("CONTACT_SHEET=01 ")]
+    clip_lines = [
+        line for line in captured.out.splitlines() if line.startswith("CONTACT_SHEET=01 ")
+    ]
     assert len(clip_lines) == 1
-    with Image.open(out_dir / "contact-sheet-01.png") as single, Image.open(
-        out_dir / "contact-sheet.png"
-    ) as composite:
+    with (
+        Image.open(out_dir / "contact-sheet-01.png") as single,
+        Image.open(out_dir / "contact-sheet.png") as composite,
+    ):
         assert composite.height == single.height
 
 
@@ -410,7 +413,9 @@ def test_real_pillow_webp_renders_three_frame_panels_and_text_panel(tmp_path: Pa
             panel_region = sheet.crop((left, 0, left + panel_width, sheet.height))
             assert _is_non_blank(panel_region), f"Frame panel {panel_index} is blank"
         text_left = padding + 3 * (panel_width + padding)
-        text_region = sheet.crop((text_left, header_height, sheet.width - padding, sheet.height - padding))
+        text_region = sheet.crop(
+            (text_left, header_height, sheet.width - padding, sheet.height - padding)
+        )
         assert _is_non_blank(text_region), "Text panel region is blank"
 
     probe = probe_webp(webp_path)
@@ -508,9 +513,9 @@ def test_contact_sheet_does_not_import_taketurn_media() -> None:
 
     # Assert
     for mod in imported_modules:
-        assert mod != "taketurn.media" and not mod.startswith("taketurn.media."), (
-            f"Forbidden taketurn.media import: {mod}"
-        )
+        assert mod != "taketurn.media" and not mod.startswith(
+            "taketurn.media."
+        ), f"Forbidden taketurn.media import: {mod}"
         if mod.startswith("taketurn."):
             sub = mod.split(".", 2)[1]
             assert sub in PUBLIC_TAKETURN_MODULES, f"Non-public taketurn submodule import: {mod}"

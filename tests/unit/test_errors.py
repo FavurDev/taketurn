@@ -194,4 +194,6 @@ def test_errors_module_docstring_names_animation_band() -> None:
     )
     for cls_name, expected_code in expected_pairs:
         cls = getattr(errors_module, cls_name)
-        assert cls.code == expected_code, f"{cls_name}.code expected {expected_code}, got {cls.code}"
+        assert (
+            cls.code == expected_code
+        ), f"{cls_name}.code expected {expected_code}, got {cls.code}"

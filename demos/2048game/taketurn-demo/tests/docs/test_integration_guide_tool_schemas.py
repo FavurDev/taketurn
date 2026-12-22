@@ -355,9 +355,9 @@ def test_guide_documents_exactly_ten_tools_and_two_resources() -> None:
 
     # Assert
     assert len(registered_tools) == 10, f"expected 10 registered tools, got {len(registered_tools)}"
-    assert len(registered_resources) == 2, (
-        f"expected 2 registered resources, got {len(registered_resources)}"
-    )
+    assert (
+        len(registered_resources) == 2
+    ), f"expected 2 registered resources, got {len(registered_resources)}"
     assert set(documented.keys()) == set(registered_tools.keys())
     assert {"simulate_move", "get_rules"} <= set(documented.keys())
     assert set(uris) == set(registered_resources.keys())
@@ -375,14 +375,16 @@ def test_guide_has_no_eight_tools_prose() -> None:
     table_tools = _extract_tools_table_first_cells(guide_text)
 
     # Assert
-    assert "eight tools" not in lowered, "stale 'eight tools' prose still present in integration-guide.md"
-    assert "ten tools are registered" in lowered, (
-        "expected 'ten tools are registered' prose in integration-guide.md"
-    )
+    assert (
+        "eight tools" not in lowered
+    ), "stale 'eight tools' prose still present in integration-guide.md"
+    assert (
+        "ten tools are registered" in lowered
+    ), "expected 'ten tools are registered' prose in integration-guide.md"
     assert "get_rules" in table_tools, f"get_rules missing from ### Tools table: {table_tools}"
-    assert "simulate_move" in table_tools, (
-        f"simulate_move missing from ### Tools table: {table_tools}"
-    )
+    assert (
+        "simulate_move" in table_tools
+    ), f"simulate_move missing from ### Tools table: {table_tools}"
 
 
 def _load_schema_module() -> Any:
@@ -453,7 +455,9 @@ def _extract_top_level_object_keys(text: str) -> set[str]:
     return keys
 
 
-def _extract_subsection_bullet_line(guide_text: str, heading_prefix: str, bullet_prefix: str) -> str:
+def _extract_subsection_bullet_line(
+    guide_text: str, heading_prefix: str, bullet_prefix: str
+) -> str:
     """Return the first bullet line starting with *bullet_prefix* under *heading_prefix*."""
     in_sub = False
     for raw in guide_text.splitlines():
@@ -514,12 +518,8 @@ def test_guide_simulate_and_rules_output_keys_match_schema() -> None:
     )
 
     # Act
-    rules_out_line = _extract_subsection_bullet_line(
-        guide_text, "### `get_rules`", "- **Output**:"
-    )
-    sim_in_line = _extract_subsection_bullet_line(
-        guide_text, "### `simulate_move`", "- **Input**:"
-    )
+    rules_out_line = _extract_subsection_bullet_line(guide_text, "### `get_rules`", "- **Output**:")
+    sim_in_line = _extract_subsection_bullet_line(guide_text, "### `simulate_move`", "- **Input**:")
     sim_out_line = _extract_subsection_bullet_line(
         guide_text, "### `simulate_move`", "- **Output**:"
     )
@@ -533,9 +533,9 @@ def test_guide_simulate_and_rules_output_keys_match_schema() -> None:
         f"missing={sorted(expected_rules_keys - doc_rules_keys)}, "
         f"extra={sorted(doc_rules_keys - expected_rules_keys)}"
     )
-    assert doc_sim_in_keys == {"direction"}, (
-        f"simulate_move input keys drifted from core/tools.py: got {sorted(doc_sim_in_keys)}"
-    )
+    assert doc_sim_in_keys == {
+        "direction"
+    }, f"simulate_move input keys drifted from core/tools.py: got {sorted(doc_sim_in_keys)}"
     assert doc_sim_out_keys == expected_sim_keys, (
         f"simulate_move output keys drifted from core/schema.py: "
         f"missing={sorted(expected_sim_keys - doc_sim_out_keys)}, "

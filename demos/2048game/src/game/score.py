@@ -79,7 +79,9 @@ def load_high_score(path: Path = DEFAULT_HIGH_SCORE_PATH) -> int:
     try:
         parsed = int(stripped, 10)
     except ValueError as exc:
-        raise HighScoreError(f"corrupt high-score file at {p}: non-numeric content {stripped!r}") from exc
+        raise HighScoreError(
+            f"corrupt high-score file at {p}: non-numeric content {stripped!r}"
+        ) from exc
     if parsed < 0:
         raise HighScoreError(f"corrupt high-score file at {p}: negative value {parsed}")
     return parsed

@@ -289,10 +289,16 @@ def test_inventory_all_over_fixture_storage_yields_12_rows_with_tier_reason(
     assert len(payload["clips"]) == 12
     assert [row["clip_id"] for row in payload["clips"]] == [f"{i:02d}" for i in range(1, 13)]
     for row in payload["clips"]:
-        assert row["selection_reason"].startswith(("tier-1", "tier-2", "tier-3")), (
-            f"Clip {row['clip_id']} selection_reason did not name a tier: {row['selection_reason']!r}"
-        )
-    ok_lines = [line for line in out if line.startswith("CATALOGUE=") and " STEP=inventory STATUS=ok" in line]
+        assert row[
+            "selection_reason"
+        ].startswith(
+            ("tier-1", "tier-2", "tier-3")
+        ), f"Clip {row['clip_id']} selection_reason did not name a tier: {row['selection_reason']!r}"
+    ok_lines = [
+        line
+        for line in out
+        if line.startswith("CATALOGUE=") and " STEP=inventory STATUS=ok" in line
+    ]
     assert len(ok_lines) == 12
     assert _snapshot_tree(store) == before
 
@@ -624,7 +630,9 @@ def test_verify_all_default_exits_0_with_twelve_ok_lines_after_all_raws(
 
     # Assert
     assert code == 0
-    ok_lines = [line for line in out if line.startswith("CATALOGUE=") and " STEP=verify STATUS=ok" in line]
+    ok_lines = [
+        line for line in out if line.startswith("CATALOGUE=") and " STEP=verify STATUS=ok" in line
+    ]
     assert len(ok_lines) == 12
     assert [line.split()[0] for line in ok_lines] == [f"CATALOGUE={i:02d}" for i in range(1, 13)]
     assert not any("STATUS=violations" in line for line in out)
@@ -675,7 +683,9 @@ def test_verify_clip_default_ignores_stub_manifest(
     )
     assert code_raw == 0
     (demo / "clips").mkdir(parents=True, exist_ok=True)
-    (demo / "clips" / "MANIFEST.md").write_text("# Clip Manifest — PROVISIONAL STUB\n", encoding="utf-8")
+    (demo / "clips" / "MANIFEST.md").write_text(
+        "# Clip Manifest — PROVISIONAL STUB\n", encoding="utf-8"
+    )
 
     # Act
     code, out, err = _run_cli(
@@ -710,7 +720,10 @@ def test_verify_all_require_watch_missing_manifest_exits_1(
 
     # Assert
     assert code == 1
-    assert any(line.startswith("CATALOGUE=ALL STEP=verify STATUS=violations REASON=manifest") for line in out)
+    assert any(
+        line.startswith("CATALOGUE=ALL STEP=verify STATUS=violations REASON=manifest")
+        for line in out
+    )
     assert "clips/MANIFEST.md missing" in err
 
 
@@ -798,7 +811,9 @@ def test_cut_stage_pending_detection_cases(tmp_path: Path) -> None:
 
     demo_b = tmp_path / "b"
     (demo_b / "clips").mkdir(parents=True)
-    (demo_b / "clips" / "MANIFEST.md").write_text("# Clip Manifest — PROVISIONAL STUB\n", encoding="utf-8")
+    (demo_b / "clips" / "MANIFEST.md").write_text(
+        "# Clip Manifest — PROVISIONAL STUB\n", encoding="utf-8"
+    )
 
     demo_c = tmp_path / "c"
     _write_twelve_entry_manifest(demo_c, status="pending")

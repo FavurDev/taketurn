@@ -26,7 +26,9 @@ class _FakeDraw:
     def rectangle(self, xy: list[int], fill: tuple[int, int, int]) -> None:
         return None
 
-    def text(self, xy: tuple[int, int], text: str, fill: tuple[int, int, int], font: Any = None) -> None:
+    def text(
+        self, xy: tuple[int, int], text: str, fill: tuple[int, int, int], font: Any = None
+    ) -> None:
         return None
 
 
@@ -166,7 +168,9 @@ def test_import_taketurn_succeeds_without_pillow(monkeypatch: pytest.MonkeyPatch
         for node in tree.body:
             if isinstance(node, ast.Import):
                 for alias in node.names:
-                    assert not alias.name.startswith("PIL"), f"Top-level PIL import in {py_file.name}"
+                    assert not alias.name.startswith(
+                        "PIL"
+                    ), f"Top-level PIL import in {py_file.name}"
             elif isinstance(node, ast.ImportFrom) and node.module:
                 assert not node.module.startswith("PIL"), f"Top-level PIL import in {py_file.name}"
 
@@ -259,7 +263,9 @@ def test_output_path_containment_raises_tt164(tmp_path: Path) -> None:
     preset = get_preset("github")
     # Act / Assert
     with pytest.raises(AnimationOutputError) as exc_info:
-        encode_webp(frames, durations, captions, preset, output_dir, stem="../escape", image_module=fake)
+        encode_webp(
+            frames, durations, captions, preset, output_dir, stem="../escape", image_module=fake
+        )
     assert exc_info.value.code == "TT-164"
     assert exc_info.value.reason == "outside_output_dir"
     assert not output_dir.exists()

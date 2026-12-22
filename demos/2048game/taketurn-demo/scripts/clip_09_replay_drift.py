@@ -62,7 +62,9 @@ REFUSAL_CODES: tuple[str, ...] = ("TT-140", "TT-142", "TT-143")
 STAGE_BUILDS: tuple[tuple[str, bool], ...] = (("shipped", False), ("patch-1", True))
 PAYLOAD_POINTERS: tuple[str, ...] = ("/board", "/score", "/move_count", "/achievements_unlocked")
 SCENARIO_NAME: str = "double_merge"
-SOURCE_INDEX_RELPATH: Path = Path("docs") / "evidence" / "phase-5-sprint-2" / "regression-sources.json"
+SOURCE_INDEX_RELPATH: Path = (
+    Path("docs") / "evidence" / "phase-5-sprint-2" / "regression-sources.json"
+)
 SHIPPED_TREE_PATH: str = "demos/2048game/src/game"
 COMPARISON_SCHEMA: str = "taketurn-demo/replay-comparison/1"
 
@@ -475,7 +477,9 @@ def read_source_index(path: Path) -> Mapping[str, object]:
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
-        raise HarnessError(f"source index unreadable: {exc}", reason="source_index_missing") from exc
+        raise HarnessError(
+            f"source index unreadable: {exc}", reason="source_index_missing"
+        ) from exc
     if not isinstance(data, Mapping):
         raise HarnessError("source index malformed", reason="source_index_missing")
     return data
@@ -490,10 +494,14 @@ def resolve_source_run(index: Mapping[str, object], scenario: str) -> str:
     """
     scenarios = index.get("scenarios")
     if not isinstance(scenarios, Mapping):
-        raise HarnessError("source index missing 'scenarios' mapping", reason="source_index_missing")
+        raise HarnessError(
+            "source index missing 'scenarios' mapping", reason="source_index_missing"
+        )
     entry = scenarios.get(scenario)
     if not isinstance(entry, Mapping):
-        raise HarnessError(f"source index missing scenario '{scenario}'", reason="source_index_missing")
+        raise HarnessError(
+            f"source index missing scenario '{scenario}'", reason="source_index_missing"
+        )
     run_id = entry.get("run_id")
     if not isinstance(run_id, str) or not run_id.strip():
         raise HarnessError(
@@ -579,9 +587,13 @@ def _run_stage(
 
                 if refusal is None and replay_result is not None:
                     try:
-                        taketurn_comparison = collaborators.compare_runs(turn, source_run_id, replay_result)
+                        taketurn_comparison = collaborators.compare_runs(
+                            turn, source_run_id, replay_result
+                        )
                     except ValueError as exc:
-                        raise HarnessError(f"compare failed: {exc}", reason="compare_unlinked") from exc
+                        raise HarnessError(
+                            f"compare failed: {exc}", reason="compare_unlinked"
+                        ) from exc
 
                 if refusal is None and replay_result is not None:
                     raw_replay_id = str(getattr(replay_result, "run_id", "") or "")
@@ -600,9 +612,13 @@ def _run_stage(
                             ) from exc
 
                 taketurn_equivalent = (
-                    bool(taketurn_comparison.equivalent) if taketurn_comparison is not None else None
+                    bool(taketurn_comparison.equivalent)
+                    if taketurn_comparison is not None
+                    else None
                 )
-                payload_equal = bool(payload_comparison.equal) if payload_comparison is not None else None
+                payload_equal = (
+                    bool(payload_comparison.equal) if payload_comparison is not None else None
+                )
                 verdict, detail, detector = map_stage_verdict(
                     refusal=refusal,
                     taketurn_equivalent=taketurn_equivalent,
@@ -648,7 +664,9 @@ def _run_stage(
             detector=detector,
             verdict=verdict,
         )
-        write_comparison_record(comparison_record, storage_root=build_config.storage_root, stage=stage)
+        write_comparison_record(
+            comparison_record, storage_root=build_config.storage_root, stage=stage
+        )
 
         child_record = build_child_record(
             stage_result,

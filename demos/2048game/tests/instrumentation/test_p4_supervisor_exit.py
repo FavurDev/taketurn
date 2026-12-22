@@ -23,7 +23,9 @@ from src.instrumentation.dispatcher.hook import install
 SENTINEL_TOKEN = "favur-sentinel-token-9f3a7c1d"
 
 
-def make_config(mcp_enabled: bool, ttic_enabled: bool, token: str = SENTINEL_TOKEN) -> InstrumentationConfig:
+def make_config(
+    mcp_enabled: bool, ttic_enabled: bool, token: str = SENTINEL_TOKEN
+) -> InstrumentationConfig:
     """Build an InstrumentationConfig for headless supervisor tests."""
     return InstrumentationConfig(
         ttic_enabled=ttic_enabled,
@@ -65,7 +67,9 @@ class GatedDispatcher:
         if self.released.wait(wait_s):
             outcome: dict = {
                 "ok": False,
-                "error": to_envelope(CoreError(ErrorCode.SHUTTING_DOWN, "dispatcher is shutting down")),
+                "error": to_envelope(
+                    CoreError(ErrorCode.SHUTTING_DOWN, "dispatcher is shutting down")
+                ),
             }
         else:
             outcome = {
@@ -143,13 +147,19 @@ class FakeAtexit:
         self.unregistered.append(fn)
 
 
-def test_exit_with_inflight_mcp_and_ttic_calls_completes_before_dispatcher_timeout(monkeypatch) -> None:
+def test_exit_with_inflight_mcp_and_ttic_calls_completes_before_dispatcher_timeout(
+    monkeypatch,
+) -> None:
     """TR-1 (AC-1): exit with in-flight MCP and TTIC calls finishes strictly before 2.0 s."""
     # Arrange
     log: list[str] = []
     dispatcher = GatedDispatcher(log)
-    mcp_adapter = GatedAdapter("mcp", log, stop_gate=dispatcher.released, stop_wait_s=ADAPTER_JOIN_TIMEOUT_S)
-    ttic_adapter = GatedAdapter("ttic", log, stop_gate=dispatcher.released, stop_wait_s=ADAPTER_JOIN_TIMEOUT_S)
+    mcp_adapter = GatedAdapter(
+        "mcp", log, stop_gate=dispatcher.released, stop_wait_s=ADAPTER_JOIN_TIMEOUT_S
+    )
+    ttic_adapter = GatedAdapter(
+        "ttic", log, stop_gate=dispatcher.released, stop_wait_s=ADAPTER_JOIN_TIMEOUT_S
+    )
     app = FakeApp(log)
     install(app, dispatcher)
     monkeypatch.setattr(supervisor, "atexit", FakeAtexit())
@@ -191,7 +201,9 @@ def test_exit_with_inflight_mcp_and_ttic_calls_completes_before_dispatcher_timeo
 
     # Assert
     assert elapsed < DEFAULT_TIMEOUT_S, f"Exit took {elapsed:.3f}s, expected < {DEFAULT_TIMEOUT_S}s"
-    assert elapsed < ADAPTER_JOIN_TIMEOUT_S, f"Exit took {elapsed:.3f}s, expected < {ADAPTER_JOIN_TIMEOUT_S}s"
+    assert (
+        elapsed < ADAPTER_JOIN_TIMEOUT_S
+    ), f"Exit took {elapsed:.3f}s, expected < {ADAPTER_JOIN_TIMEOUT_S}s"
     assert not worker_a.is_alive()
     assert not worker_b.is_alive()
     for key in ("mcp", "ttic"):
@@ -207,7 +219,9 @@ def test_exit_with_inflight_mcp_and_ttic_calls_completes_before_dispatcher_timeo
     assert ttic_adapter.stop_returned.is_set()
 
 
-def test_concurrent_stop_all_callers_wait_for_completion_and_get_identical_reports(monkeypatch) -> None:
+def test_concurrent_stop_all_callers_wait_for_completion_and_get_identical_reports(
+    monkeypatch,
+) -> None:
     """TR-2 (AC-2): N concurrent stop_all() callers wait for completion and share identical StopReports."""
     # Arrange
     gate = threading.Event()
@@ -397,7 +411,9 @@ def test_activate_retains_adapter_set_on_hook_handle(monkeypatch) -> None:
         stderr=io.StringIO(),
     )
 
-    def _fake_start_adapters(config, dispatcher, app, *, stdout=None, stderr=None, mcp_factory=None, ttic_factory=None):
+    def _fake_start_adapters(
+        config, dispatcher, app, *, stdout=None, stderr=None, mcp_factory=None, ttic_factory=None
+    ):
         del config, dispatcher, app, stdout, stderr, mcp_factory, ttic_factory
         return sentinel_set
 
@@ -544,7 +560,9 @@ def test_dispatcher_shutdown_releases_inflight_submit_immediately() -> None:
     assert post_outcome["error"]["jsonrpc_code"] == ErrorCode.SHUTTING_DOWN.value
 
 
-def test_stop_all_reentered_from_owner_thread_returns_empty_report_without_deadlock(monkeypatch) -> None:
+def test_stop_all_reentered_from_owner_thread_returns_empty_report_without_deadlock(
+    monkeypatch,
+) -> None:
     """TR-12 (re-entrancy guard): owner thread re-entering stop_all() gets empty StopReport without deadlock."""
     # Arrange
     log: list[str] = []
@@ -565,7 +583,9 @@ def test_stop_all_reentered_from_owner_thread_returns_empty_report_without_deadl
         nested_box["report"] = adapter_set.stop_all()
         return (("mcp",), ())
 
-    monkeypatch.setattr(adapter_set, "_stop_adapters_parallel", _reentrant_stop_parallel, raising=False)
+    monkeypatch.setattr(
+        adapter_set, "_stop_adapters_parallel", _reentrant_stop_parallel, raising=False
+    )
     outer_box: dict[str, object] = {}
 
     def _run_outer() -> None:
@@ -662,7 +682,9 @@ def test_dispatcher_shutdown_exception_is_logged_and_adapters_still_stop(monkeyp
     assert fake_atexit.unregistered == [adapter_set.stop_all]
 
 
-def test_register_exit_callback_without_hook_is_noop_and_never_overwrites_request_exit(monkeypatch) -> None:
+def test_register_exit_callback_without_hook_is_noop_and_never_overwrites_request_exit(
+    monkeypatch,
+) -> None:
     """TR-15 (missing-hook path): without HookHandle installed, supervisor never overwrites app.request_exit."""
     # Arrange
     log: list[str] = []
@@ -693,7 +715,9 @@ def test_register_exit_callback_without_hook_is_noop_and_never_overwrites_reques
     assert report.timed_out == ()
 
 
-def test_add_exit_callback_ignores_non_callable_and_stop_all_honours_explicit_timeout_s(monkeypatch, capsys) -> None:
+def test_add_exit_callback_ignores_non_callable_and_stop_all_honours_explicit_timeout_s(
+    monkeypatch, capsys
+) -> None:
     """TR-16: add_exit_callback ignores non-callables and stop_all(timeout_s=...) overrides ADAPTER_JOIN_TIMEOUT_S."""
     # Arrange (a)
     log: list[str] = []
@@ -785,7 +809,9 @@ def test_stop_all_owner_base_exception_still_wakes_waiters(monkeypatch) -> None:
         pass
 
     class _BaseExceptionDispatcher(GatedDispatcher):
-        def __init__(self, log: list[str], in_shutdown: threading.Event, proceed: threading.Event) -> None:
+        def __init__(
+            self, log: list[str], in_shutdown: threading.Event, proceed: threading.Event
+        ) -> None:
             super().__init__(log)
             self._in_shutdown = in_shutdown
             self._proceed = proceed

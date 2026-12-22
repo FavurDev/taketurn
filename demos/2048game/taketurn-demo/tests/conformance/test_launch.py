@@ -116,8 +116,11 @@ def test_timeout_raises_and_kills_child(tmp_path: Path) -> None:
     start = time.monotonic()
     with pytest.raises(LaunchError) as excinfo:  # noqa: SIM117
         with launch_game(
-            {}, interpreter=sys.executable, timeout_s=1.0,
-            cwd=stub_root, evidence_dir=tmp_path / "evidence",
+            {},
+            interpreter=sys.executable,
+            timeout_s=1.0,
+            cwd=stub_root,
+            evidence_dir=tmp_path / "evidence",
         ):
             pass
     elapsed = time.monotonic() - start
@@ -134,14 +137,21 @@ def test_early_exit_surfaces_stderr(tmp_path: Path) -> None:
     # Arrange
     stub_root = _stub_root(
         tmp_path,
-        ["import sys", "sys.stderr.write('stub failure: boom\\n')",
-         "sys.stderr.flush()", "sys.exit(3)"],
+        [
+            "import sys",
+            "sys.stderr.write('stub failure: boom\\n')",
+            "sys.stderr.flush()",
+            "sys.exit(3)",
+        ],
     )
     # Act
     with pytest.raises(LaunchError) as excinfo:  # noqa: SIM117
         with launch_game(
-            {}, interpreter=sys.executable, timeout_s=10.0,
-            cwd=stub_root, evidence_dir=tmp_path / "evidence",
+            {},
+            interpreter=sys.executable,
+            timeout_s=10.0,
+            cwd=stub_root,
+            evidence_dir=tmp_path / "evidence",
         ):
             pass
     # Assert
@@ -159,8 +169,11 @@ def test_missing_interpreter_raises_launch_error(tmp_path: Path) -> None:
     # Act
     with pytest.raises(LaunchError) as excinfo:  # noqa: SIM117
         with launch_game(
-            {}, interpreter=interpreter, timeout_s=1.0,
-            cwd=tmp_path, evidence_dir=tmp_path / "evidence",
+            {},
+            interpreter=interpreter,
+            timeout_s=1.0,
+            cwd=tmp_path,
+            evidence_dir=tmp_path / "evidence",
         ):
             pass
     # Assert
@@ -348,7 +361,9 @@ def test_stdout_snapshot_concurrent_with_reader_thread_returns_consistent_prefix
         except BaseException as exc:  # noqa: BLE001
             errors.append(exc)
 
-    readers = [threading.Thread(target=_reader, args=(i,), daemon=True) for i in range(reader_count)]
+    readers = [
+        threading.Thread(target=_reader, args=(i,), daemon=True) for i in range(reader_count)
+    ]
 
     # Act
     writer.start()
@@ -399,8 +414,8 @@ def test_resolve_game_interpreter_honours_env_override(
 
     override = tmp_path / "python.exe"
     override.write_text("", encoding="utf-8")
-    expected_default = GAME_ROOT / ".venv-spike" / (
-        "Scripts/python.exe" if os.name == "nt" else "bin/python"
+    expected_default = (
+        GAME_ROOT / ".venv-spike" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
     )
     # Act
     monkeypatch.setenv("FAVUR2048_GAME_PYTHON", str(override))

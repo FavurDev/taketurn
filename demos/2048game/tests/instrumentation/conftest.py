@@ -178,9 +178,7 @@ class CoreExecSpy:
     def call(self, name, params=None):
         """Record the tool execution ident then delegate."""
         with self._lock:
-            self.executions.append(
-                {"kind": "tool", "name": name, "ident": threading.get_ident()}
-            )
+            self.executions.append({"kind": "tool", "name": name, "ident": threading.get_ident()})
         return self._core.call(name, params)
 
     def read_resource(self, uri):
@@ -245,7 +243,12 @@ class FramePump:
         from src.instrumentation.adapters.ttic_bridge import TticBridge
 
         self.bridge = TticBridge(
-            self.submit_spy, url=url, token=token, session_id=session_id, stderr=self.stderr, **kwargs
+            self.submit_spy,
+            url=url,
+            token=token,
+            session_id=session_id,
+            stderr=self.stderr,
+            **kwargs,
         )
         self.adapter = self.bridge
         self.url = url
@@ -277,9 +280,7 @@ class FramePump:
         if not self._done.is_set():
             self.dispatcher.shutdown()
             self.worker_thread.join(2.0)
-            raise TimeoutError(
-                "client coroutine did not finish within " + str(budget) + "s"
-            )
+            raise TimeoutError("client coroutine did not finish within " + str(budget) + "s")
         self.worker_thread.join(2.0)
         if self.worker_thread.is_alive():
             raise TimeoutError("client worker thread did not exit after completion")
@@ -300,7 +301,9 @@ class FramePump:
             if t.name in ("favur2048-mcp", "favur2048-ttic")
             or (self.worker_thread is not None and t is self.worker_thread)
         ]
-        alive = [n for n in leaked if any(t.name == n and t.is_alive() for t in threading.enumerate())]
+        alive = [
+            n for n in leaked if any(t.name == n and t.is_alive() for t in threading.enumerate())
+        ]
         # worker thread that already exited is not a leak
         if self.worker_thread is not None and not self.worker_thread.is_alive():
             alive = [n for n in alive if n != self.worker_thread.name]
@@ -315,7 +318,9 @@ def ttic_listener_factory():
 
     created = []
 
-    def make(mode="accept", *, expected_session_id=None, expected_token=None, register_error_code=-32001):
+    def make(
+        mode="accept", *, expected_session_id=None, expected_token=None, register_error_code=-32001
+    ):
         """Start a listener double and track it for teardown."""
         listener = TticListenerDouble(
             mode,
@@ -354,11 +359,20 @@ def frame_pump(seeded_app, tmp_path):
         pump.close()
         assert not pump.leaked_threads, "leaked threads: " + ", ".join(pump.leaked_threads)
 
+
 class ParityRig:
     """Own one App, one dispatcher and both live adapters for parity tests."""
 
-    def __init__(self, app, high_score_path, *, dispatcher_timeout_s=5.0,
-                 submit_timeout_s=5.0, core=None, game_over_source=None):
+    def __init__(
+        self,
+        app,
+        high_score_path,
+        *,
+        dispatcher_timeout_s=5.0,
+        submit_timeout_s=5.0,
+        core=None,
+        game_over_source=None,
+    ):
         """Build port, core, spies and dispatcher on the calling thread."""
         from src.instrumentation.core.model_port import ModelPort
         from src.instrumentation.core.tools import CoreTools
@@ -411,8 +425,12 @@ class ParityRig:
         from src.instrumentation.adapters.ttic_bridge import TticBridge
 
         self.bridge = TticBridge(
-            self.submit_spy, url=listener.url, token=token,
-            session_id=session_id, stderr=self.stderr, **kwargs,
+            self.submit_spy,
+            url=listener.url,
+            token=token,
+            session_id=session_id,
+            stderr=self.stderr,
+            **kwargs,
         )
         self.listener = listener
         self.ttic_url = listener.url
@@ -444,9 +462,7 @@ class ParityRig:
         if not self._done.is_set():
             self.dispatcher.shutdown()
             self.worker_thread.join(2.0)
-            raise TimeoutError(
-                "client coroutine did not finish within " + str(budget) + "s"
-            )
+            raise TimeoutError("client coroutine did not finish within " + str(budget) + "s")
         self.worker_thread.join(2.0)
         if self.worker_thread.is_alive():
             raise TimeoutError("client worker thread did not exit after completion")
@@ -471,9 +487,7 @@ class ParityRig:
         self.worker_thread.start()
         self.worker_thread.join(budget)
         if self.worker_thread.is_alive():
-            raise TimeoutError(
-                "client coroutine did not finish within " + str(budget) + "s"
-            )
+            raise TimeoutError("client coroutine did not finish within " + str(budget) + "s")
         if result_box["error"] is not None:
             raise result_box["error"]
         return result_box["value"]
@@ -493,7 +507,9 @@ class ParityRig:
             if t.name in ("favur2048-mcp", "favur2048-ttic")
             or (self.worker_thread is not None and t is self.worker_thread)
         ]
-        alive = [n for n in leaked if any(t.name == n and t.is_alive() for t in threading.enumerate())]
+        alive = [
+            n for n in leaked if any(t.name == n and t.is_alive() for t in threading.enumerate())
+        ]
         if self.worker_thread is not None and not self.worker_thread.is_alive():
             alive = [n for n in alive if n != self.worker_thread.name]
         self.leaked_threads = alive
@@ -514,8 +530,10 @@ def parity_rig(seeded_app, tmp_path):
 def short_timeout_parity_rig(seeded_app, tmp_path):
     """ParityRig with 0.25 s dispatcher timeout for the TIMEOUT case."""
     rig = ParityRig(
-        seeded_app, tmp_path / "high_score.json",
-        dispatcher_timeout_s=0.25, submit_timeout_s=0.25,
+        seeded_app,
+        tmp_path / "high_score.json",
+        dispatcher_timeout_s=0.25,
+        submit_timeout_s=0.25,
     )
     try:
         yield rig

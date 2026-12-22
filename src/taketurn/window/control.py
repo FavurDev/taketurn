@@ -365,7 +365,9 @@ class WindowController:
                 for item in keys:
 
                     def down_call(item: str = item) -> None:
-                        self._adapter.send_key(handle=binding.handle, key=item, action=KeyAction.DOWN)
+                        self._adapter.send_key(
+                            handle=binding.handle, key=item, action=KeyAction.DOWN
+                        )
 
                     self._dispatch_adapter(down_call)
                     pressed.append(item)

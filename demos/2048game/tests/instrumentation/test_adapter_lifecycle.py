@@ -110,8 +110,13 @@ def test_mcp_start_failure_emits_one_token_free_line_and_ttic_still_starts(monke
     monkeypatch.setattr(supervisor.atexit, "register", lambda fn: fn)
     # Act
     adapter_set = supervisor.start_adapters(
-        config, dispatcher, app, stdout=io.StringIO(), stderr=stderr,
-        mcp_factory=mcp_factory, ttic_factory=lambda: ttic_adapter,
+        config,
+        dispatcher,
+        app,
+        stdout=io.StringIO(),
+        stderr=stderr,
+        mcp_factory=mcp_factory,
+        ttic_factory=lambda: ttic_adapter,
     )
     # Assert
     lines = stderr.getvalue().splitlines()
@@ -133,20 +138,27 @@ def test_ttic_start_failure_keeps_mcp_serving_and_emits_one_line(monkeypatch):
     stderr = io.StringIO()
     mcp_adapter = RecordingAdapter("mcp", log)
     ttic_factory = lambda: (_ for _ in ()).throw(  # noqa: E731
-        AdapterStartError("connect failed (ConnectionRefusedError)"))
+        AdapterStartError("connect failed (ConnectionRefusedError)")
+    )
     app = FakeApp(log)
     dispatcher = RecordingDispatcher(log)
     monkeypatch.setattr(supervisor.atexit, "register", lambda fn: fn)
     # Act
     adapter_set = supervisor.start_adapters(
-        config, dispatcher, app, stdout=io.StringIO(), stderr=stderr,
-        mcp_factory=lambda: mcp_adapter, ttic_factory=ttic_factory,
+        config,
+        dispatcher,
+        app,
+        stdout=io.StringIO(),
+        stderr=stderr,
+        mcp_factory=lambda: mcp_adapter,
+        ttic_factory=ttic_factory,
     )
     # Assert
     lines = stderr.getvalue().splitlines()
     assert len(lines) == 1, f"stderr: {stderr.getvalue()!r}"
     assert lines[0] == (
-        "favur2048: instrumentation ttic unavailable: connect failed (ConnectionRefusedError)")
+        "favur2048: instrumentation ttic unavailable: connect failed (ConnectionRefusedError)"
+    )
     assert SENTINEL_TOKEN not in stderr.getvalue()
     assert adapter_set.names == ("mcp",)
     assert log.count("mcp.start") == 1
@@ -169,8 +181,13 @@ def test_request_exit_stops_adapters_in_parallel_under_one_deadline_and_is_idemp
     install(app, dispatcher)
     monkeypatch.setattr(supervisor.atexit, "register", lambda fn: fn)
     adapter_set = supervisor.start_adapters(
-        config, dispatcher, app, stdout=io.StringIO(), stderr=stderr,
-        mcp_factory=lambda: mcp_adapter, ttic_factory=lambda: ttic_adapter,
+        config,
+        dispatcher,
+        app,
+        stdout=io.StringIO(),
+        stderr=stderr,
+        mcp_factory=lambda: mcp_adapter,
+        ttic_factory=lambda: ttic_adapter,
     )
     log.clear()
     # Act
@@ -205,9 +222,13 @@ def test_stop_all_bounds_a_stuck_adapter_and_emits_one_line(monkeypatch):
     stuck = StuckAdapter(log, blocker)
     try:
         adapter_set = supervisor.start_adapters(
-            config, RecordingDispatcher(log), FakeApp(log),
-            stdout=io.StringIO(), stderr=stderr,
-            mcp_factory=lambda: stuck, ttic_factory=None,
+            config,
+            RecordingDispatcher(log),
+            FakeApp(log),
+            stdout=io.StringIO(),
+            stderr=stderr,
+            mcp_factory=lambda: stuck,
+            ttic_factory=None,
         )
         # Act
         start = time.monotonic()
@@ -222,7 +243,9 @@ def test_stop_all_bounds_a_stuck_adapter_and_emits_one_line(monkeypatch):
 
 
 def test_stop_all_real_adapters_leaves_no_threads_and_no_resource_warning(
-    monkeypatch, seeded_app, ttic_listener_factory,
+    monkeypatch,
+    seeded_app,
+    ttic_listener_factory,
 ):
     # Arrange
     supervisor = _import_supervisor()
@@ -232,14 +255,17 @@ def test_stop_all_real_adapters_leaves_no_threads_and_no_resource_warning(
     from src.instrumentation.dispatcher.dispatcher import MainThreadDispatcher
 
     listener = ttic_listener_factory(
-        "accept", expected_session_id="sess-1", expected_token=SENTINEL_TOKEN)
-    config = InstrumentationConfig.from_env({
-        "FAVUR2048_MCP": "1",
-        "TAKETURN_ENABLED": "1",
-        "TAKETURN_TTIC_URL": listener.url,
-        "TAKETURN_TTIC_TOKEN": SENTINEL_TOKEN,
-        "TAKETURN_TTIC_SESSION": "sess-1",
-    })
+        "accept", expected_session_id="sess-1", expected_token=SENTINEL_TOKEN
+    )
+    config = InstrumentationConfig.from_env(
+        {
+            "FAVUR2048_MCP": "1",
+            "TAKETURN_ENABLED": "1",
+            "TAKETURN_TTIC_URL": listener.url,
+            "TAKETURN_TTIC_TOKEN": SENTINEL_TOKEN,
+            "TAKETURN_TTIC_SESSION": "sess-1",
+        }
+    )
     port = ModelPort(seeded_app)
     core = CoreTools(port, frame_source=lambda: 0)
     dispatcher = MainThreadDispatcher(core, owner_thread_id=threading.get_ident())
@@ -261,9 +287,12 @@ def test_stop_all_real_adapters_leaves_no_threads_and_no_resource_warning(
         names = [t.name for t in threading.enumerate() if t.is_alive()]
         assert "favur2048-mcp" not in names
         assert "favur2048-ttic" not in names
-        assert not [w for w in caught
-                    if issubclass(w.category, ResourceWarning)
-                    and ("socket" in str(w.message) or "unclosed" in str(w.message).lower())]
+        assert not [
+            w
+            for w in caught
+            if issubclass(w.category, ResourceWarning)
+            and ("socket" in str(w.message) or "unclosed" in str(w.message).lower())
+        ]
         assert SENTINEL_TOKEN not in stderr.getvalue()
         assert SENTINEL_TOKEN not in stdout.getvalue()
         assert adapter_set.stopped is True
@@ -285,18 +314,14 @@ def _clean_env():
 
 
 def _bootstrap_header():
-    return (
-        "import sys\n"
-        "sys.path.insert(0, " + repr(str(GAME_ROOT)) + ")\n"
-    )
+    return "import sys\n" "sys.path.insert(0, " + repr(str(GAME_ROOT)) + ")\n"
 
 
 def test_fresh_interpreter_import_of_bridge_and_errors_leaves_mcp_absent(tmp_path):
     # Arrange
     script = tmp_path / "import_check.py"
     script.write_text(
-        _bootstrap_header()
-        + "import src.instrumentation.adapters.ttic_bridge\n"
+        _bootstrap_header() + "import src.instrumentation.adapters.ttic_bridge\n"
         "import src.instrumentation.adapters._errors\n"
         'print("MCP_PRESENT=" + str("mcp" in sys.modules))\n'
         'print("WS_PRESENT=" + str("websockets" in sys.modules))\n',
@@ -304,8 +329,13 @@ def test_fresh_interpreter_import_of_bridge_and_errors_leaves_mcp_absent(tmp_pat
     )
     # Act
     result = subprocess.run(
-        [sys.executable, str(script)], cwd=str(GAME_ROOT),
-        env=_clean_env(), capture_output=True, text=True, timeout=60, check=False,
+        [sys.executable, str(script)],
+        cwd=str(GAME_ROOT),
+        env=_clean_env(),
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
     )
     # Assert
     assert result.returncode == 0, f"stdout={result.stdout!r} stderr={result.stderr!r}"
@@ -316,8 +346,7 @@ def test_activate_flags_off_does_not_import_adapters_or_supervisor(tmp_path):
     # Arrange
     script = tmp_path / "activate_off_check.py"
     script.write_text(
-        _bootstrap_header()
-        + "import types\n"
+        _bootstrap_header() + "import types\n"
         "from src.instrumentation import activate\n"
         "app = types.SimpleNamespace(render_frame=lambda: None, request_exit=lambda: None)\n"
         "handle = activate(app, environ={})\n"
@@ -328,8 +357,13 @@ def test_activate_flags_off_does_not_import_adapters_or_supervisor(tmp_path):
     )
     # Act
     result = subprocess.run(
-        [sys.executable, str(script)], cwd=str(GAME_ROOT),
-        env=_clean_env(), capture_output=True, text=True, timeout=60, check=False,
+        [sys.executable, str(script)],
+        cwd=str(GAME_ROOT),
+        env=_clean_env(),
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
     )
     # Assert
     assert result.returncode == 0, f"stdout={result.stdout!r} stderr={result.stderr!r}"
@@ -342,8 +376,7 @@ def test_adapters_package_import_leaves_third_party_absent(tmp_path):
     # Arrange
     script = tmp_path / "adapters_import_check.py"
     script.write_text(
-        _bootstrap_header()
-        + "import src.instrumentation.adapters as adapters\n"
+        _bootstrap_header() + "import src.instrumentation.adapters as adapters\n"
         'print("HAS_START=" + str(callable(getattr(adapters, "start_adapters", None))))\n'
         'print("HAS_SET=" + str(hasattr(adapters, "AdapterSet")))\n'
         'for name in ("mcp", "websockets", "uvicorn"):\n'
@@ -352,8 +385,13 @@ def test_adapters_package_import_leaves_third_party_absent(tmp_path):
     )
     # Act
     result = subprocess.run(
-        [sys.executable, str(script)], cwd=str(GAME_ROOT),
-        env=_clean_env(), capture_output=True, text=True, timeout=60, check=False,
+        [sys.executable, str(script)],
+        cwd=str(GAME_ROOT),
+        env=_clean_env(),
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
     )
     # Assert
     assert result.returncode == 0, f"stdout={result.stdout!r} stderr={result.stderr!r}"

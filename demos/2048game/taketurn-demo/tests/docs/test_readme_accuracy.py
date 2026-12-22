@@ -196,8 +196,7 @@ def test_hub_reaches_taketurn_demo_docs_within_two_hops(hub_rel: Path) -> None:
     # Arrange
     hub_path = REPO_ROOT / hub_rel
     expected_targets = {
-        rel.as_posix(): (REPO_ROOT / rel).resolve()
-        for rel in REQUIRED_REACHABLE_REL_PATHS
+        rel.as_posix(): (REPO_ROOT / rel).resolve() for rel in REQUIRED_REACHABLE_REL_PATHS
     }
 
     # Act
@@ -205,9 +204,9 @@ def test_hub_reaches_taketurn_demo_docs_within_two_hops(hub_rel: Path) -> None:
     missing = [name for name, path in expected_targets.items() if path not in reachable]
 
     # Assert
-    assert not missing, (
-        f"{hub_rel.as_posix()} cannot reach required docs within <=2 hops: {missing}"
-    )
+    assert (
+        not missing
+    ), f"{hub_rel.as_posix()} cannot reach required docs within <=2 hops: {missing}"
 
 
 @pytest.mark.parametrize("hub_rel", PHASE_LABEL_HUBS, ids=lambda p: p.as_posix())
@@ -220,9 +219,9 @@ def test_top_level_hubs_mention_phase_4(hub_rel: Path) -> None:
     match = _PHASE_4_RE.search(text)
 
     # Assert
-    assert match is not None, (
-        f"{hub_rel.as_posix()} must contain a phase status label mentioning 'Phase 4'"
-    )
+    assert (
+        match is not None
+    ), f"{hub_rel.as_posix()} must contain a phase status label mentioning 'Phase 4'"
 
 
 def test_game_readme_instrumentation_setup_references_both_requirements() -> None:
@@ -231,9 +230,7 @@ def test_game_readme_instrumentation_setup_references_both_requirements() -> Non
     text = (REPO_ROOT / GAME_README_REL).read_text(encoding="utf-8")
     fenced_blocks = _extract_fenced_blocks(text)
     inst_sections = [
-        body
-        for heading, body in _extract_h2_sections(text)
-        if "instrumentation" in heading.lower()
+        body for heading, body in _extract_h2_sections(text) if "instrumentation" in heading.lower()
     ]
 
     # Act

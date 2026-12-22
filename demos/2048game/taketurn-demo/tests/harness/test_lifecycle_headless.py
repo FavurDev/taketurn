@@ -563,9 +563,7 @@ def test_bind_instrument_mcp_forwards_explicit_timeout_ms() -> None:
     game = StubGame(pid=7, port=54321, mode="mcp")
 
     # Act
-    binding = bind_instrument(
-        turn, "s1", instrument_id="mcp", game=game, timeout_ms=2500
-    )
+    binding = bind_instrument(turn, "s1", instrument_id="mcp", game=game, timeout_ms=2500)
 
     # Assert
     assert binding.instrument_id == "mcp"
@@ -793,6 +791,7 @@ def test_bounded_teardown_default_calls_shutdown() -> None:
 
 def test_bind_instrument_ttic_failure_includes_redacted_stderr_tail() -> None:
     """GR-ace8aea2.2.2 (T8): TTIC bind failure includes redacted game stderr tail and no raw token."""
+
     # Arrange
     class _GameWithStderr(StubGame):
         def stderr_tail(self, lines: int = 20) -> str:
@@ -810,7 +809,9 @@ def test_bind_instrument_ttic_failure_includes_redacted_stderr_tail() -> None:
     msg = str(ei.value)
     assert ei.value.reason == "ttic_bind_failed"
     assert "tok-secret-9" not in msg
-    assert "ws handshake refused" in msg, f"Expected redacted stderr tail in error message, got: {msg!r}"
+    assert (
+        "ws handshake refused" in msg
+    ), f"Expected redacted stderr tail in error message, got: {msg!r}"
 
 
 def test_bind_instrument_ttic_threshold_unchanged() -> None:
@@ -915,6 +916,7 @@ def test_ttic_listener_start_returns_only_when_accepting(tmp_path: Path) -> None
 
 def test_bounded_teardown_escalates_alive_game_to_force_kill() -> None:
     """GR-ace8aea2.2.2 (T14): bounded_teardown calls force_kill() when game is still alive after reap()."""
+
     # Arrange
     class _StubbornGame(StubGame):
         def __init__(self, pid: int) -> None:
@@ -938,12 +940,15 @@ def test_bounded_teardown_escalates_alive_game_to_force_kill() -> None:
 
     # Assert
     assert game.reap_calls == 1
-    assert game.force_kill_calls == 1, "bounded_teardown must escalate to force_kill() when game.alive()"
+    assert (
+        game.force_kill_calls == 1
+    ), "bounded_teardown must escalate to force_kill() when game.alive()"
     assert report.leftover_pids == ()
 
 
 def test_bounded_teardown_records_force_kill_error_and_never_raises() -> None:
     """GR-ace8aea2.2.2 (T15): bounded_teardown records force_kill() failure without raising."""
+
     # Arrange
     class _UnkillableGame(StubGame):
         def __init__(self, pid: int) -> None:
@@ -966,14 +971,15 @@ def test_bounded_teardown_records_force_kill_error_and_never_raises() -> None:
 
     # Assert
     assert game.force_kill_calls == 1
-    assert any("force_kill" in err or "Access denied" in err for err in report.errors), (
-        f"Expected force_kill error recorded in report.errors, got {report.errors!r}"
-    )
+    assert any(
+        "force_kill" in err or "Access denied" in err for err in report.errors
+    ), f"Expected force_kill error recorded in report.errors, got {report.errors!r}"
     assert 888 in report.leftover_pids
 
 
 def test_bounded_teardown_no_leftover_pids_after_reap_success() -> None:
     """GR-ace8aea2.2.2 (T17): when reap() terminates the game, force_kill() is not called."""
+
     # Arrange
     class _CleanGame(StubGame):
         def __init__(self, pid: int) -> None:

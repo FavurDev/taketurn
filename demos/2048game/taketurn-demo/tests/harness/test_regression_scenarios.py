@@ -344,7 +344,11 @@ def test_catalogue_modules_unique_and_patch_targets_distinct() -> None:
     # Assert
     assert len(SCENARIOS) == 3, f"Expected 3 scenarios, got {len(SCENARIOS)}"
     assert len(set(modules)) == 3, f"Duplicate scenario modules: {modules!r}"
-    assert set(catches) == {"patch-1", "patch-2", "patch-3"}, f"Unexpected patch targets: {catches!r}"
+    assert set(catches) == {
+        "patch-1",
+        "patch-2",
+        "patch-3",
+    }, f"Unexpected patch targets: {catches!r}"
     assert SCENARIO_NAMES == ("double_merge", "undo_score", "achievement")
 
 
@@ -359,9 +363,9 @@ def test_no_assertion_selects_high_score() -> None:
     # Assert
     assert pointers, "Expected at least one assertion across scenarios"
     for pointer in pointers:
-        assert pointer != "/high_score" and not pointer.startswith("/high_score/"), (
-            f"Forbidden /high_score pointer found: {pointer!r}"
-        )
+        assert pointer != "/high_score" and not pointer.startswith(
+            "/high_score/"
+        ), f"Forbidden /high_score pointer found: {pointer!r}"
 
 
 def test_assertion_rejects_high_score_at_construction() -> None:
@@ -405,11 +409,15 @@ def test_each_scenario_loads_board_before_first_key_and_reads_state_after_last_k
         assert load_indices, f"{scenario.name}: missing load_board step"
         assert key_indices, f"{scenario.name}: missing window_key step"
         assert state_indices, f"{scenario.name}: missing get_state step"
-        assert load_indices[0] < key_indices[0], f"{scenario.name}: load_board must precede first key"
-        assert any(idx > key_indices[-1] for idx in state_indices), (
-            f"{scenario.name}: get_state must follow last key"
-        )
-        assert scenario.steps[-1].kind == "screenshot", f"{scenario.name}: last step must be screenshot"
+        assert (
+            load_indices[0] < key_indices[0]
+        ), f"{scenario.name}: load_board must precede first key"
+        assert any(
+            idx > key_indices[-1] for idx in state_indices
+        ), f"{scenario.name}: get_state must follow last key"
+        assert (
+            scenario.steps[-1].kind == "screenshot"
+        ), f"{scenario.name}: last step must be screenshot"
 
 
 def test_double_merge_board_row_exercises_single_merge_next_to_4() -> None:

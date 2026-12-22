@@ -29,7 +29,9 @@ def is_legal_move(board: Board, direction: str) -> bool:
     _, _, changed = probe_board.slide(direction)
     after_grid = [list(row) for row in board._grid]
     if after_grid != before_grid:
-        raise RuntimeError(f"purity violation: caller board mutated during legality probe (direction={direction!r})")
+        raise RuntimeError(
+            f"purity violation: caller board mutated during legality probe (direction={direction!r})"
+        )
     return bool(changed)
 
 

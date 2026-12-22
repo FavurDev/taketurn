@@ -64,10 +64,18 @@ def _collect_taketurn_names(tree: ast.Module) -> set[str]:
         for node in ast.walk(tree):
             target_name: str | None = None
             value_expr: ast.expr | None = None
-            if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
+            if (
+                isinstance(node, ast.Assign)
+                and len(node.targets) == 1
+                and isinstance(node.targets[0], ast.Name)
+            ):
                 target_name = node.targets[0].id
                 value_expr = node.value
-            elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name) and node.value is not None:
+            elif (
+                isinstance(node, ast.AnnAssign)
+                and isinstance(node.target, ast.Name)
+                and node.value is not None
+            ):
                 target_name = node.target.id
                 value_expr = node.value
             if target_name is not None and value_expr is not None:
@@ -92,9 +100,13 @@ def _check_module_name(
         if len(segments) > 1 and segments[1].startswith("_"):
             found.append(f"{display_path}:{lineno}: private taketurn module import: {module_name}")
         elif len(segments) > 1 and segments[1] not in PUBLIC_TAKETURN_MODULES:
-            found.append(f"{display_path}:{lineno}: non-exported taketurn submodule import: {module_name}")
+            found.append(
+                f"{display_path}:{lineno}: non-exported taketurn submodule import: {module_name}"
+            )
         elif len(segments) > 2 and segments[1] == "regression":
-            found.append(f"{display_path}:{lineno}: non-exported taketurn submodule import: {module_name}")
+            found.append(
+                f"{display_path}:{lineno}: non-exported taketurn submodule import: {module_name}"
+            )
     if in_harness_tree and (module_name == "tests" or module_name.startswith("tests.")):
         found.append(f"{display_path}:{lineno}: harness must not import tests: {module_name}")
     return found
@@ -119,7 +131,9 @@ def scan_source(source_text: str, display_path: str, *, in_harness_tree: bool) -
                     violations.append((node.lineno, msg))
         elif isinstance(node, ast.ImportFrom):
             mod = node.module or ""
-            for msg in _check_module_name(mod, node.lineno, display_path, in_harness_tree=in_harness_tree):
+            for msg in _check_module_name(
+                mod, node.lineno, display_path, in_harness_tree=in_harness_tree
+            ):
                 violations.append((node.lineno, msg))
             if mod == "taketurn":
                 for alias in node.names:
@@ -194,7 +208,9 @@ def test_scan_fails_on_seeded_private_module_import(tmp_path: Path) -> None:
     fixture = tmp_path / "seeded.py"
     fixture.write_text("from taketurn._logging import get_logger\n", encoding="utf-8")
     # Act
-    violations = scan_source(fixture.read_text(encoding="utf-8"), str(fixture), in_harness_tree=False)
+    violations = scan_source(
+        fixture.read_text(encoding="utf-8"), str(fixture), in_harness_tree=False
+    )
     # Assert
     assert len(violations) == 1
     assert str(fixture) in violations[0]
@@ -207,7 +223,9 @@ def test_scan_fails_on_seeded_non_exported_submodule_import(tmp_path: Path) -> N
     fixture = tmp_path / "seeded_sub.py"
     fixture.write_text("from taketurn.session import SessionRegistry\n", encoding="utf-8")
     # Act
-    violations = scan_source(fixture.read_text(encoding="utf-8"), str(fixture), in_harness_tree=False)
+    violations = scan_source(
+        fixture.read_text(encoding="utf-8"), str(fixture), in_harness_tree=False
+    )
     # Assert
     assert len(violations) == 1
     assert str(fixture) in violations[0]
@@ -219,7 +237,9 @@ def test_scan_fails_on_seeded_private_from_import(tmp_path: Path) -> None:
     fixture = tmp_path / "seeded_from.py"
     fixture.write_text("from taketurn import _logging\n", encoding="utf-8")
     # Act
-    violations = scan_source(fixture.read_text(encoding="utf-8"), str(fixture), in_harness_tree=False)
+    violations = scan_source(
+        fixture.read_text(encoding="utf-8"), str(fixture), in_harness_tree=False
+    )
     # Assert
     assert len(violations) == 1
     assert "_logging" in violations[0]
@@ -233,7 +253,9 @@ def test_scan_fails_on_seeded_private_attribute_access(tmp_path: Path) -> None:
         encoding="utf-8",
     )
     # Act
-    violations = scan_source(fixture.read_text(encoding="utf-8"), str(fixture), in_harness_tree=False)
+    violations = scan_source(
+        fixture.read_text(encoding="utf-8"), str(fixture), in_harness_tree=False
+    )
     # Assert
     assert len(violations) == 1
     assert "_session" in violations[0]
@@ -252,7 +274,9 @@ def test_scan_allows_public_imports(tmp_path: Path) -> None:
         encoding="utf-8",
     )
     # Act
-    violations = scan_source(fixture.read_text(encoding="utf-8"), str(fixture), in_harness_tree=False)
+    violations = scan_source(
+        fixture.read_text(encoding="utf-8"), str(fixture), in_harness_tree=False
+    )
     # Assert
     assert violations == []
 
@@ -276,7 +300,9 @@ def test_scan_ignores_string_literals(tmp_path: Path) -> None:
     fixture = tmp_path / "strings.py"
     fixture.write_text('text = "from taketurn._logging import get_logger"\n', encoding="utf-8")
     # Act
-    violations = scan_source(fixture.read_text(encoding="utf-8"), str(fixture), in_harness_tree=False)
+    violations = scan_source(
+        fixture.read_text(encoding="utf-8"), str(fixture), in_harness_tree=False
+    )
     # Assert
     assert violations == []
 
@@ -303,7 +329,9 @@ def test_conformance_launcher_uses_shared_parser() -> None:
     function_names = {node.name for node in ast.walk(tree) if isinstance(node, ast.FunctionDef)}
     # Assert
     assert has_shared_import is True, "_launch.py must import parse_port_line from harness.portline"
-    assert "PORT_LINE_PATTERN" not in assigned_names, "PORT_LINE_PATTERN must be removed from _launch.py"
+    assert (
+        "PORT_LINE_PATTERN" not in assigned_names
+    ), "PORT_LINE_PATTERN must be removed from _launch.py"
     assert "re.compile(" not in source, "_launch.py must not compile a duplicate port regex"
     assert "parse_port_line" not in function_names
     assert "_parse_port_line" not in function_names
@@ -329,7 +357,9 @@ def test_scan_fails_on_seeded_private_import_in_generated(tmp_path: Path) -> Non
     fixture = tmp_path / "seeded_generated.py"
     fixture.write_text("from taketurn._logging import get_logger\n", encoding="utf-8")
     # Act
-    violations = scan_source(fixture.read_text(encoding="utf-8"), str(fixture), in_harness_tree=False)
+    violations = scan_source(
+        fixture.read_text(encoding="utf-8"), str(fixture), in_harness_tree=False
+    )
     # Assert
     assert len(violations) == 1
     assert "taketurn._logging" in violations[0]

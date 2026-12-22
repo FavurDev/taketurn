@@ -105,7 +105,9 @@ def test_regression_target_teardown_on_injected_bind_failure_leaves_no_leaks(
 
     build = SimpleNamespace(name="shipped", config=load_config(), patch_id=None)
     turn = taketurn.TakeTurn(storage_root=tmp_path / ".taketurn")
-    fixture_fn = getattr(gen_conftest.regression_target, "__wrapped__", gen_conftest.regression_target)
+    fixture_fn = getattr(
+        gen_conftest.regression_target, "__wrapped__", gen_conftest.regression_target
+    )
     gen = fixture_fn(request, build, turn, tmp_path)
 
     # Act
@@ -119,12 +121,12 @@ def test_regression_target_teardown_on_injected_bind_failure_leaves_no_leaks(
         # Assert
         assert excinfo.value.reason == "mcp_connect_failed"
         assert len(spawned_pids) == 1
-        assert _wait_pid_dead(spawned_pids[0]) is True, (
-            f"Leaked game process pid={spawned_pids[0]} still alive after bind failure"
-        )
-        assert list(turn.sessions.list()) == [], (
-            f"Leaked TakeTurn sessions after bind failure: {turn.sessions.list()!r}"
-        )
+        assert (
+            _wait_pid_dead(spawned_pids[0]) is True
+        ), f"Leaked game process pid={spawned_pids[0]} still alive after bind failure"
+        assert (
+            list(turn.sessions.list()) == []
+        ), f"Leaked TakeTurn sessions after bind failure: {turn.sessions.list()!r}"
     finally:
         try:
             for session in list(turn.sessions.list()):

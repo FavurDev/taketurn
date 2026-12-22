@@ -490,7 +490,9 @@ def _read_window_property_with_format(
             return None
         order = sys.byteorder
         payload = b"".join(
-            int.from_bytes(raw_longs[i * long_size : (i + 1) * long_size], order).to_bytes(4, "little")
+            int.from_bytes(raw_longs[i * long_size : (i + 1) * long_size], order).to_bytes(
+                4, "little"
+            )
             for i in range(nitems.value)
         )
     else:
@@ -969,7 +971,8 @@ class LinuxX11Adapter:
                 # Four 32-bit CARDINALs (left, right, top, bottom) as
                 # 4-byte little-endian words.
                 ext_left, ext_right, ext_top, ext_bottom = (
-                    int.from_bytes(extents_raw[start : start + 4], "little") for start in range(0, 16, 4)
+                    int.from_bytes(extents_raw[start : start + 4], "little")
+                    for start in range(0, 16, 4)
                 )
             client = Bounds(
                 x=int(gx.value),

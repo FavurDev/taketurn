@@ -114,11 +114,17 @@ def dispatch_request(request: object, submit: object) -> tuple:
         if params is None:
             params = {}
         if not isinstance(params, dict):
-            return ("error", invalid_params("Invalid params: name must be a string and arguments an object"))
+            return (
+                "error",
+                invalid_params("Invalid params: name must be a string and arguments an object"),
+            )
         name = params.get("name")
         arguments = params.get("arguments", {})
         if not isinstance(name, str) or not isinstance(arguments, dict):
-            return ("error", invalid_params("Invalid params: name must be a string and arguments an object"))
+            return (
+                "error",
+                invalid_params("Invalid params: name must be a string and arguments an object"),
+            )
         outcome = submit(name, arguments, "tool")  # type: ignore[operator]
         if isinstance(outcome, dict) and outcome.get("ok") is True:
             return ("result", tool_call_result(outcome))
@@ -154,7 +160,11 @@ def route(raw: object, submit: object, *, stderr: object = None) -> dict | None:
         return {
             "jsonrpc": "2.0",
             "id": decoded.get("id"),
-            "error": {"code": decoded["code"], "message": decoded["message"], "data": decoded["data"]},
+            "error": {
+                "code": decoded["code"],
+                "message": decoded["message"],
+                "data": decoded["data"],
+            },
         }
     request = decoded
     if request.id is None:  # type: ignore[union-attr]

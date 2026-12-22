@@ -103,8 +103,10 @@ def _write_game(
     game_dir.mkdir(parents=True, exist_ok=True)
     frames_path = game_dir / "frames.jsonl"
     frames_path.write_text(
-        json.dumps({"index": 0, "label": "start"}) + "\n"
-        + json.dumps({"index": 1, "label": "move-00001"}) + "\n",
+        json.dumps({"index": 0, "label": "start"})
+        + "\n"
+        + json.dumps({"index": 1, "label": "move-00001"})
+        + "\n",
         encoding="utf-8",
     )
     game_path = game_dir / "game.json"
@@ -152,7 +154,9 @@ def test_assemble_replay_halted_game_produces_real_webp_with_stop_card_and_updat
         assert getattr(img, "n_frames", 1) == 3
         img.seek(2)
         card_pixel = img.convert("RGB").getpixel((350, 400))
-        assert card_pixel[0] > 120 and card_pixel[1] < 80, f"Expected stop-card red region, got {card_pixel}"
+        assert (
+            card_pixel[0] > 120 and card_pixel[1] < 80
+        ), f"Expected stop-card red region, got {card_pixel}"
 
     updated = json.loads(game_path.read_text(encoding="utf-8"))
     assert updated["replay"] == {
@@ -168,7 +172,9 @@ def test_assemble_replay_halted_game_produces_real_webp_with_stop_card_and_updat
 def test_assemble_replay_completed_game_passes_none_stop_reason(tmp_path: Path) -> None:
     """Completed game replay passes stop_reason=None to export_animation."""
     # Arrange
-    game_path = _write_game(tmp_path, status="completed", stop_reason=None, game_id="game-replay-002")
+    game_path = _write_game(
+        tmp_path, status="completed", stop_reason=None, game_id="game-replay-002"
+    )
     replays_dir = tmp_path / "replays"
     fake_turn = _FakeReplayTurn(tmp_path / "exports")
 
@@ -185,11 +191,15 @@ def test_assemble_replay_propagates_size_budget_error_and_leaves_game_json_repla
 ) -> None:
     """AnimationSizeBudgetError propagates and leaves game.json.replay untouched (null)."""
     # Arrange
-    game_path = _write_game(tmp_path, status="halted", stop_reason="max_moves", game_id="game-replay-003")
+    game_path = _write_game(
+        tmp_path, status="halted", stop_reason="max_moves", game_id="game-replay-003"
+    )
     replays_dir = tmp_path / "replays"
     fake_turn = _FakeReplayTurn(
         tmp_path / "exports",
-        raise_exc=AnimationSizeBudgetError(reason="budget_exceeded", smallest_bytes=9_000_000, max_bytes=8_000_000),
+        raise_exc=AnimationSizeBudgetError(
+            reason="budget_exceeded", smallest_bytes=9_000_000, max_bytes=8_000_000
+        ),
     )
 
     # Act / Assert
@@ -250,6 +260,7 @@ def test_assemble_replay_writes_portable_relative_paths_under_demo_root(
     assert info.poster == "autoplayer/replays/42-run_aabbccddeeff-poster.png"
     assert saved["replay"]["webp"] == "autoplayer/replays/42-run_aabbccddeeff.webp"
     assert saved["replay"]["poster"] == "autoplayer/replays/42-run_aabbccddeeff-poster.png"
+
 
 # --- Phase 6 Sprint 3 Task 5: ReplayRecord and game.json['replay'] width/height ---
 

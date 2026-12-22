@@ -379,9 +379,7 @@ def test_merge_exit_precedence_is_3_over_4_over_1_over_0() -> None:
         "controls": {"ttic_token": True, "mcp_bearer": True, "png_text_chunk": True},
         "legacy_41_disposition": {"available": False},
     }
-    clean = mod.ReleaseReport(
-        **base_kwargs, shards_complete=True, hits=(), control_detected=True
-    )
+    clean = mod.ReleaseReport(**base_kwargs, shards_complete=True, hits=(), control_detected=True)
     hits_only = mod.ReleaseReport(
         **base_kwargs,
         shards_complete=True,
@@ -482,7 +480,14 @@ def test_merge_with_any_shard_control_false_exits_3_even_when_hits_exist(tmp_pat
             else {"ttic_token": True, "mcp_bearer": True, "png_text_chunk": True}
         )
         hits = (
-            [{"path": "pkg/mod.py", "line": 1, "detector": "ttic_token", "masked": "Ab3_\u2026_xyz"}]
+            [
+                {
+                    "path": "pkg/mod.py",
+                    "line": 1,
+                    "detector": "ttic_token",
+                    "masked": "Ab3_\u2026_xyz",
+                }
+            ]
             if k == 1
             else []
         )
@@ -595,9 +600,7 @@ def test_merge_emits_suppressed_by_rule_and_legacy_41_disposition_from_the_inven
     inventory_path.write_text(json.dumps(inventory_payload, indent=2) + "\n", encoding="utf-8")
 
     # Act
-    report = mod.merge_shards(
-        shard_dir, known_secrets=[], legacy_inventory_path=inventory_path
-    )
+    report = mod.merge_shards(shard_dir, known_secrets=[], legacy_inventory_path=inventory_path)
 
     # Assert
     assert report.suppressed_by_rule == {"PR-1": 1, "PR-2": 1, "PR-4": 1}
@@ -622,9 +625,7 @@ def test_legacy_inventory_missing_does_not_change_the_exit_code(tmp_path: Path) 
     missing_inventory = tmp_path / "does-not-exist.json"
 
     # Act
-    report = mod.merge_shards(
-        shard_dir, known_secrets=[], legacy_inventory_path=missing_inventory
-    )
+    report = mod.merge_shards(shard_dir, known_secrets=[], legacy_inventory_path=missing_inventory)
 
     # Assert
     assert report.legacy_41_disposition["available"] is False
@@ -784,9 +785,9 @@ def test_four_shard_scan_plus_merge_over_a_tmp_tree_exits_1_with_the_token_repor
     assert merged.hits[0]["masked"] == sec.mask_value(token)
     assert token not in serialized
     for rule_id in ("PR-1", "PR-2", "PR-4", "PR-5"):
-        assert merged.suppressed_by_rule.get(rule_id, 0) > 0, (
-            f"Expected suppressed_by_rule[{rule_id!r}] > 0, got {merged.suppressed_by_rule}"
-        )
+        assert (
+            merged.suppressed_by_rule.get(rule_id, 0) > 0
+        ), f"Expected suppressed_by_rule[{rule_id!r}] > 0, got {merged.suppressed_by_rule}"
     for entry in list(merged.hits) + list(merged.suppressed):
         rel = str(entry["path"])
         assert not rel.startswith("/")

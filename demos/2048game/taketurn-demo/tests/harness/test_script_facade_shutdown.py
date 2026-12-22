@@ -139,7 +139,9 @@ def test_context_owned_facade_shut_down_on_success_path(tmp_path: Path) -> None:
     stdout = io.StringIO()
 
     # Act
-    with run_script("clip_x", "01", config, turn_factory=factory, exit=exit_seam, stdout=stdout) as ctx:
+    with run_script(
+        "clip_x", "01", config, turn_factory=factory, exit=exit_seam, stdout=stdout
+    ) as ctx:
         _ = ctx.turn
         ctx.set_run(record_with_session("run_00000000000000a1"))
 
@@ -158,7 +160,9 @@ def test_context_owned_facade_shut_down_on_failure_path(tmp_path: Path) -> None:
     stdout = io.StringIO()
 
     # Act
-    with run_script("clip_x", "01", config, turn_factory=factory, exit=exit_seam, stdout=stdout) as ctx:
+    with run_script(
+        "clip_x", "01", config, turn_factory=factory, exit=exit_seam, stdout=stdout
+    ) as ctx:
         _ = ctx.turn
         ctx.fail("boom")
         ctx.set_run(record_with_session("run_00000000000000a2"))
@@ -178,7 +182,9 @@ def test_context_owned_facade_shut_down_on_setup_error_path(tmp_path: Path) -> N
     stdout = io.StringIO()
 
     # Act
-    with run_script("clip_x", "01", config, turn_factory=factory, exit=exit_seam, stdout=stdout) as ctx:
+    with run_script(
+        "clip_x", "01", config, turn_factory=factory, exit=exit_seam, stdout=stdout
+    ) as ctx:
         _ = ctx.turn
         raise HarnessError("setup failed", reason="setup_failed")
 
@@ -197,7 +203,9 @@ def test_context_owned_facade_shut_down_on_signal_path(tmp_path: Path) -> None:
     stdout = io.StringIO()
 
     # Act
-    with run_script("clip_x", "01", config, turn_factory=factory, exit=exit_seam, stdout=stdout) as ctx:
+    with run_script(
+        "clip_x", "01", config, turn_factory=factory, exit=exit_seam, stdout=stdout
+    ) as ctx:
         _ = ctx.turn
         raise ScriptTerminated(15)
 
@@ -232,6 +240,7 @@ def test_raising_bounded_teardown_does_not_change_exit_code(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """TC-07: a raising bounded_teardown does not change the exit code or escape."""
+
     # Arrange
     def _raiser(**_kwargs: Any) -> Any:
         raise RuntimeError("boom")
@@ -243,7 +252,9 @@ def test_raising_bounded_teardown_does_not_change_exit_code(
     stdout = io.StringIO()
 
     # Act
-    with run_script("clip_x", "01", config, turn_factory=factory, exit=exit_seam, stdout=stdout) as ctx:
+    with run_script(
+        "clip_x", "01", config, turn_factory=factory, exit=exit_seam, stdout=stdout
+    ) as ctx:
         _ = ctx.turn
         ctx.set_run(record_with_session("run_00000000000000a4"))
 
@@ -297,7 +308,9 @@ def test_sessionless_parent_record_creates_no_facade(tmp_path: Path) -> None:
     derived = config.storage_root / "runs" / run_id
 
     # Act
-    with run_script("clip_x", "10", config, turn_factory=factory, exit=exit_seam, stdout=stdout) as ctx:
+    with run_script(
+        "clip_x", "10", config, turn_factory=factory, exit=exit_seam, stdout=stdout
+    ) as ctx:
         ctx.set_run(record_without_session(run_id))
 
     # Assert
@@ -318,7 +331,9 @@ def test_session_backed_record_uses_catalog_fallback_and_shuts_down_facade(
     stdout = io.StringIO()
 
     # Act
-    with run_script("clip_x", "01", config, turn_factory=factory, exit=exit_seam, stdout=stdout) as ctx:
+    with run_script(
+        "clip_x", "01", config, turn_factory=factory, exit=exit_seam, stdout=stdout
+    ) as ctx:
         ctx.set_run(record_with_session(run_id))
 
     # Assert
@@ -340,7 +355,9 @@ def test_caller_supplied_facade_never_shut_down(tmp_path: Path) -> None:
     stdout = io.StringIO()
 
     # Act
-    with run_script("clip_x", "10", config, turn_factory=factory, exit=exit_seam, stdout=stdout) as ctx:
+    with run_script(
+        "clip_x", "10", config, turn_factory=factory, exit=exit_seam, stdout=stdout
+    ) as ctx:
         _ = external.get_library_version()
         ctx.set_run(record_without_session("run_00000000000000d1"))
 
@@ -361,7 +378,9 @@ def test_caller_supplied_facade_untouched_while_context_facade_shut_down(
     stdout = io.StringIO()
 
     # Act
-    with run_script("clip_x", "10", config, turn_factory=factory, exit=exit_seam, stdout=stdout) as ctx:
+    with run_script(
+        "clip_x", "10", config, turn_factory=factory, exit=exit_seam, stdout=stdout
+    ) as ctx:
         _ = external.get_library_version()
         _ = ctx.turn
         ctx.set_run(record_with_session("run_00000000000000d2"))
@@ -383,7 +402,9 @@ def test_facade_factory_error_does_not_attempt_shutdown(tmp_path: Path) -> None:
     stdout = io.StringIO()
 
     # Act
-    with run_script("clip_x", "01", config, turn_factory=factory, exit=exit_seam, stdout=stdout) as ctx:
+    with run_script(
+        "clip_x", "01", config, turn_factory=factory, exit=exit_seam, stdout=stdout
+    ) as ctx:
         try:
             _ = ctx.turn
         except HarnessError:
@@ -406,7 +427,9 @@ def test_release_owned_turn_is_idempotent(tmp_path: Path) -> None:
     second: Any = None
 
     # Act
-    with run_script("clip_x", "01", config, turn_factory=factory, exit=exit_seam, stdout=stdout) as ctx:
+    with run_script(
+        "clip_x", "01", config, turn_factory=factory, exit=exit_seam, stdout=stdout
+    ) as ctx:
         _ = ctx.turn
         first = ctx.release_owned_turn()
         second = ctx.release_owned_turn()

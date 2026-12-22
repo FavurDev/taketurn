@@ -110,7 +110,9 @@ def test_run_git_nonzero_exit_returned_not_raised(tmp_path: Path) -> None:
     assert result.stderr == "fatal: not a git repository"
 
 
-def _is_subprocess_call(node: ast.Call, subprocess_aliases: set[str], direct_names: set[str]) -> bool:
+def _is_subprocess_call(
+    node: ast.Call, subprocess_aliases: set[str], direct_names: set[str]
+) -> bool:
     """Return True when ``node`` calls subprocess.run/Popen/call/check_call/check_output."""
     func = node.func
     if isinstance(func, ast.Attribute) and isinstance(func.value, ast.Name):
@@ -176,7 +178,9 @@ def test_ast_scan_no_git_subprocess_outside_gitcmd() -> None:
                 offenders.append(f"{rel}:{node.lineno}")
 
     # Assert
-    assert launch_non_git_calls, (
-        "Positive control failed: expected a non-git subprocess reference in harness/launch.py"
-    )
-    assert offenders == [], f"Direct git subprocess calls found outside harness/gitcmd.py: {offenders}"
+    assert (
+        launch_non_git_calls
+    ), "Positive control failed: expected a non-git subprocess reference in harness/launch.py"
+    assert (
+        offenders == []
+    ), f"Direct git subprocess calls found outside harness/gitcmd.py: {offenders}"

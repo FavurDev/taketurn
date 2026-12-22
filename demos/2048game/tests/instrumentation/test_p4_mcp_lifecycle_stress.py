@@ -26,7 +26,9 @@ from src.instrumentation.protocol import INBOUND_MAX_BYTES
 JOIN_TIMEOUT_S = 5.0
 
 
-def _wait_until(predicate: Any, timeout_s: float = JOIN_TIMEOUT_S, message: str = "condition timed out") -> None:
+def _wait_until(
+    predicate: Any, timeout_s: float = JOIN_TIMEOUT_S, message: str = "condition timed out"
+) -> None:
     """Poll predicate until truthy or raise TimeoutError."""
     deadline = time.monotonic() + timeout_s
     pause = threading.Event()
@@ -79,7 +81,9 @@ class GatedThreadFactory:
         self.release_worker = threading.Event()
         self.threads: list[threading.Thread] = []
 
-    def __call__(self, *, target: Any, name: str | None = None, daemon: bool | None = None) -> threading.Thread:
+    def __call__(
+        self, *, target: Any, name: str | None = None, daemon: bool | None = None
+    ) -> threading.Thread:
         def _gated() -> None:
             self.worker_entered.set()
             self.release_worker.wait(timeout=JOIN_TIMEOUT_S)
@@ -110,7 +114,9 @@ class BlockingDispatcher:
         self.release = threading.Event()
         self.timed_out = False
 
-    def submit(self, name: str, params: Any = None, timeout_s: Any = None, kind: str = "tool") -> dict[str, Any]:
+    def submit(
+        self, name: str, params: Any = None, timeout_s: Any = None, kind: str = "tool"
+    ) -> dict[str, Any]:
         self.submit_entered.set()
         released = self.release.wait(timeout=2.0)
         if not released:
@@ -161,7 +167,9 @@ class MinimalApp:
             if self._never_return:
                 await asyncio.Event().wait()
             if self._dispatcher is not None:
-                await asyncio.to_thread(self._dispatcher.submit, "get_state", {}, timeout_s=None, kind="tool")
+                await asyncio.to_thread(
+                    self._dispatcher.submit, "get_state", {}, timeout_s=None, kind="tool"
+                )
             body = b'{"ok":true}'
             await send(
                 {
@@ -183,7 +191,9 @@ class FailingLifespanApp:
         if scope.get("type") == "lifespan":
             message = await receive()
             if message.get("type") == "lifespan.startup":
-                await send({"type": "lifespan.startup.failed", "message": "injected startup failure"})
+                await send(
+                    {"type": "lifespan.startup.failed", "message": "injected startup failure"}
+                )
             return
         await send({"type": "http.response.start", "status": 500, "headers": []})
         await send({"type": "http.response.body", "body": b""})
@@ -228,12 +238,16 @@ def test_immediate_stop_while_worker_gated_before_serve_ends_stopped() -> None:
     # Act
     try:
         thread_a.start()
-        assert thread_factory.worker_entered.wait(timeout=JOIN_TIMEOUT_S), "worker never entered gate"
+        assert thread_factory.worker_entered.wait(
+            timeout=JOIN_TIMEOUT_S
+        ), "worker never entered gate"
         bound_port = sock_factory.sockets[0].getsockname()[1]
         assert adapter.state == "STARTING"
 
         thread_b.start()
-        _wait_until(lambda: adapter.state == "STOPPING", JOIN_TIMEOUT_S, "adapter did not enter STOPPING")
+        _wait_until(
+            lambda: adapter.state == "STOPPING", JOIN_TIMEOUT_S, "adapter did not enter STOPPING"
+        )
         thread_factory.release_worker.set()
 
         thread_b.join(timeout=JOIN_TIMEOUT_S)
@@ -399,24 +413,32 @@ def test_in_flight_tool_call_stop_returns_below_join_budget() -> None:
         app_factory=lambda _a: MinimalApp(dispatcher=dispatcher),
     )
     port = adapter.start()
-    client = threading.Thread(target=_post_mcp, args=(port, b'{"method":"tools/call"}'), daemon=True)
+    client = threading.Thread(
+        target=_post_mcp, args=(port, b'{"method":"tools/call"}'), daemon=True
+    )
     stop_thread = threading.Thread(target=adapter.stop, daemon=True)
 
     # Act
     try:
         client.start()
-        assert dispatcher.submit_entered.wait(timeout=JOIN_TIMEOUT_S), "in-flight tool call never reached dispatcher"
+        assert dispatcher.submit_entered.wait(
+            timeout=JOIN_TIMEOUT_S
+        ), "in-flight tool call never reached dispatcher"
 
         t0 = time.monotonic()
         stop_thread.start()
-        _wait_until(lambda: adapter.state == "STOPPING", JOIN_TIMEOUT_S, "adapter did not enter STOPPING")
+        _wait_until(
+            lambda: adapter.state == "STOPPING", JOIN_TIMEOUT_S, "adapter did not enter STOPPING"
+        )
         dispatcher.release.set()
         stop_thread.join(timeout=JOIN_TIMEOUT_S)
         elapsed = time.monotonic() - t0
 
         # Assert
         assert not stop_thread.is_alive(), "stop() did not finish within budget"
-        assert elapsed < ADAPTER_JOIN_TIMEOUT_S, f"stop() took {elapsed:.3f}s, expected < {ADAPTER_JOIN_TIMEOUT_S}s"
+        assert (
+            elapsed < ADAPTER_JOIN_TIMEOUT_S
+        ), f"stop() took {elapsed:.3f}s, expected < {ADAPTER_JOIN_TIMEOUT_S}s"
         assert adapter.state == "STOPPED"
         assert not dispatcher.timed_out
     finally:
@@ -432,7 +454,9 @@ def test_never_returning_handler_stop_below_budget_and_thread_is_daemon() -> Non
     handler_entered = threading.Event()
     captured_threads: list[threading.Thread] = []
 
-    def _recording_thread_factory(*, target: Any, name: str | None = None, daemon: bool | None = None) -> threading.Thread:
+    def _recording_thread_factory(
+        *, target: Any, name: str | None = None, daemon: bool | None = None
+    ) -> threading.Thread:
         thread = threading.Thread(target=target, name=name, daemon=daemon)
         captured_threads.append(thread)
         return thread
@@ -454,14 +478,18 @@ def test_never_returning_handler_stop_below_budget_and_thread_is_daemon() -> Non
     # Act
     try:
         client.start()
-        assert handler_entered.wait(timeout=JOIN_TIMEOUT_S), "never-returning handler was not entered"
+        assert handler_entered.wait(
+            timeout=JOIN_TIMEOUT_S
+        ), "never-returning handler was not entered"
 
         t0 = time.monotonic()
         adapter.stop()
         elapsed = time.monotonic() - t0
 
         # Assert
-        assert elapsed < ADAPTER_JOIN_TIMEOUT_S, f"stop() took {elapsed:.3f}s, expected < {ADAPTER_JOIN_TIMEOUT_S}s"
+        assert (
+            elapsed < ADAPTER_JOIN_TIMEOUT_S
+        ), f"stop() took {elapsed:.3f}s, expected < {ADAPTER_JOIN_TIMEOUT_S}s"
         assert adapter.state == "STOPPED"
         assert len(captured_threads) == 1
         assert captured_threads[0].daemon is True
@@ -598,7 +626,9 @@ def test_slow_body_past_read_deadline_returns_frozen_error_and_bounded_buffering
 
 
 # RF-9c7363f9 (Phase 4 Sprint 2 Task 9)
-def test_start_readiness_wait_is_bounded_and_raises_adapter_start_error(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_start_readiness_wait_is_bounded_and_raises_adapter_start_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """Bounded readiness wait fails with AdapterStartError when worker never signals ready."""
 
     class _NoOpThread:

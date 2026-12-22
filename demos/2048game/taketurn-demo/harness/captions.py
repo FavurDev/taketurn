@@ -73,7 +73,11 @@ def _render_action(op: Mapping[str, Any] | None, fallback_verb: str) -> str:
             return f"{verb} {key_val}"
     if verb == "hotkey":
         keys_val = args.get("keys")
-        if isinstance(keys_val, Sequence) and not isinstance(keys_val, (str, bytes)) and len(keys_val) > 0:
+        if (
+            isinstance(keys_val, Sequence)
+            and not isinstance(keys_val, (str, bytes))
+            and len(keys_val) > 0
+        ):
             return "hotkey " + "+".join(str(k) for k in keys_val)
     if verb == "call":
         name_val = args.get("name")
@@ -93,7 +97,9 @@ def _state_segments(package: Mapping[str, Any], screenshot_step_index: int) -> l
     ops_doc = package.get("operations")
     ops_items = ops_doc.get("items", []) if isinstance(ops_doc, Mapping) else []
     ops_by_id: dict[Any, Mapping[str, Any]] = {
-        op["operation_id"]: op for op in ops_items if isinstance(op, Mapping) and "operation_id" in op
+        op["operation_id"]: op
+        for op in ops_items
+        if isinstance(op, Mapping) and "operation_id" in op
     }
 
     candidates: list[Mapping[str, Any]] = []
@@ -113,7 +119,11 @@ def _state_segments(package: Mapping[str, Any], screenshot_step_index: int) -> l
         return []
 
     preceding = [c for c in candidates if c["index"] <= screenshot_step_index]
-    chosen = max(preceding, key=lambda c: c["index"]) if preceding else min(candidates, key=lambda c: c["index"])
+    chosen = (
+        max(preceding, key=lambda c: c["index"])
+        if preceding
+        else min(candidates, key=lambda c: c["index"])
+    )
     value = chosen["value"]
     segments: list[str] = []
     for key, prefix in (("move", "Move "), ("score", "Score "), ("max", "Max ")):
@@ -130,14 +140,18 @@ def _assertion_segment(package: Mapping[str, Any], screenshot_step_index: int) -
     ops_doc = package.get("operations")
     ops_items = ops_doc.get("items", []) if isinstance(ops_doc, Mapping) else []
     ops_by_id: dict[Any, Mapping[str, Any]] = {
-        op["operation_id"]: op for op in ops_items if isinstance(op, Mapping) and "operation_id" in op
+        op["operation_id"]: op
+        for op in ops_items
+        if isinstance(op, Mapping) and "operation_id" in op
     }
 
     ordered = sorted(
         (
             step
             for step in steps
-            if isinstance(step, Mapping) and _is_int(step.get("index")) and step["index"] <= screenshot_step_index
+            if isinstance(step, Mapping)
+            and _is_int(step.get("index"))
+            and step["index"] <= screenshot_step_index
         ),
         key=lambda s: s["index"],
         reverse=True,
@@ -193,7 +207,11 @@ def derive_captions(package: Mapping[str, Any], spec: Any) -> dict[str, str]:
     raw_steps = steps_doc.get("items", []) if isinstance(steps_doc, Mapping) else []
     step_by_op: dict[Any, Mapping[str, Any]] = {}
     for step in raw_steps:
-        if isinstance(step, Mapping) and "operation_id" in step and step["operation_id"] not in step_by_op:
+        if (
+            isinstance(step, Mapping)
+            and "operation_id" in step
+            and step["operation_id"] not in step_by_op
+        ):
             step_by_op[step["operation_id"]] = step
 
     n_steps = len(raw_steps)
@@ -255,7 +273,9 @@ def derive_stop_reason(package: Mapping[str, Any], spec: Any) -> str:
 
     if status == "failed":
         diagnostics_raw = package.get("diagnostics")
-        diagnostics: Mapping[str, Any] = diagnostics_raw if isinstance(diagnostics_raw, Mapping) else {}
+        diagnostics: Mapping[str, Any] = (
+            diagnostics_raw if isinstance(diagnostics_raw, Mapping) else {}
+        )
         primary_code = diagnostics.get("primary_code")
         code: str | None = primary_code if isinstance(primary_code, str) and primary_code else None
 
@@ -283,12 +303,16 @@ def derive_stop_reason(package: Mapping[str, Any], spec: Any) -> str:
             code = "UNKNOWN"
 
         primary_message = diagnostics.get("primary_message")
-        message: str | None = primary_message if isinstance(primary_message, str) and primary_message else None
+        message: str | None = (
+            primary_message if isinstance(primary_message, str) and primary_message else None
+        )
         if message is None:
             ops_doc = package.get("operations")
             raw_ops = ops_doc.get("items", []) if isinstance(ops_doc, Mapping) else []
-            target_op_id = failing_op_id if failing_op_id is not None else (
-                failing_step.get("operation_id") if failing_step is not None else None
+            target_op_id = (
+                failing_op_id
+                if failing_op_id is not None
+                else (failing_step.get("operation_id") if failing_step is not None else None)
             )
             failing_op: Mapping[str, Any] | None = None
             if target_op_id is not None:
@@ -298,7 +322,9 @@ def derive_stop_reason(package: Mapping[str, Any], spec: Any) -> str:
                         break
             message = _render_action(failing_op, code)
 
-        limitation = next((item for item in limitations if isinstance(item, str) and item.startswith("F-")), None)
+        limitation = next(
+            (item for item in limitations if isinstance(item, str) and item.startswith("F-")), None
+        )
         if limitation is not None:
             return f"FAILED: {code} {message} ({limitation})"
         return f"FAILED: {code} {message}"

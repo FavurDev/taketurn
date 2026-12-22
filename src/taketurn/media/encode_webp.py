@@ -447,9 +447,7 @@ def encode_webp(
                 tmp,
             )
             attempts.append((quality, 1, size_bytes))
-            logger.info(
-                f"webp export attempt quality={quality} decimation=1 bytes={size_bytes}"
-            )
+            logger.info(f"webp export attempt quality={quality} decimation=1 bytes={size_bytes}")
             if size_bytes <= preset.max_bytes:
                 chosen = (quality, 1, tmp, size_bytes, tuple(durations), all_indices)
                 break

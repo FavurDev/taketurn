@@ -644,6 +644,7 @@ async def test_stdio_endpoint_env_values_redacted_in_errors_and_logs() -> None:
     assert secret_value not in str(exc_info.value)
     assert all(secret_value not in line for line in captured_logs)
 
+
 @pytest.mark.asyncio
 async def test_http_endpoint_url_and_headers_redacted_in_errors_and_logs() -> None:
     """MCP HTTP endpoint secret URL tokens and headers must not appear in errors or logs."""
@@ -700,9 +701,7 @@ async def test_stdio_endpoint_command_args_redacted_in_errors_and_logs() -> None
     sink_id = loguru_logger.add(captured_logs.append, level="TRACE")
 
     def failing_factory(ep: McpEndpointUnion) -> AbstractAsyncContextManager[Any]:
-        raise MockSDKNetworkError(
-            f"spawn failed with --api-key {arg_secret} --token={flag_secret}"
-        )
+        raise MockSDKNetworkError(f"spawn failed with --api-key {arg_secret} --token={flag_secret}")
 
     provider = McpProvider(endpoint=endpoint, session_factory=failing_factory)
 
@@ -852,6 +851,7 @@ async def test_mcp_provider_operations_propagate_cancelled_error(operation: str)
 @pytest.mark.asyncio
 async def test_read_resource_parsing_propagates_base_exception() -> None:
     """BaseException during read_resource result parsing must not be wrapped as TT-130."""
+
     # Arrange
     class _InterruptingResult:
         def model_dump(self, **kwargs: Any) -> dict[str, Any]:

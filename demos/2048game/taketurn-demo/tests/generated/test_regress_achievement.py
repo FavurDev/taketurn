@@ -19,21 +19,30 @@ import taketurn
 import pytest
 from taketurn.regression import resolve_pointer
 
-SOURCE_RUN_ID: str = 'run_21a411a79c40d89b'
+SOURCE_RUN_ID: str = "run_21a411a79c40d89b"
 
 
 def run_regression(tt: taketurn.TakeTurn, session_id: str) -> taketurn.SequenceResult:
     ix = tt.interact(session_id, evidence=taketurn.EvidencePolicy(retention="always"))
-    ix.instrument.call(name='load_board', arguments={'board': [[64, 64, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]], 'score': 0}, before_ms=0, after_ms=0, timeout_ms=5000)
-    ix.instrument.call(name='get_state', arguments={}, before_ms=0, after_ms=0, timeout_ms=5000)
-    ix.window.key('left', before_ms=0, after_ms=200)
-    ix.instrument.call(name='get_state', arguments={}, before_ms=0, after_ms=0, timeout_ms=5000)
-    ix.observe.screenshot(label='final', before_ms=0, after_ms=0)
+    ix.instrument.call(
+        name="load_board",
+        arguments={"board": [[64, 64, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]], "score": 0},
+        before_ms=0,
+        after_ms=0,
+        timeout_ms=5000,
+    )
+    ix.instrument.call(name="get_state", arguments={}, before_ms=0, after_ms=0, timeout_ms=5000)
+    ix.window.key("left", before_ms=0, after_ms=200)
+    ix.instrument.call(name="get_state", arguments={}, before_ms=0, after_ms=0, timeout_ms=5000)
+    ix.observe.screenshot(label="final", before_ms=0, after_ms=0)
     return tt.execute(ix.run())
 
 
 def check_expectations(result: taketurn.SequenceResult) -> None:
-    assert 'Tile 128' in str(resolve_pointer(result.steps[3].value, '/structured/achievements_unlocked')), "Expectation failed at step 4: step 4 field '/structured/achievements_unlocked' contains 'Tile 128'"
+    assert (
+        "Tile 128"
+        in str(resolve_pointer(result.steps[3].value, "/structured/achievements_unlocked"))
+    ), "Expectation failed at step 4: step 4 field '/structured/achievements_unlocked' contains 'Tile 128'"
 
 
 @pytest.mark.gui

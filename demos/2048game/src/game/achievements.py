@@ -34,12 +34,22 @@ ACHIEVEMENTS: tuple[Achievement, ...] = (
     Achievement(name="Tile 512", description="a 512 tile exists", condition="tile_512"),
     Achievement(name="Tile 1024", description="a 1024 tile exists", condition="tile_1024"),
     Achievement(name="Marathon 100", description="100 moves in one run", condition="marathon_100"),
-    Achievement(name="Comeback", description="undo then merge within 3 moves", condition="comeback"),
-    Achievement(name="Big Merge", description="single move delta reaches 64", condition="big_merge"),
-    Achievement(name="Full House", description="board has zero empty cells without game over",
-                condition="full_house"),
-    Achievement(name="Survivor", description="20 consecutive board-changing moves without undo",
-                condition="survivor"),
+    Achievement(
+        name="Comeback", description="undo then merge within 3 moves", condition="comeback"
+    ),
+    Achievement(
+        name="Big Merge", description="single move delta reaches 64", condition="big_merge"
+    ),
+    Achievement(
+        name="Full House",
+        description="board has zero empty cells without game over",
+        condition="full_house",
+    ),
+    Achievement(
+        name="Survivor",
+        description="20 consecutive board-changing moves without undo",
+        condition="survivor",
+    ),
 )
 
 
@@ -145,13 +155,21 @@ class Achievements:
                     self._comeback_armed = False
         return result
 
-    def _holds(self, condition: str, board: object, grid: list[list[int]],
-               score: object, move_count: object) -> bool:
+    def _holds(
+        self,
+        condition: str,
+        board: object,
+        grid: list[list[int]],
+        score: object,
+        move_count: object,
+    ) -> bool:
         try:
             if condition == "first_merge":
                 return bool(self._seen_any_merge)
             if condition == "score_500":
-                return isinstance(score, (int, float)) and not isinstance(score, bool) and score >= 500
+                return (
+                    isinstance(score, (int, float)) and not isinstance(score, bool) and score >= 500
+                )
             if condition == "tile_128":
                 return any(cell == 128 for row in grid for cell in row)
             if condition == "tile_512":
@@ -159,14 +177,19 @@ class Achievements:
             if condition == "tile_1024":
                 return any(cell == 1024 for row in grid for cell in row)
             if condition == "marathon_100":
-                return (isinstance(move_count, (int, float)) and not isinstance(move_count, bool)
-                        and move_count >= 100)
+                return (
+                    isinstance(move_count, (int, float))
+                    and not isinstance(move_count, bool)
+                    and move_count >= 100
+                )
             if condition == "comeback":
                 return bool(self._comeback_eligible)
             if condition == "big_merge":
-                return (isinstance(self._last_merge_delta, (int, float))
-                        and not isinstance(self._last_merge_delta, bool)
-                        and self._last_merge_delta >= 64)
+                return (
+                    isinstance(self._last_merge_delta, (int, float))
+                    and not isinstance(self._last_merge_delta, bool)
+                    and self._last_merge_delta >= 64
+                )
             if condition == "full_house":
                 if not isinstance(board, Board):
                     return False
@@ -179,5 +202,7 @@ class Achievements:
         # Never-raises isolation point per the AchievementsEvaluate failure
         # contract: any board shape problem makes every condition False.
         except (AttributeError, TypeError, ValueError) as exc:
-            sys.stderr.write(f"favur2048: achievement condition failed ({exc}); treating as locked\n")
+            sys.stderr.write(
+                f"favur2048: achievement condition failed ({exc}); treating as locked\n"
+            )
             return False

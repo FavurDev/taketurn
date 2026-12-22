@@ -573,13 +573,9 @@ def main(argv: Sequence[str] | None = None) -> None:
         try:
             with ExitStack() as stack:
                 ctx.record_step("launch")
-                game_a = stack.enter_context(
-                    launch_game(config_a, LaunchMode.PLAIN, seed=seed_a)
-                )
+                game_a = stack.enter_context(launch_game(config_a, LaunchMode.PLAIN, seed=seed_a))
                 games_a = [game_a]
-                game_b = stack.enter_context(
-                    launch_game(config_b, LaunchMode.PLAIN, seed=seed_b)
-                )
+                game_b = stack.enter_context(launch_game(config_b, LaunchMode.PLAIN, seed=seed_b))
                 games_b = [game_b]
 
                 ctx.record_step("attach")
@@ -742,13 +738,9 @@ def main(argv: Sequence[str] | None = None) -> None:
                     )
             if args.force_failure:
                 if outcomes["b"].status != "failed":
-                    problems.append(
-                        "instance b was not labelled failed under --force-failure"
-                    )
+                    problems.append("instance b was not labelled failed under --force-failure")
                 if outcomes["a"].status != "passed":
-                    problems.append(
-                        "instance a did not stay passed under --force-failure"
-                    )
+                    problems.append("instance a did not stay passed under --force-failure")
             for tag in INSTANCE_TAGS:
                 if outcomes[tag].run_id is None:
                     problems.append(f"instance {tag} produced no run id")

@@ -194,11 +194,15 @@ def main(argv: Sequence[str] | None = None) -> None:
                 )
                 baseline_moves = int(before_state.get("move_count", 0))
                 if before_state.get("board") != NEAR_UNLOCK_BOARD:
-                    ctx.fail(f"Near-unlock board mismatch after load_board: {before_state.get('board')!r}")
+                    ctx.fail(
+                        f"Near-unlock board mismatch after load_board: {before_state.get('board')!r}"
+                    )
                     return
 
                 a3_ok = state_has_achievements(before_state)
-                if a3_ok and TARGET_ACHIEVEMENT in (before_state.get("achievements_unlocked") or []):
+                if a3_ok and TARGET_ACHIEVEMENT in (
+                    before_state.get("achievements_unlocked") or []
+                ):
                     ctx.fail("Target achievement was already unlocked before the move.")
                     return
 
@@ -257,11 +261,15 @@ def main(argv: Sequence[str] | None = None) -> None:
                     )
                     return
 
-                message = check_achievement_transition(before_state, after_state, TARGET_ACHIEVEMENT)
+                message = check_achievement_transition(
+                    before_state, after_state, TARGET_ACHIEVEMENT
+                )
                 if message is not None:
                     ctx.fail(message)
                     return
-                print(f"CLIP04_ACHIEVEMENT={TARGET_ACHIEVEMENT} locked_before=true unlocked_after=true")
+                print(
+                    f"CLIP04_ACHIEVEMENT={TARGET_ACHIEVEMENT} locked_before=true unlocked_after=true"
+                )
         finally:
             bounded_teardown(turn, sessions, games)
 

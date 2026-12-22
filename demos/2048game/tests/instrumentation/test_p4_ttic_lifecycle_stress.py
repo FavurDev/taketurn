@@ -326,7 +326,9 @@ class _StubThread:
 
 def register_ok_reply():
     """Return the accepted register reply text."""
-    return json.dumps({"jsonrpc": "2.0", "id": 1, "result": {"status": "registered", "protocolVersion": 1}})
+    return json.dumps(
+        {"jsonrpc": "2.0", "id": 1, "result": {"status": "registered", "protocolVersion": 1}}
+    )
 
 
 def _tools_list_frame(request_id):
@@ -358,7 +360,8 @@ def _bridge_threads():
     return [
         t
         for t in threading.enumerate()
-        if t.is_alive() and (t.name == "favur2048-ttic" or t.name.startswith("favur2048-ttic-dispatch"))
+        if t.is_alive()
+        and (t.name == "favur2048-ttic" or t.name.startswith("favur2048-ttic-dispatch"))
     ]
 
 
@@ -412,11 +415,17 @@ def test_stop_during_connecting_ends_stopped():
     ws = FakeWebSocket()
     connector = GatedConnector([FakeConnectionContext(ws, enter_gate=gate)])
     stderr = io.StringIO()
-    bridge, bridge_mod, _ = _make_bridge(connector, stderr=stderr, clock=ManualClock(), sleep=RecordingSleep())
+    bridge, bridge_mod, _ = _make_bridge(
+        connector, stderr=stderr, clock=ManualClock(), sleep=RecordingSleep()
+    )
     try:
         # Act
         bridge.start()
-        _wait_until(lambda: bridge.state is bridge_mod.BridgeState.CONNECTING, 5.0, "bridge did not reach CONNECTING")
+        _wait_until(
+            lambda: bridge.state is bridge_mod.BridgeState.CONNECTING,
+            5.0,
+            "bridge did not reach CONNECTING",
+        )
         before_stop = bridge.refused_writes
         t0 = time.monotonic()
         bridge.stop()
@@ -449,7 +458,9 @@ def test_stop_during_reconnecting_ends_stopped():
         # Act
         bridge.start()
         _wait_until(
-            lambda: bridge.state is bridge_mod.BridgeState.RECONNECTING, 5.0, "bridge did not reach RECONNECTING"
+            lambda: bridge.state is bridge_mod.BridgeState.RECONNECTING,
+            5.0,
+            "bridge did not reach RECONNECTING",
         )
         before_stop = bridge.refused_writes
         t0 = time.monotonic()
@@ -477,11 +488,17 @@ def test_stop_during_registering_ends_stopped():
     ws = FakeWebSocket(recv_gate=gate)
     connector = GatedConnector([FakeConnectionContext(ws)])
     stderr = io.StringIO()
-    bridge, bridge_mod, _ = _make_bridge(connector, stderr=stderr, clock=ManualClock(), sleep=RecordingSleep())
+    bridge, bridge_mod, _ = _make_bridge(
+        connector, stderr=stderr, clock=ManualClock(), sleep=RecordingSleep()
+    )
     try:
         # Act
         bridge.start()
-        _wait_until(lambda: bridge.state is bridge_mod.BridgeState.REGISTERING, 5.0, "bridge did not reach REGISTERING")
+        _wait_until(
+            lambda: bridge.state is bridge_mod.BridgeState.REGISTERING,
+            5.0,
+            "bridge did not reach REGISTERING",
+        )
         before_stop = bridge.refused_writes
         t0 = time.monotonic()
         bridge.stop()
@@ -514,7 +531,11 @@ def test_stop_mid_dispatch_ends_stopped():
     try:
         # Act
         bridge.start()
-        _wait_until(lambda: bridge.state is bridge_mod.BridgeState.SERVING, 5.0, "bridge did not reach SERVING")
+        _wait_until(
+            lambda: bridge.state is bridge_mod.BridgeState.SERVING,
+            5.0,
+            "bridge did not reach SERVING",
+        )
         assert dispatcher.entered.wait(5.0), "dispatch was not entered"
         before_stop = bridge.refused_writes
         t0 = time.monotonic()
@@ -615,7 +636,11 @@ def test_teardown_order_executor_asyncgens_default_executor_then_loop_close():
         spy.loop_probe = lambda: bridge._loop
         # Act
         bridge.start()
-        _wait_until(lambda: bridge.state is bridge_mod.BridgeState.SERVING, 5.0, "bridge did not reach SERVING")
+        _wait_until(
+            lambda: bridge.state is bridge_mod.BridgeState.SERVING,
+            5.0,
+            "bridge did not reach SERVING",
+        )
         bridge.stop()
         # Assert
         assert len(spy.records) == 1
@@ -642,11 +667,17 @@ def test_stop_closes_socket_and_leaves_no_threads():
     ws = FakeWebSocket([register_ok_reply()])
     connector = GatedConnector([FakeConnectionContext(ws)])
     stderr = io.StringIO()
-    bridge, bridge_mod, _ = _make_bridge(connector, stderr=stderr, clock=ManualClock(), sleep=RecordingSleep())
+    bridge, bridge_mod, _ = _make_bridge(
+        connector, stderr=stderr, clock=ManualClock(), sleep=RecordingSleep()
+    )
     try:
         # Act
         bridge.start()
-        _wait_until(lambda: bridge.state is bridge_mod.BridgeState.SERVING, 5.0, "bridge did not reach SERVING")
+        _wait_until(
+            lambda: bridge.state is bridge_mod.BridgeState.SERVING,
+            5.0,
+            "bridge did not reach SERVING",
+        )
         bridge.stop()
         _wait_no_bridge_threads(5.0)
         # Assert
@@ -679,7 +710,9 @@ def test_peer_that_never_reads_bounds_send_at_existing_constant_and_stops_cleanl
         bridge.start()
         assert ws1.send_blocked.wait(5.0), "first response send did not block"
         t0 = time.monotonic()
-        _wait_until(lambda: bridge.state is bridge_mod.BridgeState.GAVE_UP, 6.0, "bridge did not give up")
+        _wait_until(
+            lambda: bridge.state is bridge_mod.BridgeState.GAVE_UP, 6.0, "bridge did not give up"
+        )
         elapsed = time.monotonic() - t0
         bridge.stop()
         # Assert
@@ -702,17 +735,23 @@ def test_peer_that_never_reads_bounds_send_at_existing_constant_and_stops_cleanl
 _MALFORMED_REGISTER_REPLIES = [
     (
         "wrong_jsonrpc",
-        json.dumps({"jsonrpc": "1.0", "id": 1, "result": {"status": "registered", "protocolVersion": 1}}),
+        json.dumps(
+            {"jsonrpc": "1.0", "id": 1, "result": {"status": "registered", "protocolVersion": 1}}
+        ),
         "jsonrpc",
     ),
     (
         "mismatched_id",
-        json.dumps({"jsonrpc": "2.0", "id": 2, "result": {"status": "registered", "protocolVersion": 1}}),
+        json.dumps(
+            {"jsonrpc": "2.0", "id": 2, "result": {"status": "registered", "protocolVersion": 1}}
+        ),
         "id",
     ),
     (
         "bool_id",
-        json.dumps({"jsonrpc": "2.0", "id": True, "result": {"status": "registered", "protocolVersion": 1}}),
+        json.dumps(
+            {"jsonrpc": "2.0", "id": True, "result": {"status": "registered", "protocolVersion": 1}}
+        ),
         "id",
     ),
     (
@@ -722,27 +761,41 @@ _MALFORMED_REGISTER_REPLIES = [
     ),
     (
         "version_two",
-        json.dumps({"jsonrpc": "2.0", "id": 1, "result": {"status": "registered", "protocolVersion": 2}}),
+        json.dumps(
+            {"jsonrpc": "2.0", "id": 1, "result": {"status": "registered", "protocolVersion": 2}}
+        ),
         "protocolVersion",
     ),
     (
         "version_list",
-        json.dumps({"jsonrpc": "2.0", "id": 1, "result": {"status": "registered", "protocolVersion": [1]}}),
+        json.dumps(
+            {"jsonrpc": "2.0", "id": 1, "result": {"status": "registered", "protocolVersion": [1]}}
+        ),
         "protocolVersion",
     ),
     (
         "version_string",
-        json.dumps({"jsonrpc": "2.0", "id": 1, "result": {"status": "registered", "protocolVersion": "1"}}),
+        json.dumps(
+            {"jsonrpc": "2.0", "id": 1, "result": {"status": "registered", "protocolVersion": "1"}}
+        ),
         "protocolVersion",
     ),
     (
         "version_bool",
-        json.dumps({"jsonrpc": "2.0", "id": 1, "result": {"status": "registered", "protocolVersion": True}}),
+        json.dumps(
+            {"jsonrpc": "2.0", "id": 1, "result": {"status": "registered", "protocolVersion": True}}
+        ),
         "protocolVersion",
     ),
     (
         "error_member",
-        json.dumps({"jsonrpc": "2.0", "id": 1, "error": {"code": -32000, "message": "registration rejected"}}),
+        json.dumps(
+            {
+                "jsonrpc": "2.0",
+                "id": 1,
+                "error": {"code": -32000, "message": "registration rejected"},
+            }
+        ),
         "-32000",
     ),
     ("non_json", "not json", "invalid"),
@@ -766,7 +819,9 @@ def test_malformed_register_reply_fails_start_with_one_token_free_line_and_faile
     ws = FakeWebSocket([reply_text])
     connector = GatedConnector([FakeConnectionContext(ws)])
     stderr = io.StringIO()
-    bridge, _, _ = _make_bridge(connector, stderr=stderr, clock=ManualClock(), sleep=RecordingSleep())
+    bridge, _, _ = _make_bridge(
+        connector, stderr=stderr, clock=ManualClock(), sleep=RecordingSleep()
+    )
     try:
         # Act
         bridge.start()
@@ -775,7 +830,9 @@ def test_malformed_register_reply_fails_start_with_one_token_free_line_and_faile
         assert bridge.state is failed_state
         lines = [ln for ln in stderr.getvalue().splitlines() if "TTIC_BRIDGE=started" not in ln]
         assert len(lines) == 1
-        expected_line = STDERR_PREFIX + "ttic unavailable: registration rejected (" + expected_reason + ")"
+        expected_line = (
+            STDERR_PREFIX + "ttic unavailable: registration rejected (" + expected_reason + ")"
+        )
         assert lines[0] == expected_line
         assert TOKEN not in lines[0]
         assert ws.close_calls
@@ -791,11 +848,17 @@ def test_valid_register_reply_reaches_serving():
     ws = FakeWebSocket([register_ok_reply()])
     connector = GatedConnector([FakeConnectionContext(ws)])
     stderr = io.StringIO()
-    bridge, bridge_mod, _ = _make_bridge(connector, stderr=stderr, clock=ManualClock(), sleep=RecordingSleep())
+    bridge, bridge_mod, _ = _make_bridge(
+        connector, stderr=stderr, clock=ManualClock(), sleep=RecordingSleep()
+    )
     try:
         # Act
         bridge.start()
-        _wait_until(lambda: bridge.state is bridge_mod.BridgeState.SERVING, 5.0, "bridge did not reach SERVING")
+        _wait_until(
+            lambda: bridge.state is bridge_mod.BridgeState.SERVING,
+            5.0,
+            "bridge did not reach SERVING",
+        )
         # Assert
         assert bridge.state is bridge_mod.BridgeState.SERVING
         non_ready = [ln for ln in stderr.getvalue().splitlines() if "TTIC_BRIDGE=started" not in ln]
@@ -819,7 +882,9 @@ def test_slow_tool_dispatch_does_not_block_concurrent_frame(ttic_listener_factor
     listener = ttic_listener_factory("accept")
     dispatcher = GatedDispatcher(gate_names={"get_state"})
     stderr = io.StringIO()
-    bridge = TticBridge(dispatcher, url=listener.url, token=TOKEN, session_id=SESSION_ID, stderr=stderr)
+    bridge = TticBridge(
+        dispatcher, url=listener.url, token=TOKEN, session_id=SESSION_ID, stderr=stderr
+    )
     try:
         # Act
         bridge.start()
@@ -867,10 +932,16 @@ def test_fifty_start_stop_cycles_leak_no_thread_or_socket():
     stderr = io.StringIO()
     # Act
     for _ in range(50):
-        bridge, _, _ = _make_bridge(connector, stderr=stderr, clock=ManualClock(), sleep=RecordingSleep())
+        bridge, _, _ = _make_bridge(
+            connector, stderr=stderr, clock=ManualClock(), sleep=RecordingSleep()
+        )
         try:
             bridge.start()
-            _wait_until(lambda: bridge.state is bridge_mod.BridgeState.SERVING, 5.0, "bridge did not reach SERVING")
+            _wait_until(
+                lambda: bridge.state is bridge_mod.BridgeState.SERVING,
+                5.0,
+                "bridge did not reach SERVING",
+            )
         finally:
             bridge.stop()
     _wait_until(lambda: len(threading.enumerate()) <= baseline, 2.0, "thread count did not settle")
@@ -921,7 +992,9 @@ def test_bridge_module_has_no_module_level_websockets_import():
         elif isinstance(node, ast.ImportFrom):
             module_level_imports.append(node.module or "")
     # Assert
-    assert not any(name == "websockets" or name.startswith("websockets.") for name in module_level_imports)
+    assert not any(
+        name == "websockets" or name.startswith("websockets.") for name in module_level_imports
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -943,8 +1016,12 @@ def test_concurrent_start_creates_single_worker_thread():
             del timeout
 
     # Arrange
-    connector = GatedConnector(factory=lambda _i: FakeConnectionContext(FakeWebSocket([register_ok_reply()])))
-    bridge, _, _ = _make_bridge(connector, stderr=io.StringIO(), clock=ManualClock(), sleep=RecordingSleep())
+    connector = GatedConnector(
+        factory=lambda _i: FakeConnectionContext(FakeWebSocket([register_ok_reply()]))
+    )
+    bridge, _, _ = _make_bridge(
+        connector, stderr=io.StringIO(), clock=ManualClock(), sleep=RecordingSleep()
+    )
     factory_lock = threading.Lock()
     created: list[_StubThread] = []
     pause = threading.Event()
@@ -984,8 +1061,12 @@ def test_second_stop_does_not_increment_refused_writes():
     """RF-a21a1b69: idempotent second stop() on a terminal bridge does not increment refused_writes."""
     # Arrange
     bridge_mod = _import_bridge()
-    connector = GatedConnector(factory=lambda _i: FakeConnectionContext(FakeWebSocket([register_ok_reply()])))
-    bridge, _, _ = _make_bridge(connector, stderr=io.StringIO(), clock=ManualClock(), sleep=RecordingSleep())
+    connector = GatedConnector(
+        factory=lambda _i: FakeConnectionContext(FakeWebSocket([register_ok_reply()]))
+    )
+    bridge, _, _ = _make_bridge(
+        connector, stderr=io.StringIO(), clock=ManualClock(), sleep=RecordingSleep()
+    )
     bridge.stop()
     before = bridge.refused_writes
 

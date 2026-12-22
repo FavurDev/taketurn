@@ -214,9 +214,7 @@ def test_clips_02_and_03_import_extract_state_from_clip_common() -> None:
         tree = ast.parse(source, filename=str(clip_path))
 
         # Act
-        func_names = {
-            node.name for node in ast.walk(tree) if isinstance(node, ast.FunctionDef)
-        }
+        func_names = {node.name for node in ast.walk(tree) if isinstance(node, ast.FunctionDef)}
         imported_from_common = {
             alias.name
             for node in ast.walk(tree)
@@ -242,7 +240,9 @@ def test_clips_02_and_03_import_extract_state_from_clip_common() -> None:
         )
 
         # Assert
-        assert "_extract_state" not in func_names, f"{clip_path.name} must not define _extract_state"
+        assert (
+            "_extract_state" not in func_names
+        ), f"{clip_path.name} must not define _extract_state"
         assert required_imports.issubset(imported_from_common), (
             f"{clip_path.name} missing imports from scripts._clip_common: "
             f"{required_imports - imported_from_common}"
@@ -312,9 +312,9 @@ def test_instrument_has_no_importlib_and_static_http_endpoint_import() -> None:
             and value.func.id == "HttpEndpoint"
         )
         is_bound_var = isinstance(value, ast.Name) and value.id in http_endpoint_vars
-        assert is_direct_call or is_bound_var, (
-            "attach_mcp endpoint= must be an HttpEndpoint(...) call or variable bound to one"
-        )
+        assert (
+            is_direct_call or is_bound_var
+        ), "attach_mcp endpoint= must be an HttpEndpoint(...) call or variable bound to one"
 
 
 def test_clip_common_does_not_import_harness() -> None:

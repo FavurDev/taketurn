@@ -20,7 +20,14 @@ REFUSAL_PREFIX = "favur2048: instrumentation disabled:"
 TIMEOUT = 60
 FRAME_LIMIT = 5
 LOOPBACK_HOSTS = {"127.0.0.1", "::1", "localhost"}
-EXPECTED_EVIDENCE_KEYS = {"events", "exit_code", "socket_events", "modules_present", "frames", "stderr_line_frames"}
+EXPECTED_EVIDENCE_KEYS = {
+    "events",
+    "exit_code",
+    "socket_events",
+    "modules_present",
+    "frames",
+    "stderr_line_frames",
+}
 I10_EVENTS = frozenset({"socket.__new__", "socket.bind", "socket.connect", "socket.getaddrinfo"})
 OPT_IN_VARS = (
     "TAKETURN_ENABLED",
@@ -332,7 +339,9 @@ def test_default_launch_imports_none_of_mcp_uvicorn_websockets() -> None:
     result = run_bootstrap(env_overrides, TIMEOUT)
     evidence = parse_evidence(result.stdout)
     # Assert
-    assert result.returncode == 0, f"bootstrap exited {result.returncode}; stderr: {result.stderr!r}"
+    assert (
+        result.returncode == 0
+    ), f"bootstrap exited {result.returncode}; stderr: {result.stderr!r}"
     assert evidence["exit_code"] == 0, f"child exit_code={evidence['exit_code']!r}"
     assert count_socket_events(evidence) == 0, f"unexpected socket events: {evidence['events']!r}"
     modules_present = evidence["modules_present"]
@@ -340,4 +349,6 @@ def test_default_launch_imports_none_of_mcp_uvicorn_websockets() -> None:
         matches = [m for m in modules_present if m == name or m.startswith(name + ".")]
         assert not matches, f"default launch unexpectedly imported {name!r}: {matches!r}"
     adapter_matches = [m for m in modules_present if m.startswith("src.instrumentation.adapters")]
-    assert not adapter_matches, f"default launch unexpectedly imported adapters: {adapter_matches!r}"
+    assert (
+        not adapter_matches
+    ), f"default launch unexpectedly imported adapters: {adapter_matches!r}"

@@ -30,9 +30,7 @@ def _repo_root() -> Path:
     for ancestor in resolved.parents:
         if (ancestor / GUIDE_REPO_REL).is_file():
             return ancestor
-    raise AssertionError(
-        f"repository root containing {GUIDE_REPO_REL} not found from {resolved}"
-    )
+    raise AssertionError(f"repository root containing {GUIDE_REPO_REL} not found from {resolved}")
 
 
 def _read_guide() -> str:
@@ -178,15 +176,13 @@ def test_python_snippets_compile_and_use_exported_harness_symbols() -> None:
             if isinstance(node, ast.ImportFrom) and node.module == "harness":
                 imported = [alias.name for alias in node.names]
                 unknown = [name for name in imported if name not in exported]
-                assert not unknown, (
-                    f"{filename} imports non-exported harness symbol(s): {unknown}"
-                )
+                assert not unknown, f"{filename} imports non-exported harness symbol(s): {unknown}"
 
     referenced_calls = _HARNESS_CALL_RE.findall(guide_text)
     unknown_calls = [name for name in referenced_calls if name not in exported]
-    assert not unknown_calls, (
-        f"guide references non-exported harness.<name>() symbol(s): {unknown_calls}"
-    )
+    assert (
+        not unknown_calls
+    ), f"guide references non-exported harness.<name>() symbol(s): {unknown_calls}"
 
 
 def test_public_api_section_functions_exist_in_harness_all() -> None:
@@ -202,9 +198,7 @@ def test_public_api_section_functions_exist_in_harness_all() -> None:
     # Assert
     assert documented_calls, "no documented function calls found in Public harness API section"
     unknown = [name for name in documented_calls if name not in exported]
-    assert not unknown, (
-        f"Public harness API section documents non-exported symbol(s): {unknown}"
-    )
+    assert not unknown, f"Public harness API section documents non-exported symbol(s): {unknown}"
 
 
 def test_public_api_section_fixtures_match_conftest_ast() -> None:
@@ -213,9 +207,9 @@ def test_public_api_section_fixtures_match_conftest_ast() -> None:
     guide_text = _read_guide()
     api_section = _extract_section(guide_text, "Public harness API and pytest fixtures")
     conftest_fixtures = _discover_conftest_fixtures()
-    assert len(conftest_fixtures) == 7, (
-        f"expected 7 fixtures in {CONFTEST_REPO_REL}, found {sorted(conftest_fixtures)}"
-    )
+    assert (
+        len(conftest_fixtures) == 7
+    ), f"expected 7 fixtures in {CONFTEST_REPO_REL}, found {sorted(conftest_fixtures)}"
 
     # Act
     backticked_idents = set(_BACKTICK_IDENT_RE.findall(api_section))
@@ -223,12 +217,12 @@ def test_public_api_section_fixtures_match_conftest_ast() -> None:
     missing_fixtures = sorted(conftest_fixtures - backticked_idents)
 
     # Assert
-    assert not stale_present, (
-        f"Public harness API section lists nonexistent fixture(s): {stale_present}"
-    )
-    assert not missing_fixtures, (
-        f"Public harness API section omits conftest.py fixture(s): {missing_fixtures}"
-    )
+    assert (
+        not stale_present
+    ), f"Public harness API section lists nonexistent fixture(s): {stale_present}"
+    assert (
+        not missing_fixtures
+    ), f"Public harness API section omits conftest.py fixture(s): {missing_fixtures}"
 
 
 def test_error_reasons_and_interpreter_discovery_match_source() -> None:
@@ -248,48 +242,48 @@ def test_error_reasons_and_interpreter_discovery_match_source() -> None:
     config_error_sentences = [s for s in sentences if "HarnessConfigError" in s]
 
     # Act & Assert
-    assert "missing_interpreter" in discovery_section, (
-        "Game interpreter discovery section must name 'missing_interpreter'"
-    )
-    assert "missing_interpreter" in troubleshooting_section, (
-        "Troubleshooting section must name 'missing_interpreter'"
-    )
-    assert "missing_game_python" not in guide_text, (
-        "guide must not reference nonexistent 'missing_game_python' reason"
-    )
-    assert ".venv/" not in discovery_section, (
-        "Game interpreter discovery section must not claim a '.venv/' fallback"
-    )
-    assert neither_sentences, (
-        "Game interpreter discovery section must describe the 'neither' fallback case"
-    )
+    assert (
+        "missing_interpreter" in discovery_section
+    ), "Game interpreter discovery section must name 'missing_interpreter'"
+    assert (
+        "missing_interpreter" in troubleshooting_section
+    ), "Troubleshooting section must name 'missing_interpreter'"
+    assert (
+        "missing_game_python" not in guide_text
+    ), "guide must not reference nonexistent 'missing_game_python' reason"
+    assert (
+        ".venv/" not in discovery_section
+    ), "Game interpreter discovery section must not claim a '.venv/' fallback"
+    assert (
+        neither_sentences
+    ), "Game interpreter discovery section must describe the 'neither' fallback case"
     for sentence in neither_sentences:
         assert "ensure_game_env" in sentence and "HarnessBuildError" in sentence, (
             "The 'neither' case must attribute missing_interpreter to "
             "ensure_game_env and HarnessBuildError"
         )
-        assert "HarnessConfigError" not in sentence, (
-            "The 'neither' case must not attribute missing_interpreter to HarnessConfigError"
-        )
-    assert config_error_sentences, (
-        "Game interpreter discovery section must document HarnessConfigError"
-    )
+        assert (
+            "HarnessConfigError" not in sentence
+        ), "The 'neither' case must not attribute missing_interpreter to HarnessConfigError"
+    assert (
+        config_error_sentences
+    ), "Game interpreter discovery section must document HarnessConfigError"
     for sentence in config_error_sentences:
-        assert "FAVUR2048_GAME_PYTHON" in sentence, (
-            "HarnessConfigError must be tied to FAVUR2048_GAME_PYTHON"
-        )
-        assert "neither" not in sentence.lower(), (
-            "HarnessConfigError must not be attributed to the 'neither' case"
-        )
-    assert "HarnessConfigError" in troubleshooting_section, (
-        "Troubleshooting section must name HarnessConfigError"
-    )
-    assert "HarnessBuildError" in troubleshooting_section, (
-        "Troubleshooting section must name HarnessBuildError"
-    )
-    assert "ensure_game_env" in troubleshooting_section, (
-        "Troubleshooting section must name ensure_game_env"
-    )
+        assert (
+            "FAVUR2048_GAME_PYTHON" in sentence
+        ), "HarnessConfigError must be tied to FAVUR2048_GAME_PYTHON"
+        assert (
+            "neither" not in sentence.lower()
+        ), "HarnessConfigError must not be attributed to the 'neither' case"
+    assert (
+        "HarnessConfigError" in troubleshooting_section
+    ), "Troubleshooting section must name HarnessConfigError"
+    assert (
+        "HarnessBuildError" in troubleshooting_section
+    ), "Troubleshooting section must name HarnessBuildError"
+    assert (
+        "ensure_game_env" in troubleshooting_section
+    ), "Troubleshooting section must name ensure_game_env"
 
 
 def test_desktop_check_names_get_desktop_window() -> None:
@@ -301,12 +295,12 @@ def test_desktop_check_names_get_desktop_window() -> None:
     guide_text = _read_guide()
 
     # Act & Assert
-    assert "GetDesktopWindow" in guide_text, (
-        "guide must document the Windows 'GetDesktopWindow' check"
-    )
-    assert "UserObjectInformation" not in guide_text, (
-        "guide must not claim 'UserObjectInformation' for the Windows desktop check"
-    )
+    assert (
+        "GetDesktopWindow" in guide_text
+    ), "guide must document the Windows 'GetDesktopWindow' check"
+    assert (
+        "UserObjectInformation" not in guide_text
+    ), "guide must not claim 'UserObjectInformation' for the Windows desktop check"
 
 
 def test_secret_scanner_section_matches_source() -> None:
@@ -341,12 +335,10 @@ def test_secret_scanner_section_matches_source() -> None:
     has_exit_code_3 = re.search(r"\b3\b", scanner_section) is not None
 
     # Assert
-    assert not missing_tokens, (
-        f"Secret scanner section missing required source token(s): {missing_tokens}"
-    )
-    assert has_exit_code_3, (
-        "Secret scanner section must document exit code 3 (EXIT_CONTROL_MISSED)"
-    )
+    assert (
+        not missing_tokens
+    ), f"Secret scanner section missing required source token(s): {missing_tokens}"
+    assert has_exit_code_3, "Secret scanner section must document exit code 3 (EXIT_CONTROL_MISSED)"
 
 
 def test_platform_scope_documents_addopts_and_linux_x11_unverified() -> None:
@@ -371,9 +363,7 @@ def test_platform_scope_documents_addopts_and_linux_x11_unverified() -> None:
         "guide must state the pyproject.toml 'addopts' default filter "
         "deselecting 'gui' and 'contract_live'"
     )
-    assert has_linux_x11_unverified, (
-        "guide must state the Linux X11 UNVERIFIED platform boundary"
-    )
+    assert has_linux_x11_unverified, "guide must state the Linux X11 UNVERIFIED platform boundary"
 
 
 def _extract_shell_fences(guide_text: str) -> list[tuple[str, str]]:
@@ -418,9 +408,9 @@ def test_posix_autoplayer_play_and_bench_blocks_use_platform_linux() -> None:
                     offending.append(line.strip())
 
     # Assert
-    assert offending == [], (
-        f"POSIX autoplayer play/bench commands missing '--platform linux': {offending}"
-    )
+    assert (
+        offending == []
+    ), f"POSIX autoplayer play/bench commands missing '--platform linux': {offending}"
 
 
 def test_replay_example_uses_seed_policy_stamp_path() -> None:
@@ -434,9 +424,9 @@ def test_replay_example_uses_seed_policy_stamp_path() -> None:
 
     # Assert
     assert not has_stale_path, "Guide must not use stale 'runs/game-01' path example"
-    assert has_canonical_pattern, (
-        "Guide must document the canonical 'seed-<seed>-<policy>-<UTC stamp>' game directory path"
-    )
+    assert (
+        has_canonical_pattern
+    ), "Guide must document the canonical 'seed-<seed>-<policy>-<UTC stamp>' game directory path"
 
 
 def test_guide_documents_force_failure_debug_and_rules_spec_changed() -> None:
@@ -511,9 +501,9 @@ def test_troubleshooting_documents_tt137_bind_timeout() -> None:
     has_tt137 = "TT-137" in section or "ttic_bind_failed" in section
 
     # Assert
-    assert has_tt137, (
-        "Troubleshooting section must document TT-137 / ttic_bind_failed symptom and remediation"
-    )
+    assert (
+        has_tt137
+    ), "Troubleshooting section must document TT-137 / ttic_bind_failed symptom and remediation"
 
 
 def test_guide_explains_live_cap_and_not_executed_markers() -> None:

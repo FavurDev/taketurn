@@ -93,8 +93,11 @@ def test_error_object_missing_key_raises_key_error() -> None:
 
 @pytest.mark.parametrize(
     ("kind", "code", "name"),
-    [("parse", -32700, "PARSE_ERROR"), ("invalid_request", -32600, "INVALID_REQUEST"),
-     ("method_not_found", -32601, "METHOD_NOT_FOUND")],
+    [
+        ("parse", -32700, "PARSE_ERROR"),
+        ("invalid_request", -32600, "INVALID_REQUEST"),
+        ("method_not_found", -32601, "METHOD_NOT_FOUND"),
+    ],
 )
 def test_adapter_error_table(kind: str, code: int, name: str) -> None:
     # Arrange
@@ -115,8 +118,10 @@ def test_adapter_error_unknown_kind_raises_value_error() -> None:
 
 def test_tool_descriptors_mirror_registry() -> None:
     # Arrange
-    expected = [{"name": s.name, "description": s.description, "inputSchema": s.input_schema}
-                for s in TOOLS.values()]
+    expected = [
+        {"name": s.name, "description": s.description, "inputSchema": s.input_schema}
+        for s in TOOLS.values()
+    ]
     # Act
     got = tool_descriptors()
     # Assert
@@ -127,8 +132,11 @@ def test_tool_descriptors_mirror_registry() -> None:
 
 def test_tool_descriptors_accept_custom_registry() -> None:
     # Arrange
-    custom = {"t": ToolSpec(name="t", description="d", input_schema={"type": "object"},
-                            handler=None, mutates=False)}
+    custom = {
+        "t": ToolSpec(
+            name="t", description="d", input_schema={"type": "object"}, handler=None, mutates=False
+        )
+    }
     before = dict(TOOLS)
     # Act
     got = tool_descriptors(custom)
@@ -148,8 +156,15 @@ def test_tool_descriptors_schema_is_a_copy() -> None:
 
 def test_resource_descriptors_mirror_registry() -> None:
     # Arrange
-    expected = [{"uri": uri, "name": TOOLS[t].name, "description": TOOLS[t].description,
-                 "mimeType": "application/json"} for uri, t in RESOURCES.items()]
+    expected = [
+        {
+            "uri": uri,
+            "name": TOOLS[t].name,
+            "description": TOOLS[t].description,
+            "mimeType": "application/json",
+        }
+        for uri, t in RESOURCES.items()
+    ]
     # Act
     got = resource_descriptors()
     # Assert
@@ -173,8 +188,11 @@ def test_tool_call_result_success_shape() -> None:
     # Act
     res = tool_call_result(outcome)
     # Assert
-    assert res == {"content": [{"type": "text", "text": encode_bounded(result).decode("utf-8")}],
-                   "structuredContent": result, "isError": False}
+    assert res == {
+        "content": [{"type": "text", "text": encode_bounded(result).decode("utf-8")}],
+        "structuredContent": result,
+        "isError": False,
+    }
     assert res["content"][0]["text"].encode("utf-8") == encode_bounded(result)
     assert list(res.keys()) == ["content", "structuredContent", "isError"]
 
@@ -209,7 +227,10 @@ def test_tool_call_result_propagates_result_too_large() -> None:
 def test_resource_read_result_shape() -> None:
     # Arrange
     uri = "game://state"
-    outcome = {"ok": True, "result": {"uri": uri, "mimeType": "application/json", "text": '{"a":1}'}}
+    outcome = {
+        "ok": True,
+        "result": {"uri": uri, "mimeType": "application/json", "text": '{"a":1}'},
+    }
     # Act
     res = resource_read_result(uri, outcome)
     # Assert
@@ -351,8 +372,13 @@ def test_decode_request_rejects_non_string_method() -> None:
     assert res["id"] == "abc"
 
 
-@pytest.mark.parametrize("raw", [b'{"jsonrpc":"2.0","id":3,"method":"m","params":[1]}',
-                                 b'{"jsonrpc":"2.0","id":3,"method":"m","params":null}'])
+@pytest.mark.parametrize(
+    "raw",
+    [
+        b'{"jsonrpc":"2.0","id":3,"method":"m","params":[1]}',
+        b'{"jsonrpc":"2.0","id":3,"method":"m","params":null}',
+    ],
+)
 def test_decode_request_rejects_non_object_params(raw: bytes) -> None:
     # Arrange: raw is the parametrized non-object params payload
     # Act
@@ -362,9 +388,14 @@ def test_decode_request_rejects_non_object_params(raw: bytes) -> None:
     assert res["id"] == 3
 
 
-@pytest.mark.parametrize("raw", [b'{"jsonrpc":"2.0","id":true,"method":"m"}',
-                                 b'{"jsonrpc":"2.0","id":1.5,"method":"m"}',
-                                 b'{"jsonrpc":"2.0","id":{},"method":"m"}'])
+@pytest.mark.parametrize(
+    "raw",
+    [
+        b'{"jsonrpc":"2.0","id":true,"method":"m"}',
+        b'{"jsonrpc":"2.0","id":1.5,"method":"m"}',
+        b'{"jsonrpc":"2.0","id":{},"method":"m"}',
+    ],
+)
 def test_decode_request_rejects_bad_id_type(raw: bytes) -> None:
     # Arrange: raw is the parametrized bad-id payload
     # Act
@@ -376,12 +407,28 @@ def test_decode_request_rejects_bad_id_type(raw: bytes) -> None:
 
 @pytest.mark.parametrize(
     "raw",
-    [b"", b"{", b"\x00", b"[" * 5000,
-     b'{"jsonrpc":"2.0","method":"m","params":{"a":' + b"[" * 2000
-     + b"]" * 2000 + b"}}", None, 123, "x",
-     b"x" * 65537],
-    ids=["empty", "lbrace", "nul", "brackets-5000", "deep-nesting",
-         "none", "int", "str", "oversize-65537"],
+    [
+        b"",
+        b"{",
+        b"\x00",
+        b"[" * 5000,
+        b'{"jsonrpc":"2.0","method":"m","params":{"a":' + b"[" * 2000 + b"]" * 2000 + b"}}",
+        None,
+        123,
+        "x",
+        b"x" * 65537,
+    ],
+    ids=[
+        "empty",
+        "lbrace",
+        "nul",
+        "brackets-5000",
+        "deep-nesting",
+        "none",
+        "int",
+        "str",
+        "oversize-65537",
+    ],
 )
 def test_decode_request_never_raises(raw: object) -> None:
     # Arrange: raw is the parametrized hostile input
@@ -396,7 +443,9 @@ def test_decode_request_never_raises(raw: object) -> None:
 
 def test_protocol_ast_import_scan() -> None:
     # Arrange
-    protocol_dir = pathlib.Path(__file__).resolve().parents[2] / "src" / "instrumentation" / "protocol"
+    protocol_dir = (
+        pathlib.Path(__file__).resolve().parents[2] / "src" / "instrumentation" / "protocol"
+    )
     files = sorted(protocol_dir.glob("*.py"))
     assert files
     assert {f.name for f in files} >= {"__init__.py", "mapping.py", "inbound.py"}
@@ -415,12 +464,15 @@ def test_protocol_ast_import_scan() -> None:
             elif isinstance(node, ast.Call):
                 func = node.func
                 is_dynamic = (isinstance(func, ast.Name) and func.id == "__import__") or (
-                    isinstance(func, ast.Attribute) and func.attr == "import_module")
+                    isinstance(func, ast.Attribute) and func.attr == "import_module"
+                )
                 if is_dynamic:
                     for arg in node.args:
                         if isinstance(arg, ast.Constant) and isinstance(arg.value, str):
                             assert arg.value != "mcp" and not arg.value.startswith("mcp.")
-                            assert arg.value != "websockets" and not arg.value.startswith("websockets.")
+                            assert arg.value != "websockets" and not arg.value.startswith(
+                                "websockets."
+                            )
 
 
 def test_protocol_import_does_not_load_sdks() -> None:

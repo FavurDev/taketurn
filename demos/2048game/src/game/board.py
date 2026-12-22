@@ -21,7 +21,9 @@ class Board:
         rng: None (fresh unseeded), int (seed), or random.Random instance.
     """
 
-    def __init__(self, grid: list[list[int]] | None = None, rng: random.Random | int | None = None) -> None:
+    def __init__(
+        self, grid: list[list[int]] | None = None, rng: random.Random | int | None = None
+    ) -> None:
         if grid is None:
             self._grid: list[list[int]] = [[0] * SIZE for _ in range(SIZE)]
         else:

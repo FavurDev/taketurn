@@ -46,7 +46,9 @@ _VALID_PATCH_TARGETS: tuple[str, ...] = ("patch-1", "patch-2", "patch-3")
 _UNSET: Any = object()
 
 
-def _to_board_tuples(board: list[list[int]] | tuple[tuple[int, ...], ...]) -> tuple[tuple[int, ...], ...]:
+def _to_board_tuples(
+    board: list[list[int]] | tuple[tuple[int, ...], ...],
+) -> tuple[tuple[int, ...], ...]:
     """Convert a 4x4 board grid into an immutable tuple-of-tuples."""
     return tuple(tuple(int(cell) for cell in row) for row in board)
 
@@ -66,7 +68,11 @@ class ScenarioStep:
             raise ValueError(f"Unsupported step kind: {self.kind!r}")
         if not isinstance(self.label, str) or not self.label:
             raise ValueError("ScenarioStep.label must be a non-empty string")
-        if isinstance(self.after_ms, bool) or not isinstance(self.after_ms, int) or self.after_ms < 0:
+        if (
+            isinstance(self.after_ms, bool)
+            or not isinstance(self.after_ms, int)
+            or self.after_ms < 0
+        ):
             raise ValueError("ScenarioStep.after_ms must be a non-negative int")
         if self.kind == "instrument_call":
             if not isinstance(self.name, str) or not self.name:
@@ -88,7 +94,11 @@ class ScenarioAssertion:
     contains: Any = _UNSET
 
     def __post_init__(self) -> None:
-        if isinstance(self.step_index, bool) or not isinstance(self.step_index, int) or self.step_index < 0:
+        if (
+            isinstance(self.step_index, bool)
+            or not isinstance(self.step_index, int)
+            or self.step_index < 0
+        ):
             raise ValueError("ScenarioAssertion.step_index must be a non-negative int")
         if not isinstance(self.pointer, str) or not self.pointer.startswith("/"):
             raise ValueError(f"ScenarioAssertion.pointer must start with '/': {self.pointer!r}")
@@ -117,18 +127,27 @@ class RegressionScenario:
         if not isinstance(self.name, str) or not self.name:
             raise ValueError("RegressionScenario.name must be a non-empty string")
         if not isinstance(self.module, str) or not self.module.startswith("test_regress_"):
-            raise ValueError(f"RegressionScenario.module must start with 'test_regress_': {self.module!r}")
+            raise ValueError(
+                f"RegressionScenario.module must start with 'test_regress_': {self.module!r}"
+            )
         if self.catches not in _VALID_PATCH_TARGETS:
-            raise ValueError(f"RegressionScenario.catches must be one of {_VALID_PATCH_TARGETS}: {self.catches!r}")
+            raise ValueError(
+                f"RegressionScenario.catches must be one of {_VALID_PATCH_TARGETS}: {self.catches!r}"
+            )
         if len(self.board) != 4 or any(
-            len(row) != 4 or any(isinstance(v, bool) or not isinstance(v, int) or v < 0 for v in row)
+            len(row) != 4
+            or any(isinstance(v, bool) or not isinstance(v, int) or v < 0 for v in row)
             for row in self.board
         ):
             raise ValueError("RegressionScenario.board must be a 4x4 grid of non-negative ints")
         if not self.steps or not all(isinstance(s, ScenarioStep) for s in self.steps):
             raise ValueError("RegressionScenario.steps must be a non-empty tuple of ScenarioStep")
-        if not self.assertions or not all(isinstance(a, ScenarioAssertion) for a in self.assertions):
-            raise ValueError("RegressionScenario.assertions must be a non-empty tuple of ScenarioAssertion")
+        if not self.assertions or not all(
+            isinstance(a, ScenarioAssertion) for a in self.assertions
+        ):
+            raise ValueError(
+                "RegressionScenario.assertions must be a non-empty tuple of ScenarioAssertion"
+            )
         if not isinstance(self.description, str) or not self.description:
             raise ValueError("RegressionScenario.description must be a non-empty string")
 
@@ -228,7 +247,9 @@ _UNDO_SCORE_SCENARIO = RegressionScenario(
     ),
     assertions=(
         ScenarioAssertion(step_index=4, pointer="/score", equals=0),
-        ScenarioAssertion(step_index=4, pointer="/board", equals=[list(row) for row in SEEDED_BOARD]),
+        ScenarioAssertion(
+            step_index=4, pointer="/board", equals=[list(row) for row in SEEDED_BOARD]
+        ),
         ScenarioAssertion(step_index=4, pointer="/history_depth", equals=0),
     ),
     description=(
@@ -275,7 +296,9 @@ _ACHIEVEMENT_SCENARIO = RegressionScenario(
         ),
     ),
     assertions=(
-        ScenarioAssertion(step_index=3, pointer="/achievements_unlocked", contains=TARGET_ACHIEVEMENT),
+        ScenarioAssertion(
+            step_index=3, pointer="/achievements_unlocked", contains=TARGET_ACHIEVEMENT
+        ),
     ),
     description=(
         "Clip-04 near-unlock board [64,64,0,0] slid left unlocks 'Tile 128'; "

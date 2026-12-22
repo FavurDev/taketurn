@@ -205,12 +205,12 @@ def test_halted_game_exits_1_and_writes_failed_runrecord_with_failure_reason(
     assert record["status"] == "failed", f"Expected failed record, got {record!r}"
     assert record["exit_code"] == 1, f"Expected exit_code 1 in record, got {record!r}"
     assert record["failure"] is not None, f"Expected failure payload in record, got {record!r}"
-    assert record["failure"]["error_type"] == "AssertionFailure", (
-        f"Expected AssertionFailure, got {record['failure']!r}"
-    )
-    assert "key_dropped" in record["failure"]["message"], (
-        f"Expected 'key_dropped' in failure message, got {record['failure']!r}"
-    )
+    assert (
+        record["failure"]["error_type"] == "AssertionFailure"
+    ), f"Expected AssertionFailure, got {record['failure']!r}"
+    assert (
+        "key_dropped" in record["failure"]["message"]
+    ), f"Expected 'key_dropped' in failure message, got {record['failure']!r}"
     assert len(tail) == 3, f"Expected 3 trailing RunLines, got {tail!r}"
     assert tail[0] == f"RUN_ID={run_id}", f"Unexpected RUN_ID line: {tail!r}"
     assert tail[1].startswith("RUN_PACKAGE="), f"Unexpected RUN_PACKAGE line: {tail!r}"
@@ -241,9 +241,9 @@ def test_completed_game_with_missing_replay_webp_exits_1(tmp_path: Path) -> None
     # Assert
     assert exit_code == 1, f"Expected exit 1, got {exit_code}.\nstdout:\n{out}"
     assert record["status"] == "failed", f"Expected failed record, got {record!r}"
-    assert "replay webp missing" in record["failure"]["message"], (
-        f"Expected 'replay webp missing' in failure message, got {record['failure']!r}"
-    )
+    assert (
+        "replay webp missing" in record["failure"]["message"]
+    ), f"Expected 'replay webp missing' in failure message, got {record['failure']!r}"
 
 
 def test_completed_game_with_stop_reason_max_moves_exits_0_only_when_max_moves_supplied(
@@ -289,9 +289,15 @@ def test_completed_game_with_stop_reason_max_moves_exits_0_only_when_max_moves_s
     )
 
     # Assert
-    assert exit_bounded == 0, f"Expected exit 0 with --max-moves, got {exit_bounded}.\n{out_bounded}"
-    assert "STOP_REASON=max_moves" in out_bounded, f"Expected STOP_REASON=max_moves in stdout:\n{out_bounded}"
-    assert exit_unbounded == 1, f"Expected exit 1 without --max-moves, got {exit_unbounded}.\n{out_unbounded}"
+    assert (
+        exit_bounded == 0
+    ), f"Expected exit 0 with --max-moves, got {exit_bounded}.\n{out_bounded}"
+    assert (
+        "STOP_REASON=max_moves" in out_bounded
+    ), f"Expected STOP_REASON=max_moves in stdout:\n{out_bounded}"
+    assert (
+        exit_unbounded == 1
+    ), f"Expected exit 1 without --max-moves, got {exit_unbounded}.\n{out_unbounded}"
 
 
 def test_evaluate_outcome_reports_every_problem_for_halted_outcome_without_replay() -> None:
@@ -418,6 +424,6 @@ def test_setup_failure_exits_2_without_traceback(tmp_path: Path) -> None:
 
     # Assert
     assert captured == [2], f"Expected exit 2 on setup failure, got {captured!r}"
-    assert "game interpreter missing" in err_buf.getvalue(), (
-        f"Expected diagnostic in stderr, got {err_buf.getvalue()!r}"
-    )
+    assert (
+        "game interpreter missing" in err_buf.getvalue()
+    ), f"Expected diagnostic in stderr, got {err_buf.getvalue()!r}"

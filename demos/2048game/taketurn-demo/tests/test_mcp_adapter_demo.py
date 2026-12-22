@@ -40,13 +40,15 @@ def test_mcp_adapter_demo_exits_zero_and_prints_transcript(
     stderr = result.stderr
 
     # Act / Assert
-    assert result.returncode == 0, (
-        f"demo failed (rc={result.returncode})\nstdout:\n{result.stdout}\nstderr:\n{stderr}"
-    )
+    assert (
+        result.returncode == 0
+    ), f"demo failed (rc={result.returncode})\nstdout:\n{result.stdout}\nstderr:\n{stderr}"
     assert "Traceback" not in stderr, f"Traceback in stderr:\n{stderr}"
     assert "DEMO_ERROR" not in stderr, f"DEMO_ERROR in stderr:\n{stderr}"
-    assert "MCP_REVISION=2026-07-28" in stdout_lines, f"missing MCP_REVISION in stdout:\n{result.stdout}"
+    assert (
+        "MCP_REVISION=2026-07-28" in stdout_lines
+    ), f"missing MCP_REVISION in stdout:\n{result.stdout}"
     assert "RESET seed=7" in stdout_lines, f"missing RESET seed=7 in stdout:\n{result.stdout}"
-    assert "REVISION_AFTER_FINAL_CALL=2026-07-28" in stdout_lines, (
-        f"missing REVISION_AFTER_FINAL_CALL in stdout:\n{result.stdout}"
-    )
+    assert (
+        "REVISION_AFTER_FINAL_CALL=2026-07-28" in stdout_lines
+    ), f"missing REVISION_AFTER_FINAL_CALL in stdout:\n{result.stdout}"

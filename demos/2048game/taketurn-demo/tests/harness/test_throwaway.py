@@ -177,9 +177,7 @@ def test_shipped_yields_config_and_creates_no_copy(
     assert fake.calls == []
 
 
-def test_inside_repo_raises_before_copy(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_inside_repo_raises_before_copy(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """A temp root resolving inside the repository raises inside_repo before any copy."""
     # Arrange
     config = _make_config(_GAME_ROOT)
@@ -302,9 +300,7 @@ def test_keep_and_default_removal_and_logged_failure(
 
     # Act / Assert: default keep=False removes copy
     fake_default = _FakeRunner(results=[(0, "", ""), (0, "", "")])
-    with prepare_build(
-        config, "patch-1", regressions_dir=patch_dir, _run=fake_default
-    ) as build:
+    with prepare_build(config, "patch-1", regressions_dir=patch_dir, _run=fake_default) as build:
         removed_root = build.root
     assert not removed_root.exists()
 
@@ -316,9 +312,7 @@ def test_keep_and_default_removal_and_logged_failure(
     fake_fail = _FakeRunner(results=[(0, "", ""), (0, "", "")])
     with (
         caplog.at_level(logging.WARNING, logger="harness.throwaway"),
-        prepare_build(
-            config, "patch-1", regressions_dir=patch_dir, _run=fake_fail
-        ) as build,
+        prepare_build(config, "patch-1", regressions_dir=patch_dir, _run=fake_fail) as build,
     ):
         unremoved_root = build.root
 
@@ -388,9 +382,7 @@ def test_unknown_missing_git_absent_reasons(
     assert not recorded_copy.exists()
 
 
-def test_apply_failed_removes_copy(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_apply_failed_removes_copy(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """A failing git apply after a passing --check raises apply_failed and removes the copy."""
     # Arrange
     tree_root = tmp_path / "tree"
@@ -419,9 +411,7 @@ def test_apply_failed_removes_copy(
     assert not recorded_copy.exists()
 
 
-def test_copy_failed_removes_partial_copy(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_copy_failed_removes_partial_copy(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """A copytree OSError raises copy_failed and discards the partial copy directory."""
     # Arrange
     tree_root = tmp_path / "tree"
@@ -544,10 +534,13 @@ def test_prepare_build_inside_repo_leaves_no_temp_dir(
     config = _make_config(game_root)
 
     # Act
-    with pytest.raises(ThrowawayBuildError) as exc_info, prepare_build(
-        config,
-        "patch-1",
-        regressions_dir=regressions_dir,
+    with (
+        pytest.raises(ThrowawayBuildError) as exc_info,
+        prepare_build(
+            config,
+            "patch-1",
+            regressions_dir=regressions_dir,
+        ),
     ):
         pass
 
@@ -575,11 +568,14 @@ def test_prepare_build_maps_git_missing_error_and_discards_copy(tmp_path: Path) 
         raise GitMissingError("git executable not found")
 
     # Act
-    with pytest.raises(ThrowawayBuildError) as exc_info, prepare_build(
-        config,
-        "patch-1",
-        regressions_dir=regressions_dir,
-        _run=_missing_git_runner,
+    with (
+        pytest.raises(ThrowawayBuildError) as exc_info,
+        prepare_build(
+            config,
+            "patch-1",
+            regressions_dir=regressions_dir,
+            _run=_missing_git_runner,
+        ),
     ):
         pass
 

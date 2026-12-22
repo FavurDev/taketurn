@@ -81,8 +81,11 @@ class InboundGuard:
                     break
                 if declared > self._transport_max_bytes:
                     status, headers, body = _json_response(
-                        413, _rejection_envelope("inbound message too large"))
-                    await send({"type": "http.response.start", "status": status, "headers": headers})
+                        413, _rejection_envelope("inbound message too large")
+                    )
+                    await send(
+                        {"type": "http.response.start", "status": status, "headers": headers}
+                    )
                     await send({"type": "http.response.body", "body": body})
                     return
                 break
@@ -94,7 +97,8 @@ class InboundGuard:
             remaining = deadline - time.monotonic()
             if remaining <= 0:
                 status, headers, out = _json_response(
-                    200, _rejection_envelope("inbound message read timed out"))
+                    200, _rejection_envelope("inbound message read timed out")
+                )
                 await send({"type": "http.response.start", "status": status, "headers": headers})
                 await send({"type": "http.response.body", "body": out})
                 return
@@ -102,7 +106,8 @@ class InboundGuard:
                 message = await asyncio.wait_for(receive(), timeout=remaining)
             except TimeoutError:
                 status, headers, out = _json_response(
-                    200, _rejection_envelope("inbound message read timed out"))
+                    200, _rejection_envelope("inbound message read timed out")
+                )
                 await send({"type": "http.response.start", "status": status, "headers": headers})
                 await send({"type": "http.response.body", "body": out})
                 return
@@ -112,13 +117,15 @@ class InboundGuard:
             total += len(chunk)
             if total > self._transport_max_bytes:
                 status, headers, body = _json_response(
-                    413, _rejection_envelope("inbound message too large"))
+                    413, _rejection_envelope("inbound message too large")
+                )
                 await send({"type": "http.response.start", "status": status, "headers": headers})
                 await send({"type": "http.response.body", "body": body})
                 return
             if total > self._max_bytes:
                 status, headers, out = _json_response(
-                    200, _rejection_envelope("inbound message exceeds 65536 bytes"))
+                    200, _rejection_envelope("inbound message exceeds 65536 bytes")
+                )
                 await send({"type": "http.response.start", "status": status, "headers": headers})
                 await send({"type": "http.response.body", "body": out})
                 return

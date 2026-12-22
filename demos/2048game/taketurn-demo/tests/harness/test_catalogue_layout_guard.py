@@ -187,9 +187,9 @@ def test_gitignore_carries_scoped_negations_after_webp_ignore() -> None:
     for negation in NEGATIONS:
         matches = [idx for idx, line in enumerate(lines) if line.strip() == negation]
         assert len(matches) == 1, f"Expected {negation!r} once in .gitignore, found {matches}"
-        assert matches[0] > webp_index, (
-            f"Negation {negation!r} at line {matches[0] + 1} must appear after *.webp at line {webp_index + 1}"
-        )
+        assert (
+            matches[0] > webp_index
+        ), f"Negation {negation!r} at line {matches[0] + 1} must appear after *.webp at line {webp_index + 1}"
 
 
 def test_no_module_level_mutable_containers_in_layout_guard() -> None:

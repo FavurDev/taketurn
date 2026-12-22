@@ -145,12 +145,12 @@ def test_stop_reason_card_pixel_check(tmp_path: Path) -> None:
 
     assert isinstance(final_px, tuple)
     assert isinstance(first_px, tuple)
-    assert all(abs(final_px[c] - STOP_CARD_RGB[c]) <= 15 for c in range(3)), (
-        f"Expected card RGB near {STOP_CARD_RGB}, got {final_px}"
-    )
-    assert any(abs(first_px[c] - STOP_CARD_RGB[c]) > 30 for c in range(3)), (
-        f"Non-final frame unexpectedly matched card RGB: {first_px}"
-    )
+    assert all(
+        abs(final_px[c] - STOP_CARD_RGB[c]) <= 15 for c in range(3)
+    ), f"Expected card RGB near {STOP_CARD_RGB}, got {final_px}"
+    assert any(
+        abs(first_px[c] - STOP_CARD_RGB[c]) > 30 for c in range(3)
+    ), f"Non-final frame unexpectedly matched card RGB: {first_px}"
     sidecar = json.loads(result.sidecar_path.read_text(encoding="utf-8"))
     assert sidecar["stop_reason"] == "game over"
 

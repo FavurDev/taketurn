@@ -167,9 +167,7 @@ def instrumented(
             proc = stack.enter_context(
                 launch_game(harness_config, LaunchMode.TTIC, seed=seed, ttic=prep)
             )
-            binding = bind_instrument(
-                turn, session_id, instrument_id="ttic", game=proc, prep=prep
-            )
+            binding = bind_instrument(turn, session_id, instrument_id="ttic", game=proc, prep=prep)
 
         try:
             yield (session_id, binding)

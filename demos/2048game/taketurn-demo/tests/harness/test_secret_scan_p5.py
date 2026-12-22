@@ -57,8 +57,7 @@ def test_phase4_false_positive_strings_are_not_reported(tmp_path: Path) -> None:
     # Arrange
     mod = _secret_scan()
     lines = [
-        f"PASSED tests/docs/test_suite.py::{PHASE4_FALSE_POSITIVES[idx % 2]}"
-        for idx in range(9)
+        f"PASSED tests/docs/test_suite.py::{PHASE4_FALSE_POSITIVES[idx % 2]}" for idx in range(9)
     ]
     tree = _write_tree(tmp_path / "tree", {"pytest_out.txt": "\n".join(lines) + "\n"})
 
@@ -237,15 +236,7 @@ def test_report_has_no_unmasked_candidate_and_integer_excluded_count(tmp_path: P
     mod = _secret_scan()
     upper = _make_upper_token()
     third_ident = "test_" + ("a" * 38)
-    content = (
-        "t="
-        + upper
-        + "\n"
-        + "\n".join(PHASE4_FALSE_POSITIVES)
-        + "\n"
-        + third_ident
-        + "\n"
-    )
+    content = "t=" + upper + "\n" + "\n".join(PHASE4_FALSE_POSITIVES) + "\n" + third_ident + "\n"
     tree = _write_tree(tmp_path / "tree", {"r.txt": content})
     targets_meta = {
         "tracked_files": 1,
@@ -282,8 +273,10 @@ def test_module_docstring_cites_ttic_token_generator() -> None:
     # Arrange
     source = (_HARNESS_ROOT / "secret_scan.py").read_text(encoding="utf-8")
     service_lines = (
-        _REPO_ROOT / "src" / "taketurn" / "instrument" / "service.py"
-    ).read_text(encoding="utf-8").splitlines()
+        (_REPO_ROOT / "src" / "taketurn" / "instrument" / "service.py")
+        .read_text(encoding="utf-8")
+        .splitlines()
+    )
 
     # Act
     docstring = ast.get_docstring(ast.parse(source))

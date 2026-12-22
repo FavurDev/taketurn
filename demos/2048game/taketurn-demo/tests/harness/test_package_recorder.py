@@ -283,8 +283,12 @@ def test_package_recorder_imports_are_public_only() -> None:
     # Assert
     allowed_roots = sys.stdlib_module_names | {"__future__", "harness"}
     for mod in imported_modules:
-        assert mod != "taketurn" and not mod.startswith("taketurn."), f"Forbidden taketurn import: {mod}"
-        assert mod != "scripts" and not mod.startswith("scripts."), f"Forbidden scripts import: {mod}"
+        assert mod != "taketurn" and not mod.startswith(
+            "taketurn."
+        ), f"Forbidden taketurn import: {mod}"
+        assert mod != "scripts" and not mod.startswith(
+            "scripts."
+        ), f"Forbidden scripts import: {mod}"
         assert mod != "tests" and not mod.startswith("tests."), f"Forbidden tests import: {mod}"
         top_level = mod.split(".", 1)[0]
         assert top_level in allowed_roots, f"Unexpected non-stdlib/non-harness import: {mod}"

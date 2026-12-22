@@ -162,7 +162,9 @@ class RunRecord:
             raise HarnessError("invalid failure object", reason="invalid_record")
         if not isinstance(self.recording, dict) or set(self.recording.keys()) != RECORDING_KEYS:
             raise HarnessError("invalid recording object", reason="invalid_record")
-        if self.seed is not None and (isinstance(self.seed, bool) or not isinstance(self.seed, int)):
+        if self.seed is not None and (
+            isinstance(self.seed, bool) or not isinstance(self.seed, int)
+        ):
             raise HarnessError(f"invalid seed: {self.seed}", reason="invalid_record")
         if self.build is not None:
             if not isinstance(self.build, dict) or set(self.build.keys()) != BUILD_KEYS:

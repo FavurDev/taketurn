@@ -163,7 +163,9 @@ def _make_collaborators(
         tracker["attach_game"] = tracker.get("attach_game", 0) + 1
         return "sid-1"
 
-    def _bind_instrument(turn: Any, session_id: str, *, instrument_id: str = "mcp", game: Any = None) -> None:
+    def _bind_instrument(
+        turn: Any, session_id: str, *, instrument_id: str = "mcp", game: Any = None
+    ) -> None:
         del turn, session_id, instrument_id, game
         tracker["bind_instrument"] = tracker.get("bind_instrument", 0) + 1
 
@@ -188,7 +190,9 @@ def _make_collaborators(
         tracker["compare_runs"] = tracker.get("compare_runs", 0) + 1
         if compare_error is not None:
             raise compare_error
-        return compare_result if compare_result is not None else _FakeReplayComparison(equivalent=True)
+        return (
+            compare_result if compare_result is not None else _FakeReplayComparison(equivalent=True)
+        )
 
     def _compare_payloads(original: Any, replay: Any, *, pointers: Any) -> Any:
         del original, replay, pointers
@@ -1243,7 +1247,9 @@ def test_source_package_load_tt142_refusal_yields_refused_and_exit_1(
     _, exit_code = clip09.decide_verdict(
         [
             stage_result,
-            StageResult(stage="patch-1", run_id=None, package_path=None, verdict="drift", detail="ok"),
+            StageResult(
+                stage="patch-1", run_id=None, package_path=None, verdict="drift", detail="ok"
+            ),
         ]
     )
 
@@ -1271,6 +1277,7 @@ def test_library_version_reads_taketurn_package_version_when_turn_lacks_getter()
     # Assert
     assert version == str(taketurn.get_library_version())
     assert version != "unknown"
+
 
 def test_write_comparison_record_fsyncs_before_replace(
     tmp_path: Path,

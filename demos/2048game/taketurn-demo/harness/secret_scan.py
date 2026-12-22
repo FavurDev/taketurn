@@ -492,7 +492,9 @@ def scan_file_with_exclusions(
         offset = 0
         raw_len = len(raw)
         run_origin = (
-            ORIGIN_FALLBACK if (precision and file_kind in ("png", "webp")) else ORIGIN_PRINTABLE_RUN
+            ORIGIN_FALLBACK
+            if (precision and file_kind in ("png", "webp"))
+            else ORIGIN_PRINTABLE_RUN
         )
         while offset < raw_len:
             if 0x20 <= raw[offset] <= 0x7E:
@@ -800,9 +802,7 @@ def _tracked_files(
         code, out = (1, b"")
     if code == 0:
         entries = [
-            entry
-            for entry in out.decode("utf-8", errors="surrogateescape").split("\x00")
-            if entry
+            entry for entry in out.decode("utf-8", errors="surrogateescape").split("\x00") if entry
         ]
         return ([repo_root / entry for entry in entries], "git")
     walked: list[Path] = []

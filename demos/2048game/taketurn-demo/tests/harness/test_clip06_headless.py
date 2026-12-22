@@ -107,7 +107,9 @@ def test_undo_restoration_fails_when_board_differs() -> None:
     result = undo_restoration_failure(pre, post)
 
     # Assert
-    assert isinstance(result, str) and result.strip(), f"Expected non-empty failure string, got {result!r}"
+    assert (
+        isinstance(result, str) and result.strip()
+    ), f"Expected non-empty failure string, got {result!r}"
     assert "board" in result.lower(), f"Expected failure message to mention 'board', got {result!r}"
 
 
@@ -128,7 +130,9 @@ def test_undo_restoration_fails_when_score_differs() -> None:
     result = undo_restoration_failure(pre, post)
 
     # Assert
-    assert isinstance(result, str) and result.strip(), f"Expected non-empty failure string, got {result!r}"
+    assert (
+        isinstance(result, str) and result.strip()
+    ), f"Expected non-empty failure string, got {result!r}"
     assert "score" in result.lower(), f"Expected failure message to mention 'score', got {result!r}"
 
 
@@ -165,8 +169,12 @@ def test_game_over_check_fails_when_flag_false() -> None:
     result = game_over_failure(state)
 
     # Assert
-    assert isinstance(result, str) and result.strip(), f"Expected non-empty failure string, got {result!r}"
-    assert "game_over" in result.lower(), f"Expected failure message to mention 'game_over', got {result!r}"
+    assert (
+        isinstance(result, str) and result.strip()
+    ), f"Expected non-empty failure string, got {result!r}"
+    assert (
+        "game_over" in result.lower()
+    ), f"Expected failure message to mention 'game_over', got {result!r}"
 
 
 def test_script_uses_only_physical_keys_for_move_and_undo() -> None:
@@ -217,16 +225,20 @@ def test_script_uses_only_physical_keys_for_move_and_undo() -> None:
             force_failure_branches.append(node.lineno)
 
     # Assert
-    assert window_key_calls >= 2, f"Expected at least 2 builder.window.key calls, found {window_key_calls}"
+    assert (
+        window_key_calls >= 2
+    ), f"Expected at least 2 builder.window.key calls, found {window_key_calls}"
     assert "u" in undo_key_values, f"Expected UNDO_KEY = 'u', found {undo_key_values!r}"
     assert instrument_tool_names, "Expected turn.instrument.call invocations for setup/state reads"
     disallowed = [name for name in instrument_tool_names if name not in ALLOWED_INSTRUMENT_TOOLS]
     assert disallowed == [], f"Disallowed instrumentation tools called: {disallowed!r}"
     forbidden_used = [name for name in instrument_tool_names if name in FORBIDDEN_INSTRUMENT_TOOLS]
-    assert forbidden_used == [], f"Forbidden move/undo instrumentation tools called: {forbidden_used!r}"
-    assert force_failure_branches == [], (
-        f"Script body must not branch on force_failure (lines {force_failure_branches})"
-    )
+    assert (
+        forbidden_used == []
+    ), f"Forbidden move/undo instrumentation tools called: {forbidden_used!r}"
+    assert (
+        force_failure_branches == []
+    ), f"Script body must not branch on force_failure (lines {force_failure_branches})"
 
 
 @pytest.mark.gui
@@ -256,4 +268,6 @@ def test_clip06_live_run() -> None:
     package_str = lines.get("RUN_PACKAGE")
     assert package_str not in (None, "", "none"), f"Missing RUN_PACKAGE.\n{diag}"
     assert lines.get("RUN_STATUS") == "passed", f"Expected RUN_STATUS=passed.\n{diag}"
-    assert _has_package_evidence(Path(package_str)), f"Package lacks evidence: {package_str}.\n{diag}"
+    assert _has_package_evidence(
+        Path(package_str)
+    ), f"Package lacks evidence: {package_str}.\n{diag}"

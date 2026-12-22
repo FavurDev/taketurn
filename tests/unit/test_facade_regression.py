@@ -39,9 +39,9 @@ def test_run_regression_executes_generated_test_and_reports_failure(tmp_path) ->
         result = tt.regression.run_regression(failing_test_file)
 
         # Assert
-        assert not isinstance(result, GenerationResult), (
-            "run_regression must execute tests rather than returning a GenerationResult stub"
-        )
+        assert not isinstance(
+            result, GenerationResult
+        ), "run_regression must execute tests rather than returning a GenerationResult stub"
         passed = getattr(result, "passed", None)
         returncode = getattr(result, "returncode", None)
         assert passed is False or (isinstance(returncode, int) and returncode != 0)

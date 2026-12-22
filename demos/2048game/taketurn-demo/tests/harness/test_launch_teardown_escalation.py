@@ -202,9 +202,7 @@ def test_containment_assign_failure_is_logged(
 
     cfg = load_config(storage_root=tmp_path)
     with caplog.at_level(logging.WARNING), pytest.raises(LaunchError) as exc_info:
-        with launch_mod.launch_game(
-            cfg, LaunchMode.PLAIN, popen=lambda *_a, **_kw: fake_popen
-        ):
+        with launch_mod.launch_game(cfg, LaunchMode.PLAIN, popen=lambda *_a, **_kw: fake_popen):
             pass
 
     assert exc_info.value.reason == "containment_failed"

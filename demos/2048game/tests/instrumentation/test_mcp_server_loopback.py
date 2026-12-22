@@ -65,7 +65,10 @@ def _tool_params(name, tmp_path):
         "list_achievements": {},
         "get_ready": {},
         "reset": {"seed": 7},
-        "load_board": {"board": [[2, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]], "score": 0},
+        "load_board": {
+            "board": [[2, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]],
+            "score": 0,
+        },
         "set_seed": {"seed": 11},
         "set_high_score_path": {"path": str(tmp_path / "hs.json")},
         "get_capabilities": {},
@@ -227,7 +230,12 @@ def test_oversize_request_rejected_then_valid_call_succeeds_on_same_session(fram
         oversize_text = response.text
         oversize_json = response.json()
         valid = await session.call_tool("get_state", {})
-        return {"status": oversize_status, "text": oversize_text, "json": oversize_json, "valid": valid}
+        return {
+            "status": oversize_status,
+            "text": oversize_text,
+            "json": oversize_json,
+            "valid": valid,
+        }
 
     result, _, _ = pump.run(lambda p: _with_session(p, body))
 

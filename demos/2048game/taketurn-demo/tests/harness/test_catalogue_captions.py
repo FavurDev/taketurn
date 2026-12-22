@@ -64,13 +64,9 @@ def test_instrumented_fixture_captions_contain_step_action_and_state() -> None:
     # Assert
     assert list(captions) == ["before_state", "after_state"]
     assert (
-        captions["before_state"]
-        == "Clip 02 · step 1/3 · screenshot · Move 3 · Score 120 · Max 64"
+        captions["before_state"] == "Clip 02 · step 1/3 · screenshot · Move 3 · Score 120 · Max 64"
     )
-    assert (
-        captions["after_state"]
-        == "Clip 02 · step 3/3 · get_state · Move 3 · Score 120 · Max 64"
-    )
+    assert captions["after_state"] == "Clip 02 · step 3/3 · get_state · Move 3 · Score 120 · Max 64"
     for caption in captions.values():
         assert "step " in caption
         assert "Move 3" in caption
@@ -387,7 +383,9 @@ def test_module_has_no_forbidden_imports_or_mutable_globals() -> None:
 
     # Assert
     assert mutable_violations == [], f"Mutable containers at module level: {mutable_violations}"
-    assert imported_modules <= allowed_imports, f"Forbidden imports: {imported_modules - allowed_imports}"
+    assert (
+        imported_modules <= allowed_imports
+    ), f"Forbidden imports: {imported_modules - allowed_imports}"
     assert "taketurn" not in imported_modules
     assert "harness.catalogue" not in imported_modules
 
@@ -529,9 +527,9 @@ def test_committed_raw_captions_match_committed_cut_captions_byte_for_byte(
         out_path = tmp_path / f"clip-{clip_id}.captions.json"
         write_json_lf(out_path, payload)
 
-        assert out_path.read_bytes() == cut_captions_path.read_bytes(), (
-            f"clip {clip_id}: re-derived captions differ from committed {cut_captions_path.name}"
-        )
+        assert (
+            out_path.read_bytes() == cut_captions_path.read_bytes()
+        ), f"clip {clip_id}: re-derived captions differ from committed {cut_captions_path.name}"
 
 
 def test_loader_reads_only_the_raw_directory(

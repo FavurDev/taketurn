@@ -99,8 +99,12 @@ def main() -> int:
     core = CoreTools(port, frame_source=lambda: 0)
     dispatcher = MainThreadDispatcher(core, default_timeout_s=5.0, max_items_per_frame=32)
     adapter = McpServerAdapter(
-        dispatcher, host="127.0.0.1", port=0,
-        stdout=sys.stdout, stderr=sys.stderr, submit_timeout_s=5.0,
+        dispatcher,
+        host="127.0.0.1",
+        port=0,
+        stdout=sys.stdout,
+        stderr=sys.stderr,
+        submit_timeout_s=5.0,
     )
     bound = adapter.start()
     url = "http://127.0.0.1:" + str(bound) + "/mcp"
@@ -137,9 +141,16 @@ def main() -> int:
         if not transcript["reset_ok"]:
             raise ValueError("reset call reported an error")
         print("MCP_REVISION=" + transcript["revision"])
-        print("TOOLS (" + str(len(transcript["tool_names"])) + "): " + ", ".join(transcript["tool_names"]))
         print(
-            "RESOURCES (" + str(len(transcript["resource_uris"])) + "): "
+            "TOOLS ("
+            + str(len(transcript["tool_names"]))
+            + "): "
+            + ", ".join(transcript["tool_names"])
+        )
+        print(
+            "RESOURCES ("
+            + str(len(transcript["resource_uris"]))
+            + "): "
             + ", ".join(str(uri) for uri in transcript["resource_uris"])
         )
         print("RESET seed=" + str(DEMO_SEED))

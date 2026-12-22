@@ -32,7 +32,9 @@ from harness import TRANSFORM_VERSION, RegenTransformError, load_config, repoint
 from scripts._regression_scenarios import SCENARIO_NAMES, RegressionScenario, scenario_for
 
 DEMO_ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_SOURCES_PATH = DEMO_ROOT / "docs" / "evidence" / "phase-5-sprint-2" / "regression-sources.json"
+DEFAULT_SOURCES_PATH = (
+    DEMO_ROOT / "docs" / "evidence" / "phase-5-sprint-2" / "regression-sources.json"
+)
 DEFAULT_GENERATED_DIR = DEMO_ROOT / "tests" / "generated"
 EDITS_APPLIED = "E1, E2, E3, E4"
 

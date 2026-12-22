@@ -113,8 +113,16 @@ class FakeAppFactory:
         return self.sentinel
 
 
-def _make_adapter(host="127.0.0.1", port=0, sock_factory=None, thread_factory=None,
-                   app_factory=None, dispatcher=None, stdout=None, stderr=None):
+def _make_adapter(
+    host="127.0.0.1",
+    port=0,
+    sock_factory=None,
+    thread_factory=None,
+    app_factory=None,
+    dispatcher=None,
+    stdout=None,
+    stderr=None,
+):
     server_mod = _import_adapter()
     sock_factory = sock_factory or RecordingSocketFactory()
     threads: list = []
@@ -132,8 +140,14 @@ def _make_adapter(host="127.0.0.1", port=0, sock_factory=None, thread_factory=No
     ready_event = threading.Event()
     ready_event.set()
     adapter = server_mod.McpServerAdapter(
-        dispatcher, host=host, port=port, stdout=stdout, stderr=stderr,
-        socket_factory=sock_factory, thread_factory=tfactory, app_factory=app_factory,
+        dispatcher,
+        host=host,
+        port=port,
+        stdout=stdout,
+        stderr=stderr,
+        socket_factory=sock_factory,
+        thread_factory=tfactory,
+        app_factory=app_factory,
         ready_event=ready_event,
     )
     return adapter, server_mod, sock_factory, threads, app_factory, stdout, stderr
@@ -180,8 +194,14 @@ def test_start_eaddrinuse_raises_and_prints_no_port_line():
     server_mod = _import_adapter()
     stdout, stderr = io.StringIO(), io.StringIO()
     adapter = server_mod.McpServerAdapter(
-        FakeDispatcher(), host="127.0.0.1", port=50000, stdout=stdout, stderr=stderr,
-        socket_factory=sock_factory, thread_factory=tfactory, app_factory=FakeAppFactory(),
+        FakeDispatcher(),
+        host="127.0.0.1",
+        port=50000,
+        stdout=stdout,
+        stderr=stderr,
+        socket_factory=sock_factory,
+        thread_factory=tfactory,
+        app_factory=FakeAppFactory(),
     )
     # Act / Assert
     with pytest.raises(server_mod.AdapterStartError) as exc_info:
@@ -200,7 +220,11 @@ def test_start_non_loopback_host_refused_before_socket():
     started: list = []
     stdout, stderr = io.StringIO(), io.StringIO()
     adapter = server_mod.McpServerAdapter(
-        FakeDispatcher(), host="0.0.0.0", port=0, stdout=stdout, stderr=stderr,
+        FakeDispatcher(),
+        host="0.0.0.0",
+        port=0,
+        stdout=stdout,
+        stderr=stderr,
         socket_factory=sock_factory,
         thread_factory=lambda **kw: started.append(kw) or InlineThread(**kw),
         app_factory=FakeAppFactory(),
@@ -218,9 +242,14 @@ def test_start_port_out_of_range_refused_before_socket():
     server_mod = _import_adapter()
     sock_factory = RecordingSocketFactory()
     adapter = server_mod.McpServerAdapter(
-        FakeDispatcher(), host="127.0.0.1", port=70000, stdout=io.StringIO(),
-        stderr=io.StringIO(), socket_factory=sock_factory,
-        thread_factory=lambda **kw: InlineThread(**kw), app_factory=FakeAppFactory(),
+        FakeDispatcher(),
+        host="127.0.0.1",
+        port=70000,
+        stdout=io.StringIO(),
+        stderr=io.StringIO(),
+        socket_factory=sock_factory,
+        thread_factory=lambda **kw: InlineThread(**kw),
+        app_factory=FakeAppFactory(),
     )
     # Act / Assert
     with pytest.raises(server_mod.AdapterStartError):
@@ -268,9 +297,14 @@ def test_stop_before_start_is_noop():
     sock_factory = RecordingSocketFactory()
     stdout, stderr = io.StringIO(), io.StringIO()
     adapter = server_mod.McpServerAdapter(
-        FakeDispatcher(), host="127.0.0.1", port=0, stdout=stdout, stderr=stderr,
+        FakeDispatcher(),
+        host="127.0.0.1",
+        port=0,
+        stdout=stdout,
+        stderr=stderr,
         socket_factory=sock_factory,
-        thread_factory=lambda **kw: InlineThread(**kw), app_factory=FakeAppFactory(),
+        thread_factory=lambda **kw: InlineThread(**kw),
+        app_factory=FakeAppFactory(),
     )
     # Act
     adapter.stop()
@@ -298,7 +332,9 @@ def test_registered_tool_names_equal_registry_enumeration():
     # Act
     adapter.start()
     # Assert
-    assert sorted(captured.keys()) == sorted(["tools/list", "resources/list", "tools/call", "resources/read"])
+    assert sorted(captured.keys()) == sorted(
+        ["tools/list", "resources/list", "tools/call", "resources/read"]
+    )
     listed = captured["tools/list"]()
     assert [t["name"] for t in listed["tools"]] == expected
 
@@ -330,7 +366,13 @@ def test_adapter_source_contains_no_literal_tool_names_or_handlers():
     # Arrange
     from src.instrumentation.core.tools import TOOLS
 
-    base = pathlib.Path(__file__).resolve().parents[2] / "src" / "instrumentation" / "adapters" / "mcp_server"
+    base = (
+        pathlib.Path(__file__).resolve().parents[2]
+        / "src"
+        / "instrumentation"
+        / "adapters"
+        / "mcp_server"
+    )
     server_text = (base / "server.py").read_text(encoding="utf-8")
     limits_text = (base / "limits.py").read_text(encoding="utf-8")
     combined = server_text + "\n" + limits_text
@@ -352,15 +394,22 @@ def test_tools_call_routes_through_dispatcher_submit_and_maps_result():
     server_mod = _import_adapter()
     stdout, stderr = io.StringIO(), io.StringIO()
     adapter = server_mod.McpServerAdapter(
-        dispatcher, host="127.0.0.1", port=0, stdout=stdout, stderr=stderr,
+        dispatcher,
+        host="127.0.0.1",
+        port=0,
+        stdout=stdout,
+        stderr=stderr,
         socket_factory=RecordingSocketFactory(),
-        thread_factory=lambda **kw: InlineThread(**kw), app_factory=FakeAppFactory(),
+        thread_factory=lambda **kw: InlineThread(**kw),
+        app_factory=FakeAppFactory(),
     )
     handlers = server_mod._build_handlers(adapter)
     # Act
     result = asyncio.run(handlers["tools/call"]("get_state", {}))
     # Assert
-    assert dispatcher.calls == [{"name": "get_state", "params": {}, "timeout_s": None, "kind": "tool"}]
+    assert dispatcher.calls == [
+        {"name": "get_state", "params": {}, "timeout_s": None, "kind": "tool"}
+    ]
     assert result == tool_call_result(outcome)
 
 
@@ -373,9 +422,14 @@ def test_tools_call_failed_outcome_raises_jsonrpc_error_object():
     dispatcher = FakeDispatcher(outcome={"ok": False, "error": envelope})
     server_mod = _import_adapter()
     adapter = server_mod.McpServerAdapter(
-        dispatcher, host="127.0.0.1", port=0, stdout=io.StringIO(), stderr=io.StringIO(),
+        dispatcher,
+        host="127.0.0.1",
+        port=0,
+        stdout=io.StringIO(),
+        stderr=io.StringIO(),
         socket_factory=RecordingSocketFactory(),
-        thread_factory=lambda **kw: InlineThread(**kw), app_factory=FakeAppFactory(),
+        thread_factory=lambda **kw: InlineThread(**kw),
+        app_factory=FakeAppFactory(),
     )
     handlers = server_mod._build_handlers(adapter)
     # Act / Assert
@@ -393,15 +447,22 @@ def test_resources_read_routes_through_dispatcher_submit_with_resource_kind():
     dispatcher = FakeDispatcher(outcome=outcome)
     server_mod = _import_adapter()
     adapter = server_mod.McpServerAdapter(
-        dispatcher, host="127.0.0.1", port=0, stdout=io.StringIO(), stderr=io.StringIO(),
+        dispatcher,
+        host="127.0.0.1",
+        port=0,
+        stdout=io.StringIO(),
+        stderr=io.StringIO(),
         socket_factory=RecordingSocketFactory(),
-        thread_factory=lambda **kw: InlineThread(**kw), app_factory=FakeAppFactory(),
+        thread_factory=lambda **kw: InlineThread(**kw),
+        app_factory=FakeAppFactory(),
     )
     handlers = server_mod._build_handlers(adapter)
     # Act
     result = asyncio.run(handlers["resources/read"]("game://state"))
     # Assert
-    assert dispatcher.calls == [{"name": "game://state", "params": None, "timeout_s": None, "kind": "resource"}]
+    assert dispatcher.calls == [
+        {"name": "game://state", "params": None, "timeout_s": None, "kind": "resource"}
+    ]
     assert result == resource_read_result("game://state", outcome)
 
 
@@ -513,8 +574,11 @@ def test_requirements_instrumentation_pins_mcp_and_websockets():
 def test_shipped_requirements_unchanged():
     # Arrange
     path = pathlib.Path(__file__).resolve().parents[2] / "requirements.txt"
-    lines = [ln.strip() for ln in path.read_text(encoding="utf-8").splitlines()
-             if ln.strip() and not ln.strip().startswith("#")]
+    lines = [
+        ln.strip()
+        for ln in path.read_text(encoding="utf-8").splitlines()
+        if ln.strip() and not ln.strip().startswith("#")
+    ]
     # Act / Assert
     assert set(lines) == {"pygame==2.6.1", "PyInstaller==6.20.0"}
     assert not any(ln.startswith("mcp") for ln in lines)

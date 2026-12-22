@@ -421,7 +421,11 @@ class ClosedLoopPlayer:
             if polls >= limit:
                 return post_state if last_ready is True else None
             ready_payload = self._call_tool("get_ready", {})
-            last_ready = bool(ready_payload.get("ready", True)) if isinstance(ready_payload, Mapping) else True
+            last_ready = (
+                bool(ready_payload.get("ready", True))
+                if isinstance(ready_payload, Mapping)
+                else True
+            )
             polls += 1
 
     def _validate_rules(self) -> RulesSpec:

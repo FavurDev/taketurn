@@ -30,7 +30,9 @@ def _check_simulate_params(params: object) -> str:
         raise CoreError(ErrorCode.INVALID_PARAMS, "simulate_move: params: expected object")
     for key in params:
         if key != "direction":
-            raise CoreError(ErrorCode.INVALID_PARAMS, "simulate_move: unknown parameter: " + str(key))
+            raise CoreError(
+                ErrorCode.INVALID_PARAMS, "simulate_move: unknown parameter: " + str(key)
+            )
     if "direction" not in params:
         raise CoreError(ErrorCode.INVALID_PARAMS, "simulate_move: direction required")
     direction = params["direction"]

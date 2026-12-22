@@ -299,9 +299,7 @@ def render_manifest(
             "Platform/backend": PLATFORM_BACKEND,
             "Raw path": raw.raw_path,
             "Cut path": (
-                cut.cut_path
-                if cut is not None
-                else (NOT_PRODUCIBLE_SENTINEL if sentinel else None)
+                cut.cut_path if cut is not None else (NOT_PRODUCIBLE_SENTINEL if sentinel else None)
             ),
             "Captions": cut.captions_path if cut is not None else None,
             "Preset": cut.preset if cut is not None else None,
@@ -314,9 +312,7 @@ def render_manifest(
         }
 
         summary_cut = (
-            cut.cut_path
-            if cut is not None
-            else ("not producible" if sentinel else "pending")
+            cut.cut_path if cut is not None else ("not producible" if sentinel else "pending")
         )
         summary_rows.append(
             [
@@ -521,9 +517,7 @@ def _check_source_agreement(
     any_failed = any(not _is_passing(s) for s in statuses)
 
     if status == "passed" and any_failed:
-        violations.append(
-            f"{prefix}status passed contradicts SOURCE.json ({', '.join(statuses)})"
-        )
+        violations.append(f"{prefix}status passed contradicts SOURCE.json ({', '.join(statuses)})")
     if status == "failed":
         if not any_failed:
             violations.append(f"{prefix}status failed contradicts SOURCE.json (all passed)")
@@ -600,7 +594,11 @@ def _validate_cut_stage(
         if sidecar.get("preset") != preset_text:
             violations.append(f"{prefix}preset does not match sidecar")
 
-    if cut_file.is_file() and declared_size is not None and cut_file.stat().st_size != declared_size:
+    if (
+        cut_file.is_file()
+        and declared_size is not None
+        and cut_file.stat().st_size != declared_size
+    ):
         violations.append(f"{prefix}size does not match cut file")
 
     if duration_text is not None and declared_duration is None:
@@ -616,14 +614,10 @@ def _validate_cut_stage(
     if size_text is not None and declared_size is None:
         violations.append(f"{prefix}invalid size value {size_text}")
     elif declared_size is not None and declared_size > SOCIAL_MAX_BYTES:
-        violations.append(
-            f"{prefix}size {declared_size} exceeds preset budget {SOCIAL_MAX_BYTES}"
-        )
+        violations.append(f"{prefix}size {declared_size} exceeds preset budget {SOCIAL_MAX_BYTES}")
 
     if preset_text is not None and preset_text != spec.preset:
-        violations.append(
-            f"{prefix}preset {preset_text} does not match spec preset {spec.preset}"
-        )
+        violations.append(f"{prefix}preset {preset_text} does not match spec preset {spec.preset}")
 
 
 def _validate_watch_record(
@@ -680,9 +674,7 @@ def validate_manifest(
     root = demo_root.resolve()
 
     if len(entries) != len(expected_ids):
-        violations.append(
-            f"manifest: expected {len(expected_ids)} entries, found {len(entries)}"
-        )
+        violations.append(f"manifest: expected {len(expected_ids)} entries, found {len(entries)}")
 
     seen: list[str] = []
     for entry in entries:
@@ -723,9 +715,7 @@ def validate_manifest(
             continue
 
         cut_path_value = entry.get("Cut path")
-        sentinel = cut_path_value is not None and cut_path_value.strip().startswith(
-            SENTINEL_PREFIX
-        )
+        sentinel = cut_path_value is not None and cut_path_value.strip().startswith(SENTINEL_PREFIX)
 
         for key, kind in _PATH_FIELDS:
             value = entry.get(key)

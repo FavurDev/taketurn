@@ -1468,6 +1468,7 @@ async def test_hotkey_releases_held_keys_in_finally_when_step_raises() -> None:
     assert down_keys == ["ctrl", "shift"]
     assert up_keys == ["shift", "ctrl"]
 
+
 @pytest.mark.asyncio
 async def test_hotkey_releases_pressed_keys_when_body_raises(
     monkeypatch: pytest.MonkeyPatch,
@@ -1489,9 +1490,10 @@ async def test_hotkey_releases_pressed_keys_when_body_raises(
         await controller.hotkey(session_id, ["ctrl", "c"], handle=_HANDLE)
 
     assert ("ctrl", KeyAction.DOWN) in recorded
-    assert ("ctrl", KeyAction.UP) in recorded, (
-        "hotkey must release already-pressed keys via KeyAction.UP in a finally block"
-    )
+    assert (
+        "ctrl",
+        KeyAction.UP,
+    ) in recorded, "hotkey must release already-pressed keys via KeyAction.UP in a finally block"
 
 
 def test_window_facade_does_not_expose_unowned_controller(tmp_path: object) -> None:

@@ -120,10 +120,7 @@ def game_over_failure(state: Mapping[str, Any]) -> str | None:
     """
     if state.get("game_over") is True:
         return None
-    return (
-        f"Expected game_over=true after the physical move, "
-        f"got {state.get('game_over')!r}"
-    )
+    return f"Expected game_over=true after the physical move, " f"got {state.get('game_over')!r}"
 
 
 def main(argv: Sequence[str] | None = None) -> None:
@@ -195,9 +192,7 @@ def main(argv: Sequence[str] | None = None) -> None:
                     )
                 )
                 if pre_state["board"] != UNDO_BOARD:
-                    ctx.fail(
-                        f"Seeded undo board mismatch after load_board: {pre_state['board']!r}"
-                    )
+                    ctx.fail(f"Seeded undo board mismatch after load_board: {pre_state['board']!r}")
                     return
 
                 turn.window.focus(window_sid)
@@ -228,9 +223,7 @@ def main(argv: Sequence[str] | None = None) -> None:
                     )
                 )
                 if mid_state["board"] == pre_state["board"]:
-                    ctx.fail(
-                        "Physical arrow move did not change the board; undo would be a no-op."
-                    )
+                    ctx.fail("Physical arrow move did not change the board; undo would be a no-op.")
                     return
 
                 turn.window.focus(window_sid)
@@ -293,9 +286,7 @@ def main(argv: Sequence[str] | None = None) -> None:
                     )
                     return
                 if setup_state["game_over"] is True:
-                    ctx.fail(
-                        "Near-full board is already game-over before any physical move."
-                    )
+                    ctx.fail("Near-full board is already game-over before any physical move.")
                     return
 
                 turn.window.focus(window_sid)

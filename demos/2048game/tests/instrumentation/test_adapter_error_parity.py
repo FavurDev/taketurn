@@ -54,8 +54,11 @@ def _mcp_call_error(rig, tool_name, params):
     async def body(session):
         try:
             result = await session.call_tool(tool_name, params)
-            return {"shape": "result", "is_error": result.is_error,
-                    "text": result.content[0].text if result.content else ""}
+            return {
+                "shape": "result",
+                "is_error": result.is_error,
+                "text": result.content[0].text if result.content else "",
+            }
         except MCPError as exc:
             return {"shape": "error", "error": _mcp_error_object(exc)}
 
@@ -72,8 +75,11 @@ def _mcp_call_error_no_pump(rig, tool_name, params):
     async def body(session):
         try:
             result = await session.call_tool(tool_name, params)
-            return {"shape": "result", "is_error": result.is_error,
-                    "text": result.content[0].text if result.content else ""}
+            return {
+                "shape": "result",
+                "is_error": result.is_error,
+                "text": result.content[0].text if result.content else "",
+            }
         except MCPError as exc:
             return {"shape": "error", "error": _mcp_error_object(exc)}
 
@@ -102,6 +108,7 @@ def _mcp_read_error(rig, uri):
 
 def _ttic_error_via_rig(rig, listener, request_id, frame_text):
     """Send a TTIC frame through rig.run and return the error object."""
+
     async def body(r):
         await asyncio.to_thread(listener.wait_registered, 1, 5.0)
         listener.send_text(frame_text)
@@ -115,6 +122,7 @@ def _ttic_error_via_rig(rig, listener, request_id, frame_text):
 
 def _ttic_error_no_pump(rig, listener, request_id, frame_text):
     """Send a TTIC frame through rig.run_without_pump and return the error."""
+
     async def body(r):
         await asyncio.to_thread(listener.wait_registered, 1, 5.0)
         listener.send_text(frame_text)
@@ -128,7 +136,11 @@ def _ttic_error_no_pump(rig, listener, request_id, frame_text):
 
 def _assert_no_traceback_or_param(error_object_or_text, forbidden_values):
     """Reject Traceback text and any submitted sentinel parameter value."""
-    text = json.dumps(error_object_or_text) if not isinstance(error_object_or_text, str) else error_object_or_text
+    text = (
+        json.dumps(error_object_or_text)
+        if not isinstance(error_object_or_text, str)
+        else error_object_or_text
+    )
     assert "traceback" not in text.lower()
     for value in forbidden_values:
         assert str(value) not in text
@@ -144,7 +156,8 @@ def test_invalid_params_parity(parity_rig, ttic_listener_factory):
     # Act
     mcp_error = _mcp_call_error(rig, "get_state", {"bogus": SENTINEL})
     ttic_error = _ttic_error_via_rig(
-        rig, listener, 11, build_tools_call(11, "get_state", {"bogus": SENTINEL}))
+        rig, listener, 11, build_tools_call(11, "get_state", {"bogus": SENTINEL})
+    )
     # Assert
     assert mcp_error == ttic_error
     assert mcp_error["code"] == -32602 and mcp_error["data"]["code"] == "INVALID_PARAMS"
@@ -162,8 +175,7 @@ def test_unknown_tool_parity(parity_rig, ttic_listener_factory):
     listener = _start_both(rig, ttic_listener_factory)
     # Act
     mcp_error = _mcp_call_error(rig, "no_such_tool", {})
-    ttic_error = _ttic_error_via_rig(
-        rig, listener, 12, build_tools_call(12, "no_such_tool", {}))
+    ttic_error = _ttic_error_via_rig(rig, listener, 12, build_tools_call(12, "no_such_tool", {}))
     # Assert
     assert mcp_error == ttic_error
     assert mcp_error["code"] == -32601
@@ -182,8 +194,7 @@ def test_unknown_resource_parity(parity_rig, ttic_listener_factory):
     listener = _start_both(rig, ttic_listener_factory)
     # Act
     mcp_error = _mcp_read_error(rig, "game://nope")
-    ttic_error = _ttic_error_via_rig(
-        rig, listener, 13, build_resources_read(13, "game://nope"))
+    ttic_error = _ttic_error_via_rig(rig, listener, 13, build_resources_read(13, "game://nope"))
     # Assert
     assert mcp_error == ttic_error
     assert mcp_error["code"] == -32002
@@ -202,8 +213,7 @@ def test_timeout_parity_tt131(short_timeout_parity_rig, ttic_listener_factory):
     listener = _start_both(rig, ttic_listener_factory)
     # Act
     mcp_error = _mcp_call_error_no_pump(rig, "get_state", {})
-    ttic_error = _ttic_error_no_pump(
-        rig, listener, 14, build_tools_call(14, "get_state", {}))
+    ttic_error = _ttic_error_no_pump(rig, listener, 14, build_tools_call(14, "get_state", {}))
     # Assert
     assert mcp_error == ttic_error
     assert mcp_error["code"] == -32001
@@ -236,8 +246,7 @@ def test_result_too_large_parity(seeded_app, tmp_path, ttic_listener_factory):
         listener = _start_both(rig, ttic_listener_factory)
         # Act
         mcp_error = _mcp_call_error(rig, "get_state", {})
-        ttic_error = _ttic_error_via_rig(
-            rig, listener, 15, build_tools_call(15, "get_state", {}))
+        ttic_error = _ttic_error_via_rig(rig, listener, 15, build_tools_call(15, "get_state", {}))
         # Assert
         assert mcp_error == ttic_error
         assert mcp_error["code"] == -32003
@@ -262,7 +271,8 @@ def test_game_over_parity(seeded_app, tmp_path, ttic_listener_factory):
         # Act
         mcp_error = _mcp_call_error(rig, "set_seed", {"seed": 7})
         ttic_error = _ttic_error_via_rig(
-            rig, listener, 16, build_tools_call(16, "set_seed", {"seed": 7}))
+            rig, listener, 16, build_tools_call(16, "set_seed", {"seed": 7})
+        )
         # Assert
         assert mcp_error == ttic_error
         assert mcp_error["code"] == -32004
@@ -283,8 +293,7 @@ def test_shutting_down_parity(parity_rig, ttic_listener_factory):
     rig.dispatcher.shutdown()
     # Act
     mcp_error = _mcp_call_error_no_pump(rig, "get_state", {})
-    ttic_error = _ttic_error_no_pump(
-        rig, listener, 17, build_tools_call(17, "get_state", {}))
+    ttic_error = _ttic_error_no_pump(rig, listener, 17, build_tools_call(17, "get_state", {}))
     # Assert
     assert mcp_error == ttic_error
     assert mcp_error["code"] == -32005
@@ -319,8 +328,13 @@ def test_malformed_then_valid_on_mcp(parity_rig):
             bad_text = second.text
             bad_json = second.json()
         valid = await session.call_tool("get_state", {})
-        return {"malformed": malformed_json, "bad": bad_json,
-                "malformed_text": malformed_text, "bad_text": bad_text, "valid": valid}
+        return {
+            "malformed": malformed_json,
+            "bad": bad_json,
+            "malformed_text": malformed_text,
+            "bad_text": bad_text,
+            "valid": valid,
+        }
 
     result = rig.run(lambda r: _mcp_session(r, body))
 
@@ -385,14 +399,15 @@ def test_no_error_body_contains_traceback_or_submitted_param(parity_rig, ttic_li
     bodies = []
     # Act
     bodies.append(_mcp_call_error(rig, "get_state", {"bogus": SENTINEL}))
-    bodies.append(_ttic_error_via_rig(
-        rig, listener, 21, build_tools_call(21, "get_state", {"bogus": SENTINEL})))
+    bodies.append(
+        _ttic_error_via_rig(
+            rig, listener, 21, build_tools_call(21, "get_state", {"bogus": SENTINEL})
+        )
+    )
     bodies.append(_mcp_call_error(rig, "no_such_tool", {}))
-    bodies.append(_ttic_error_via_rig(
-        rig, listener, 22, build_tools_call(22, "no_such_tool", {})))
+    bodies.append(_ttic_error_via_rig(rig, listener, 22, build_tools_call(22, "no_such_tool", {})))
     bodies.append(_mcp_read_error(rig, "game://nope"))
-    bodies.append(_ttic_error_via_rig(
-        rig, listener, 23, build_resources_read(23, "game://nope")))
+    bodies.append(_ttic_error_via_rig(rig, listener, 23, build_resources_read(23, "game://nope")))
     # Assert
     for body in bodies:
         text = json.dumps(body)

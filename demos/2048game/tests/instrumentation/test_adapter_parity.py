@@ -23,7 +23,10 @@ def _tool_params(name, tmp_path):
         "list_achievements": {},
         "get_ready": {},
         "reset": {"seed": 7},
-        "load_board": {"board": [[2, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]], "score": 0},
+        "load_board": {
+            "board": [[2, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]],
+            "score": 0,
+        },
         "set_seed": {"seed": 11},
         "set_high_score_path": {"path": str(tmp_path / "hs.json")},
         "get_capabilities": {},
@@ -70,7 +73,9 @@ def _start_both(rig, ttic_listener_factory):
 
 
 @pytest.mark.parametrize("tool_name", [d["name"] for d in tool_descriptors()])
-def test_every_tool_bytes_identical_across_adapters(parity_rig, ttic_listener_factory, tmp_path, tool_name):
+def test_every_tool_bytes_identical_across_adapters(
+    parity_rig, ttic_listener_factory, tmp_path, tool_name
+):
     """AC-1: per-tool text bytes and encode_bounded(structured) bytes identical."""
     # Arrange
     from ._ttic_listener_double import build_tools_call
@@ -108,7 +113,9 @@ def test_every_tool_bytes_identical_across_adapters(parity_rig, ttic_listener_fa
     if tool_name != "load_board":
         assert mcp_text.encode("utf-8") == ttic_text.encode("utf-8")
     mcp_structured = _normalize_tool_payload(tool_name, mcp_result.structured_content)
-    ttic_structured = _normalize_tool_payload(tool_name, ttic_response["result"]["structuredContent"])
+    ttic_structured = _normalize_tool_payload(
+        tool_name, ttic_response["result"]["structuredContent"]
+    )
     assert encode_bounded(mcp_structured) == encode_bounded(ttic_structured)
     assert mcp_text == encode_bounded(mcp_result.structured_content).decode("utf-8")
     assert ttic_text == encode_bounded(ttic_response["result"]["structuredContent"]).decode("utf-8")
@@ -121,9 +128,16 @@ def test_every_tool_bytes_covers_all_registry_tools():
     names = [d["name"] for d in tool_descriptors()]
     # Assert
     assert names == [
-        "get_state", "list_achievements", "get_ready", "reset",
-        "load_board", "set_seed", "set_high_score_path", "get_capabilities",
-        "simulate_move", "get_rules",
+        "get_state",
+        "list_achievements",
+        "get_ready",
+        "reset",
+        "load_board",
+        "set_seed",
+        "set_high_score_path",
+        "get_capabilities",
+        "simulate_move",
+        "get_rules",
     ]
 
 
@@ -200,10 +214,20 @@ def test_list_payloads_equal_and_registry_spy_shows_protocol_enumeration(
 
         return wrapper
 
-    monkeypatch.setattr(server_mod, "tool_descriptors", _wrap(mapping_mod.tool_descriptors, "mcp_tools"))
-    monkeypatch.setattr(server_mod, "resource_descriptors", _wrap(mapping_mod.resource_descriptors, "mcp_resources"))
-    monkeypatch.setattr(frames_mod, "tool_descriptors", _wrap(mapping_mod.tool_descriptors, "ttic_tools"))
-    monkeypatch.setattr(frames_mod, "resource_descriptors", _wrap(mapping_mod.resource_descriptors, "ttic_resources"))
+    monkeypatch.setattr(
+        server_mod, "tool_descriptors", _wrap(mapping_mod.tool_descriptors, "mcp_tools")
+    )
+    monkeypatch.setattr(
+        server_mod, "resource_descriptors", _wrap(mapping_mod.resource_descriptors, "mcp_resources")
+    )
+    monkeypatch.setattr(
+        frames_mod, "tool_descriptors", _wrap(mapping_mod.tool_descriptors, "ttic_tools")
+    )
+    monkeypatch.setattr(
+        frames_mod,
+        "resource_descriptors",
+        _wrap(mapping_mod.resource_descriptors, "ttic_resources"),
+    )
     listener = _start_both(rig, ttic_listener_factory)
     expected_tools = tool_descriptors()
     expected_resources = resource_descriptors()

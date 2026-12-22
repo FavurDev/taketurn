@@ -331,7 +331,9 @@ def test_cli_play_real_path_prints_existing_game_json(
 
     # Assert
     assert exit_code == 0
-    stdout_lines = [line for line in capsys.readouterr().out.splitlines() if line.startswith("GAME=")]
+    stdout_lines = [
+        line for line in capsys.readouterr().out.splitlines() if line.startswith("GAME=")
+    ]
     assert len(stdout_lines) == 1, f"Expected one GAME= line, got {stdout_lines!r}"
     game_token = stdout_lines[0].split(" ", 1)[0].removeprefix("GAME=")
     game_path = Path(game_token)
@@ -621,7 +623,9 @@ def test_cli_play_forwards_seed_to_closed_loop_player(
     monkeypatch.setattr(
         harness,
         "bind_instrument",
-        lambda _turn, _sid, *, instrument_id, game: types.SimpleNamespace(instrument_id=instrument_id),
+        lambda _turn, _sid, *, instrument_id, game: types.SimpleNamespace(
+            instrument_id=instrument_id
+        ),
     )
     monkeypatch.setattr(harness, "bounded_teardown", lambda _turn, _sessions, _games: None)
     monkeypatch.setattr(taketurn, "TakeTurn", _FakeFacade)
@@ -633,5 +637,7 @@ def test_cli_play_forwards_seed_to_closed_loop_player(
 
     # Assert
     assert exit_code == 0
-    assert constructed_seeds == [seed], f"Expected ClosedLoopPlayer(seed={seed}), got {constructed_seeds!r}"
+    assert constructed_seeds == [
+        seed
+    ], f"Expected ClosedLoopPlayer(seed={seed}), got {constructed_seeds!r}"
     assert launch_seeds == [seed], f"Expected launch_game(seed={seed}), got {launch_seeds!r}"

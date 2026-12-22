@@ -112,7 +112,9 @@ def test_subsuite9_short_seeded_game_is_clean() -> None:
     )
 
     # Assert
-    assert result.returncode == 0, f"Expected exit 0, got {result.returncode}\nstderr:\n{result.stderr}"
+    assert (
+        result.returncode == 0
+    ), f"Expected exit 0, got {result.returncode}\nstderr:\n{result.stderr}"
     summary = _parse_summary(result.stdout)
     game_path = Path(summary["GAME"])
     assert game_path.exists(), f"Expected game.json to exist at {game_path}"
@@ -172,7 +174,9 @@ def test_subsuite9_forced_key_drop_halts_with_retained_package() -> None:
     )
 
     # Assert
-    assert result.returncode == 1, f"Expected exit 1, got {result.returncode}\nstderr:\n{result.stderr}"
+    assert (
+        result.returncode == 1
+    ), f"Expected exit 1, got {result.returncode}\nstderr:\n{result.stderr}"
     summary = _parse_summary(result.stdout)
     game_path = Path(summary["GAME"])
     assert game_path.exists(), f"Expected game.json to exist at {game_path}"
@@ -222,7 +226,9 @@ def test_subsuite9_forced_rules_mismatch_halts_with_retained_package() -> None:
     )
 
     # Assert
-    assert result.returncode == 1, f"Expected exit 1, got {result.returncode}\nstderr:\n{result.stderr}"
+    assert (
+        result.returncode == 1
+    ), f"Expected exit 1, got {result.returncode}\nstderr:\n{result.stderr}"
     summary = _parse_summary(result.stdout)
     game_path = Path(summary["GAME"])
     assert game_path.exists(), f"Expected game.json to exist at {game_path}"

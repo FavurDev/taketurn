@@ -371,9 +371,7 @@ def _select_for_clip(
         return (tuple(retained[: spec.run_count]), "tier-2 retained passed package")
 
     failed = [
-        c
-        for c in candidates
-        if bool(c.get("resolvable")) and str(c.get("status")) == "failed"
+        c for c in candidates if bool(c.get("resolvable")) and str(c.get("status")) == "failed"
     ]
     if failed:
         return (None, "tier-3 labelled failed package (requires --failure-label)")

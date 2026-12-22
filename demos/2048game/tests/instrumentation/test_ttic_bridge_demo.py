@@ -84,7 +84,9 @@ def test_demo_output_never_contains_token(_demo_run):
     """AC-2: the demo token never appears in stdout or stderr."""
     # Arrange
     completed = _demo_run
-    demo_path = Path(__file__).resolve().parents[2] / "taketurn-demo" / "demos" / "ttic_bridge_demo.py"
+    demo_path = (
+        Path(__file__).resolve().parents[2] / "taketurn-demo" / "demos" / "ttic_bridge_demo.py"
+    )
     token = _demo_token_from_source(demo_path)
 
     # Act: (inspect completed.stdout and completed.stderr)

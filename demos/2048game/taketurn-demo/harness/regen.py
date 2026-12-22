@@ -86,7 +86,7 @@ def _build_docstring_lines(source_run_id: str, scenario: _ScenarioLike) -> list[
         f"step {item.step_index + 1} {item.pointer}" for item in scenario.assertions
     )
     return [
-        f'{_SENTINEL_PREFIX} v{TRANSFORM_VERSION} source_run_id={source_run_id}',
+        f"{_SENTINEL_PREFIX} v{TRANSFORM_VERSION} source_run_id={source_run_id}",
         "",
         f"Scenario: {scenario.name}",
         f"Catches: {scenario.catches}",
@@ -155,14 +155,18 @@ def repoint(raw_source: str, scenario: _ScenarioLike) -> str:
         None,
     )
     if ix_idx is None:
-        raise RegenTransformError("unexpected_shape", "missing 'ix = tt.interact(session_id,' anchor")
+        raise RegenTransformError(
+            "unexpected_shape", "missing 'ix = tt.interact(session_id,' anchor"
+        )
 
     ret_idx = next(
         (i for i in range(ix_idx + 1, len(lines)) if lines[i] == _RETURN_EXECUTE),
         None,
     )
     if ret_idx is None:
-        raise RegenTransformError("unexpected_shape", "missing 'return tt.execute(ix.run())' anchor")
+        raise RegenTransformError(
+            "unexpected_shape", "missing 'return tt.execute(ix.run())' anchor"
+        )
 
     try:
         check_idx = lines.index(_CHECK_EXPECTATIONS_HEADER, ret_idx + 1)

@@ -40,12 +40,16 @@ def test_demo_subprocess_exits_zero_and_prints_surface(
     stderr = result.stderr
 
     # Act / Assert
-    assert result.returncode == 0, f"demo failed (rc={result.returncode})\nstdout:\n{result.stdout}\nstderr:\n{stderr}"
+    assert (
+        result.returncode == 0
+    ), f"demo failed (rc={result.returncode})\nstdout:\n{result.stdout}\nstderr:\n{stderr}"
     assert "Traceback" not in stderr, f"Traceback in stderr:\n{stderr}"
     assert "DEMO_ERROR" not in stderr, f"DEMO_ERROR in stderr:\n{stderr}"
     assert "TOOLS_MCP=10" in stdout_lines, f"missing TOOLS_MCP=10 in stdout:\n{result.stdout}"
     assert "TOOLS_TTIC=10" in stdout_lines, f"missing TOOLS_TTIC=10 in stdout:\n{result.stdout}"
-    assert "PARITY=identical" in stdout_lines, f"missing PARITY=identical in stdout:\n{result.stdout}"
-    assert any(line.startswith("SIMULATE_MOVE ") for line in stdout_lines), (
-        f"missing SIMULATE_MOVE line in stdout:\n{result.stdout}"
-    )
+    assert (
+        "PARITY=identical" in stdout_lines
+    ), f"missing PARITY=identical in stdout:\n{result.stdout}"
+    assert any(
+        line.startswith("SIMULATE_MOVE ") for line in stdout_lines
+    ), f"missing SIMULATE_MOVE line in stdout:\n{result.stdout}"

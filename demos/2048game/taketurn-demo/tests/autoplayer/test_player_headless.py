@@ -681,6 +681,7 @@ def test_seeded_player_passes_seed_to_reset_across_all_play_paths(
     assert reset_calls[0]["arguments"] == {"seed": 3}
     assert outcome.status == expected_status
 
+
 def test_move_screenshot_captured_after_move_count_advancement(
     game_dir: Path,
     capture: GameCapture,
@@ -704,7 +705,8 @@ def test_move_screenshot_captured_after_move_count_advancement(
     for move_num, key_idx in enumerate(key_indices, start=1):
         label = f"move-{move_num:05d}"
         observe_indices = [
-            i for i, e in enumerate(turn.call_log)
+            i
+            for i, e in enumerate(turn.call_log)
             if e["kind"] == "observe" and e.get("label") == label
         ]
         assert len(observe_indices) == 1, f"Expected exactly one observe for {label}"
@@ -738,9 +740,9 @@ def test_player_source_has_no_time_sleep() -> None:
                 sleep_calls.append(node.lineno)
 
     # Assert
-    assert sleep_calls == [], (
-        f"autoplayer/player.py must not use wall-clock sleep retries; found at lines {sleep_calls}"
-    )
+    assert (
+        sleep_calls == []
+    ), f"autoplayer/player.py must not use wall-clock sleep retries; found at lines {sleep_calls}"
 
 
 def test_move_screenshot_not_captured_on_key_drop(
@@ -763,6 +765,7 @@ def test_move_screenshot_not_captured_on_key_drop(
     assert outcome.halt is not None
     assert outcome.halt.reason == "key_dropped"
     observe_labels = [e["label"] for e in turn.call_log if e["kind"] == "observe"]
-    assert observe_labels == ["start", "halt"], (
-        f"Expected only ['start', 'halt'] observe calls on key drop, got {observe_labels!r}"
-    )
+    assert observe_labels == [
+        "start",
+        "halt",
+    ], f"Expected only ['start', 'halt'] observe calls on key drop, got {observe_labels!r}"

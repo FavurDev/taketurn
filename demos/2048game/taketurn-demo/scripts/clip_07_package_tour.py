@@ -131,9 +131,7 @@ def _tour_package(ctx: ScriptContext, package_dir: Path) -> None:
             print(f"PACKAGE_ENTRY={rel} ({size} bytes)")
 
     if not _has_evidence(package_dir):
-        ctx.fail(
-            f"Run package {package_dir} contains no frames or video after the tour."
-        )
+        ctx.fail(f"Run package {package_dir} contains no frames or video after the tour.")
 
 
 def main(argv: Sequence[str] | None = None) -> None:

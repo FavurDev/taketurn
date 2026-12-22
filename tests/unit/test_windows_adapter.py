@@ -289,13 +289,17 @@ def test_window_text_prototypes_are_set_by_user32_prototypes() -> None:
     assert fake.GetWindowTextW.restype is ctypes.c_int
 
 
-def test_setwindowpos_and_allowsetforegroundwindow_accept_sentinel_constants_under_real_prototypes() -> None:
+def test_setwindowpos_and_allowsetforegroundwindow_accept_sentinel_constants_under_real_prototypes() -> (
+    None
+):
     # Arrange: bind real ctypes prototypes for SetWindowPos and AllowSetForegroundWindow.
     import ctypes
 
     from taketurn.window.adapters import windows_types
 
-    proto_map = {name: (argtypes, restype) for name, argtypes, restype in windows_types._USER32_PROTOTYPES}
+    proto_map = {
+        name: (argtypes, restype) for name, argtypes, restype in windows_types._USER32_PROTOTYPES
+    }
     functype = getattr(ctypes, "WINFUNCTYPE", ctypes.CFUNCTYPE)
 
     swp_args, swp_res = proto_map["SetWindowPos"]
@@ -326,6 +330,7 @@ def test_setwindowpos_and_allowsetforegroundwindow_accept_sentinel_constants_und
     assert res_asfw == 1
     assert len(swp_calls) == 2
     assert asfw_calls == [0xFFFFFFFF]
+
 
 # ---------------------------------------------------------------------------
 # Phase 5 Sprint 1 Task 1 — Win32 prototype and input-error debt tests
@@ -366,8 +371,7 @@ def test_client_to_screen_prototype_accepts_caller_point() -> None:
     from taketurn.window.adapters import windows_input, windows_types
 
     proto_map = {
-        name: (argtypes, restype)
-        for name, argtypes, restype in windows_types._USER32_PROTOTYPES
+        name: (argtypes, restype) for name, argtypes, restype in windows_types._USER32_PROTOTYPES
     }
     argtypes, restype = proto_map["ClientToScreen"]
 

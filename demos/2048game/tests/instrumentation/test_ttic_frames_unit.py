@@ -179,10 +179,7 @@ def test_notification_yields_no_response():
     # Arrange
     frames_mod = _import_frames()
     fake = FakeSubmit(outcome={"ok": True, "result": {}})
-    raw = (
-        '{"jsonrpc":"2.0","method":"tools/call",'
-        '"params":{"name":"get_state","arguments":{}}}'
-    )
+    raw = '{"jsonrpc":"2.0","method":"tools/call",' '"params":{"name":"get_state","arguments":{}}}'
     # Act
     response = frames_mod.route(raw, fake)
     # Assert
@@ -261,10 +258,7 @@ def test_resources_read_success_maps_through_resource_read_result():
     frames_mod = _import_frames()
     outcome = {"ok": True, "result": {"text": "{}"}}
     fake = FakeSubmit(outcome=outcome)
-    raw = (
-        '{"jsonrpc":"2.0","id":6,"method":"resources/read",'
-        '"params":{"uri":"game://state"}}'
-    )
+    raw = '{"jsonrpc":"2.0","id":6,"method":"resources/read",' '"params":{"uri":"game://state"}}'
     # Act
     response = frames_mod.route(raw, fake)
     # Assert

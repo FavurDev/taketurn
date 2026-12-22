@@ -272,8 +272,7 @@ def test_resolve_vk_uses_wchar_compatible_with_real_vkkeyscanw_prototype() -> No
     from taketurn.window.adapters import windows_input, windows_types
 
     proto_map = {
-        name: (argtypes, restype)
-        for name, argtypes, restype in windows_types._USER32_PROTOTYPES
+        name: (argtypes, restype) for name, argtypes, restype in windows_types._USER32_PROTOTYPES
     }
     argtypes, restype = proto_map["VkKeyScanW"]
     functype = getattr(ctypes, "WINFUNCTYPE", ctypes.CFUNCTYPE)
@@ -336,9 +335,7 @@ def test_no_scan_rebinding_in_key_input_functions() -> None:
         scan_stores = [
             node
             for node in nodes
-            if isinstance(node, ast.Name)
-            and node.id == "scan"
-            and isinstance(node.ctx, ast.Store)
+            if isinstance(node, ast.Name) and node.id == "scan" and isinstance(node.ctx, ast.Store)
         ]
         for_scan_targets = [
             node
@@ -349,9 +346,9 @@ def test_no_scan_rebinding_in_key_input_functions() -> None:
                 for target_node in ast.walk(node.target)
             )
         ]
-        assert len(scan_stores) == 1, (
-            f"{target_name} should bind `scan` exactly once, found {len(scan_stores)} stores"
-        )
+        assert (
+            len(scan_stores) == 1
+        ), f"{target_name} should bind `scan` exactly once, found {len(scan_stores)} stores"
         assert for_scan_targets == [], f"{target_name} must not target `scan` in a for-loop"
 
 

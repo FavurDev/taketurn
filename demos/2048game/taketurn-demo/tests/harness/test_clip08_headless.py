@@ -222,7 +222,11 @@ def test_decide_verdict_other_combinations_return_one(v1: str, v2: str) -> None:
     [
         [],
         [_stage("shipped", "green", "run_a")],
-        [_stage("shipped", "green", "run_a"), _stage("patch-1", "red", "run_b"), _stage("extra", "green", "run_c")],
+        [
+            _stage("shipped", "green", "run_a"),
+            _stage("patch-1", "red", "run_b"),
+            _stage("extra", "green", "run_c"),
+        ],
         None,
     ],
 )
@@ -275,7 +279,9 @@ def test_format_stage_line_populates_fields() -> None:
 def test_build_child_record_green_is_passed_with_build() -> None:
     """TEST 5: green stage produces a passed child RunRecord carrying build metadata."""
     # Arrange
-    sr = StageResult(stage="shipped", run_id="run_a", package_path="/p/a", verdict="green", detail="")
+    sr = StageResult(
+        stage="shipped", run_id="run_a", package_path="/p/a", verdict="green", detail=""
+    )
 
     # Act
     record = clip08.build_child_record(
@@ -307,7 +313,9 @@ def test_build_child_record_red_is_failed_with_assertion_message() -> None:
     """TEST 6: red stage produces a failed child RunRecord with AssertionFailure and patch sha."""
     # Arrange
     detail = "Expectation failed at step 4: board[0] != [8,0,0,0]"
-    sr = StageResult(stage="patch-1", run_id="run_b", package_path="/p/b", verdict="red", detail=detail)
+    sr = StageResult(
+        stage="patch-1", run_id="run_b", package_path="/p/b", verdict="red", detail=detail
+    )
 
     # Act
     record = clip08.build_child_record(
@@ -336,7 +344,13 @@ def test_build_child_record_red_is_failed_with_assertion_message() -> None:
 def test_build_child_record_requires_run_id() -> None:
     """TEST 7: build_child_record raises ValueError when StageResult.run_id is None."""
     # Arrange
-    sr = StageResult(stage="shipped", run_id=None, package_path=None, verdict="error", detail="TT-125 step failed")
+    sr = StageResult(
+        stage="shipped",
+        run_id=None,
+        package_path=None,
+        verdict="error",
+        detail="TT-125 step failed",
+    )
 
     # Act / Assert
     with pytest.raises(ValueError, match="run id"):
@@ -523,7 +537,9 @@ def test_main_green_then_red_exits_zero_and_prints_two_stage_lines(
     assert len(stage_lines) == 2
     assert stage_lines[0].startswith("STAGE=shipped ") and stage_lines[0].endswith("VERDICT=green")
     assert stage_lines[1].startswith("STAGE=patch-1 ") and stage_lines[1].endswith("VERDICT=red")
-    assert any(line.startswith("STAGE_ASSERTION=") and "Expectation failed" in line for line in lines)
+    assert any(
+        line.startswith("STAGE_ASSERTION=") and "Expectation failed" in line for line in lines
+    )
     assert lines[-3].startswith("RUN_ID=")
     assert lines[-2].startswith("RUN_PACKAGE=")
     assert lines[-1] == "RUN_STATUS=passed"
@@ -531,7 +547,9 @@ def test_main_green_then_red_exits_zero_and_prints_two_stage_lines(
 
     parent_id = lines[-3].split("=", 1)[1]
     parent_json = json.loads(
-        (Path(config.storage_root) / "harness-records" / f"{parent_id}.json").read_text(encoding="utf-8")
+        (Path(config.storage_root) / "harness-records" / f"{parent_id}.json").read_text(
+            encoding="utf-8"
+        )
     )
     assert parent_json["verdict"] == "green-then-red"
     assert len(parent_json["stages"]) == 2
@@ -567,7 +585,9 @@ def test_main_green_then_green_exits_one_with_failed_parent(
     assert lines[-1] == "RUN_STATUS=failed"
     parent_id = lines[-3].split("=", 1)[1]
     parent_json = json.loads(
-        (Path(config.storage_root) / "harness-records" / f"{parent_id}.json").read_text(encoding="utf-8")
+        (Path(config.storage_root) / "harness-records" / f"{parent_id}.json").read_text(
+            encoding="utf-8"
+        )
     )
     assert parent_json["status"] == "failed"
     assert parent_json["verdict"] == "green-then-green"
@@ -611,7 +631,9 @@ def test_main_force_failure_forces_stage_one_red(
     assert parent_json["status"] == "failed"
     assert parent_json["verdict"] == "red-then-green"
     shipped_child_id = parent_json["children"][0]
-    shipped_child = json.loads((records_dir / f"{shipped_child_id}.json").read_text(encoding="utf-8"))
+    shipped_child = json.loads(
+        (records_dir / f"{shipped_child_id}.json").read_text(encoding="utf-8")
+    )
     assert shipped_child["status"] == "failed"
 
 
@@ -726,22 +748,26 @@ def test_script_has_no_pytest_and_imports_only_public_surface() -> None:
             for arg in node.args:
                 if isinstance(arg, (ast.List, ast.Tuple)):
                     for elt in arg.elts:
-                        if isinstance(elt, ast.Constant) and isinstance(elt.value, str) and "pytest" in elt.value:
+                        if (
+                            isinstance(elt, ast.Constant)
+                            and isinstance(elt.value, str)
+                            and "pytest" in elt.value
+                        ):
                             subprocess_pytest_calls.append(node.lineno)
 
     # Assert
-    assert not any(mod == "pytest" or mod.startswith("pytest.") for mod in imported_modules), (
-        f"Forbidden pytest import in {SCRIPT_PATH}: {imported_modules}"
-    )
-    assert not subprocess_pytest_calls, (
-        f"Forbidden pytest subprocess argv in {SCRIPT_PATH} at lines {subprocess_pytest_calls}"
-    )
-    assert not any(mod.startswith("taketurn._") for mod in imported_modules), (
-        f"Forbidden private taketurn import in {SCRIPT_PATH}: {imported_modules}"
-    )
-    assert not any(mod == "tests.generated" or mod.startswith("tests.generated.") for mod in imported_modules), (
-        f"Forbidden static tests.generated import in {SCRIPT_PATH}: {imported_modules}"
-    )
+    assert not any(
+        mod == "pytest" or mod.startswith("pytest.") for mod in imported_modules
+    ), f"Forbidden pytest import in {SCRIPT_PATH}: {imported_modules}"
+    assert (
+        not subprocess_pytest_calls
+    ), f"Forbidden pytest subprocess argv in {SCRIPT_PATH} at lines {subprocess_pytest_calls}"
+    assert not any(
+        mod.startswith("taketurn._") for mod in imported_modules
+    ), f"Forbidden private taketurn import in {SCRIPT_PATH}: {imported_modules}"
+    assert not any(
+        mod == "tests.generated" or mod.startswith("tests.generated.") for mod in imported_modules
+    ), f"Forbidden static tests.generated import in {SCRIPT_PATH}: {imported_modules}"
 
 
 def test_load_generated_module_raises_for_missing_file(tmp_path: Path) -> None:

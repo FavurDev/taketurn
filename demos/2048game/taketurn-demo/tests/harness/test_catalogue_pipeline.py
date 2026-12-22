@@ -99,8 +99,7 @@ def test_rawcopy_rerun_is_byte_identical(tmp_path: Path) -> None:
         )
         first_ledger_bytes = (first.raw_dir / "SOURCE.json").read_bytes()
         first_frame_hashes = {
-            p.name: _sha256_file(p)
-            for p in sorted((first.raw_dir / "frames").glob("*.png"))
+            p.name: _sha256_file(p) for p in sorted((first.raw_dir / "frames").glob("*.png"))
         }
 
         # Act
@@ -118,8 +117,7 @@ def test_rawcopy_rerun_is_byte_identical(tmp_path: Path) -> None:
     assert (second.raw_dir / "SOURCE.json").read_bytes() == first_ledger_bytes
     assert second.files == first.files
     second_frame_hashes = {
-        p.name: _sha256_file(p)
-        for p in sorted((second.raw_dir / "frames").glob("*.png"))
+        p.name: _sha256_file(p) for p in sorted((second.raw_dir / "frames").glob("*.png"))
     }
     assert second_frame_hashes == first_frame_hashes
 

@@ -370,9 +370,7 @@ def _compute_summary(
 ) -> dict[str, Any]:
     """Compute per-seed comparisons, tile shares, targets, and baseline comparison."""
     measured_auto = [
-        g
-        for g in games
-        if g.get("policy") == "expectimax" and g.get("status") in MEASURED_STATUSES
+        g for g in games if g.get("policy") == "expectimax" and g.get("status") in MEASURED_STATUSES
     ]
     count = len(measured_auto)
 

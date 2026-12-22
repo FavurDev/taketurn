@@ -49,12 +49,12 @@ def test_readme_documents_clips_11_and_12_with_seed_7() -> None:
     clip11_lines = [line for line in lines if "scripts.clip_11_autoplayer" in line]
     clip12_lines = [line for line in lines if "scripts.clip_12_head_to_head" in line]
     # Assert
-    assert any("--seed 7" in line for line in clip11_lines), (
-        f"README.md must document scripts.clip_11_autoplayer with --seed 7; found: {clip11_lines}"
-    )
-    assert any("--seed 7" in line for line in clip12_lines), (
-        f"README.md must document scripts.clip_12_head_to_head with --seed 7; found: {clip12_lines}"
-    )
+    assert any(
+        "--seed 7" in line for line in clip11_lines
+    ), f"README.md must document scripts.clip_11_autoplayer with --seed 7; found: {clip11_lines}"
+    assert any(
+        "--seed 7" in line for line in clip12_lines
+    ), f"README.md must document scripts.clip_12_head_to_head with --seed 7; found: {clip12_lines}"
 
 
 def test_readme_documents_secret_scan_command() -> None:

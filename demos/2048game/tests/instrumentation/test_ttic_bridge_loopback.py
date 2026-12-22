@@ -299,7 +299,9 @@ def test_frame_over_1_mib_closes_with_1009_and_pump_keeps_servicing(pump, ttic_l
     assert pump.core_spy.executions[-1]["ident"] == pump.main_ident
     assert pump.submit_spy.entries[-1]["name"] == "get_state"
     assert pump.bridge.state is BridgeState.SERVING
-    assert [ln for ln in pump.stderr.getvalue().splitlines() if "TTIC_BRIDGE=started" not in ln] == []
+    assert [
+        ln for ln in pump.stderr.getvalue().splitlines() if "TTIC_BRIDGE=started" not in ln
+    ] == []
 
 
 def test_listener_close_1000_detaches_bridge_with_socket_closed_and_no_stderr(
@@ -325,7 +327,9 @@ def test_listener_close_1000_detaches_bridge_with_socket_closed_and_no_stderr(
     assert close_code == 1000
     assert bridge.state is BridgeState.DETACHED
     assert listener.connection_count == 1
-    assert [ln for ln in pump.stderr.getvalue().splitlines() if "TTIC_BRIDGE=started" not in ln] == []
+    assert [
+        ln for ln in pump.stderr.getvalue().splitlines() if "TTIC_BRIDGE=started" not in ln
+    ] == []
     assert pump.submit_spy.entries == []
 
 

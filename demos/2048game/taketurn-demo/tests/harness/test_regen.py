@@ -52,10 +52,18 @@ def test_repoint_preserves_step_lines_and_check_expectations_byte_identical() ->
     raw_lines = raw.splitlines()
     out_lines = out.splitlines()
 
-    raw_ix = next(i for i, line in enumerate(raw_lines) if line.startswith("    ix = tt.interact(session_id,"))
-    raw_ret = next(i for i, line in enumerate(raw_lines) if line == "    return tt.execute(ix.run())")
-    out_ix = next(i for i, line in enumerate(out_lines) if line.startswith("    ix = tt.interact(session_id,"))
-    out_ret = next(i for i, line in enumerate(out_lines) if line == "    return tt.execute(ix.run())")
+    raw_ix = next(
+        i for i, line in enumerate(raw_lines) if line.startswith("    ix = tt.interact(session_id,")
+    )
+    raw_ret = next(
+        i for i, line in enumerate(raw_lines) if line == "    return tt.execute(ix.run())"
+    )
+    out_ix = next(
+        i for i, line in enumerate(out_lines) if line.startswith("    ix = tt.interact(session_id,")
+    )
+    out_ret = next(
+        i for i, line in enumerate(out_lines) if line == "    return tt.execute(ix.run())"
+    )
     assert out_lines[out_ix : out_ret + 1] == raw_lines[raw_ix : raw_ret + 1]
 
     raw_chk = raw_lines.index("def check_expectations(result: taketurn.SequenceResult) -> None:")
@@ -91,7 +99,9 @@ def test_repoint_applies_only_edits_e1_to_e4() -> None:
             assert is_binding or removed in raw_test_region, f"Unexpected removed line: {removed!r}"
         elif entry.startswith("+ "):
             added = entry[2:]
-            is_allowed = added in e1_lines or added == "import pytest" or added in e3_e4_wrapper_lines
+            is_allowed = (
+                added in e1_lines or added == "import pytest" or added in e3_e4_wrapper_lines
+            )
             assert is_allowed, f"Unexpected added line: {added!r}"
 
 
@@ -135,7 +145,9 @@ def test_repoint_raises_unexpected_shape_on_missing_ix_anchor(tmp_path: Path) ->
     # Arrange
     raw = _load_double_merge_raw()
     scenario = scenario_for("double_merge")
-    broken = raw.replace("    ix = tt.interact(session_id,", "    ix = tt.interact_renamed(session_id,", 1)
+    broken = raw.replace(
+        "    ix = tt.interact(session_id,", "    ix = tt.interact_renamed(session_id,", 1
+    )
     before = set(tmp_path.iterdir())
 
     # Act
@@ -175,7 +187,9 @@ def test_repoint_raises_binding_lines_unrecognised() -> None:
     # Arrange
     raw = _load_double_merge_raw()
     scenario = scenario_for("double_merge")
-    run_header = "def run_regression(tt: taketurn.TakeTurn, session_id: str) -> taketurn.SequenceResult:"
+    run_header = (
+        "def run_regression(tt: taketurn.TakeTurn, session_id: str) -> taketurn.SequenceResult:"
+    )
     broken = raw.replace(run_header, f"{run_header}\n    tt.window.focus(session_id)", 1)
 
     # Act

@@ -240,9 +240,7 @@ def _redact_endpoint(endpoint: McpEndpointUnion) -> str:
             if endpoint.command
             else ()
         )
-        redacted_env = (
-            None if endpoint.env is None else {k: "***" for k in endpoint.env}
-        )
+        redacted_env = None if endpoint.env is None else {k: "***" for k in endpoint.env}
         return (
             f"StdioEndpoint(command={redacted_command!r}, "
             f"cwd={endpoint.cwd!r}, env={redacted_env!r})"

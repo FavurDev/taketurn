@@ -812,9 +812,20 @@ def test_context_manager_stops_on_exit(tmp_path: Path) -> None:
 
 def test_child_env_preserves_display_and_profile_vars(monkeypatch) -> None:
     # Arrange
-    keys = ["DISPLAY", "XAUTHORITY", "XAUTHORITY_EXTRA", "WAYLAND_DISPLAY",
-            "SDL_VIDEODRIVER", "XDG_RUNTIME_DIR", "APPDATA", "LOCALAPPDATA",
-            "HOMEDRIVE", "HOMEPATH", "USERNAME", "USERDOMAIN"]
+    keys = [
+        "DISPLAY",
+        "XAUTHORITY",
+        "XAUTHORITY_EXTRA",
+        "WAYLAND_DISPLAY",
+        "SDL_VIDEODRIVER",
+        "XDG_RUNTIME_DIR",
+        "APPDATA",
+        "LOCALAPPDATA",
+        "HOMEDRIVE",
+        "HOMEPATH",
+        "USERNAME",
+        "USERDOMAIN",
+    ]
     for key in keys:
         monkeypatch.setenv(key, f"v-{key}")
     monkeypatch.setenv("FAVUR_TEST_SECRET", "shh")

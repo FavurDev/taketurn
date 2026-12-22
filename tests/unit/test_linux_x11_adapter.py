@@ -1338,6 +1338,7 @@ def test_enumerate_windows_resolves_real_process_name_from_proc_comm(
     assert windows[0].process_name == "my_real_app"
     assert windows[0].process_name != "x11_proc"
 
+
 def test_mocked_enumeration_returns_owning_process_name_not_placeholder(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -1368,7 +1369,6 @@ def test_mocked_enumeration_returns_owning_process_name_not_placeholder(
     assert len(windows) == 1
     assert windows[0].process_name != "x11_proc"
     assert windows[0].process_name == "favur2048"
-
 
 
 @pytest.mark.parametrize(
@@ -1408,9 +1408,7 @@ def test_send_key_normalizes_cross_platform_key_names_for_x11(
     monkeypatch.delenv("WAYLAND_DISPLAY", raising=False)
     fake_x11 = mock.MagicMock()
     fake_x11.XOpenDisplay.return_value = 1
-    fake_x11.XStringToKeysym.side_effect = (
-        lambda name: 0xFF51 if name == expected_keysym else 0
-    )
+    fake_x11.XStringToKeysym.side_effect = lambda name: 0xFF51 if name == expected_keysym else 0
     fake_x11.XKeysymToKeycode.return_value = 113
     fake_xtst = mock.MagicMock()
     monkeypatch.setattr(linux_x11_module, "_load_x11", lambda: fake_x11)

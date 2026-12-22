@@ -55,9 +55,7 @@ class EngineSettings:
             ValueError: If any field violates its domain invariant.
         """
         if not isinstance(self.depth_schedule, (tuple, list)) or len(self.depth_schedule) == 0:
-            raise ValueError(
-                "depth_schedule: expected non-empty sequence of (min_empties, depth)"
-            )
+            raise ValueError("depth_schedule: expected non-empty sequence of (min_empties, depth)")
         previous_min: int | None = None
         for pair in self.depth_schedule:
             if not isinstance(pair, (tuple, list)) or len(pair) != 2:

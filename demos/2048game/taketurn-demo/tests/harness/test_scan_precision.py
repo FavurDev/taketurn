@@ -446,7 +446,9 @@ def test_png_parse_failure_falls_back_to_printable_run_and_reports(tmp_path: Pat
     # Arrange
     mod = _secret_scan()
     token = _make_synthetic_token()
-    payload = b"\x89PNG\r\n\x1a\n" + b"\x00\x00\x00" + b"token=" + token.encode("ascii") + b"\x00\xff"
+    payload = (
+        b"\x89PNG\r\n\x1a\n" + b"\x00\x00\x00" + b"token=" + token.encode("ascii") + b"\x00\xff"
+    )
     tree = _write_tree(tmp_path / "tree", {"img.png": payload})
 
     # Act
@@ -683,9 +685,7 @@ def test_scanner_exits_3_when_baseline_contains_control_fingerprint(tmp_path: Pa
     out = tmp_path / "report.json"
 
     # Act
-    code = mod.main(
-        ["--root", str(tree), "--precision", "--baseline", str(bad), "--out", str(out)]
-    )
+    code = mod.main(["--root", str(tree), "--precision", "--baseline", str(bad), "--out", str(out)])
     data = json.loads(out.read_text(encoding="utf-8"))
 
     # Assert

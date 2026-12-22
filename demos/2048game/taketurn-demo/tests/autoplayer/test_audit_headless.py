@@ -443,11 +443,23 @@ def test_build_replay_audit_entry_not_ok_for_wrong_dimensions(tmp_path: Path) ->
     poster_file.write_bytes(b"PNG")
     bad_w = {
         "game_id": "g-w",
-        "replay": {"poster": str(poster_file), "bytes": 1000, "frames": 5, "width": 699, "height": 800},
+        "replay": {
+            "poster": str(poster_file),
+            "bytes": 1000,
+            "frames": 5,
+            "width": 699,
+            "height": 800,
+        },
     }
     bad_h = {
         "game_id": "g-h",
-        "replay": {"poster": str(poster_file), "bytes": 1000, "frames": 5, "width": 700, "height": 799},
+        "replay": {
+            "poster": str(poster_file),
+            "bytes": 1000,
+            "frames": 5,
+            "width": 700,
+            "height": 799,
+        },
     }
 
     # Act / Assert
@@ -468,7 +480,13 @@ def test_build_replay_audit_entry_not_ok_when_poster_missing_or_none(tmp_path: P
     }
     missing_poster = {
         "game_id": "g-miss",
-        "replay": {"poster": "missing.png", "bytes": 1000, "frames": 5, "width": 700, "height": 800},
+        "replay": {
+            "poster": "missing.png",
+            "bytes": 1000,
+            "frames": 5,
+            "width": 700,
+            "height": 800,
+        },
     }
 
     # Act

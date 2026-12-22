@@ -68,9 +68,7 @@ class Renderer:
         import pygame
 
         try:
-            veil = pygame.Surface(
-                (palette.WINDOW_WIDTH, palette.WINDOW_HEIGHT), pygame.SRCALPHA
-            )
+            veil = pygame.Surface((palette.WINDOW_WIDTH, palette.WINDOW_HEIGHT), pygame.SRCALPHA)
             veil.fill((*palette.GRID_BACKGROUND, 160))
             return veil
         except pygame.error as exc:
@@ -303,7 +301,9 @@ class Renderer:
         )
         self._screen.blit(footer, (self._origin_x, palette.WINDOW_HEIGHT - 22))
 
-    def draw_flash(self, merged_cells: list[tuple[int, int]], age_s: float, board_snapshot=None) -> None:
+    def draw_flash(
+        self, merged_cells: list[tuple[int, int]], age_s: float, board_snapshot=None
+    ) -> None:
         """Paint a fading highlight rect over each merged cell, numeral kept legible.
 
         Args:
@@ -354,9 +354,7 @@ class Renderer:
                         and isinstance(cell_value, int)
                         and cell_value != 0
                     ):
-                        numeral = self._tile_font.render(
-                            str(cell_value), True, palette.TEXT_DARK
-                        )
+                        numeral = self._tile_font.render(str(cell_value), True, palette.TEXT_DARK)
                         self._screen.blit(numeral, numeral.get_rect(center=rect.center))
             except (AttributeError, TypeError, ValueError, pygame.error) as exc:
                 sys.stderr.write(f"favur2048: tile numeral paint failed ({exc}); tile kept\n")
@@ -461,7 +459,9 @@ class Renderer:
                     description = str(getattr(entry, "description", ""))
                     break
         except (AttributeError, TypeError, ValueError) as exc:
-            sys.stderr.write(f"favur2048: toast description lookup failed ({exc}); using name only\n")
+            sys.stderr.write(
+                f"favur2048: toast description lookup failed ({exc}); using name only\n"
+            )
             description = ""
         line = f"{newest} \u2014 {description}" if description else newest
         text_img = self._score_font.render(line, True, palette.TEXT_LIGHT)
@@ -512,13 +512,17 @@ class Renderer:
             return
         t = float(age_s) / duration
         step = self._tile_size + self._gutter
-        vec = {"left": (0, -1), "right": (0, 1), "up": (-1, 0), "down": (1, 0)}.get(direction, (0, 0))
+        vec = {"left": (0, -1), "right": (0, 1), "up": (-1, 0), "down": (1, 0)}.get(
+            direction, (0, 0)
+        )
         for r in range(palette.GRID_ROWS):
             for c in range(palette.GRID_COLS):
                 try:
                     v = pre_grid[r][c]
                 except (AttributeError, IndexError, KeyError, TypeError) as exc:
-                    sys.stderr.write(f"favur2048: slide cell lookup failed ({exc}); skipping cell\n")
+                    sys.stderr.write(
+                        f"favur2048: slide cell lookup failed ({exc}); skipping cell\n"
+                    )
                     continue
                 if not isinstance(v, int) or isinstance(v, bool) or v == 0:
                     continue
@@ -646,9 +650,7 @@ class Renderer:
         numeral = self._score_font.render(str(value), True, text_color)
         self._screen.blit(numeral, numeral.get_rect(center=rect.center))
 
-    def draw_game_over(
-        self, is_game_over: bool, score_value: int = 0, high_score: int = 0
-    ) -> None:
+    def draw_game_over(self, is_game_over: bool, score_value: int = 0, high_score: int = 0) -> None:
         """Paint the cached veil plus score repeat and restart CTA.
 
         Args:
@@ -680,9 +682,7 @@ class Renderer:
             f"Score: {score_value}  Best: {high_score}", True, palette.TEXT_LIGHT
         )
         self._screen.blit(repeat_img, repeat_img.get_rect(center=(cx, cy - 20)))
-        prompt_img = self._score_font.render(
-            "Press R to restart", True, palette.TEXT_LIGHT
-        )
+        prompt_img = self._score_font.render("Press R to restart", True, palette.TEXT_LIGHT)
         self._screen.blit(prompt_img, prompt_img.get_rect(center=(cx, cy + 20)))
         again = self.get_play_again_rect()
         if again is None:

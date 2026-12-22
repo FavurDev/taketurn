@@ -341,7 +341,9 @@ class McpServerAdapter:
             try:
                 wrapped = _ReadinessGate(guarded, self._on_lifespan_ready)
                 config_builder = (
-                    self._config_factory if self._config_factory is not None else _default_config_factory
+                    self._config_factory
+                    if self._config_factory is not None
+                    else _default_config_factory
                 )
                 config = config_builder(self, wrapped, self.host, bound_port)
                 import uvicorn
@@ -370,7 +372,9 @@ class McpServerAdapter:
                     self._guarded = None
                     self._bound_port = None
                     _close_quietly(sock)
-                    raise AdapterStartError("mcp thread start failed: " + type(exc).__name__) from None
+                    raise AdapterStartError(
+                        "mcp thread start failed: " + type(exc).__name__
+                    ) from None
 
             ready = self._ready_event.wait(timeout=ADAPTER_JOIN_TIMEOUT_S)
             if not ready:
@@ -568,8 +572,12 @@ async def _submit_tool(adapter: McpServerAdapter, name: Any, arguments: Any = No
         raise _sdk_error_class()(adapter_error("invalid_request", "arguments must be an object"))
     try:
         outcome = await asyncio.to_thread(
-            adapter.dispatcher.submit, name, arguments,
-            timeout_s=adapter.submit_timeout_s, kind="tool")
+            adapter.dispatcher.submit,
+            name,
+            arguments,
+            timeout_s=adapter.submit_timeout_s,
+            kind="tool",
+        )
     except Exception as exc:  # noqa: BLE001 -- dispatcher isolation boundary
         _log.emit_line(adapter.stderr, "mcp internal error: " + type(exc).__name__)
         raise _sdk_error_class()(error_object(_internal_envelope())) from None
@@ -589,8 +597,12 @@ async def _submit_resource(adapter: McpServerAdapter, uri: Any) -> dict:
         raise _sdk_error_class()(adapter_error("invalid_request", "resource uri must be a string"))
     try:
         outcome = await asyncio.to_thread(
-            adapter.dispatcher.submit, uri, None,
-            timeout_s=adapter.submit_timeout_s, kind="resource")
+            adapter.dispatcher.submit,
+            uri,
+            None,
+            timeout_s=adapter.submit_timeout_s,
+            kind="resource",
+        )
     except Exception as exc:  # noqa: BLE001 -- dispatcher isolation boundary
         _log.emit_line(adapter.stderr, "mcp internal error: " + type(exc).__name__)
         raise _sdk_error_class()(error_object(_internal_envelope())) from None
@@ -618,7 +630,9 @@ def _build_sdk_app(adapter: McpServerAdapter) -> Any:
     class _AdapterServer(server_cls):  # type: ignore[valid-type,misc]
         """SDK server routing every call through the adapter submit path."""
 
-        async def call_tool(self, name: str, arguments: dict | None = None, context: Any = None) -> Any:
+        async def call_tool(
+            self, name: str, arguments: dict | None = None, context: Any = None
+        ) -> Any:
             """Route tools/call through _submit_tool so frozen errors surface."""
             outcome = await _submit_tool(adapter, name, arguments if arguments is not None else {})
             return _sdk_tool_result(outcome)
@@ -639,13 +653,18 @@ def _build_sdk_app(adapter: McpServerAdapter) -> Any:
         properties = descriptor["inputSchema"].get("properties", {})
         tool = server._tool_manager.add_tool(
             _make_sdk_tool_function(adapter, name, properties),
-            name=name, description=descriptor["description"])
+            name=name,
+            description=descriptor["description"],
+        )
         tool.parameters = dict(descriptor["inputSchema"])
     for descriptor in resource_descriptors():
         resource = FunctionResource.from_function(
             _make_sdk_resource_function(adapter, descriptor["uri"]),
-            uri=descriptor["uri"], name=descriptor["name"],
-            description=descriptor["description"], mime_type=descriptor["mimeType"])
+            uri=descriptor["uri"],
+            name=descriptor["name"],
+            description=descriptor["description"],
+            mime_type=descriptor["mimeType"],
+        )
         server._resource_manager.add_resource(resource)
     builder = getattr(server, "streamable_http_app", None)
     if builder is not None:
@@ -665,8 +684,12 @@ def _make_sdk_tool_function(adapter: McpServerAdapter, name: str, properties: di
         return _sdk_tool_result(outcome)
 
     _sdk_tool_fn.__signature__ = inspect.Signature(
-        [inspect.Parameter(key, inspect.Parameter.KEYWORD_ONLY, default=None)
-         for key in properties if key.isidentifier()])
+        [
+            inspect.Parameter(key, inspect.Parameter.KEYWORD_ONLY, default=None)
+            for key in properties
+            if key.isidentifier()
+        ]
+    )
     return _sdk_tool_fn
 
 
@@ -691,7 +714,8 @@ def _sdk_tool_result(outcome: dict) -> Any:
     wire = tool_call_result(outcome)
     return CallToolResult(
         content=[TextContent(type="text", text=wire["content"][0]["text"])],
-        structured_content=wire["structuredContent"])
+        structured_content=wire["structuredContent"],
+    )
 
 
 __all__ = [  # noqa: F822 -- SdkError is lazily exposed via PEP 562 __getattr__

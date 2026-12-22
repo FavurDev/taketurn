@@ -164,11 +164,17 @@ def test_auto_gt_base_exits_0_with_passed_parent_and_two_children(tmp_path: Path
     expected_parent_id = parent_run_id(auto_id, base_id)
 
     # Act
-    exit_code, out = _run_main(tmp_path, {"expectimax": auto, "baseline": base}, extra_args=["--seed", "7"])
+    exit_code, out = _run_main(
+        tmp_path, {"expectimax": auto, "baseline": base}, extra_args=["--seed", "7"]
+    )
     parent_path = tmp_path / "harness-records" / f"{expected_parent_id}.json"
     parent = json.loads(parent_path.read_text(encoding="utf-8"))
-    auto_child = json.loads((tmp_path / "harness-records" / f"{auto_id}.json").read_text(encoding="utf-8"))
-    base_child = json.loads((tmp_path / "harness-records" / f"{base_id}.json").read_text(encoding="utf-8"))
+    auto_child = json.loads(
+        (tmp_path / "harness-records" / f"{auto_id}.json").read_text(encoding="utf-8")
+    )
+    base_child = json.loads(
+        (tmp_path / "harness-records" / f"{base_id}.json").read_text(encoding="utf-8")
+    )
 
     # Assert
     assert exit_code == 0, f"Expected exit 0, got {exit_code}.\nstdout:\n{out}"
@@ -187,7 +193,9 @@ def test_auto_gt_base_exits_0_with_passed_parent_and_two_children(tmp_path: Path
     assert base_child["status"] == "passed", f"Expected passed base child, got {base_child!r}"
 
 
-def test_auto_eq_base_exits_1_with_parent_status_failed_and_two_child_records(tmp_path: Path) -> None:
+def test_auto_eq_base_exits_1_with_parent_status_failed_and_two_child_records(
+    tmp_path: Path,
+) -> None:
     """When autoplayer score == baseline score, clip 12 exits 1 with failed parent and two child records."""
     # Arrange
     auto_id = "run_1111111111111111"
@@ -198,16 +206,18 @@ def test_auto_eq_base_exits_1_with_parent_status_failed_and_two_child_records(tm
 
     # Act
     exit_code, out = _run_main(tmp_path, {"expectimax": auto, "baseline": base})
-    parent = json.loads((tmp_path / "harness-records" / f"{expected_parent_id}.json").read_text(encoding="utf-8"))
+    parent = json.loads(
+        (tmp_path / "harness-records" / f"{expected_parent_id}.json").read_text(encoding="utf-8")
+    )
 
     # Assert
     assert exit_code == 1, f"Expected exit 1 on tie, got {exit_code}.\nstdout:\n{out}"
     assert "VERDICT=tie" in out, f"Expected VERDICT=tie in stdout:\n{out}"
     assert parent["status"] == "failed", f"Expected failed parent, got {parent!r}"
     assert parent["exit_code"] == 1, f"Expected exit_code 1 in parent, got {parent!r}"
-    assert "not greater than" in parent["failure"]["message"], (
-        f"Expected 'not greater than' in failure message, got {parent['failure']!r}"
-    )
+    assert (
+        "not greater than" in parent["failure"]["message"]
+    ), f"Expected 'not greater than' in failure message, got {parent['failure']!r}"
     assert parent["children"] == [auto_id, base_id], f"Expected 2 children, got {parent!r}"
     assert (tmp_path / "harness-records" / f"{auto_id}.json").is_file()
     assert (tmp_path / "harness-records" / f"{base_id}.json").is_file()
@@ -224,7 +234,9 @@ def test_auto_lt_base_exits_1_with_parent_status_failed(tmp_path: Path) -> None:
 
     # Act
     exit_code, out = _run_main(tmp_path, {"expectimax": auto, "baseline": base})
-    parent = json.loads((tmp_path / "harness-records" / f"{expected_parent_id}.json").read_text(encoding="utf-8"))
+    parent = json.loads(
+        (tmp_path / "harness-records" / f"{expected_parent_id}.json").read_text(encoding="utf-8")
+    )
 
     # Assert
     assert exit_code == 1, f"Expected exit 1, got {exit_code}.\nstdout:\n{out}"
@@ -248,14 +260,22 @@ def test_failed_expectimax_stage_exits_1_with_parent_failed_and_both_child_recor
         exit_code=1,
         failure={"step": "expectimax", "error_type": "AssertionFailure", "message": "key_dropped"},
     )
-    base = _make_stage_outcome(tmp_path, "baseline", base_id, score=120, status="passed", exit_code=0)
+    base = _make_stage_outcome(
+        tmp_path, "baseline", base_id, score=120, status="passed", exit_code=0
+    )
     expected_parent_id = parent_run_id(auto_id, base_id)
 
     # Act
     exit_code, out = _run_main(tmp_path, {"expectimax": auto, "baseline": base}, force_failure=True)
-    parent = json.loads((tmp_path / "harness-records" / f"{expected_parent_id}.json").read_text(encoding="utf-8"))
-    auto_child = json.loads((tmp_path / "harness-records" / f"{auto_id}.json").read_text(encoding="utf-8"))
-    base_child = json.loads((tmp_path / "harness-records" / f"{base_id}.json").read_text(encoding="utf-8"))
+    parent = json.loads(
+        (tmp_path / "harness-records" / f"{expected_parent_id}.json").read_text(encoding="utf-8")
+    )
+    auto_child = json.loads(
+        (tmp_path / "harness-records" / f"{auto_id}.json").read_text(encoding="utf-8")
+    )
+    base_child = json.loads(
+        (tmp_path / "harness-records" / f"{base_id}.json").read_text(encoding="utf-8")
+    )
 
     # Assert
     assert exit_code == 1, f"Expected exit 1, got {exit_code}.\nstdout:\n{out}"
@@ -412,7 +432,10 @@ def test_seed_omitted_defaults_to_7_and_both_stages_receive_it(tmp_path: Path) -
 
     # Assert
     assert exit_code == 0, f"Expected exit 0, got {exit_code}.\nstdout:\n{out}"
-    assert recorded == [("expectimax", 7), ("baseline", 7)], f"Unexpected stage/seed calls: {recorded!r}"
+    assert recorded == [
+        ("expectimax", 7),
+        ("baseline", 7),
+    ], f"Unexpected stage/seed calls: {recorded!r}"
 
 
 def test_setup_failure_exits_2_without_traceback(tmp_path: Path) -> None:
@@ -435,6 +458,6 @@ def test_setup_failure_exits_2_without_traceback(tmp_path: Path) -> None:
 
     # Assert
     assert captured == [2], f"Expected exit 2 on setup failure, got {captured!r}"
-    assert "game interpreter missing" in err_buf.getvalue(), (
-        f"Expected diagnostic in stderr, got {err_buf.getvalue()!r}"
-    )
+    assert (
+        "game interpreter missing" in err_buf.getvalue()
+    ), f"Expected diagnostic in stderr, got {err_buf.getvalue()!r}"

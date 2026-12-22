@@ -134,9 +134,7 @@ def _write_results_file(
         if engine_settings_hash is None
         else engine_settings_hash
     )
-    resolved_corpus_sha = (
-        _current_corpus_sha256() if corpus_sha256 is ... else corpus_sha256
-    )
+    resolved_corpus_sha = _current_corpus_sha256() if corpus_sha256 is ... else corpus_sha256
     payload: dict[str, Any] = {
         "schema": schema,
         "date": "2026-12-20",
@@ -584,9 +582,7 @@ def test_cli_bench_exits_2_on_resume_mismatch(
     """_run_bench exits 2 and reports resume_mismatch on stderr when versions differ."""
     # Arrange
     out_path = _write_results_file(tmp_path / "results.json", engine_settings_hash="0" * 64)
-    args = build_parser().parse_args(
-        ["bench", "--seeds", "1", "--resume", "--out", str(out_path)]
-    )
+    args = build_parser().parse_args(["bench", "--seeds", "1", "--resume", "--out", str(out_path)])
 
     # Act
     exit_code = _run_bench(
@@ -1059,6 +1055,7 @@ def test_game_entry_carries_game_json_and_error_entry_carries_none(tmp_path: Pat
 
 def test_attach_replay_records_width_and_height(tmp_path: Path) -> None:
     """TEST B8: _attach_replay records width and height in entry['replay']."""
+
     # Arrange
     @dataclass(frozen=True)
     class _SizedFakeReplay:

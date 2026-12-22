@@ -28,9 +28,9 @@ from typing import TextIO
 
 from harness.config import load_config
 from harness.errors import HarnessError
+from harness.secret_scan import DEFAULT_KNOWN_SECRET_ENV, detect_line, mask_value
 from harness.throwaway import PATCH_FILES
 from scripts._regression_scenarios import select_scenarios
-from scripts.linux_route_probe import load_known_secrets, redact_excerpt
 
 SCHEMA = "taketurn-demo/subsuite6/1"
 BUILD_ORDER: tuple[str, ...] = ("shipped", "patch-1", "patch-2", "patch-3")
@@ -46,6 +46,7 @@ PYTEST_TIMEOUT_S = 600.0
 GIT_TIMEOUT_S = 60.0
 FAILING_ASSERTION_MAX_LINES = 10
 PACKAGE_LISTING_MAX = 200
+EXCERPT_MAX_LINES = 20
 
 EVIDENCE_DIRS: Mapping[str, str] = {
     "windows": "docs/evidence/phase-5-sprint-2/subsuite6",
@@ -53,6 +54,62 @@ EVIDENCE_DIRS: Mapping[str, str] = {
 }
 
 _LOGGER = logging.getLogger("harness.subsuite6")
+
+
+def load_known_secrets(env: Mapping[str, str] | None = None) -> tuple[str, ...]:
+    """Collect non-empty known secret values from configured environment keys.
+
+    Args:
+        env: Optional environment mapping; defaults to ``os.environ``.
+
+    Returns:
+        Tuple of secret values to mask in excerpts.
+    """
+    source = os.environ if env is None else env
+    keys: Sequence[str] = (
+        (DEFAULT_KNOWN_SECRET_ENV,)
+        if isinstance(DEFAULT_KNOWN_SECRET_ENV, str)
+        else DEFAULT_KNOWN_SECRET_ENV
+    )
+    values: list[str] = []
+    for key in keys:
+        val = source.get(key, "").strip()
+        if val:
+            values.append(val)
+    return tuple(values)
+
+
+def redact_excerpt(
+    text: str,
+    known_secrets: Sequence[str] = (),
+    *,
+    max_lines: int = EXCERPT_MAX_LINES,
+) -> str:
+    """Redact secrets and bound a stream excerpt to ``max_lines`` lines.
+
+    Args:
+        text: Raw stdout or stderr text.
+        known_secrets: Literal secret values to mask in addition to pattern matches.
+        max_lines: Maximum number of lines to keep per stream.
+
+    Returns:
+        Redacted excerpt bounded to at most ``max_lines`` lines.
+    """
+    if not text:
+        return ""
+    raw_lines = text.splitlines()
+    bounded = raw_lines[:max_lines]
+    redacted_lines: list[str] = []
+    for line in bounded:
+        cleaned = line
+        for secret in known_secrets:
+            if secret and secret in cleaned:
+                cleaned = cleaned.replace(secret, mask_value(secret))
+        for _kind, matched in detect_line(cleaned, known_secrets=known_secrets):
+            if matched and matched in cleaned:
+                cleaned = cleaned.replace(matched, mask_value(matched))
+        redacted_lines.append(cleaned)
+    return "\n".join(redacted_lines)
 
 
 class JunitParseError(Exception):
@@ -503,7 +560,9 @@ def _atomic_write_text(
 ) -> None:
     """Write ``payload`` to ``target`` atomically via a sibling temporary file."""
     target.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp_name = tempfile.mkstemp(prefix=f".{target.name}.", suffix=".tmp", dir=str(target.parent))
+    fd, tmp_name = tempfile.mkstemp(
+        prefix=f".{target.name}.", suffix=".tmp", dir=str(target.parent)
+    )
     tmp_path = Path(tmp_name)
     try:
         with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:
@@ -691,7 +750,9 @@ def main(
     # Shipped-tree guard BEFORE any run.
     status_before = git_runner(["git", "status", "--porcelain", "--", SHIPPED_TREE_PATH], repo)
     if status_before.exit_code != 0:
-        excerpt = redact_excerpt(status_before.stderr, secrets, max_lines=FAILING_ASSERTION_MAX_LINES)
+        excerpt = redact_excerpt(
+            status_before.stderr, secrets, max_lines=FAILING_ASSERTION_MAX_LINES
+        )
         err.write(f"subsuite6: git_failed: {excerpt}\n")
         return EXIT_SETUP
     dirty_before = _extract_porcelain_paths(status_before.stdout.splitlines())
@@ -745,7 +806,9 @@ def main(
 
         if outcome.exit_code not in (0, 1):
             excerpt = redact_excerpt(outcome.stderr, secrets, max_lines=FAILING_ASSERTION_MAX_LINES)
-            err.write(f"subsuite6: pytest_exit_{outcome.exit_code} for build {build_id}: {excerpt}\n")
+            err.write(
+                f"subsuite6: pytest_exit_{outcome.exit_code} for build {build_id}: {excerpt}\n"
+            )
             return EXIT_SETUP
         if not junit_path.is_file():
             err.write(f"subsuite6: junit_missing for build {build_id}\n")

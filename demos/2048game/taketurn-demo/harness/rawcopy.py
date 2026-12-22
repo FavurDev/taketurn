@@ -804,9 +804,7 @@ def verify_raw(raw_dir: Path, storage_root: Path | None = None) -> list[str]:
 
     violations: list[str] = []
     if payload.get("schema") != RAW_SOURCE_SCHEMA:
-        violations.append(
-            f"schema: expected {RAW_SOURCE_SCHEMA}, found {payload.get('schema')!r}"
-        )
+        violations.append(f"schema: expected {RAW_SOURCE_SCHEMA}, found {payload.get('schema')!r}")
 
     files = payload.get("files")
     if not isinstance(files, list):
@@ -857,8 +855,7 @@ def verify_raw(raw_dir: Path, storage_root: Path | None = None) -> list[str]:
     actual_frames = sum(
         1
         for entry in well_formed
-        if entry["path"].startswith(f"{FRAMES_DIR_NAME}/")
-        and entry["path"].endswith(".png")
+        if entry["path"].startswith(f"{FRAMES_DIR_NAME}/") and entry["path"].endswith(".png")
     )
     if recorded_count != actual_frames:
         violations.append(
@@ -881,9 +878,7 @@ def verify_raw(raw_dir: Path, storage_root: Path | None = None) -> list[str]:
                 violations.append(f"{entry['path']}: source_ref escapes storage root")
                 continue
             if not source.is_file():
-                violations.append(
-                    f"{entry['path']}: source missing at {entry['source_ref']}"
-                )
+                violations.append(f"{entry['path']}: source missing at {entry['source_ref']}")
                 continue
             entry_path: str = entry["path"]
             is_caption_part = entry_path.endswith(".json") and any(

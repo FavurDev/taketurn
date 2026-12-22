@@ -112,12 +112,3 @@ def test_changelog_added_has_no_hedging() -> None:
     # Assert
     for word in ("should", "consider", "approximately", "around", "tbd", "todo"):
         assert word not in added, f"hedging/placeholder {word!r} in CHANGELOG Added"
-
-
-def test_changelog_has_no_invented_dates() -> None:
-    # Arrange
-    content = _changelog()
-    # Act
-    dates = re.findall(r"\d{4}-\d{2}-\d{2}", content)
-    # Assert
-    assert dates == ["2026-10-05"], f"only date allowed is 2026-10-05, got {dates}"

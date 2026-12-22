@@ -90,7 +90,9 @@ def test_taken_mcp_port_emits_one_token_free_line_and_frames_advance() -> None:
     assert evidence["exit_code"] == 0
     lines = _diagnostic_lines(result.stderr)
     assert len(lines) == 1, f"stderr: {result.stderr!r}"
-    assert lines[0] == DIAGNOSTIC_PREFIX + "mcp unavailable: port " + str(taken_port) + " unavailable"
+    assert (
+        lines[0] == DIAGNOSTIC_PREFIX + "mcp unavailable: port " + str(taken_port) + " unavailable"
+    )
     assert SENTINEL_TOKEN not in result.stderr
     assert SENTINEL_TOKEN not in result.stdout
     assert evidence["frames"] == FRAME_LIMIT
@@ -125,7 +127,9 @@ def test_unreachable_ttic_url_emits_one_token_free_line_and_frames_advance() -> 
     assert SENTINEL_TOKEN not in result.stdout
     assert evidence["frames"] == UNREACHABLE_FRAME_LIMIT
     at = _frames_at_first_diagnostic(evidence, result.stderr)
-    assert at is not None and at < UNREACHABLE_FRAME_LIMIT, f"at={at!r} frames={evidence['stderr_line_frames']!r}"
+    assert (
+        at is not None and at < UNREACHABLE_FRAME_LIMIT
+    ), f"at={at!r} frames={evidence['stderr_line_frames']!r}"
     assert evidence["frames"] > at
 
 
@@ -134,7 +138,10 @@ def test_rejecting_ttic_listener_emits_one_token_free_line_and_frames_advance(
 ) -> None:
     # Arrange
     listener = ttic_listener_factory(
-        "reject", expected_session_id=SESSION_ID, expected_token=SENTINEL_TOKEN, register_error_code=-32001
+        "reject",
+        expected_session_id=SESSION_ID,
+        expected_token=SENTINEL_TOKEN,
+        register_error_code=-32001,
     )
     env_overrides = {
         "TAKETURN_ENABLED": "1",

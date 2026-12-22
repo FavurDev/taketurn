@@ -309,7 +309,9 @@ def test_scan_detects_seeded_import_under_adapter_and_protocol_paths(tmp_path: P
     adapter_seed.mkdir(parents=True, exist_ok=True)
     protocol_seed.mkdir(parents=True, exist_ok=True)
     (adapter_seed / "planted.py").write_text("import taketurn\n", encoding="utf-8")
-    (protocol_seed / "planted.py").write_text("from taketurn.instrument import activate\n", encoding="utf-8")
+    (protocol_seed / "planted.py").write_text(
+        "from taketurn.instrument import activate\n", encoding="utf-8"
+    )
     # Act
     findings = scan_for_taketurn_imports([tmp_path])
     # Assert

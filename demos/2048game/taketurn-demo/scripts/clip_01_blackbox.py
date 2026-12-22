@@ -141,9 +141,7 @@ def _changed_ratio(
             after_crop = after_img.crop(box)
 
     if before_crop.size != after_crop.size:
-        raise ValueError(
-            f"Crop size mismatch: {before_crop.size} vs {after_crop.size}"
-        )
+        raise ValueError(f"Crop size mismatch: {before_crop.size} vs {after_crop.size}")
 
     total = before_crop.size[0] * before_crop.size[1]
     if total == 0:

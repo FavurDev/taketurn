@@ -551,9 +551,7 @@ def main(
             for stage in STAGES:
                 ctx.record_step(stage)
                 game_dir = GAMES_DIR / f"seed-{seed}-{stage}-{stamp}-{nonce}"
-                force_value = (
-                    "key-drop" if (args.force_failure and stage == "expectimax") else None
-                )
+                force_value = "key-drop" if (args.force_failure and stage == "expectimax") else None
                 if game_runner is not None:
                     outcomes[stage] = game_runner(stage, seed, force_value, args.max_moves)
                 else:

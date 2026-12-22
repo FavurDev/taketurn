@@ -735,13 +735,21 @@ def test_cuts_module_has_no_forbidden_imports_and_no_module_level_mutable_contai
         if isinstance(node, ast.Import):
             for alias in node.names:
                 parts = alias.name.split(".")
-                if parts[0] == "taketurn" and len(parts) > 1 and parts[1] not in ALLOWED_TAKETURN_MODULES:
+                if (
+                    parts[0] == "taketurn"
+                    and len(parts) > 1
+                    and parts[1] not in ALLOWED_TAKETURN_MODULES
+                ):
                     forbidden_imports.append(alias.name)
                 if "encode_webp" in parts:
                     encode_webp_refs.append(alias.name)
         elif isinstance(node, ast.ImportFrom) and node.module:
             parts = node.module.split(".")
-            if parts[0] == "taketurn" and len(parts) > 1 and parts[1] not in ALLOWED_TAKETURN_MODULES:
+            if (
+                parts[0] == "taketurn"
+                and len(parts) > 1
+                and parts[1] not in ALLOWED_TAKETURN_MODULES
+            ):
                 forbidden_imports.append(node.module)
             if "encode_webp" in parts:
                 encode_webp_refs.append(node.module)
@@ -752,7 +760,9 @@ def test_cuts_module_has_no_forbidden_imports_and_no_module_level_mutable_contai
             encode_webp_refs.append(f"attr:{node.attr}")
 
     for stmt in tree.body:
-        value: ast.expr | None = stmt.value if isinstance(stmt, (ast.Assign, ast.AnnAssign)) else None
+        value: ast.expr | None = (
+            stmt.value if isinstance(stmt, (ast.Assign, ast.AnnAssign)) else None
+        )
         if isinstance(value, (ast.List, ast.Dict, ast.Set)):
             mutable_globals.append(type(value).__name__)
         elif (

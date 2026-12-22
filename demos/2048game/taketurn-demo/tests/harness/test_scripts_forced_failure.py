@@ -242,19 +242,23 @@ def test_forced_failure_exits_1_with_failed_run_lines(forced_run: _ForcedRun) ->
 
     # Assert
     assert forced_run.returncode == 1, f"Expected exit code 1.\n{diag}"
-    assert forced_run.run_id is not None and RUN_ID_PATTERN.match(forced_run.run_id), (
-        f"Expected valid RUN_ID matching {RUN_ID_PATTERN.pattern}, got {forced_run.run_id!r}.\n{diag}"
-    )
-    assert forced_run.package_path is not None and forced_run.package_path != "none", (
-        f"Expected non-none RUN_PACKAGE, got {forced_run.package_path!r}.\n{diag}"
-    )
-    assert forced_run.run_status == "failed", (
-        f"Expected RUN_STATUS=failed, got {forced_run.run_status!r}.\n{diag}"
-    )
+    assert (
+        forced_run.run_id is not None and RUN_ID_PATTERN.match(forced_run.run_id)
+    ), f"Expected valid RUN_ID matching {RUN_ID_PATTERN.pattern}, got {forced_run.run_id!r}.\n{diag}"
+    assert (
+        forced_run.package_path is not None and forced_run.package_path != "none"
+    ), f"Expected non-none RUN_PACKAGE, got {forced_run.package_path!r}.\n{diag}"
+    assert (
+        forced_run.run_status == "failed"
+    ), f"Expected RUN_STATUS=failed, got {forced_run.run_status!r}.\n{diag}"
     assert len(tail) == 3, f"Expected 3 trailing run lines, got {tail!r}.\n{diag}"
     assert tail[0].startswith("RUN_ID="), f"Expected RUN_ID= first, got {tail!r}.\n{diag}"
-    assert tail[1].startswith("RUN_PACKAGE="), f"Expected RUN_PACKAGE= second, got {tail!r}.\n{diag}"
-    assert tail[2] == "RUN_STATUS=failed", f"Expected RUN_STATUS=failed third, got {tail!r}.\n{diag}"
+    assert tail[1].startswith(
+        "RUN_PACKAGE="
+    ), f"Expected RUN_PACKAGE= second, got {tail!r}.\n{diag}"
+    assert (
+        tail[2] == "RUN_STATUS=failed"
+    ), f"Expected RUN_STATUS=failed third, got {tail!r}.\n{diag}"
 
 
 def test_forced_failure_retains_failed_package_and_failed_record(
@@ -268,32 +272,32 @@ def test_forced_failure_retains_failed_package_and_failed_record(
         f"run_id={run.run_id!r} package={run.package_path!r}\n"
         f"stderr:\n{run.stderr}"
     )
-    assert run.package_path is not None and run.package_path != "none", (
-        f"Missing RUN_PACKAGE.\n{diag}"
-    )
+    assert (
+        run.package_path is not None and run.package_path != "none"
+    ), f"Missing RUN_PACKAGE.\n{diag}"
     package_dir = Path(run.package_path)
 
     # Act
     record_path = run.record_path
-    assert record_path is not None and record_path.is_file(), (
-        f"Expected RunRecord JSON at {record_path!r}.\n{diag}"
-    )
+    assert (
+        record_path is not None and record_path.is_file()
+    ), f"Expected RunRecord JSON at {record_path!r}.\n{diag}"
     record = json.loads(record_path.read_text(encoding="utf-8"))
 
     # Assert
     assert package_dir.is_dir(), f"Expected retained package directory at {package_dir}.\n{diag}"
-    assert _has_package_evidence(package_dir), (
-        f"Expected frames/ files or video file in {package_dir}.\n{diag}"
-    )
+    assert _has_package_evidence(
+        package_dir
+    ), f"Expected frames/ files or video file in {package_dir}.\n{diag}"
     assert record["status"] == "failed", f"Expected RunRecord status=='failed', got {record!r}"
     assert record["exit_code"] == 1, f"Expected RunRecord exit_code==1, got {record!r}"
     assert record["failure"] is not None, f"Expected non-null failure in RunRecord: {record!r}"
-    assert record["failure"].get("error_type"), (
-        f"Expected non-empty failure.error_type in RunRecord: {record!r}"
-    )
-    assert record["run_id"] == run.run_id, (
-        f"RunRecord run_id {record['run_id']!r} != stdout {run.run_id!r}"
-    )
+    assert record["failure"].get(
+        "error_type"
+    ), f"Expected non-empty failure.error_type in RunRecord: {record!r}"
+    assert (
+        record["run_id"] == run.run_id
+    ), f"RunRecord run_id {record['run_id']!r} != stdout {run.run_id!r}"
 
 
 def test_clip10_forced_failure_retains_child_packages_and_failed_parent(
@@ -308,53 +312,53 @@ def test_clip10_forced_failure_retains_child_packages_and_failed_parent(
         f"stderr:\n{run.stderr}"
     )
     record_path = run.record_path
-    assert record_path is not None and record_path.is_file(), (
-        f"Expected parent RunRecord JSON at {record_path!r}.\n{diag}"
-    )
+    assert (
+        record_path is not None and record_path.is_file()
+    ), f"Expected parent RunRecord JSON at {record_path!r}.\n{diag}"
     parent = json.loads(record_path.read_text(encoding="utf-8"))
     children = parent.get("children")
-    assert isinstance(children, list) and len(children) == 2, (
-        f"Expected 2 child run IDs in parent RunRecord, got {children!r}.\n{diag}"
-    )
+    assert (
+        isinstance(children, list) and len(children) == 2
+    ), f"Expected 2 child run IDs in parent RunRecord, got {children!r}.\n{diag}"
     child_a, child_b = children
     root_a, root_b = _clip10_storage_roots()
 
     # Act
     child_a_path = _record_path_for(child_a, root_a)
     child_b_path = _record_path_for(child_b, root_b)
-    assert child_a_path is not None and child_a_path.is_file(), (
-        f"Expected child-a RunRecord JSON at {child_a_path!r} (child_a={child_a!r}).\n{diag}"
-    )
-    assert child_b_path is not None and child_b_path.is_file(), (
-        f"Expected child-b RunRecord JSON at {child_b_path!r} (child_b={child_b!r}).\n{diag}"
-    )
+    assert (
+        child_a_path is not None and child_a_path.is_file()
+    ), f"Expected child-a RunRecord JSON at {child_a_path!r} (child_a={child_a!r}).\n{diag}"
+    assert (
+        child_b_path is not None and child_b_path.is_file()
+    ), f"Expected child-b RunRecord JSON at {child_b_path!r} (child_b={child_b!r}).\n{diag}"
     child_a_record = json.loads(child_a_path.read_text(encoding="utf-8"))
     child_b_record = json.loads(child_b_path.read_text(encoding="utf-8"))
 
     # Assert
     assert parent["status"] == "failed", f"Expected parent status=='failed', got {parent!r}"
     assert parent["exit_code"] == 1, f"Expected parent exit_code==1, got {parent!r}"
-    assert parent["failure"] is not None and parent["failure"].get("error_type"), (
-        f"Expected non-empty parent failure.error_type: {parent!r}"
-    )
-    assert parent["run_id"] == run.run_id, (
-        f"Parent run_id {parent['run_id']!r} != stdout {run.run_id!r}"
-    )
+    assert parent["failure"] is not None and parent["failure"].get(
+        "error_type"
+    ), f"Expected non-empty parent failure.error_type: {parent!r}"
+    assert (
+        parent["run_id"] == run.run_id
+    ), f"Parent run_id {parent['run_id']!r} != stdout {run.run_id!r}"
     assert parent["clip"] == "10", f"Expected parent clip=='10', got {parent.get('clip')!r}"
-    assert child_a_record["status"] == "passed", (
-        f"Expected child-a status=='passed', got {child_a_record!r}"
-    )
-    assert child_b_record["status"] == "failed", (
-        f"Expected child-b status=='failed', got {child_b_record!r}"
-    )
+    assert (
+        child_a_record["status"] == "passed"
+    ), f"Expected child-a status=='passed', got {child_a_record!r}"
+    assert (
+        child_b_record["status"] == "failed"
+    ), f"Expected child-b status=='failed', got {child_b_record!r}"
     for label, child_rec in (("clip10-a", child_a_record), ("clip10-b", child_b_record)):
         pkg_raw = child_rec.get("package_path")
         assert pkg_raw and pkg_raw != "none", f"Missing package_path in {label}: {child_rec!r}"
         pkg_dir = Path(pkg_raw)
         assert pkg_dir.is_dir(), f"Expected retained {label} package dir at {pkg_dir}.\n{diag}"
-        assert _has_package_evidence(pkg_dir), (
-            f"Expected frames/ files or video file in {label} package {pkg_dir}.\n{diag}"
-        )
+        assert _has_package_evidence(
+            pkg_dir
+        ), f"Expected frames/ files or video file in {label} package {pkg_dir}.\n{diag}"
 
 
 def test_forced_failure_leaves_no_game_process(forced_run: _ForcedRun) -> None:
@@ -362,9 +366,9 @@ def test_forced_failure_leaves_no_game_process(forced_run: _ForcedRun) -> None:
     # Arrange & Act — new_game_pids captured by fixture after bounded 5 s poll
 
     # Assert
-    assert forced_run.new_game_pids == [], (
-        f"Leftover game PIDs after {forced_run.module} --force-failure: {forced_run.new_game_pids}"
-    )
+    assert (
+        forced_run.new_game_pids == []
+    ), f"Leftover game PIDs after {forced_run.module} --force-failure: {forced_run.new_game_pids}"
     for pid in forced_run.new_game_pids:
         assert not psutil.pid_exists(pid), f"Game PID {pid} is still alive"
 
@@ -389,24 +393,26 @@ def test_clip10_normal_exit_leaves_no_game_process() -> None:
 
     # Assert
     assert run.returncode == 0, f"Expected exit code 0.\n{diag}"
-    assert run.run_status == "passed", f"Expected RUN_STATUS=passed, got {run.run_status!r}.\n{diag}"
-    assert run.run_id is not None and RUN_ID_PATTERN.match(run.run_id), (
-        f"Expected valid RUN_ID matching {RUN_ID_PATTERN.pattern}, got {run.run_id!r}.\n{diag}"
-    )
-    assert run.package_path is not None and run.package_path != "none", (
-        f"Expected non-none RUN_PACKAGE, got {run.package_path!r}.\n{diag}"
-    )
-    assert run.new_game_pids == [], (
-        f"Leftover game PIDs after {run.module} normal exit: {run.new_game_pids}.\n{diag}"
-    )
+    assert (
+        run.run_status == "passed"
+    ), f"Expected RUN_STATUS=passed, got {run.run_status!r}.\n{diag}"
+    assert run.run_id is not None and RUN_ID_PATTERN.match(
+        run.run_id
+    ), f"Expected valid RUN_ID matching {RUN_ID_PATTERN.pattern}, got {run.run_id!r}.\n{diag}"
+    assert (
+        run.package_path is not None and run.package_path != "none"
+    ), f"Expected non-none RUN_PACKAGE, got {run.package_path!r}.\n{diag}"
+    assert (
+        run.new_game_pids == []
+    ), f"Leftover game PIDs after {run.module} normal exit: {run.new_game_pids}.\n{diag}"
     for pid in run.new_game_pids:
         assert not psutil.pid_exists(pid), f"Game PID {pid} is still alive"
-    assert "sessions.list() not empty" not in run.stdout, (
-        f"Clip 10 reported leftover sessions in stdout.\n{diag}"
-    )
-    assert run.record_path is not None and run.record_path.is_file(), (
-        f"Expected parent RunRecord JSON at {run.record_path!r}.\n{diag}"
-    )
+    assert (
+        "sessions.list() not empty" not in run.stdout
+    ), f"Clip 10 reported leftover sessions in stdout.\n{diag}"
+    assert (
+        run.record_path is not None and run.record_path.is_file()
+    ), f"Expected parent RunRecord JSON at {run.record_path!r}.\n{diag}"
     parent = json.loads(run.record_path.read_text(encoding="utf-8"))
     assert parent["status"] == "passed", f"Expected parent status=='passed', got {parent!r}"
     assert parent["exit_code"] == 0, f"Expected parent exit_code==0, got {parent!r}"
@@ -435,9 +441,9 @@ def test_clip08_forced_failure_retains_child_packages_and_failed_parent(
         f"stderr:\n{run.stderr}"
     )
     record_path = run.record_path
-    assert record_path is not None and record_path.is_file(), (
-        f"Expected parent RunRecord JSON at {record_path!r}.\n{diag}"
-    )
+    assert (
+        record_path is not None and record_path.is_file()
+    ), f"Expected parent RunRecord JSON at {record_path!r}.\n{diag}"
 
     # Act
     parent = json.loads(record_path.read_text(encoding="utf-8"))
@@ -447,33 +453,38 @@ def test_clip08_forced_failure_retains_child_packages_and_failed_parent(
     assert parent["status"] == "failed", f"Expected parent status=='failed', got {parent!r}"
     assert parent["exit_code"] == 1, f"Expected parent exit_code==1, got {parent!r}"
     assert parent["clip"] == "08", f"Expected parent clip=='08', got {parent.get('clip')!r}"
-    assert isinstance(parent.get("verdict"), str) and parent["verdict"] and parent["verdict"] != "green-then-red", (
-        f"Expected non-green-then-red verdict, got {parent.get('verdict')!r}"
-    )
+    assert (
+        isinstance(parent.get("verdict"), str)
+        and parent["verdict"]
+        and parent["verdict"] != "green-then-red"
+    ), f"Expected non-green-then-red verdict, got {parent.get('verdict')!r}"
     stages = parent.get("stages")
     assert isinstance(stages, list) and len(stages) == 2, f"Expected 2 stages, got {stages!r}"
     assert stages[0]["stage"] == "shipped", f"Expected stage 0=='shipped', got {stages[0]!r}"
     assert stages[1]["stage"] == "patch-1", f"Expected stage 1=='patch-1', got {stages[1]!r}"
     children = parent.get("children")
-    assert isinstance(children, list) and len(children) == 2, f"Expected 2 children, got {children!r}"
+    assert (
+        isinstance(children, list) and len(children) == 2
+    ), f"Expected 2 children, got {children!r}"
     for child_id in children:
         child_path = _record_path_for(child_id, storage_root)
-        assert child_path is not None and child_path.is_file(), (
-            f"Expected child RunRecord JSON at {child_path!r}.\n{diag}"
-        )
+        assert (
+            child_path is not None and child_path.is_file()
+        ), f"Expected child RunRecord JSON at {child_path!r}.\n{diag}"
         child_rec = json.loads(child_path.read_text(encoding="utf-8"))
-        assert child_rec["build"]["build_id"] in ("shipped", "patch-1"), (
-            f"Unexpected build_id in child record: {child_rec!r}"
-        )
+        assert child_rec["build"]["build_id"] in (
+            "shipped",
+            "patch-1",
+        ), f"Unexpected build_id in child record: {child_rec!r}"
         pkg_raw = child_rec.get("package_path")
         assert pkg_raw and pkg_raw != "none", f"Missing package_path in child record: {child_rec!r}"
         assert Path(pkg_raw).is_dir(), f"Expected retained child package dir at {pkg_raw}.\n{diag}"
-    assert parent["failure"] is not None and parent["failure"].get("error_type"), (
-        f"Expected non-empty parent failure.error_type: {parent!r}"
-    )
-    assert run.new_game_pids == [], (
-        f"Leftover game PIDs after {run.module} --force-failure: {run.new_game_pids}.\n{diag}"
-    )
+    assert parent["failure"] is not None and parent["failure"].get(
+        "error_type"
+    ), f"Expected non-empty parent failure.error_type: {parent!r}"
+    assert (
+        run.new_game_pids == []
+    ), f"Leftover game PIDs after {run.module} --force-failure: {run.new_game_pids}.\n{diag}"
 
 
 def test_clip08_normal_exit_green_then_red() -> None:
@@ -496,42 +507,46 @@ def test_clip08_normal_exit_green_then_red() -> None:
 
     # Assert
     assert run.returncode == 0, f"Expected exit code 0.\n{diag}"
-    assert run.run_status == "passed", f"Expected RUN_STATUS=passed, got {run.run_status!r}.\n{diag}"
+    assert (
+        run.run_status == "passed"
+    ), f"Expected RUN_STATUS=passed, got {run.run_status!r}.\n{diag}"
     lines = [line.strip() for line in run.stdout.splitlines() if line.strip()]
     stage_lines = [line for line in lines if line.startswith("STAGE=")]
     assert len(stage_lines) == 2, f"Expected 2 STAGE= lines, got {stage_lines!r}.\n{diag}"
-    assert stage_lines[0].startswith("STAGE=shipped ") and stage_lines[0].endswith("VERDICT=green"), (
-        f"Expected shipped VERDICT=green, got {stage_lines[0]!r}.\n{diag}"
-    )
-    assert stage_lines[1].startswith("STAGE=patch-1 ") and stage_lines[1].endswith("VERDICT=red"), (
-        f"Expected patch-1 VERDICT=red, got {stage_lines[1]!r}.\n{diag}"
-    )
+    assert stage_lines[0].startswith("STAGE=shipped ") and stage_lines[0].endswith(
+        "VERDICT=green"
+    ), f"Expected shipped VERDICT=green, got {stage_lines[0]!r}.\n{diag}"
+    assert stage_lines[1].startswith("STAGE=patch-1 ") and stage_lines[1].endswith(
+        "VERDICT=red"
+    ), f"Expected patch-1 VERDICT=red, got {stage_lines[1]!r}.\n{diag}"
     red_index = lines.index(stage_lines[1])
-    assert any(line.startswith("STAGE_ASSERTION=") for line in lines[red_index + 1 :]), (
-        f"Expected STAGE_ASSERTION= line after red STAGE line.\n{diag}"
-    )
-    assert run.new_game_pids == [], (
-        f"Leftover game PIDs after {run.module} normal exit: {run.new_game_pids}.\n{diag}"
-    )
-    assert run.record_path is not None and run.record_path.is_file(), (
-        f"Expected parent RunRecord JSON at {run.record_path!r}.\n{diag}"
-    )
+    assert any(
+        line.startswith("STAGE_ASSERTION=") for line in lines[red_index + 1 :]
+    ), f"Expected STAGE_ASSERTION= line after red STAGE line.\n{diag}"
+    assert (
+        run.new_game_pids == []
+    ), f"Leftover game PIDs after {run.module} normal exit: {run.new_game_pids}.\n{diag}"
+    assert (
+        run.record_path is not None and run.record_path.is_file()
+    ), f"Expected parent RunRecord JSON at {run.record_path!r}.\n{diag}"
     parent = json.loads(run.record_path.read_text(encoding="utf-8"))
     assert parent["status"] == "passed", f"Expected parent status=='passed', got {parent!r}"
     assert parent["exit_code"] == 0, f"Expected parent exit_code==0, got {parent!r}"
-    assert parent["verdict"] == "green-then-red", f"Expected verdict=='green-then-red', got {parent!r}"
+    assert (
+        parent["verdict"] == "green-then-red"
+    ), f"Expected verdict=='green-then-red', got {parent!r}"
     assert isinstance(parent.get("stages"), list) and len(parent["stages"]) == 2
     assert isinstance(parent.get("children"), list) and len(parent["children"]) == 2
     storage_root = load_config(platform="windows").storage_root
     for child_id in parent["children"]:
         child_path = _record_path_for(child_id, storage_root)
-        assert child_path is not None and child_path.is_file(), (
-            f"Expected child RunRecord JSON at {child_path!r}.\n{diag}"
-        )
+        assert (
+            child_path is not None and child_path.is_file()
+        ), f"Expected child RunRecord JSON at {child_path!r}.\n{diag}"
         child_rec = json.loads(child_path.read_text(encoding="utf-8"))
-        assert Path(child_rec["package_path"]).is_dir(), (
-            f"Expected retained child package dir at {child_rec['package_path']!r}.\n{diag}"
-        )
+        assert Path(
+            child_rec["package_path"]
+        ).is_dir(), f"Expected retained child package dir at {child_rec['package_path']!r}.\n{diag}"
 
 
 SCRIPT_TIMEOUTS["clip_09_replay_drift"] = 600.0
@@ -559,9 +574,9 @@ def test_clip09_forced_failure_retains_child_packages_and_failed_parent(
         f"stdout:\n{run.stdout}\nstderr:\n{run.stderr}"
     )
     record_path = run.record_path
-    assert record_path is not None and record_path.is_file(), (
-        f"Expected parent RunRecord JSON at {record_path!r}.\n{diag}"
-    )
+    assert (
+        record_path is not None and record_path.is_file()
+    ), f"Expected parent RunRecord JSON at {record_path!r}.\n{diag}"
 
     # Act
     parent = json.loads(record_path.read_text(encoding="utf-8"))
@@ -569,7 +584,9 @@ def test_clip09_forced_failure_retains_child_packages_and_failed_parent(
 
     # Assert
     assert run.returncode == 1, f"Expected exit code 1.\n{diag}"
-    assert run.run_status == "failed", f"Expected RUN_STATUS=failed, got {run.run_status!r}.\n{diag}"
+    assert (
+        run.run_status == "failed"
+    ), f"Expected RUN_STATUS=failed, got {run.run_status!r}.\n{diag}"
     assert parent["status"] == "failed", f"Expected parent status=='failed', got {parent!r}"
     assert parent["exit_code"] == 1, f"Expected parent exit_code==1, got {parent!r}"
     assert parent["clip"] == "09", f"Expected parent clip=='09', got {parent.get('clip')!r}"
@@ -583,30 +600,35 @@ def test_clip09_forced_failure_retains_child_packages_and_failed_parent(
     assert stages[0]["stage"] == "shipped", f"Expected stage 0=='shipped', got {stages[0]!r}"
     assert stages[1]["stage"] == "patch-1", f"Expected stage 1=='patch-1', got {stages[1]!r}"
     children = parent.get("children")
-    assert isinstance(children, list) and len(children) == 2, f"Expected 2 children, got {children!r}"
+    assert (
+        isinstance(children, list) and len(children) == 2
+    ), f"Expected 2 children, got {children!r}"
     for child_id in children:
         child_path = _record_path_for(child_id, storage_root)
-        assert child_path is not None and child_path.is_file(), (
-            f"Expected child RunRecord JSON at {child_path!r}.\n{diag}"
-        )
+        assert (
+            child_path is not None and child_path.is_file()
+        ), f"Expected child RunRecord JSON at {child_path!r}.\n{diag}"
         child_rec = json.loads(child_path.read_text(encoding="utf-8"))
-        assert child_rec["build"]["build_id"] in ("shipped", "patch-1"), (
-            f"Unexpected build_id in child record: {child_rec!r}"
-        )
+        assert child_rec["build"]["build_id"] in (
+            "shipped",
+            "patch-1",
+        ), f"Unexpected build_id in child record: {child_rec!r}"
         pkg_raw = child_rec.get("package_path")
         assert pkg_raw and pkg_raw != "none", f"Missing package_path in child record: {child_rec!r}"
         assert Path(pkg_raw).is_dir(), f"Expected retained child package dir at {pkg_raw}.\n{diag}"
-    assert parent["failure"] is not None and parent["failure"].get("error_type"), (
-        f"Expected non-empty parent failure.error_type: {parent!r}"
-    )
-    assert run.new_game_pids == [], (
-        f"Leftover game PIDs after {run.module} --force-failure: {run.new_game_pids}.\n{diag}"
-    )
+    assert parent["failure"] is not None and parent["failure"].get(
+        "error_type"
+    ), f"Expected non-empty parent failure.error_type: {parent!r}"
+    assert (
+        run.new_game_pids == []
+    ), f"Leftover game PIDs after {run.module} --force-failure: {run.new_game_pids}.\n{diag}"
     lines = [line.strip() for line in run.stdout.splitlines() if line.strip()]
     stage_lines = [line for line in lines if line.startswith("STAGE=")]
     taketurn_lines = [line for line in lines if line.startswith("TAKETURN_COMPARE ")]
     assert len(stage_lines) == 2, f"Expected 2 STAGE= lines, got {stage_lines!r}.\n{diag}"
-    assert len(taketurn_lines) == 2, f"Expected 2 TAKETURN_COMPARE lines, got {taketurn_lines!r}.\n{diag}"
+    assert (
+        len(taketurn_lines) == 2
+    ), f"Expected 2 TAKETURN_COMPARE lines, got {taketurn_lines!r}.\n{diag}"
 
 
 def test_clip09_normal_exit_pass_then_drift() -> None:
@@ -629,16 +651,18 @@ def test_clip09_normal_exit_pass_then_drift() -> None:
 
     # Assert
     assert run.returncode == 0, f"Expected exit code 0.\n{diag}"
-    assert run.run_status == "passed", f"Expected RUN_STATUS=passed, got {run.run_status!r}.\n{diag}"
+    assert (
+        run.run_status == "passed"
+    ), f"Expected RUN_STATUS=passed, got {run.run_status!r}.\n{diag}"
     lines = [line.strip() for line in run.stdout.splitlines() if line.strip()]
     stage_lines = [line for line in lines if line.startswith("STAGE=")]
     assert len(stage_lines) == 2, f"Expected 2 STAGE= lines, got {stage_lines!r}.\n{diag}"
-    assert stage_lines[0].startswith("STAGE=shipped ") and stage_lines[0].endswith("VERDICT=pass"), (
-        f"Expected shipped VERDICT=pass, got {stage_lines[0]!r}.\n{diag}"
-    )
-    assert stage_lines[1].startswith("STAGE=patch-1 ") and stage_lines[1].endswith("VERDICT=drift"), (
-        f"Expected patch-1 VERDICT=drift, got {stage_lines[1]!r}.\n{diag}"
-    )
+    assert stage_lines[0].startswith("STAGE=shipped ") and stage_lines[0].endswith(
+        "VERDICT=pass"
+    ), f"Expected shipped VERDICT=pass, got {stage_lines[0]!r}.\n{diag}"
+    assert stage_lines[1].startswith("STAGE=patch-1 ") and stage_lines[1].endswith(
+        "VERDICT=drift"
+    ), f"Expected patch-1 VERDICT=drift, got {stage_lines[1]!r}.\n{diag}"
     assert any(
         line.startswith("TAKETURN_COMPARE stage=patch-1 ") and "equivalent=true" in line
         for line in lines
@@ -647,24 +671,26 @@ def test_clip09_normal_exit_pass_then_drift() -> None:
         line.startswith("PAYLOAD_COMPARE stage=patch-1 ") and "equal=false" in line
         for line in lines
     ), f"Expected PAYLOAD_COMPARE stage=patch-1 equal=false line.\n{diag}"
-    assert run.new_game_pids == [], (
-        f"Leftover game PIDs after {run.module} normal exit: {run.new_game_pids}.\n{diag}"
-    )
-    assert run.record_path is not None and run.record_path.is_file(), (
-        f"Expected parent RunRecord JSON at {run.record_path!r}.\n{diag}"
-    )
+    assert (
+        run.new_game_pids == []
+    ), f"Leftover game PIDs after {run.module} normal exit: {run.new_game_pids}.\n{diag}"
+    assert (
+        run.record_path is not None and run.record_path.is_file()
+    ), f"Expected parent RunRecord JSON at {run.record_path!r}.\n{diag}"
     parent = json.loads(run.record_path.read_text(encoding="utf-8"))
     assert parent["status"] == "passed", f"Expected parent status=='passed', got {parent!r}"
     assert parent["exit_code"] == 0, f"Expected parent exit_code==0, got {parent!r}"
-    assert parent["verdict"] == "pass-then-drift", f"Expected verdict=='pass-then-drift', got {parent!r}"
+    assert (
+        parent["verdict"] == "pass-then-drift"
+    ), f"Expected verdict=='pass-then-drift', got {parent!r}"
     storage_root = Path(load_config(platform="windows").storage_root)
     records_dir = storage_root / "harness-records"
-    assert (records_dir / "comparison-shipped.json").is_file(), (
-        f"Expected comparison-shipped.json in {records_dir}.\n{diag}"
-    )
-    assert (records_dir / "comparison-patch-1.json").is_file(), (
-        f"Expected comparison-patch-1.json in {records_dir}.\n{diag}"
-    )
+    assert (
+        records_dir / "comparison-shipped.json"
+    ).is_file(), f"Expected comparison-shipped.json in {records_dir}.\n{diag}"
+    assert (
+        records_dir / "comparison-patch-1.json"
+    ).is_file(), f"Expected comparison-patch-1.json in {records_dir}.\n{diag}"
 
 
 @pytest.fixture(scope="module")
@@ -699,9 +725,9 @@ def test_clip11_forced_failure_halts_and_retains_failed_record(
         f"stdout:\n{run.stdout}\nstderr:\n{run.stderr}"
     )
     record_path = run.record_path
-    assert record_path is not None and record_path.is_file(), (
-        f"Expected RunRecord JSON at {record_path!r}.\n{diag}"
-    )
+    assert (
+        record_path is not None and record_path.is_file()
+    ), f"Expected RunRecord JSON at {record_path!r}.\n{diag}"
 
     # Act
     record = json.loads(record_path.read_text(encoding="utf-8"))
@@ -709,25 +735,27 @@ def test_clip11_forced_failure_halts_and_retains_failed_record(
 
     # Assert
     assert run.returncode == 1, f"Expected exit code 1.\n{diag}"
-    assert run.run_status == "failed", f"Expected RUN_STATUS=failed, got {run.run_status!r}.\n{diag}"
+    assert (
+        run.run_status == "failed"
+    ), f"Expected RUN_STATUS=failed, got {run.run_status!r}.\n{diag}"
     assert record["status"] == "failed", f"Expected record status=='failed', got {record!r}"
     assert record["exit_code"] == 1, f"Expected record exit_code==1, got {record!r}"
     assert record["clip"] == "11", f"Expected record clip=='11', got {record.get('clip')!r}"
     assert record["failure"] is not None, f"Expected non-null failure in record: {record!r}"
-    assert record["failure"].get("error_type") == "AssertionFailure", (
-        f"Expected AssertionFailure, got {record['failure']!r}"
-    )
+    assert (
+        record["failure"].get("error_type") == "AssertionFailure"
+    ), f"Expected AssertionFailure, got {record['failure']!r}"
     msg = record["failure"].get("message", "")
-    assert "key_dropped" in msg or "did not complete" in msg, (
-        f"Expected 'key_dropped' or 'did not complete' in failure message, got {msg!r}"
-    )
+    assert (
+        "key_dropped" in msg or "did not complete" in msg
+    ), f"Expected 'key_dropped' or 'did not complete' in failure message, got {msg!r}"
     assert pkg_raw and pkg_raw != "none", f"Missing package_path in record: {record!r}"
     pkg_dir = Path(pkg_raw)
     assert pkg_dir.is_dir(), f"Expected retained package dir at {pkg_dir}.\n{diag}"
     assert _has_package_evidence(pkg_dir), f"Expected frames/ or video in {pkg_dir}.\n{diag}"
-    assert run.new_game_pids == [], (
-        f"Leftover game PIDs after {run.module} --force-failure: {run.new_game_pids}.\n{diag}"
-    )
+    assert (
+        run.new_game_pids == []
+    ), f"Leftover game PIDs after {run.module} --force-failure: {run.new_game_pids}.\n{diag}"
 
 
 def test_clip12_forced_failure_fails_parent_with_two_children(
@@ -742,41 +770,44 @@ def test_clip12_forced_failure_fails_parent_with_two_children(
         f"stdout:\n{run.stdout}\nstderr:\n{run.stderr}"
     )
     record_path = run.record_path
-    assert record_path is not None and record_path.is_file(), (
-        f"Expected parent RunRecord JSON at {record_path!r}.\n{diag}"
-    )
+    assert (
+        record_path is not None and record_path.is_file()
+    ), f"Expected parent RunRecord JSON at {record_path!r}.\n{diag}"
     storage_root = load_config(platform="windows").storage_root
 
     # Act
     parent = json.loads(record_path.read_text(encoding="utf-8"))
     children = parent.get("children")
-    assert isinstance(children, list) and len(children) == 2, (
-        f"Expected 2 child run IDs in parent RunRecord, got {children!r}.\n{diag}"
-    )
+    assert (
+        isinstance(children, list) and len(children) == 2
+    ), f"Expected 2 child run IDs in parent RunRecord, got {children!r}.\n{diag}"
     child_records = []
     for child_id in children:
         child_path = _record_path_for(child_id, storage_root)
-        assert child_path is not None and child_path.is_file(), (
-            f"Expected child RunRecord JSON at {child_path!r}.\n{diag}"
-        )
+        assert (
+            child_path is not None and child_path.is_file()
+        ), f"Expected child RunRecord JSON at {child_path!r}.\n{diag}"
         child_records.append(json.loads(child_path.read_text(encoding="utf-8")))
 
     # Assert
     assert run.returncode == 1, f"Expected exit code 1.\n{diag}"
-    assert run.run_status == "failed", f"Expected RUN_STATUS=failed, got {run.run_status!r}.\n{diag}"
+    assert (
+        run.run_status == "failed"
+    ), f"Expected RUN_STATUS=failed, got {run.run_status!r}.\n{diag}"
     assert parent["status"] == "failed", f"Expected parent status=='failed', got {parent!r}"
     assert parent["exit_code"] == 1, f"Expected parent exit_code==1, got {parent!r}"
     assert parent["clip"] == "12", f"Expected parent clip=='12', got {parent.get('clip')!r}"
     assert parent["failure"] is not None, f"Expected non-null parent failure: {parent!r}"
-    assert parent["failure"].get("error_type") == "AssertionFailure", (
-        f"Expected AssertionFailure, got {parent['failure']!r}"
-    )
-    assert child_records[0]["status"] == "failed", (
-        f"Expected expectimax child status=='failed', got {child_records[0]!r}"
-    )
-    assert child_records[1]["status"] in ("passed", "failed"), (
-        f"Unexpected baseline child status: {child_records[1]!r}"
-    )
-    assert run.new_game_pids == [], (
-        f"Leftover game PIDs after {run.module} --force-failure: {run.new_game_pids}.\n{diag}"
-    )
+    assert (
+        parent["failure"].get("error_type") == "AssertionFailure"
+    ), f"Expected AssertionFailure, got {parent['failure']!r}"
+    assert (
+        child_records[0]["status"] == "failed"
+    ), f"Expected expectimax child status=='failed', got {child_records[0]!r}"
+    assert child_records[1]["status"] in (
+        "passed",
+        "failed",
+    ), f"Unexpected baseline child status: {child_records[1]!r}"
+    assert (
+        run.new_game_pids == []
+    ), f"Leftover game PIDs after {run.module} --force-failure: {run.new_game_pids}.\n{diag}"

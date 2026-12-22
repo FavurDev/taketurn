@@ -34,7 +34,9 @@ def _scrub(reason: str, token: str | None) -> str:
     return text
 
 
-def _default_mcp_factory(config: object, dispatcher: object, stdout: object, stderr: object) -> object:
+def _default_mcp_factory(
+    config: object, dispatcher: object, stdout: object, stderr: object
+) -> object:
     """Build a zero-arg closure constructing the MCP adapter lazily."""
 
     def _factory():
@@ -54,8 +56,11 @@ def _default_ttic_factory(config: object, dispatcher: object, stderr: object) ->
         from src.instrumentation.adapters.ttic_bridge import TticBridge
 
         return TticBridge(
-            dispatcher, url=config.ttic_url, token=config.ttic_token,
-            session_id=config.ttic_session, stderr=stderr,
+            dispatcher,
+            url=config.ttic_url,
+            token=config.ttic_token,
+            session_id=config.ttic_session,
+            stderr=stderr,
         )
 
     return _factory
@@ -64,7 +69,16 @@ def _default_ttic_factory(config: object, dispatcher: object, stderr: object) ->
 class AdapterSet:
     """Hold started adapters in start order with bounded idempotent stop."""
 
-    def __init__(self, config: object, dispatcher: object, app: object | None, *, stdout: object, stderr: object, token: str | None = None) -> None:
+    def __init__(
+        self,
+        config: object,
+        dispatcher: object,
+        app: object | None,
+        *,
+        stdout: object,
+        stderr: object,
+        token: str | None = None,
+    ) -> None:
         """Store collaborators and initialise stop state."""
         self.config = config
         self.dispatcher = dispatcher
@@ -99,7 +113,9 @@ class AdapterSet:
         try:
             adapter = factory()
             adapter.start()
-        except AdapterStartError as exc:  # I-13 isolation point: supervisor never raises to activate().
+        except (
+            AdapterStartError
+        ) as exc:  # I-13 isolation point: supervisor never raises to activate().
             reason = exc.reason if isinstance(exc.reason, str) and exc.reason else str(exc)
             _log.emit_line(self._stderr, name + " unavailable: " + _scrub(reason, self._token))
             if adapter is not None:
@@ -167,7 +183,9 @@ class AdapterSet:
                     timed_out.append(name)
                     continue
             if outcome.get("error") is not None:
-                _log.emit_line(self._stderr, name + " stop failed: " + type(outcome["error"]).__name__)
+                _log.emit_line(
+                    self._stderr, name + " stop failed: " + type(outcome["error"]).__name__
+                )
                 timed_out.append(name)
             else:
                 stopped.append(name)
@@ -228,7 +246,11 @@ class AdapterSet:
             self._stop_done.wait()
             with self._lock:
                 report = self._stop_report
-            return report if report is not None else StopReport(stopped=(), timed_out=(), elapsed_s=0.0)
+            return (
+                report
+                if report is not None
+                else StopReport(stopped=(), timed_out=(), elapsed_s=0.0)
+            )
 
         budget = timeout_s if timeout_s is not None else ADAPTER_JOIN_TIMEOUT_S
         start = time.monotonic()
@@ -248,7 +270,9 @@ class AdapterSet:
 
             stopped, timed_out = self._stop_adapters_parallel(items, deadline)
         finally:
-            report = StopReport(stopped=stopped, timed_out=timed_out, elapsed_s=time.monotonic() - start)
+            report = StopReport(
+                stopped=stopped, timed_out=timed_out, elapsed_s=time.monotonic() - start
+            )
             with self._lock:
                 if self._stop_report is None:
                     self._stop_report = report
@@ -269,7 +293,16 @@ class AdapterSet:
         return report
 
 
-def start_adapters(config: object, dispatcher: object, app: object | None, *, stdout: object | None = None, stderr: object | None = None, mcp_factory: object | None = None, ttic_factory: object | None = None) -> AdapterSet:
+def start_adapters(
+    config: object,
+    dispatcher: object,
+    app: object | None,
+    *,
+    stdout: object | None = None,
+    stderr: object | None = None,
+    mcp_factory: object | None = None,
+    ttic_factory: object | None = None,
+) -> AdapterSet:
     """Start MCP then TTIC adapters; never raise to the caller."""
     if stdout is None:
         stdout = sys.stdout
@@ -279,12 +312,18 @@ def start_adapters(config: object, dispatcher: object, app: object | None, *, st
     adapter_set = AdapterSet(config, dispatcher, app, stdout=stdout, stderr=stderr, token=token)
     try:
         if config.mcp_enabled:
-            factory = mcp_factory if mcp_factory is not None else _default_mcp_factory(
-                config, dispatcher, stdout, stderr)
+            factory = (
+                mcp_factory
+                if mcp_factory is not None
+                else _default_mcp_factory(config, dispatcher, stdout, stderr)
+            )
             adapter_set._start_one("mcp", factory)
         if config.ttic_enabled:
-            factory = ttic_factory if ttic_factory is not None else _default_ttic_factory(
-                config, dispatcher, stderr)
+            factory = (
+                ttic_factory
+                if ttic_factory is not None
+                else _default_ttic_factory(config, dispatcher, stderr)
+            )
             adapter_set._start_one("ttic", factory)
         adapter_set._register_exit_callback()
         with adapter_set._lock:

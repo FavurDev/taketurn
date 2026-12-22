@@ -96,13 +96,21 @@ async def _handle_connection(ws: object, transcript_box: dict) -> None:
     reply = {
         "jsonrpc": "2.0",
         "id": frame.get("id", 1),
-        "result": {"status": "registered", "protocolVersion": 1, "capabilities": {"tools": True, "resources": True}},
+        "result": {
+            "status": "registered",
+            "protocolVersion": 1,
+            "capabilities": {"tools": True, "resources": True},
+        },
     }
     await ws.send(json.dumps(reply))  # type: ignore[union-attr]
     tools_response = await _send_request(ws, 10, "tools/list", None)
     resources_response = await _send_request(ws, 11, "resources/list", None)
-    reset_response = await _send_request(ws, 12, "tools/call", {"name": "reset", "arguments": {"seed": DEMO_SEED}})
-    state_response = await _send_request(ws, 13, "tools/call", {"name": "get_state", "arguments": {}})
+    reset_response = await _send_request(
+        ws, 12, "tools/call", {"name": "reset", "arguments": {"seed": DEMO_SEED}}
+    )
+    state_response = await _send_request(
+        ws, 13, "tools/call", {"name": "get_state", "arguments": {}}
+    )
     read_response = await _send_request(ws, 14, "resources/read", {"uri": "game://state"})
     if "error" in tools_response:
         raise ValueError("tools/list failed")
@@ -136,12 +144,22 @@ async def _handle_connection(ws: object, transcript_box: dict) -> None:
     await ws.close(code=NORMAL_CLOSE_CODE)  # type: ignore[union-attr]
 
 
-def _listener_main(ready_event: threading.Event, finished_event: threading.Event, port_box: dict, transcript_box: dict) -> None:
+def _listener_main(
+    ready_event: threading.Event,
+    finished_event: threading.Event,
+    port_box: dict,
+    transcript_box: dict,
+) -> None:
     """Own the listener thread's asyncio loop."""
     asyncio.run(_listener_coro(ready_event, finished_event, port_box, transcript_box))
 
 
-async def _listener_coro(ready_event: threading.Event, finished_event: threading.Event, port_box: dict, transcript_box: dict) -> None:
+async def _listener_coro(
+    ready_event: threading.Event,
+    finished_event: threading.Event,
+    port_box: dict,
+    transcript_box: dict,
+) -> None:
     """Bind the loopback server on port 0, run one connection, shut down."""
     from websockets.asyncio.server import serve
 
@@ -189,8 +207,10 @@ def main() -> int:
     port_box: dict = {"port": None, "error": None}
     transcript_box: dict = {"error": None}
     listener_thread = threading.Thread(
-        target=_listener_main, args=(ready_event, finished_event, port_box, transcript_box),
-        name="favur2048-ttic-demo-listener", daemon=True,
+        target=_listener_main,
+        args=(ready_event, finished_event, port_box, transcript_box),
+        name="favur2048-ttic-demo-listener",
+        daemon=True,
     )
     bridge: object = None
     try:
@@ -202,7 +222,9 @@ def main() -> int:
         if port_box["port"] is None:
             raise RuntimeError("listener reported no port")
         url = "ws://" + LISTENER_HOST + ":" + str(port_box["port"]) + "/ttic"
-        bridge = TticBridge(dispatcher, url=url, token=DEMO_TOKEN, session_id=DEMO_SESSION, stderr=sys.stderr)
+        bridge = TticBridge(
+            dispatcher, url=url, token=DEMO_TOKEN, session_id=DEMO_SESSION, stderr=sys.stderr
+        )
         bridge.start()
         deadline = time.monotonic() + SESSION_TIMEOUT_S
         while time.monotonic() < deadline:
@@ -222,9 +244,16 @@ def main() -> int:
             raise ValueError("unexpected bridge state: " + final_state.name)
         print("TTIC_SESSION=" + transcript_box["session_id"])
         print("TTIC_REGISTERED protocolVersion=" + str(transcript_box["protocol_version"]))
-        print("TOOLS (" + str(len(transcript_box["tool_names"])) + "): " + ", ".join(transcript_box["tool_names"]))
         print(
-            "RESOURCES (" + str(len(transcript_box["resource_uris"])) + "): "
+            "TOOLS ("
+            + str(len(transcript_box["tool_names"]))
+            + "): "
+            + ", ".join(transcript_box["tool_names"])
+        )
+        print(
+            "RESOURCES ("
+            + str(len(transcript_box["resource_uris"]))
+            + "): "
             + ", ".join(str(uri) for uri in transcript_box["resource_uris"])
         )
         print("RESET seed=" + str(transcript_box["reset_seed"]))

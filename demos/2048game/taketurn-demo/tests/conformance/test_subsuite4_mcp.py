@@ -116,7 +116,9 @@ def _assert_revision(handshake, operation: str, records: list) -> str:
     """Re-assert the negotiated revision and record it for an operation."""
     revision = handshake.protocol_version
     records.append({"operation": operation, "revision": revision})
-    assert revision == REQUIRED_REVISION, f"{operation}: expected {REQUIRED_REVISION}, got {revision}"
+    assert (
+        revision == REQUIRED_REVISION
+    ), f"{operation}: expected {REQUIRED_REVISION}, got {revision}"
     return revision
 
 
@@ -124,7 +126,9 @@ def _write_evidence_json(evidence_dir: Path, payload: dict) -> None:
     """Write the evidence record; warn to stderr on failure, never raise."""
     try:
         evidence_dir.mkdir(parents=True, exist_ok=True)
-        (evidence_dir / "subsuite4_mcp.json").write_text(json.dumps(payload, indent=2), encoding="utf-8")
+        (evidence_dir / "subsuite4_mcp.json").write_text(
+            json.dumps(payload, indent=2), encoding="utf-8"
+        )
     except OSError as exc:
         print(f"warning: failed to write subsuite4_mcp.json: {exc}", file=sys.stderr)
 
@@ -199,7 +203,9 @@ def test_handshake_reports_required_revision(live_mcp_session) -> None:
     # Assert
     assert handshake.provider_kind == "mcp"
     assert handshake.protocol_version == REQUIRED_REVISION
-    record["revision_records"].append({"operation": "handshake", "revision": handshake.protocol_version})
+    record["revision_records"].append(
+        {"operation": "handshake", "revision": handshake.protocol_version}
+    )
 
 
 def test_list_tools_returns_exact_registry_set(live_mcp_session) -> None:
@@ -207,7 +213,9 @@ def test_list_tools_returns_exact_registry_set(live_mcp_session) -> None:
     record = live_mcp_session
     _assert_revision(record["handshake"], "list_tools", record["revision_records"])
     # Act
-    descriptors = record["turn"].instrument.list_tools(record["session_id"], timeout_ms=CALL_TIMEOUT_MS)
+    descriptors = record["turn"].instrument.list_tools(
+        record["session_id"], timeout_ms=CALL_TIMEOUT_MS
+    )
     # Assert
     names = {d.name for d in descriptors}
     assert names == set(EXPECTED_TOOL_NAMES), f"tool set mismatch: {sorted(names)}"
@@ -220,7 +228,9 @@ def test_list_resources_returns_exact_registry_uris(live_mcp_session) -> None:
     record = live_mcp_session
     _assert_revision(record["handshake"], "list_resources", record["revision_records"])
     # Act
-    descriptors = record["turn"].instrument.list_resources(record["session_id"], timeout_ms=CALL_TIMEOUT_MS)
+    descriptors = record["turn"].instrument.list_resources(
+        record["session_id"], timeout_ms=CALL_TIMEOUT_MS
+    )
     # Assert
     uris = {d.uri for d in descriptors}
     assert uris == set(EXPECTED_RESOURCE_URIS), f"resource set mismatch: {sorted(uris)}"
@@ -235,7 +245,9 @@ def test_every_registry_tool_call_returns_non_error_result(live_mcp_session, tmp
     session_id = record["session_id"]
     _assert_revision(record["handshake"], "call:reset", record["revision_records"])
     # Act: reset first
-    reset_result = turn.instrument.call(session_id, "reset", {"seed": SEED}, timeout_ms=CALL_TIMEOUT_MS)
+    reset_result = turn.instrument.call(
+        session_id, "reset", {"seed": SEED}, timeout_ms=CALL_TIMEOUT_MS
+    )
     # Assert
     assert reset_result.is_error is False, f"reset returned error: {reset_result}"
     assert reset_result.structured is not None, "reset returned no structured payload"
@@ -267,7 +279,9 @@ def test_resource_reads_return_json_and_state_matches_get_state(live_mcp_session
     record = live_mcp_session
     turn = record["turn"]
     session_id = record["session_id"]
-    reset_result = turn.instrument.call(session_id, "reset", {"seed": SEED}, timeout_ms=CALL_TIMEOUT_MS)
+    reset_result = turn.instrument.call(
+        session_id, "reset", {"seed": SEED}, timeout_ms=CALL_TIMEOUT_MS
+    )
     assert reset_result.is_error is False
     _assert_revision(record["handshake"], "call:get_state", record["revision_records"])
     state_result = turn.instrument.call(session_id, "get_state", {}, timeout_ms=CALL_TIMEOUT_MS)
@@ -284,7 +298,9 @@ def test_resource_reads_return_json_and_state_matches_get_state(live_mcp_session
         pytest.fail(f"game://state text is not JSON: {state_content.text!r}")
     assert state_json == state_result.structured, "game://state does not match get_state"
     _assert_revision(record["handshake"], "read:game://achievements", record["revision_records"])
-    achievements_content = turn.instrument.read(session_id, "game://achievements", timeout_ms=CALL_TIMEOUT_MS)
+    achievements_content = turn.instrument.read(
+        session_id, "game://achievements", timeout_ms=CALL_TIMEOUT_MS
+    )
     assert achievements_content.uri == "game://achievements"
     try:
         achievements_json = json.loads(achievements_content.text)
@@ -302,7 +318,9 @@ def test_revision_recorded_on_every_operation(live_mcp_session) -> None:
     # Assert
     assert len(records) > 0, "no revision records captured"
     for entry in records:
-        assert entry["revision"] == REQUIRED_REVISION, f"{entry['operation']} carried {entry['revision']}"
+        assert (
+            entry["revision"] == REQUIRED_REVISION
+        ), f"{entry['operation']} carried {entry['revision']}"
         assert isinstance(entry["operation"], str) and entry["operation"]
     assert {entry["revision"] for entry in records} == {REQUIRED_REVISION}
 
@@ -325,7 +343,9 @@ def test_detach_is_idempotent_and_game_process_reaped(tmp_path_factory) -> None:
             turn = TakeTurn(storage_root=str(storage_root))
             session_id = turn.sessions.create(_SessionTargetDouble())
             endpoint = HttpEndpoint(url=f"http://127.0.0.1:{handle.port}/mcp")
-            handshake = turn.instrument.attach_mcp(session_id, endpoint=endpoint, timeout_ms=ATTACH_TIMEOUT_MS)
+            handshake = turn.instrument.attach_mcp(
+                session_id, endpoint=endpoint, timeout_ms=ATTACH_TIMEOUT_MS
+            )
             assert handshake.protocol_version == REQUIRED_REVISION
             # Act
             turn.instrument.detach(session_id)
@@ -353,10 +373,15 @@ def test_module_imports_only_public_taketurn() -> None:
             imported.add(node.module or "")
     # Assert
     for name in imported:
-        assert name in ALLOWED_IMPORT_ROOTS or name.startswith("taketurn."), f"unexpected import: {name}"
+        assert name in ALLOWED_IMPORT_ROOTS or name.startswith(
+            "taketurn."
+        ), f"unexpected import: {name}"
         assert not name.startswith("src."), f"game import forbidden: {name}"
         assert not name.startswith("spikes"), f"spike import forbidden: {name}"
         assert not name.startswith("demos"), f"demos import forbidden: {name}"
         assert "game" not in name.split("."), f"game import forbidden: {name}"
     taketurn_imports = {n for n in imported if n == "taketurn" or n.startswith("taketurn.")}
-    assert taketurn_imports == {"taketurn", "taketurn.instrument.models"}, f"taketurn imports: {sorted(taketurn_imports)}"
+    assert taketurn_imports == {
+        "taketurn",
+        "taketurn.instrument.models",
+    }, f"taketurn imports: {sorted(taketurn_imports)}"

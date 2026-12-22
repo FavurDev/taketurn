@@ -379,7 +379,9 @@ def test_clip10_live_normal_run() -> None:
     assert lines.get("RUN_STATUS") == "passed", f"Expected RUN_STATUS=passed.\n{diag}"
 
     parent_record_path = storage_root / "harness-records" / f"{run_id}.json"
-    assert parent_record_path.is_file(), f"Missing parent RunRecord at {parent_record_path}.\n{diag}"
+    assert (
+        parent_record_path.is_file()
+    ), f"Missing parent RunRecord at {parent_record_path}.\n{diag}"
     parent_record = json.loads(parent_record_path.read_text(encoding="utf-8"))
     assert parent_record["status"] == "passed"
     assert parent_record["exit_code"] == 0
@@ -393,7 +395,9 @@ def test_clip10_live_normal_run() -> None:
         child_record = json.loads(child_record_path.read_text(encoding="utf-8"))
         assert child_record["status"] == "passed", f"Child {tag} did not pass: {child_record!r}"
         package_dir = Path(child_record["package_path"])
-        assert _has_package_evidence(package_dir), f"Child {tag} package lacks evidence: {package_dir}"
+        assert _has_package_evidence(
+            package_dir
+        ), f"Child {tag} package lacks evidence: {package_dir}"
 
     assert new_pids == [], f"Leftover game PIDs after normal run: {new_pids}"
 
@@ -435,7 +439,9 @@ def test_clip10_live_force_failure_run() -> None:
     assert lines.get("RUN_STATUS") == "failed", f"Expected RUN_STATUS=failed.\n{diag}"
 
     parent_record_path = storage_root / "harness-records" / f"{run_id}.json"
-    assert parent_record_path.is_file(), f"Missing parent RunRecord at {parent_record_path}.\n{diag}"
+    assert (
+        parent_record_path.is_file()
+    ), f"Missing parent RunRecord at {parent_record_path}.\n{diag}"
     parent_record = json.loads(parent_record_path.read_text(encoding="utf-8"))
     assert parent_record["status"] == "failed"
     assert parent_record["exit_code"] == 1
@@ -451,8 +457,12 @@ def test_clip10_live_force_failure_run() -> None:
     assert child_a["status"] == "passed", f"Expected child a passed, got {child_a!r}"
     assert child_b["status"] == "failed", f"Expected child b failed, got {child_b!r}"
     assert child_b["failure"] is not None, f"Expected child b failure details, got {child_b!r}"
-    assert _has_package_evidence(Path(child_a["package_path"])), f"Child a package missing: {child_a!r}"
-    assert _has_package_evidence(Path(child_b["package_path"])), f"Child b package missing: {child_b!r}"
+    assert _has_package_evidence(
+        Path(child_a["package_path"])
+    ), f"Child a package missing: {child_a!r}"
+    assert _has_package_evidence(
+        Path(child_b["package_path"])
+    ), f"Child b package missing: {child_b!r}"
     assert new_pids == [], f"Leftover game PIDs after --force-failure run: {new_pids}"
 
 
@@ -604,7 +614,9 @@ def _setup_clip10_headless_fakes(
     turn_parent = _FakeClip10Turn(run_id="run_cccccccccccccccc", package_dir=tmp_path)
     turns = {"a": turn_a, "b": turn_b, "parent": turn_parent}
 
-    def _fake_load_config(*, platform: str = "windows", storage_root: Path | str | None = None) -> HarnessConfig:
+    def _fake_load_config(
+        *, platform: str = "windows", storage_root: Path | str | None = None
+    ) -> HarnessConfig:
         root = Path(storage_root) if storage_root is not None else tmp_path
         return HarnessConfig(
             platform=platform,
@@ -666,12 +678,18 @@ def test_clip10_headless_records_two_packages(
 
     # Assert
     stdout = buf.getvalue()
-    assert exc_info.value.code == 0, f"Expected exit 0, got {exc_info.value.code}.\nstdout:\n{stdout}"
-    recorded_lines = [line for line in stdout.splitlines() if line.startswith("PACKAGE_RECORDED RUN_ID=")]
+    assert (
+        exc_info.value.code == 0
+    ), f"Expected exit 0, got {exc_info.value.code}.\nstdout:\n{stdout}"
+    recorded_lines = [
+        line for line in stdout.splitlines() if line.startswith("PACKAGE_RECORDED RUN_ID=")
+    ]
     assert len(recorded_lines) == 2, f"Expected 2 PACKAGE_RECORDED lines, got:\n{stdout}"
 
     run_lines = _parse_run_lines(stdout)
-    assert run_lines.get("RUN_STATUS") == "passed", f"Expected RUN_STATUS=passed.\nstdout:\n{stdout}"
+    assert (
+        run_lines.get("RUN_STATUS") == "passed"
+    ), f"Expected RUN_STATUS=passed.\nstdout:\n{stdout}"
     registered_id = run_lines.get("RUN_ID")
     assert registered_id is not None, f"Missing RUN_ID line.\nstdout:\n{stdout}"
     resolved = turns["a"].runs.load(registered_id)
@@ -695,7 +713,9 @@ def test_clip10_existing_cleanup_assertions(
 
     # Assert
     stdout = buf.getvalue()
-    assert exc_info.value.code == 0, f"Expected exit 0, got {exc_info.value.code}.\nstdout:\n{stdout}"
+    assert (
+        exc_info.value.code == 0
+    ), f"Expected exit 0, got {exc_info.value.code}.\nstdout:\n{stdout}"
     assert len(teardown_reports) == 2
     for report in teardown_reports:
         assert report.leftover_pids == ()

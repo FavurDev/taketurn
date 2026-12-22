@@ -470,9 +470,7 @@ def test_refused_names_uses_public_accessor_and_constant_fallback():
             """Return a custom refusal set."""
             return frozenset({"custom_tool"})
 
-    accessor_disp = MainThreadDispatcher(
-        AccessorCore(), game_over_source=lambda: True
-    )
+    accessor_disp = MainThreadDispatcher(AccessorCore(), game_over_source=lambda: True)
     # Act
     refused = accessor_disp.submit("custom_tool")
     allowed = accessor_disp.submit("load_board")

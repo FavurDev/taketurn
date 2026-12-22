@@ -488,9 +488,7 @@ def test_none_only_valid_for_hand_edits_and_limitations(demo_root: Path) -> None
     violations = validate_manifest(entries, demo_root, require_watch=True)
 
     # Assert
-    assert any(
-        "clip 06" in v and "invalid value 'none' for Preset" in v for v in violations
-    )
+    assert any("clip 06" in v and "invalid value 'none' for Preset" in v for v in violations)
 
 
 def test_bad_path_reported(demo_root: Path) -> None:
@@ -579,9 +577,7 @@ def test_duration_mismatch_reported(demo_root: Path) -> None:
     violations = validate_manifest(entries, demo_root, require_watch=True)
 
     # Assert
-    assert any(
-        "clip 01" in v and "duration does not match sidecar" in v for v in violations
-    )
+    assert any("clip 01" in v and "duration does not match sidecar" in v for v in violations)
 
 
 def test_duration_outside_window_reported(demo_root: Path) -> None:
@@ -641,9 +637,7 @@ def test_size_mismatch_sidecar_reported(demo_root: Path) -> None:
     violations = validate_manifest(entries, demo_root, require_watch=True)
 
     # Assert
-    assert any(
-        "clip 01" in v and "size does not match sidecar" in v for v in violations
-    )
+    assert any("clip 01" in v and "size does not match sidecar" in v for v in violations)
 
 
 def test_duplicate_clip_reported(demo_root: Path) -> None:
@@ -761,9 +755,7 @@ def test_sentinel_rejected_without_failed_status(demo_root: Path) -> None:
     gaps = disclosed_gaps(entries)
 
     # Assert
-    assert any(
-        "clip 02" in v and "sentinel requires Status failed" in v for v in violations
-    )
+    assert any("clip 02" in v and "sentinel requires Status failed" in v for v in violations)
     assert gaps == ()
 
 
@@ -772,9 +764,7 @@ def test_sentinel_rejected_without_fp601_limitation(demo_root: Path) -> None:
     # Arrange
     from harness.manifest import parse_manifest, validate_manifest
 
-    text = _replace_field(
-        _render_sentinel_clip02(demo_root), "02", "Known limitations", "none"
-    )
+    text = _replace_field(_render_sentinel_clip02(demo_root), "02", "Known limitations", "none")
     entries = parse_manifest(text)
 
     # Act
@@ -782,8 +772,7 @@ def test_sentinel_rejected_without_fp601_limitation(demo_root: Path) -> None:
 
     # Assert
     assert any(
-        "clip 02" in v and "sentinel requires an F-P6-01 limitation" in v
-        for v in violations
+        "clip 02" in v and "sentinel requires an F-P6-01 limitation" in v for v in violations
     )
 
 
@@ -818,9 +807,7 @@ def test_sentinel_exempt_from_watch_when_required(demo_root: Path) -> None:
 
     # Assert
     assert not any("clip 02" in v for v in violations)
-    assert not any(
-        "clip 02" in v and "missing watch record" in v for v in violations
-    )
+    assert not any("clip 02" in v and "missing watch record" in v for v in violations)
 
 
 def test_sentinel_malformed_text_rejected(demo_root: Path) -> None:
@@ -909,9 +896,9 @@ def test_manifest_module_imports_only_stdlib_and_harness() -> None:
         top = mod.split(".", maxsplit=1)[0]
         assert not mod.startswith("taketurn"), f"Forbidden taketurn import: {mod}"
         assert not mod.startswith("harness._"), f"Forbidden private harness import: {mod}"
-        assert top in sys.stdlib_module_names or mod in allowed_project, (
-            f"Unexpected import in harness/manifest.py: {mod}"
-        )
+        assert (
+            top in sys.stdlib_module_names or mod in allowed_project
+        ), f"Unexpected import in harness/manifest.py: {mod}"
 
 
 def test_social_max_bytes_matches_preset() -> None:
@@ -1006,30 +993,30 @@ def test_committed_manifest_is_consistent() -> None:
     re_rendered = render_manifest(sourced_specs, raws, cuts, watches)
 
     # Assert (AC-2)
-    assert present_ids == list(_SOURCED_CLIP_IDS), (
-        f"Expected committed manifest entries {_SOURCED_CLIP_IDS}, got {present_ids}"
-    )
-    assert missing_ids == list(_UNSOURCED_CLIP_IDS), (
-        f"Expected missing clip ids {_UNSOURCED_CLIP_IDS}, got {missing_ids}"
-    )
+    assert present_ids == list(
+        _SOURCED_CLIP_IDS
+    ), f"Expected committed manifest entries {_SOURCED_CLIP_IDS}, got {present_ids}"
+    assert missing_ids == list(
+        _UNSOURCED_CLIP_IDS
+    ), f"Expected missing clip ids {_UNSOURCED_CLIP_IDS}, got {missing_ids}"
     expected_count_violation = "manifest: expected 12 entries, found 9"
     for violation in violations:
         if violation == expected_count_violation:
             continue
         assert violation.startswith("clip "), f"Unexpected manifest violation: {violation}"
         clip_token = violation.split()[1].rstrip(":")
-        assert clip_token in _UNSOURCED_CLIP_IDS, (
-            f"Violation outside unsourced clips 10-12: {violation}"
-        )
+        assert (
+            clip_token in _UNSOURCED_CLIP_IDS
+        ), f"Violation outside unsourced clips 10-12: {violation}"
     for cid in present_ids:
-        assert not any(v.startswith(f"clip {cid}:") for v in violations), (
-            f"Unexpected violation for sourced clip {cid}: {violations}"
-        )
+        assert not any(
+            v.startswith(f"clip {cid}:") for v in violations
+        ), f"Unexpected violation for sourced clip {cid}: {violations}"
 
     # Assert (AC-3)
-    assert _normalize_lf(committed_text) == _normalize_lf(re_rendered), (
-        "Committed clips/MANIFEST.md drifted from re-rendered output"
-    )
+    assert _normalize_lf(committed_text) == _normalize_lf(
+        re_rendered
+    ), "Committed clips/MANIFEST.md drifted from re-rendered output"
 
 
 def test_committed_watch_records_match_cut_sha256() -> None:
@@ -1048,21 +1035,21 @@ def test_committed_watch_records_match_cut_sha256() -> None:
         assert record is not None, f"clip {cid}: watch record front matter unreadable"
         digest = hashlib.sha256(cut_path.read_bytes()).hexdigest()
 
-        assert record.clip == cid, (
-            f"clip {cid}: watch record clip={record.clip!r} (reviewer={record.reviewer!r})"
-        )
+        assert (
+            record.clip == cid
+        ), f"clip {cid}: watch record clip={record.clip!r} (reviewer={record.reviewer!r})"
         assert record.cut_sha256 == digest, (
             f"clip {cid}: watch cut_sha256 mismatch "
             f"(record={record.cut_sha256!r}, actual={digest!r}, reviewer={record.reviewer!r})"
         )
         assert record.reviewer.strip(), f"clip {cid}: watch record reviewer is empty"
         assert record.date.strip(), f"clip {cid}: watch record date is empty"
-        assert f"clips/cuts/clip-{cid}.webp" in record.watched.strip(), (
-            f"clip {cid}: watch record watched={record.watched!r} missing cut path"
-        )
-        assert record.verdict.strip() in _ALLOWED_WATCH_VERDICTS, (
-            f"clip {cid}: unexpected verdict={record.verdict!r}"
-        )
+        assert (
+            f"clips/cuts/clip-{cid}.webp" in record.watched.strip()
+        ), f"clip {cid}: watch record watched={record.watched!r} missing cut path"
+        assert (
+            record.verdict.strip() in _ALLOWED_WATCH_VERDICTS
+        ), f"clip {cid}: unexpected verdict={record.verdict!r}"
         assert record.defects.strip(), f"clip {cid}: watch record defects is empty"
         assert record.notes.strip(), f"clip {cid}: watch record notes is empty"
 
@@ -1242,9 +1229,9 @@ def test_committed_manifest_has_no_entry_for_clips_10_to_12() -> None:
     ids = {entry.clip_id for entry in entries}
 
     # Assert
-    assert ids == set(_SOURCED_CLIP_IDS), (
-        f"Expected committed manifest clip ids {_SOURCED_CLIP_IDS}, got {sorted(ids)}"
-    )
+    assert ids == set(
+        _SOURCED_CLIP_IDS
+    ), f"Expected committed manifest clip ids {_SOURCED_CLIP_IDS}, got {sorted(ids)}"
     for cid in _UNSOURCED_CLIP_IDS:
         assert cid not in ids
         assert f"## Clip {cid}" not in text
@@ -1262,35 +1249,31 @@ def test_committed_watch_record_front_matter_is_single_line() -> None:
         assert watch_path.is_file(), f"clip {cid}: missing watch record {watch_path}"
         text = watch_path.read_text(encoding="utf-8")
         lines = _normalize_lf(text).splitlines()
-        assert lines and lines[0].strip() == "---", (
-            f"clip {cid}: watch record must begin with '---'"
-        )
+        assert (
+            lines and lines[0].strip() == "---"
+        ), f"clip {cid}: watch record must begin with '---'"
         closing_idx = next(
             (idx for idx in range(1, len(lines)) if lines[idx].strip() == "---"),
             None,
         )
-        assert closing_idx is not None, (
-            f"clip {cid}: watch record missing closing '---'"
-        )
+        assert closing_idx is not None, f"clip {cid}: watch record missing closing '---'"
         fm_lines = [line for line in lines[1:closing_idx] if line.strip()]
         for line in fm_lines:
-            assert not line[0].isspace(), (
-                f"clip {cid}: indented continuation line in front matter: {line!r}"
-            )
+            assert not line[
+                0
+            ].isspace(), f"clip {cid}: indented continuation line in front matter: {line!r}"
         for key in _WATCH_FRONT_MATTER_KEYS:
             matching = [line for line in fm_lines if line.startswith(f"{key}:")]
-            assert len(matching) == 1, (
-                f"clip {cid}: expected 1 front-matter line for {key!r}, found {len(matching)}"
-            )
+            assert (
+                len(matching) == 1
+            ), f"clip {cid}: expected 1 front-matter line for {key!r}, found {len(matching)}"
             _, raw_value = matching[0].split(":", 1)
             assert raw_value.strip(), f"clip {cid}: empty front-matter value for {key!r}"
 
         record = parse_watch_record(text)
         assert record is not None, f"clip {cid}: parse_watch_record returned None"
         for key in _WATCH_FRONT_MATTER_KEYS:
-            assert getattr(record, key).strip(), (
-                f"clip {cid}: parsed WatchRecord.{key} is empty"
-            )
+            assert getattr(record, key).strip(), f"clip {cid}: parsed WatchRecord.{key} is empty"
 
 
 # ---------------------------------------------------------------------------
@@ -1312,13 +1295,13 @@ def test_every_source_json_file_is_git_tracked() -> None:
         for entry in payload["files"]:
             rel = f"demos/2048game/taketurn-demo/clips/raw/clip-{clip_id}/{entry['path']}"
             completed = run_git(["git", "ls-files", "-z", "--", rel], cwd=repo_root)
-            assert completed.returncode == 0, (
-                f"clip {clip_id}: git ls-files failed for {rel}: {completed.stderr}"
-            )
+            assert (
+                completed.returncode == 0
+            ), f"clip {clip_id}: git ls-files failed for {rel}: {completed.stderr}"
             tracked = [item for item in completed.stdout.split("\x00") if item]
-            assert tracked == [rel], (
-                f"clip {clip_id}: raw file not git-tracked: {rel} (got {tracked!r})"
-            )
+            assert tracked == [
+                rel
+            ], f"clip {clip_id}: raw file not git-tracked: {rel} (got {tracked!r})"
 
 
 def test_manifest_facts_read_no_taketurn_path(

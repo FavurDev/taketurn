@@ -326,9 +326,7 @@ def test_read_corpus_refuses_tampered_result_schema_and_wrong_entry_count(
         json.dumps(bad_header, separators=(",", ":")),
         *original_lines[1:],
     ]
-    bad_result_schema_path.write_text(
-        "\n".join(bad_result_schema_lines) + "\n", encoding="utf-8"
-    )
+    bad_result_schema_path.write_text("\n".join(bad_result_schema_lines) + "\n", encoding="utf-8")
 
     truncated_path = tmp_path / "truncated.jsonl"
     truncated_path.write_text("\n".join(original_lines[:-1]) + "\n", encoding="utf-8")

@@ -396,9 +396,7 @@ def test_b3_failing_test_with_missing_package_does_not_count(tmp_path: Path) -> 
     assert stdout_text.strip().splitlines()[-1] == "SUBSUITE6=fail"
     assert report is not None
     assert report["verdict"] == "fail"
-    patch1_fail = next(
-        t for t in report["builds"]["patch-1"]["tests"] if t["outcome"] == "failed"
-    )
+    patch1_fail = next(t for t in report["builds"]["patch-1"]["tests"] if t["outcome"] == "failed")
     assert patch1_fail["package_listing"] == []
     assert report["builds"]["patch-1"]["design_target_failed"] is False
     assert any("patch-1" in r and "package" in r.lower() for r in report["reasons"])
@@ -698,8 +696,10 @@ def test_f1_driver_source_contains_no_in_process_pytest_invocation() -> None:
             for alias in node.names:
                 if alias.name == "pytest" or alias.name.startswith("pytest."):
                     pytest_imports.append(alias.name)
-        elif isinstance(node, ast.ImportFrom) and node.module and (
-            node.module == "pytest" or node.module.startswith("pytest.")
+        elif (
+            isinstance(node, ast.ImportFrom)
+            and node.module
+            and (node.module == "pytest" or node.module.startswith("pytest."))
         ):
             pytest_imports.append(node.module)
 

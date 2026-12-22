@@ -162,7 +162,9 @@ def test_compare_payloads_reports_board_divergence_at_step_and_pointer() -> None
     expected_board = [[2, 2, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]]
     actual_board = [[4, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]]
     original = _make_package("run_aaaaaaaaaaaa", None, [{"board": expected_board, "score": 0}])
-    replay = _make_package("run_bbbbbbbbbbbb", "run_aaaaaaaaaaaa", [{"board": actual_board, "score": 0}])
+    replay = _make_package(
+        "run_bbbbbbbbbbbb", "run_aaaaaaaaaaaa", [{"board": actual_board, "score": 0}]
+    )
 
     # Act
     result = compare_payloads(original, replay, pointers=("/board",))
@@ -214,7 +216,9 @@ def test_compare_payloads_reports_divergence_at_step_k_only() -> None:
     board_b = [[4, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]]
     board_b_diff = [[8, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]]
     original = _make_package("run_aaaaaaaaaaaa", None, [{"board": board_a}, {"board": board_b}])
-    replay = _make_package("run_bbbbbbbbbbbb", "run_aaaaaaaaaaaa", [{"board": board_a}, {"board": board_b_diff}])
+    replay = _make_package(
+        "run_bbbbbbbbbbbb", "run_aaaaaaaaaaaa", [{"board": board_a}, {"board": board_b_diff}]
+    )
 
     # Act
     result = compare_payloads(original, replay, pointers=("/board",))
@@ -264,7 +268,9 @@ def test_compare_payloads_marks_one_sided_pointer_with_absent() -> None:
     replay_has_score = _make_package("run_bbbbbbbbbbbb", "run_aaaaaaaaaaaa", [{"score": 0}])
 
     # Act
-    res_replay_missing = compare_payloads(orig_has_board, replay_missing_board, pointers=("/board",))
+    res_replay_missing = compare_payloads(
+        orig_has_board, replay_missing_board, pointers=("/board",)
+    )
     res_orig_missing = compare_payloads(orig_missing_score, replay_has_score, pointers=("/score",))
 
     # Assert
@@ -301,19 +307,31 @@ def test_compare_payloads_resolves_structured_bare_and_prefixed_pointers() -> No
 
     board_a = [[2, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]]
     board_b = [[4, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]]
-    orig_structured = _make_package("run_aaaaaaaaaaaa", None, [{"board": board_a}], wrap_structured=True)
-    rep_structured = _make_package("run_bbbbbbbbbbbb", "run_aaaaaaaaaaaa", [{"board": board_b}], wrap_structured=True)
+    orig_structured = _make_package(
+        "run_aaaaaaaaaaaa", None, [{"board": board_a}], wrap_structured=True
+    )
+    rep_structured = _make_package(
+        "run_bbbbbbbbbbbb", "run_aaaaaaaaaaaa", [{"board": board_b}], wrap_structured=True
+    )
     orig_bare = _make_package("run_aaaaaaaaaaaa", None, [{"board": board_a}], wrap_structured=False)
-    rep_bare = _make_package("run_bbbbbbbbbbbb", "run_aaaaaaaaaaaa", [{"board": board_b}], wrap_structured=False)
+    rep_bare = _make_package(
+        "run_bbbbbbbbbbbb", "run_aaaaaaaaaaaa", [{"board": board_b}], wrap_structured=False
+    )
 
     # Act
     res_structured = compare_payloads(orig_structured, rep_structured, pointers=("/board",))
     res_bare = compare_payloads(orig_bare, rep_bare, pointers=("/board",))
-    res_prefixed = compare_payloads(orig_structured, rep_structured, pointers=("/structured/board",))
+    res_prefixed = compare_payloads(
+        orig_structured, rep_structured, pointers=("/structured/board",)
+    )
 
     # Assert
-    assert res_structured.divergences == ({"step": 1, "pointer": "/board", "expected": board_a, "actual": board_b},)
-    assert res_bare.divergences == ({"step": 1, "pointer": "/board", "expected": board_a, "actual": board_b},)
+    assert res_structured.divergences == (
+        {"step": 1, "pointer": "/board", "expected": board_a, "actual": board_b},
+    )
+    assert res_bare.divergences == (
+        {"step": 1, "pointer": "/board", "expected": board_a, "actual": board_b},
+    )
     assert res_prefixed.divergences == (
         {"step": 1, "pointer": "/structured/board", "expected": board_a, "actual": board_b},
     )
@@ -330,7 +348,9 @@ def test_payload_comparison_to_dict_is_json_ready_and_masks_string_leaves() -> N
     board_b = [[4, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]]
 
     orig_str = _make_package("run_aaaaaaaaaaaa", None, [{"label": expected_str, "board": board_a}])
-    rep_str = _make_package("run_bbbbbbbbbbbb", "run_aaaaaaaaaaaa", [{"label": actual_str, "board": board_b}])
+    rep_str = _make_package(
+        "run_bbbbbbbbbbbb", "run_aaaaaaaaaaaa", [{"label": actual_str, "board": board_b}]
+    )
     comparison = compare_payloads(orig_str, rep_str, pointers=("/label", "/board"))
 
     # Act
@@ -394,7 +414,9 @@ def test_compare_payloads_step_count_mismatch_returns_equal_false() -> None:
 
     board = [[2, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]]
     original = _make_package("run_aaaaaaaaaaaa", None, [{"board": board} for _ in range(5)])
-    replay = _make_package("run_bbbbbbbbbbbb", "run_aaaaaaaaaaaa", [{"board": board} for _ in range(3)])
+    replay = _make_package(
+        "run_bbbbbbbbbbbb", "run_aaaaaaaaaaaa", [{"board": board} for _ in range(3)]
+    )
 
     # Act
     result = compare_payloads(original, replay, pointers=("/board",))
@@ -444,8 +466,12 @@ def test_compare_payloads_one_side_zero_steps_returns_no_comparable_steps(
     from harness.replaycheck import compare_payloads
 
     board = [[2, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]]
-    original = _make_package("run_aaaaaaaaaaaa", None, [{"board": board} for _ in range(orig_count)])
-    replay = _make_package("run_bbbbbbbbbbbb", "run_aaaaaaaaaaaa", [{"board": board} for _ in range(replay_count)])
+    original = _make_package(
+        "run_aaaaaaaaaaaa", None, [{"board": board} for _ in range(orig_count)]
+    )
+    replay = _make_package(
+        "run_bbbbbbbbbbbb", "run_aaaaaaaaaaaa", [{"board": board} for _ in range(replay_count)]
+    )
 
     # Act
     result = compare_payloads(original, replay, pointers=("/board",))
@@ -525,8 +551,12 @@ def test_compare_payloads_equal_length_identical_packages_returns_equal_true() -
     from harness.replaycheck import compare_payloads
 
     board = [[2, 4, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]]
-    original = _make_package("run_aaaaaaaaaaaa", None, [{"board": board, "score": i} for i in range(3)])
-    replay = _make_package("run_bbbbbbbbbbbb", "run_aaaaaaaaaaaa", [{"board": board, "score": i} for i in range(3)])
+    original = _make_package(
+        "run_aaaaaaaaaaaa", None, [{"board": board, "score": i} for i in range(3)]
+    )
+    replay = _make_package(
+        "run_bbbbbbbbbbbb", "run_aaaaaaaaaaaa", [{"board": board, "score": i} for i in range(3)]
+    )
 
     # Act
     result = compare_payloads(original, replay, pointers=("/board", "/score"))

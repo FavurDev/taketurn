@@ -148,8 +148,7 @@ def test_harness_package_exports_task1_names() -> None:
                 if mod == "taketurn" or mod.startswith("taketurn."):
                     segments = mod.split(".")
                     if len(segments) > 1 and (
-                        segments[1].startswith("_")
-                        or segments[1] not in PUBLIC_TAKETURN_MODULES
+                        segments[1].startswith("_") or segments[1] not in PUBLIC_TAKETURN_MODULES
                     ):
                         taketurn_imports.append(f"{path.name}:{node.lineno}:{mod}")
     # Assert

@@ -195,7 +195,9 @@ def test_post_with_mismatched_protocol_version_header_is_refused(frame_pump):
             },
         }
     ).encode("utf-8")
-    tools_list_body = json.dumps({"jsonrpc": "2.0", "id": 7, "method": "tools/list"}).encode("utf-8")
+    tools_list_body = json.dumps({"jsonrpc": "2.0", "id": 7, "method": "tools/list"}).encode(
+        "utf-8"
+    )
     expected = {
         "jsonrpc": "2.0",
         "id": 7,
@@ -280,7 +282,9 @@ def test_idless_notification_is_processed_and_no_frame_is_sent(ttic_listener_fac
     # Arrange
     from ._ttic_listener_double import build_tools_list
 
-    listener = ttic_listener_factory("accept", expected_session_id="sess-1", expected_token="tok-abc")
+    listener = ttic_listener_factory(
+        "accept", expected_session_id="sess-1", expected_token="tok-abc"
+    )
     ttic_pump.start_bridge(listener.url, token="tok-abc", session_id="sess-1")
 
     # Act

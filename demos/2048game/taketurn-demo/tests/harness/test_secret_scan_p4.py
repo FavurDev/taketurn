@@ -161,7 +161,9 @@ def test_binary_png_like_file_with_token_in_printable_run_is_detected(
     # Arrange
     mod = _secret_scan()
     token = _make_ttic_token()
-    payload = b"\x89PNG\r\n\x1a\n" + b"\x00\x00\x00" + b"token=" + token.encode("ascii") + b"\x00\xff"
+    payload = (
+        b"\x89PNG\r\n\x1a\n" + b"\x00\x00\x00" + b"token=" + token.encode("ascii") + b"\x00\xff"
+    )
     tree = _write_tree(tmp_path / "tree", {"img.png": payload})
     # Act
     report = mod.scan_outputs([tree], known_secrets=[])

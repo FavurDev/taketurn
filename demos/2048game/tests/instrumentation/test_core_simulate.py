@@ -209,7 +209,10 @@ def test_simulate_move_invalid_params_leave_state_unchanged(seeded_app):
     cases = [
         (None, "simulate_move: direction required"),
         ({}, "simulate_move: direction required"),
-        ({"direction": "diagonal"}, "simulate_move: direction: expected one of up, down, left, right"),
+        (
+            {"direction": "diagonal"},
+            "simulate_move: direction: expected one of up, down, left, right",
+        ),
         ({"direction": 5}, "simulate_move: direction: expected string"),
         ({"direction": "up", "extra": 1}, "simulate_move: unknown parameter: extra"),
         ([1], "simulate_move: params: expected object"),
