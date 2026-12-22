@@ -26,7 +26,7 @@ def _read_main_source():
 
 
 def _install_pygame_stub(monkeypatch, run_side_effect=None):
-    """Install a stub pygame module; return (stub, display, app_class)."""
+    """Install a stub pygame module; return (stub, display)."""
     # Arrange: stub pygame with error type + display.quit recorder.
     stub = types.ModuleType("pygame")
 
@@ -46,8 +46,9 @@ def _install_pygame_stub(monkeypatch, run_side_effect=None):
 
 def _stub_core_collaborators(monkeypatch, order=None):
     """Patch collaborator classes on the real src.game.* modules without replacing sys.modules."""
-    # Pre-import rules so it binds the real DIRECTIONS and Board before Board is patched.
-    importlib.import_module("src.game.rules")
+    # Pre-import rules and achievements so they bind the real DIRECTIONS and Board before Board is patched.
+    for _pre in ("src.game.rules", "src.game.achievements"):
+        importlib.import_module(_pre)
     for name in ("Board", "Achievements", "Twist", "Score", "History"):
         mod = importlib.import_module(f"src.game.{name.lower()}")
         if order is None:
