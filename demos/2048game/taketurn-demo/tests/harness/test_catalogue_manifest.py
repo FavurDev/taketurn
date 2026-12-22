@@ -1070,8 +1070,8 @@ def test_committed_watch_records_match_cut_sha256() -> None:
 @pytest.mark.xfail(
     strict=True,
     reason=(
-        "F-P7-01 clip 10 has no RunPackage; F-P7-02 clips 11/12 have no retained "
-        "packages — the full 12-entry manifest cannot be produced until they are sourced"
+        "ENVIRONMENT_LIMITED:display - F-P7-01 clip 10 has no RunPackage; F-P7-02 clips "
+        "11/12 have no retained packages until live desktop sourcing completes"
     ),
 )
 def test_full_twelve_entry_rule_is_expected_failure() -> None:

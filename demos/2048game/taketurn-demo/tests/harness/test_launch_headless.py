@@ -595,7 +595,7 @@ def test_launch_mcp_env_sets_frozen_mcp_names(tmp_path: Path) -> None:
 
 def test_launch_ttic_env_uses_prep(tmp_path: Path) -> None:
     # Arrange
-    fake = FakePopen(stdout_lines=[])
+    fake = FakePopen(stdout_lines=[], stderr_lines=["TTIC_BRIDGE=started\n"])
     prep = TticPrep(url="ws://127.0.0.1:9", session="sess-1", token="tok-9")
     config = make_config(tmp_path)
     popen, calls = popen_factory(fake)

@@ -552,7 +552,8 @@ def test_stop_before_loop_runs_stub_thread_ends_stopped():
         bridge.stop()
         # Assert
         assert bridge.state is bridge_mod.BridgeState.STOPPED
-        assert stderr.getvalue() == ""
+        non_ready = [ln for ln in stderr.getvalue().splitlines() if "TTIC_BRIDGE=started" not in ln]
+        assert non_ready == []
         assert not _bridge_threads()
     finally:
         bridge.stop()
@@ -772,7 +773,7 @@ def test_malformed_register_reply_fails_start_with_one_token_free_line_and_faile
         _wait_until(lambda: bridge.state is failed_state, 5.0, "bridge did not reach FAILED")
         # Assert
         assert bridge.state is failed_state
-        lines = stderr.getvalue().splitlines()
+        lines = [ln for ln in stderr.getvalue().splitlines() if "TTIC_BRIDGE=started" not in ln]
         assert len(lines) == 1
         expected_line = STDERR_PREFIX + "ttic unavailable: registration rejected (" + expected_reason + ")"
         assert lines[0] == expected_line
@@ -797,7 +798,8 @@ def test_valid_register_reply_reaches_serving():
         _wait_until(lambda: bridge.state is bridge_mod.BridgeState.SERVING, 5.0, "bridge did not reach SERVING")
         # Assert
         assert bridge.state is bridge_mod.BridgeState.SERVING
-        assert stderr.getvalue() == ""
+        non_ready = [ln for ln in stderr.getvalue().splitlines() if "TTIC_BRIDGE=started" not in ln]
+        assert non_ready == []
         bridge.stop()
         assert bridge.state is bridge_mod.BridgeState.STOPPED
     finally:

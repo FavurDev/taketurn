@@ -1,0 +1,22 @@
+[tool.poetry]
+name = "favur2048"
+version = "0.1.0"
+description = "Favur 2048 demo game with optional MCP/TTIC instrumentation"
+package-mode = false
+
+[tool.poetry.dependencies]
+python = ">=3.13,<3.14"
+pygame = ">=2.6,<3.0"
+
+[tool.poetry.group.dev.dependencies]
+pytest = "^8.3"
+ruff = "^0.6"
+
+[tool.ruff]
+target-version = "py313"
+line-length = 100
+extend-exclude = ["**/.venv-spike/**", "**/.venv/**", "spikes/out/**"]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"

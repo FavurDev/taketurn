@@ -159,8 +159,9 @@ def test_quitpath_save_if_beaten_and_quit_once(tmp_path, monkeypatch):
     # Act
     app.request_exit()
     # Assert
+    # Display teardown is owned exclusively by main.main()'s finally block (GR-ace8aea2.3.1).
     assert app.running is False
-    assert calls == ["quit"]
+    assert calls == []
     assert score_mod.load_high_score(tmp_path / "highscore.txt") == 100
 
 

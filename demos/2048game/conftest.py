@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import faulthandler
+import importlib.util
 import os
 import sys
 import threading
@@ -10,11 +11,26 @@ import time
 import warnings
 from collections.abc import Callable, Iterable
 from pathlib import Path
+from types import ModuleType
 
 import pytest
 from _pytest.warning_types import PytestWarning
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+SPIKES_DIR: Path = Path(__file__).resolve().parent / "spikes"
+
+
+def load_spike(name: str) -> ModuleType:
+    """Load a spike module from ``spikes/`` via importlib (not a package)."""
+    path = SPIKES_DIR / (name + ".py")
+    spec = importlib.util.spec_from_file_location(name, path)
+    if spec is None or spec.loader is None:
+        raise ImportError(f"Could not load spike module {name!r} from {path}")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
 
 LINGERING_JOIN_PER_THREAD_S: float = 0.5
 LINGERING_JOIN_TOTAL_S: float = 2.0

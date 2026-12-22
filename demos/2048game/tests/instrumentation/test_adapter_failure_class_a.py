@@ -47,7 +47,11 @@ def _free_loopback_port() -> int:
 
 def _diagnostic_lines(stderr_text: str) -> list[str]:
     # Arrange / Act / Assert
-    return [line for line in stderr_text.splitlines() if line.startswith(DIAGNOSTIC_PREFIX)]
+    return [
+        line
+        for line in stderr_text.splitlines()
+        if line.startswith(DIAGNOSTIC_PREFIX) and "TTIC_BRIDGE=started" not in line
+    ]
 
 
 def _frames_at_first_diagnostic(evidence: dict, stderr_text: str) -> int | None:
@@ -58,7 +62,7 @@ def _frames_at_first_diagnostic(evidence: dict, stderr_text: str) -> int | None:
     if len(frames) != len(lines):
         return None
     for index, line in enumerate(lines):
-        if line.startswith(DIAGNOSTIC_PREFIX):
+        if line.startswith(DIAGNOSTIC_PREFIX) and "TTIC_BRIDGE=started" not in line:
             return frames[index]
     # Assert
     return None

@@ -212,7 +212,9 @@ def test_write_evidence_unlinks_temp_on_base_exception(tmp_path, monkeypatch):
     assert not target.exists()
 
 
-@pytest.mark.skipif(sys.platform == "win32", reason="POSIX-only killpg path")
+@pytest.mark.skipif(
+    sys.platform == "win32", reason="ENVIRONMENT_LIMITED:platform - POSIX-only killpg path"
+)
 def test_stop_uses_killpg_on_posix(tmp_path, monkeypatch):
     # Arrange
     factory = _FakePopenFactory()

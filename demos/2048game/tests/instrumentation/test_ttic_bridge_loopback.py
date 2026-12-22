@@ -299,7 +299,7 @@ def test_frame_over_1_mib_closes_with_1009_and_pump_keeps_servicing(pump, ttic_l
     assert pump.core_spy.executions[-1]["ident"] == pump.main_ident
     assert pump.submit_spy.entries[-1]["name"] == "get_state"
     assert pump.bridge.state is BridgeState.SERVING
-    assert pump.stderr.getvalue() == ""
+    assert [ln for ln in pump.stderr.getvalue().splitlines() if "TTIC_BRIDGE=started" not in ln] == []
 
 
 def test_listener_close_1000_detaches_bridge_with_socket_closed_and_no_stderr(
@@ -325,7 +325,7 @@ def test_listener_close_1000_detaches_bridge_with_socket_closed_and_no_stderr(
     assert close_code == 1000
     assert bridge.state is BridgeState.DETACHED
     assert listener.connection_count == 1
-    assert pump.stderr.getvalue() == ""
+    assert [ln for ln in pump.stderr.getvalue().splitlines() if "TTIC_BRIDGE=started" not in ln] == []
     assert pump.submit_spy.entries == []
 
 
@@ -346,7 +346,7 @@ def test_registration_rejected_fails_with_one_token_free_line(pump, ttic_listene
     close_code = pump.run(body)
 
     # Assert
-    lines = pump.stderr.getvalue().splitlines()
+    lines = [ln for ln in pump.stderr.getvalue().splitlines() if "TTIC_BRIDGE=started" not in ln]
     assert len(lines) == 1
     assert lines[0] == "favur2048: instrumentation ttic unavailable: registration rejected (-32001)"
     assert _TOKEN not in lines[0]
@@ -366,7 +366,7 @@ def test_unreachable_url_gives_up_with_one_connect_failed_line(pump):
     _wait_until(lambda: bridge.state is BridgeState.GAVE_UP, 5.0)
 
     # Assert
-    lines = pump.stderr.getvalue().splitlines()
+    lines = [ln for ln in pump.stderr.getvalue().splitlines() if "TTIC_BRIDGE=started" not in ln]
     assert len(lines) == 1
     assert lines[0].startswith("favur2048: instrumentation ttic unavailable: connect failed (")
     assert lines[0].endswith(")")

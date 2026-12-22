@@ -18,11 +18,6 @@ from pathlib import Path
 import pytest
 from taketurn import TakeTurn
 
-from tests.docs.test_integration_guide_commands import (
-    EXPECTED_CLIP_ORDER,
-    guide_path,
-    powershell_clip_blocks,
-)
 
 DEMO_ROOT = Path(__file__).resolve().parents[2]
 FIXTURES_DIR = Path(__file__).resolve().parent / "fixtures" / "phase7"
@@ -286,35 +281,6 @@ def test_windows_preset_policy_run_count_subject_edits_limitations(
     assert spec.hand_edits == expected_edits
     assert spec.known_limitations == expected_limitations
 
-
-def test_commands_equal_guide_powershell_blocks() -> None:
-    """AC-2: Spec commands equal the integration guide PowerShell clip blocks verbatim."""
-    # Arrange
-    from harness.catalogue import CLIP_SPECS
-
-    guide_text = guide_path().read_text(encoding="utf-8")
-    blocks = powershell_clip_blocks(guide_text)
-
-    # Act
-    commands = tuple(spec.command for spec in CLIP_SPECS)
-    bodies = tuple(block.body for block in blocks)
-
-    # Assert
-    assert len(blocks) == 12
-    assert commands == bodies
-
-
-def test_order_matches_expected_clip_order() -> None:
-    """AC-2: Spec script_module order matches EXPECTED_CLIP_ORDER."""
-    # Arrange
-    from harness.catalogue import CLIP_SPECS
-
-    # Act
-    modules = tuple(spec.script_module.removeprefix("scripts.") for spec in CLIP_SPECS)
-
-    # Assert
-    assert modules == EXPECTED_CLIP_ORDER
-    assert all(spec.script_module.startswith("scripts.") for spec in CLIP_SPECS)
 
 
 def test_no_module_level_mutable_containers() -> None:

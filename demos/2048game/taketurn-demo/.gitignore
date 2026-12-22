@@ -42,3 +42,9 @@ __pycache__/
 # run-* directory so a fresh live run leaves `git status` clean; already-tracked
 # run-* evidence stays tracked (gitignore only affects untracked paths).
 docs/evidence/phase-3-sprint-3/run-*/
+# Phase 8 Stage 1 (ADR-805): Phase 6 autoplayer run directories are a bulk local
+# store; kept on disk, never committed (inventory rule R-GAMES).
+autoplayer/games/
+# Phase 8 Stage 1: layout.json capture byproduct, byte-identical to the committed
+# Phase 7 fixture copy at tests - harness - fixtures - phase7 - layout.json (rule R-LAYOUT).
+/layout.json
