@@ -240,12 +240,14 @@ def _redact_endpoint(endpoint: McpEndpointUnion) -> str:
             if endpoint.command
             else ()
         )
-        redacted_env = {k: "***" for k in endpoint.env}
+        redacted_env = (
+            None if endpoint.env is None else {k: "***" for k in endpoint.env}
+        )
         return (
             f"StdioEndpoint(command={redacted_command!r}, "
             f"cwd={endpoint.cwd!r}, env={redacted_env!r})"
         )
-    parsed = urlparse(endpoint.url)
+    parsed = urlparse(endpoint.url or "")
     host = parsed.hostname or ""
     if parsed.port is not None:
         netloc = f"{host}:{parsed.port}"
@@ -265,24 +267,26 @@ def _redact_secrets_from_text(text: str, endpoint: McpEndpointUnion) -> str:
     """
     result = text
     if isinstance(endpoint, StdioEndpoint):
-        for arg in endpoint.command[1:]:
-            if not arg:
-                continue
-            result = result.replace(arg, "***")
-            if "=" in arg:
-                _, aval = arg.split("=", 1)
-                if aval:
-                    result = result.replace(aval, "***")
-        for val in endpoint.env.values():
-            if val:
-                result = result.replace(val, "***")
+        if endpoint.command:
+            for arg in endpoint.command[1:]:
+                if not arg:
+                    continue
+                result = result.replace(arg, "***")
+                if "=" in arg:
+                    _, aval = arg.split("=", 1)
+                    if aval:
+                        result = result.replace(aval, "***")
+        if endpoint.env:
+            for val in endpoint.env.values():
+                if val:
+                    result = result.replace(val, "***")
     else:
         if endpoint.headers_ref:
             result = result.replace(endpoint.headers_ref, "***")
             parts = endpoint.headers_ref.split()
             if len(parts) >= 2 and parts[-1]:
                 result = result.replace(parts[-1], "***")
-        parsed = urlparse(endpoint.url)
+        parsed = urlparse(endpoint.url or "")
         if parsed.path and parsed.path != "/":
             result = result.replace(parsed.path, "/***")
             for segment in parsed.path.split("/"):

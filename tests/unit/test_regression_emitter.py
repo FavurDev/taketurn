@@ -464,7 +464,8 @@ def test_session_lifecycle_create_vs_attach() -> None:
     create_src = emit_module(create_spec)
     attach_src = emit_module(attach_spec)
     # Assert
-    assert "session_id = tt.sessions.create()" in create_src
+    assert "session_id = None" in create_src
+    assert "result = tt.runs.load(SOURCE_RUN_ID)" in create_src
     assert "tt.sessions.close(session_id)" in create_src
     assert "tt.shutdown()" in create_src
     assert 'os.environ.get("TAKETURN_SESSION_ID")' in attach_src

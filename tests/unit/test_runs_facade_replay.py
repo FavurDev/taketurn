@@ -59,8 +59,18 @@ def _interaction() -> Interaction:
     )
 
 
-def _steps() -> tuple[StepResult, ...]:
+def _steps(*, target_key: str | None = None) -> tuple[StepResult, ...]:
     """Build one ok step result matching _interaction()."""
+    value: dict[str, Any] | None = None
+    if target_key is not None:
+        value = {
+            "status": "ok",
+            "op": "click",
+            "target_key": target_key,
+            "echo": {"x": 10, "y": 20},
+            "marker": "execute:click:1",
+            "call_index": 1,
+        }
     return (
         StepResult(
             operation_id="op_0001",
@@ -70,11 +80,17 @@ def _steps() -> tuple[StepResult, ...]:
             status="ok",
             started_ms=10,
             ended_ms=40,
+            value=value,
         ),
     )
 
 
-def _seed_package(tmp_path: Path, run_id: str) -> RunPackage:
+def _seed_package(
+    tmp_path: Path,
+    run_id: str,
+    *,
+    target_key: str | None = None,
+) -> RunPackage:
     """Seed a valid completed run package under tmp_path storage."""
     from taketurn.artifacts import StorageManager
 
@@ -83,7 +99,7 @@ def _seed_package(tmp_path: Path, run_id: str) -> RunPackage:
         run_id=run_id,
         session_id=_SESSION_ID,  # type: ignore[arg-type]
         status="completed",  # type: ignore[arg-type]
-        steps=_steps(),
+        steps=_steps(target_key=target_key),
         failing_operation_id=None,
         failing_index=None,
     )
@@ -181,7 +197,7 @@ def test_compare_equivalent_runs(tmp_path: Path) -> None:
     # Arrange
     tt = _make_tt(tmp_path)
     try:
-        _seed_package(tmp_path, "run_cccccccc0001")
+        _seed_package(tmp_path, "run_cccccccc0001", target_key="target_comp_1")
         sid = tt.sessions.create(FakeTarget(target_key="target_comp_1"))
         replay_result = tt.runs.replay("run_cccccccc0001", session_id=sid)
         # Act
@@ -200,7 +216,7 @@ def test_compare_accepts_objects(tmp_path: Path) -> None:
     # Arrange
     tt = _make_tt(tmp_path)
     try:
-        _seed_package(tmp_path, "run_cccccccc0001")
+        _seed_package(tmp_path, "run_cccccccc0001", target_key="target_comp_2")
         orig_pkg = tt.runs.load("run_cccccccc0001")
         sid = tt.sessions.create(FakeTarget(target_key="target_comp_2"))
         replay_result = tt.runs.replay(orig_pkg, session_id=sid)
