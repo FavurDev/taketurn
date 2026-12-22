@@ -26,7 +26,6 @@ from pathlib import Path
 from typing import Any
 
 from harness import (
-    LABEL_FINAL,
     LABEL_START,
     GameProcess,
     HarnessConfig,
@@ -43,6 +42,7 @@ from harness import (
     run_script,
     write_run_record,
 )
+from harness.package_recorder import record_observation_package
 
 SCRIPT_NAME: str = "clip_10_concurrency"
 CLIP_ID: str = "10"
@@ -54,6 +54,9 @@ MOVE_AFTER_MS: int = 200
 FINAL_HOLD_MS: int = 1500
 THREAD_JOIN_TIMEOUT_S: float = 180.0
 VIDEO_SUFFIXES: tuple[str, ...] = (".mp4", ".webm", ".gif", ".webp")
+LABEL_LAUNCHED: str = "launched"
+LABEL_INPUT_SENT: str = "input-sent"
+LABEL_BEFORE_CLEANUP: str = "before-cleanup"
 
 
 @dataclass(frozen=True)
@@ -81,6 +84,7 @@ class _ParentRunResult:
     seed: int | None
     frames_captured: int
     video: Any = None
+    package_path: str | None = None
 
 
 def _prefixed(tag: str, label: str) -> str:
@@ -373,7 +377,7 @@ def build_parent_record(
         else "frames"
     )
     frame_count = sum(
-        int(child.recording.get("frame_count", 0) or 0) for child in child_records
+        int(str(child.recording.get("frame_count", 0) or 0)) for child in child_records
     )
     recording = {"requested": "video", "used": used, "frame_count": frame_count}
 
@@ -434,24 +438,33 @@ def _run_child(
 
     try:
         turn.window.focus(session_id)
-        builder = turn.interact(
+        labels = [
+            _prefixed(tag, LABEL_LAUNCHED),
+            _prefixed(tag, LABEL_INPUT_SENT),
+            _prefixed(tag, LABEL_BEFORE_CLEANUP),
+        ]
+
+        def _send_input(builder: Any) -> None:
+            nonlocal step
+            for index, direction in enumerate(MOVE_DIRECTIONS, start=1):
+                step = _prefixed(tag, label_move(index))
+                builder.window.key(direction, after_ms=MOVE_AFTER_MS, label=step)
+
+        def _hold_before_cleanup(builder: Any) -> None:
+            builder.wait(FINAL_HOLD_MS)
+
+        recorded = record_observation_package(
+            turn,
             session_id,
+            labels,
+            between=[_send_input, _hold_before_cleanup],
             recording=recording_policy,
             evidence=evidence_policy,
         )
-        builder.observe.screenshot(label=_prefixed(tag, LABEL_START))
-        for index, direction in enumerate(MOVE_DIRECTIONS, start=1):
-            step = _prefixed(tag, label_move(index))
-            builder.window.key(direction, after_ms=MOVE_AFTER_MS, label=step)
-        step = _prefixed(tag, LABEL_FINAL)
-        builder.observe.screenshot(label=step)
-        builder.wait(FINAL_HOLD_MS)
-        interaction = builder.run()
-        result = turn.execute(interaction)
 
-        run_id = str(result.run_id)
-        package_path = _resolve_package_path(result, config, turn)
-        recording = _recording_summary(result)
+        run_id = recorded.run_id
+        package_path = recorded.package_path or None
+        recording = {"requested": "video", "used": "frames", "frame_count": 0}
 
         if force_failure and tag == "b":
             failure = {
@@ -763,13 +776,16 @@ def main(argv: Sequence[str] | None = None) -> None:
                     )
 
             write_run_record(parent_record, config.storage_root)
-            total_frames = int(parent_record.recording.get("frame_count", 0) or 0)
+            total_frames = int(str(parent_record.recording.get("frame_count", 0) or 0))
+            registered_run_id = outcomes["a"].run_id or parent_id
+            registered_package_path = outcomes["a"].package_path
             ctx.set_run(
                 _ParentRunResult(
-                    run_id=parent_id,
+                    run_id=registered_run_id,
                     seed=None,
                     frames_captured=total_frames,
                     video=None,
+                    package_path=registered_package_path,
                 )
             )
             if overlap_detected or bounds_a is None or bounds_b is None:

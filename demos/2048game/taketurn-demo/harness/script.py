@@ -258,6 +258,9 @@ def _record_has_session(result: Any) -> bool:
 def _resolve_package_path(result: Any, config: HarnessConfig, context: ScriptContext) -> str:
     """Resolve the run package directory for ``result``."""
     run_id = str(result.run_id)
+    explicit = getattr(result, "package_path", None)
+    if isinstance(explicit, str) and explicit:
+        return explicit
     derived = Path(config.storage_root) / "runs" / run_id
     if derived.is_dir():
         return str(derived)

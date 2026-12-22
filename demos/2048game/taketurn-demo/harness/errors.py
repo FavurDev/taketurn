@@ -10,14 +10,16 @@ from __future__ import annotations
 class HarnessError(Exception):
     """Base exception for all harness failures, carrying a machine-readable reason."""
 
-    def __init__(self, message: str, *, reason: str) -> None:
-        """Initialise the error with a human-readable message and reason code.
+    def __init__(self, message: str, *, reason: str, tt_code: str | None = None) -> None:
+        """Initialise the error with a human-readable message, reason code, and optional TT code.
 
         Args:
             message: Human-readable failure description.
             reason: Short machine-readable reason identifier.
+            tt_code: Optional TakeTurn error code (e.g. ``"TT-145"``).
         """
         self.reason = reason
+        self.tt_code = tt_code
         super().__init__(message)
 
 
@@ -93,5 +95,4 @@ class CatalogueError(HarnessError):
         """
         self.clip_id = clip_id
         self.run_id = run_id
-        self.tt_code = tt_code
-        super().__init__(message, reason=reason)
+        super().__init__(message, reason=reason, tt_code=tt_code)

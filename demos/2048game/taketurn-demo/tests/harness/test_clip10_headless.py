@@ -2,12 +2,16 @@
 
 from __future__ import annotations
 
+import contextlib
+import io
 import json
 import re
 import subprocess
 import sys
 import time
+from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 import psutil
 import pytest
@@ -15,7 +19,9 @@ import pytest
 from harness import (
     LABEL_FINAL,
     LABEL_START,
+    HarnessConfig,
     RunRecord,
+    TeardownReport,
     label_move,
     load_config,
     require_interactive_desktop,
@@ -448,3 +454,250 @@ def test_clip10_live_force_failure_run() -> None:
     assert _has_package_evidence(Path(child_a["package_path"])), f"Child a package missing: {child_a!r}"
     assert _has_package_evidence(Path(child_b["package_path"])), f"Child b package missing: {child_b!r}"
     assert new_pids == [], f"Leftover game PIDs after --force-failure run: {new_pids}"
+
+
+@dataclass(frozen=True)
+class _FakeClip10Result:
+    """Minimal fake SequenceResult for headless clip 10 tests."""
+
+    run_id: str
+    status: str = "completed"
+    frames_captured: int = 3
+    video: Any = None
+
+
+@dataclass(frozen=True)
+class _FakeClip10Package:
+    """Minimal fake RunPackage returned by ``_FakeClip10Runs.load``."""
+
+    run_id: str
+    package_path: str
+    status: str = "completed"
+
+
+class _FakeClip10Window:
+    """Fake window namespace for headless clip 10 tests."""
+
+    def __init__(self, *, offset_x: int = 0) -> None:
+        self._offset_x = offset_x
+
+    def bounds(self, session_id: str) -> dict[str, int]:
+        """Return deterministic non-overlapping window bounds."""
+        _ = session_id
+        return {"left": self._offset_x, "top": 0, "width": 700, "height": 800}
+
+    def focus(self, session_id: str) -> None:
+        """No-op focus."""
+        _ = session_id
+
+    def key(self, direction: str, *, after_ms: int = 0, label: str | None = None) -> None:
+        """No-op key press."""
+        _ = (direction, after_ms, label)
+
+
+class _FakeClip10Observe:
+    """Fake observe namespace recording screenshot labels."""
+
+    def __init__(self, recorded_labels: list[str | None]) -> None:
+        self._recorded_labels = recorded_labels
+
+    def screenshot(self, *, label: str | None = None) -> None:
+        """Record a screenshot label."""
+        self._recorded_labels.append(label)
+
+
+class _FakeClip10Builder:
+    """Fake InteractionBuilder for headless clip 10 tests."""
+
+    def __init__(self, turn: _FakeClip10Turn) -> None:
+        self._turn = turn
+        self.observe = _FakeClip10Observe(turn.screenshot_labels)
+        self.window = turn.window
+
+    def wait(self, ms: int) -> None:
+        """No-op wait."""
+        _ = ms
+
+    def run(self) -> dict[str, str]:
+        """Return a dummy interaction token."""
+        return {"interaction": self._turn.run_id}
+
+
+class _FakeClip10Runs:
+    """Fake runs namespace that resolves the recorded fake run ID."""
+
+    def __init__(self, package: _FakeClip10Package) -> None:
+        self._package = package
+        self.loaded_ids: list[str] = []
+
+    def load(self, run_id: str) -> _FakeClip10Package:
+        """Resolve ``run_id`` or raise KeyError for unknown IDs."""
+        self.loaded_ids.append(run_id)
+        if run_id != self._package.run_id:
+            raise KeyError(f"unknown fake run_id: {run_id}")
+        return self._package
+
+    def list(self) -> list[_FakeClip10Package]:
+        """Return the single known fake package."""
+        return [self._package]
+
+
+class _FakeClip10Turn:
+    """Fake TakeTurn facade for one headless clip 10 instance."""
+
+    def __init__(self, *, run_id: str, package_dir: Path, offset_x: int = 0) -> None:
+        self.run_id = run_id
+        self.screenshot_labels: list[str | None] = []
+        self.window = _FakeClip10Window(offset_x=offset_x)
+        self.runs = _FakeClip10Runs(
+            _FakeClip10Package(run_id=run_id, package_path=str(package_dir))
+        )
+
+    def interact(self, session_id: str, **kwargs: Any) -> _FakeClip10Builder:
+        """Return a fake interaction builder."""
+        _ = (session_id, kwargs)
+        return _FakeClip10Builder(self)
+
+    def execute(self, interaction: Any) -> _FakeClip10Result:
+        """Return a fake SequenceResult carrying ``self.run_id``."""
+        _ = interaction
+        return _FakeClip10Result(run_id=self.run_id)
+
+    def shutdown(self, timeout_s: float = 5.0) -> None:
+        """No-op shutdown."""
+        _ = timeout_s
+
+
+class _FakeGameProcess:
+    """Fake context-managed GameProcess that reports exited after teardown."""
+
+    def __enter__(self) -> _FakeGameProcess:
+        return self
+
+    def __exit__(self, exc_type: Any, exc: Any, tb: Any) -> None:
+        _ = (exc_type, exc, tb)
+
+    def alive(self) -> bool:
+        """Report that the fake game process is no longer alive."""
+        return False
+
+    def reap(self) -> None:
+        """No-op reap."""
+
+
+def _setup_clip10_headless_fakes(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> tuple[dict[str, _FakeClip10Turn], list[TeardownReport]]:
+    """Patch clip 10 collaborators with deterministic headless fakes."""
+    import scripts.clip_10_concurrency as clip10
+
+    pkg_a = tmp_path / "clip10-a" / "runs" / "run_aaaaaaaaaaaaaaaa"
+    pkg_b = tmp_path / "clip10-b" / "runs" / "run_bbbbbbbbbbbbbbbb"
+    for pkg_dir in (pkg_a, pkg_b):
+        frames_dir = pkg_dir / "frames"
+        frames_dir.mkdir(parents=True, exist_ok=True)
+        (frames_dir / "frame_0001.png").write_bytes(b"\x89PNG\r\n\x1a\n")
+
+    turn_a = _FakeClip10Turn(run_id="run_aaaaaaaaaaaaaaaa", package_dir=pkg_a, offset_x=0)
+    turn_b = _FakeClip10Turn(run_id="run_bbbbbbbbbbbbbbbb", package_dir=pkg_b, offset_x=800)
+    turn_parent = _FakeClip10Turn(run_id="run_cccccccccccccccc", package_dir=tmp_path)
+    turns = {"a": turn_a, "b": turn_b, "parent": turn_parent}
+
+    def _fake_load_config(*, platform: str = "windows", storage_root: Path | str | None = None) -> HarnessConfig:
+        root = Path(storage_root) if storage_root is not None else tmp_path
+        return HarnessConfig(
+            platform=platform,
+            game_root=tmp_path,
+            game_python=Path(sys.executable),
+            storage_root=root,
+            window_title="Favur 2048",
+            launch_timeout_s=15.0,
+            teardown_budget_s=10.0,
+        )
+
+    def _fake_turn_factory(*, storage_root: Path | str) -> _FakeClip10Turn:
+        name = Path(storage_root).name
+        if name == "clip10-a":
+            return turn_a
+        if name == "clip10-b":
+            return turn_b
+        return turn_parent
+
+    attach_ids = iter(("sid-a", "sid-b"))
+    teardown_reports: list[TeardownReport] = []
+
+    def _fake_bounded_teardown(turn: Any, sessions: Any, games: Any) -> TeardownReport:
+        _ = (turn, games)
+        report = TeardownReport(
+            closed_sessions=tuple(sessions),
+            leftover_sessions=(),
+            leftover_pids=(),
+            elapsed_s=0.01,
+        )
+        teardown_reports.append(report)
+        return report
+
+    monkeypatch.setattr(clip10, "load_config", _fake_load_config)
+    monkeypatch.setattr(clip10, "ensure_game_env", lambda _cfg: None)
+    monkeypatch.setattr(clip10, "launch_game", lambda _cfg, _mode, *, seed=None: _FakeGameProcess())
+    monkeypatch.setattr(clip10, "attach_game", lambda _turn, _game: next(attach_ids))
+    monkeypatch.setattr(clip10, "_default_turn_factory", _fake_turn_factory)
+    monkeypatch.setattr(clip10, "bounded_teardown", _fake_bounded_teardown)
+    monkeypatch.setattr(clip10, "write_run_record", lambda _rec, _root: tmp_path / "record.json")
+
+    return turns, teardown_reports
+
+
+def test_clip10_headless_records_two_packages(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """T11: Headless clip 10 records two packages, calls set_run, and prints a resolvable RUN_ID."""
+    # Arrange
+    import scripts.clip_10_concurrency as clip10
+
+    turns, _ = _setup_clip10_headless_fakes(monkeypatch, tmp_path)
+    buf = io.StringIO()
+
+    # Act
+    with contextlib.redirect_stdout(buf), pytest.raises(SystemExit) as exc_info:
+        clip10.main(["--platform", "windows"])
+
+    # Assert
+    stdout = buf.getvalue()
+    assert exc_info.value.code == 0, f"Expected exit 0, got {exc_info.value.code}.\nstdout:\n{stdout}"
+    recorded_lines = [line for line in stdout.splitlines() if line.startswith("PACKAGE_RECORDED RUN_ID=")]
+    assert len(recorded_lines) == 2, f"Expected 2 PACKAGE_RECORDED lines, got:\n{stdout}"
+
+    run_lines = _parse_run_lines(stdout)
+    assert run_lines.get("RUN_STATUS") == "passed", f"Expected RUN_STATUS=passed.\nstdout:\n{stdout}"
+    registered_id = run_lines.get("RUN_ID")
+    assert registered_id is not None, f"Missing RUN_ID line.\nstdout:\n{stdout}"
+    resolved = turns["a"].runs.load(registered_id)
+    assert resolved.run_id == registered_id
+
+
+def test_clip10_existing_cleanup_assertions(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """T12: Headless clip 10 runs bounded teardown for both instances with zero leftovers."""
+    # Arrange
+    import scripts.clip_10_concurrency as clip10
+
+    _, teardown_reports = _setup_clip10_headless_fakes(monkeypatch, tmp_path)
+    buf = io.StringIO()
+
+    # Act
+    with contextlib.redirect_stdout(buf), pytest.raises(SystemExit) as exc_info:
+        clip10.main(["--platform", "windows"])
+
+    # Assert
+    stdout = buf.getvalue()
+    assert exc_info.value.code == 0, f"Expected exit 0, got {exc_info.value.code}.\nstdout:\n{stdout}"
+    assert len(teardown_reports) == 2
+    for report in teardown_reports:
+        assert report.leftover_pids == ()
+        assert report.leftover_sessions == ()
+    assert "leftover" not in stdout.lower()
