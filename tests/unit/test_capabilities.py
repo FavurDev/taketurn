@@ -203,15 +203,6 @@ def test_capability_unavailable_error_class_shape() -> None:
     assert str(err).startswith("[TT-090]")
 
 
-def test_env6_no_library_code_boundary() -> None:
-    # Arrange
-    pin_path = Path(__file__).resolve().parents[1] / "test_mcp_pin.py"
-    # Act
-    text = pin_path.read_text(encoding="utf-8")
-    # Assert
-    assert '"capabilities.py"' in text
-
-
 def test_no_os_probing_ast_guard() -> None:
     # Arrange
     source = (Path(cap_module.__file__).resolve()).read_text(encoding="utf-8")

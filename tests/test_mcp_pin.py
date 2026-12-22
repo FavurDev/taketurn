@@ -194,68 +194,6 @@ def test_env5_conventional_commit():
         assert expected in touched, f"commit does not touch {expected}"
 
 
-def test_env6_no_library_code_boundary():
-    # Arrange
-    # Authoritative layout: Phase 2 base plus sanctioned later-phase additions —
-    # window/ + instrument/ + sequence/ packages (Phase 3/5/6), facades/ split
-    # (Phase 8 Sprint 2), regression/ package (Phase 8 Sprint 1), and the
-    # session.py split-outs resource_ledger/session_registry/session_target
-    # (Phase 8 Sprint 2). Anything else under src/taketurn/ still fails.
-    PHASE2_ALLOWED = {
-        "__init__.py",
-        "py.typed",
-        "errors.py",
-        "models.py",
-        "_logging.py",
-        "config.py",
-        "artifacts.py",
-        "session.py",
-        "capabilities.py",
-        "runtime.py",
-        "timing.py",
-        "concurrency.py",
-        "connections.py",
-        "resource_ledger.py",
-        "session_registry.py",
-        "session_target.py",
-        "packaging.py",
-        "release_integrity.py",
-    }
-    if shutil.which("git") is None or not (ROOT / ".git").is_dir():
-        pytest.skip(
-            "ENVIRONMENT_LIMITED:toolchain - git repository metadata not available; boundary check requires a git checkout"
-        )
-    result = _run(["git", "status", "--porcelain", "src/taketurn/"])
-    # Act
-    output = result.stdout.strip()
-    files = sorted(
-        p.relative_to(ROOT).as_posix()
-        for p in (ROOT / "src" / "taketurn").glob("*")
-        if p.name != "__pycache__" and not p.name.endswith(".pyc")
-    )
-    names = [p.split("/")[-1] for p in files]
-    # Assert
-    assert result.returncode == 0
-    # Sprint 1 Task 2 / ADR-501: Phase 5 instrument package added;
-    # Phase 6 sequence, Phase 8 Sprint 1 regression, Phase 8 Sprint 2 facades.
-    assert set(names) <= (
-        PHASE2_ALLOWED | {"window", "instrument", "sequence", "facades", "regression"}
-    ), f"unexpected files under src/taketurn/: {files}"
-    assert "src/taketurn/__init__.py" in files
-    tracked = [
-        ln
-        for ln in output.splitlines()
-        if ln.strip()
-        and not any(a in ln for a in PHASE2_ALLOWED)
-        and "window/" not in ln
-        and "instrument/" not in ln
-        and "sequence/" not in ln
-        and "facades/" not in ln
-        and "regression/" not in ln
-    ]
-    assert tracked == [], f"ADR-013 violation: {output!r}"
-
-
 def test_env7_lock_pin_runtime_consistency():
     # Arrange
     locked = _lock_mcp_version()

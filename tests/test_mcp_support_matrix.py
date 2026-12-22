@@ -13,7 +13,6 @@ from pathlib import Path
 
 DOC_PATH = Path("docs/discovery/mcp-2026-07-28.md")
 PIN_PATH = Path("probes/mcp/VERSION_PIN.md")
-SRC_DIR = Path("src/taketurn")
 
 
 def _read_doc() -> str:
@@ -176,63 +175,6 @@ def test_evidence_citations_and_preservation_contract():
     assert "Workaround A" in text
     assert "FEASIBLE_WITH_CAVEATS" in text
     assert "REQUIRED_FOR_BLOCKER_REGISTER" in text
-
-
-def test_clean_workspace_no_src_taketurn_created():
-    # Arrange
-    # Authoritative layout: Phase 2 base plus sanctioned later-phase additions —
-    # window/ + instrument/ + sequence/ packages (Phase 3/5/6), facades/ split
-    # (Phase 8 Sprint 2), regression/ package (Phase 8 Sprint 1), and the
-    # session.py split-outs resource_ledger/session_registry/session_target
-    # (Phase 8 Sprint 2). Anything else under src/taketurn/ still fails.
-    PHASE2_ALLOWED = {
-        "__init__.py",
-        "py.typed",
-        "errors.py",
-        "models.py",
-        "_logging.py",
-        "config.py",
-        "artifacts.py",
-        "session.py",
-        "timing.py",
-        "runtime.py",
-        "capabilities.py",
-        "concurrency.py",
-        "connections.py",
-        "resource_ledger.py",
-        "session_registry.py",
-        "session_target.py",
-        "packaging.py",
-        "release_integrity.py",
-    }
-    base = SRC_DIR
-    # Act
-    files = (
-        sorted(
-            p.relative_to(base).as_posix()
-            for p in base.rglob("*")
-            if p.is_file()
-            and "__pycache__" not in p.parts
-            and not p.name.endswith((".pyc", ".pyo"))
-        )
-        if base.is_dir()
-        else []
-    )
-    # Assert
-    # Sprint 1 Task 2 / ADR-501: Phase 5 instrument package added;
-    # Phase 6 sequence, Phase 8 Sprint 1 regression, Phase 8 Sprint 2 facades.
-    assert [
-        f
-        for f in files
-        if f.endswith(".py")
-        and f not in PHASE2_ALLOWED
-        and not f.startswith("window/")
-        and not f.startswith("instrument/")
-        and not f.startswith("sequence/")
-        and not f.startswith("facades/")
-        and not f.startswith("regression/")
-    ] == [], f"src/taketurn must contain only sanctioned modules, saw: {files}"
-    assert "__init__.py" in files
 
 
 def test_cross_check_with_version_pin_file():

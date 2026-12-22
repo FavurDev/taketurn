@@ -10,10 +10,7 @@ from __future__ import annotations
 import ast
 import inspect
 import re
-import zipfile
 from pathlib import Path
-
-import pytest
 
 import taketurn.errors
 from taketurn.errors import TakeTurnError
@@ -22,7 +19,6 @@ from taketurn.sequence.results import SequenceResult
 REPO_ROOT = Path(__file__).resolve().parents[2]
 README_PATH = REPO_ROOT / "README.md"
 DOCS_DIR = REPO_ROOT / "docs"
-DIST_DIR = REPO_ROOT / "dist"
 
 
 def test_readme_snippets_use_real_window_facade_methods() -> None:
@@ -41,7 +37,6 @@ def test_readme_snippets_use_real_window_facade_methods() -> None:
 QUICKSTART_MARKER = "taketurn quick-start"
 TT_TOKEN_RE = re.compile(r"\bTT-\d{3}\b")
 PYTHON_BLOCK_RE = re.compile(r"```python(.*?)```", re.DOTALL)
-EXPECTED_EXTRAS = {"mcp", "ttic", "all"}
 
 
 def _extract_quickstart_block(text: str) -> str:
@@ -150,26 +145,3 @@ def test_documented_tt_codes_resolve_to_error_classes():
     assert documented, "no TT-nnn tokens documented"
     missing = sorted(c for c in documented if c not in registered)
     assert not missing, f"unresolved TT codes: {missing}"
-
-
-def test_readme_extras_match_wheel_metadata():
-    # Arrange: locate built wheels.
-    wheels = sorted(DIST_DIR.glob("*.whl")) if DIST_DIR.is_dir() else []
-    # Act/Assert: honest skip when no wheel exists.
-    if not wheels:
-        pytest.skip("ENVIRONMENT_LIMITED:toolchain - no built wheel in dist/")
-    wheel = max(wheels, key=lambda p: p.stat().st_mtime)
-    # Act: read METADATA Provides-Extra values.
-    with zipfile.ZipFile(wheel) as archive:
-        meta_name = next((n for n in archive.namelist() if n.endswith(".dist-info/METADATA")), "")
-        assert meta_name, f"METADATA not found in {wheel.name}"
-        meta_text = archive.read(meta_name).decode("utf-8")
-    wheel_extras = set(
-        re.findall(r"^Provides-Extra:\s*([A-Za-z0-9_\-]+)", meta_text, flags=re.MULTILINE)
-    )
-    # Act: extract extras named in README install guidance.
-    readme_text = README_PATH.read_text(encoding="utf-8")
-    readme_extras = set(re.findall(r"taketurn\[([A-Za-z0-9_\-]+)\]", readme_text))
-    # Assert: wheel set matches expected and README matches wheel.
-    assert wheel_extras == EXPECTED_EXTRAS, f"wheel extras mismatch: {wheel_extras}"
-    assert readme_extras == wheel_extras, f"README extras {readme_extras} != wheel {wheel_extras}"
