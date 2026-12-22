@@ -37,6 +37,7 @@ MANIFEST
 #   before PyInstaller builds the exe, so as to inject date/other infos.
 *.manifest
 *.spec
+!demos/2048game/favur2048.spec
 
 # Installer logs
 pip-log.txt

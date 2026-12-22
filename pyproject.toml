@@ -93,7 +93,7 @@ pre-commit = "^3.8"
 pythonpath = ["src", "."]
 testpaths = ["tests"]
 norecursedirs = [".venv-spike", ".venv", ".taketurn", "spikes/out", ".mypy_cache", ".ruff_cache", ".pytest_cache", "__pycache__"]
-addopts = "--strict-markers -m \"not gui and not linux and not interactive and not contract_live\""
+addopts = "--strict-markers --import-mode=importlib -m \"not gui and not linux and not interactive and not contract_live\""
 markers = [
     "linux: tests targeting Linux/X11 platform (deferred to Phase 10)",
     "gui: interactive GUI tests",
@@ -102,4 +102,6 @@ markers = [
     "contract: TTIC multi-language contract matrix tests",
     "interactive: interactive example workflows and desktop sessions",
     "contract_live: live multi-language TTIC contract matrix tests requiring external toolchains",
+    "provenance: hermetic evidence-provenance logic pins (no live workspace reads)",
+    "game_seed: optional deterministic seed integer for the harness game fixture",
 ]
