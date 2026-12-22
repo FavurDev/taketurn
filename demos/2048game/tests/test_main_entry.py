@@ -44,6 +44,22 @@ def _install_pygame_stub(monkeypatch, run_side_effect=None):
     return stub, display
 
 
+def _stub_core_collaborators(monkeypatch, order=None):
+    """Patch collaborator classes on the real src.game.* modules without replacing sys.modules."""
+    # Pre-import rules so it binds the real DIRECTIONS and Board before Board is patched.
+    importlib.import_module("src.game.rules")
+    for name in ("Board", "Achievements", "Twist", "Score", "History"):
+        mod = importlib.import_module(f"src.game.{name.lower()}")
+        if order is None:
+            monkeypatch.setattr(mod, name, mock.MagicMock())
+        else:
+            def _ctor(*a, _n=name, **k):
+                order.append(_n)
+                return mock.Mock()
+
+            monkeypatch.setattr(mod, name, mock.Mock(side_effect=_ctor))
+
+
 def test_main_returns_int_zero_on_clean_exit(monkeypatch):
     # Arrange: stub App whose run returns immediately; stub collaborators.
     _stub, _display = _install_pygame_stub(monkeypatch)
@@ -51,14 +67,7 @@ def test_main_returns_int_zero_on_clean_exit(monkeypatch):
     app_inst.run.return_value = None
     app_cls = mock.Mock(return_value=app_inst)
     monkeypatch.setitem(sys.modules, "src.game.app", types.SimpleNamespace(App=app_cls))
-    for mod in (
-        "src.game.board",
-        "src.game.achievements",
-        "src.game.twist",
-        "src.game.score",
-        "src.game.history",
-    ):
-        monkeypatch.setitem(sys.modules, mod, mock.MagicMock())
+    _stub_core_collaborators(monkeypatch)
     monkeypatch.setattr("multiprocessing.freeze_support", mock.Mock(), raising=False)
     # Act
     import src.game.main as main_mod
@@ -84,15 +93,7 @@ def test_main_calls_freeze_support_first(monkeypatch):
     app_inst.run.return_value = None
     app_cls = mock.Mock(side_effect=lambda *a, **k: (order.append("App"), app_inst)[1])
     monkeypatch.setitem(sys.modules, "src.game.app", types.SimpleNamespace(App=app_cls))
-    for name in ("Board", "Achievements", "Twist", "Score", "History"):
-        mod = types.ModuleType(f"src.game.{name.lower()}")
-
-        def _ctor(*a, _n=name, **k):
-            order.append(_n)
-            return mock.Mock()
-
-        setattr(mod, name, mock.Mock(side_effect=_ctor))
-        monkeypatch.setitem(sys.modules, f"src.game.{name.lower()}", mod)
+    _stub_core_collaborators(monkeypatch, order=order)
     # Act
     import src.game.main as main_mod
 
@@ -132,14 +133,7 @@ def test_display_failure_writes_single_line_returns_1_releases(monkeypatch, caps
     monkeypatch.setitem(
         sys.modules, "src.game.app", types.SimpleNamespace(App=mock.Mock(return_value=app_inst))
     )
-    for mod in (
-        "src.game.board",
-        "src.game.achievements",
-        "src.game.twist",
-        "src.game.score",
-        "src.game.history",
-    ):
-        monkeypatch.setitem(sys.modules, mod, mock.MagicMock())
+    _stub_core_collaborators(monkeypatch)
     monkeypatch.setattr("multiprocessing.freeze_support", mock.Mock(), raising=False)
     # Act
     import src.game.main as main_mod
@@ -162,14 +156,7 @@ def test_failure_stderr_holds_exactly_one_line(monkeypatch, capsys):
     monkeypatch.setitem(
         sys.modules, "src.game.app", types.SimpleNamespace(App=mock.Mock(return_value=app_inst))
     )
-    for mod in (
-        "src.game.board",
-        "src.game.achievements",
-        "src.game.twist",
-        "src.game.score",
-        "src.game.history",
-    ):
-        monkeypatch.setitem(sys.modules, mod, mock.MagicMock())
+    _stub_core_collaborators(monkeypatch)
     monkeypatch.setattr("multiprocessing.freeze_support", mock.Mock(), raising=False)
     # Act
     import src.game.main as main_mod
