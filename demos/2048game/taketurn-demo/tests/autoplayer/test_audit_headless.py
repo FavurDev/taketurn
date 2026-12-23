@@ -536,6 +536,93 @@ def test_resolve_inputs_follows_game_json_and_skips_none(tmp_path: Path) -> None
     assert resolved == [g1]
 
 
+# --- Phase 8 Sprint 2 Task 4: full-session instrumentation call audit ---
+
+
+def test_audit_flags_disallowed_tool_before_first_reset_with_index_and_tool_name(
+    tmp_path: Path,
+) -> None:
+    """A disallowed setup/write call before the first reset fails the game with call index and tool."""
+    # Arrange
+    run_id = "run_p8s2t4_0001"
+    pkg = _FakePackage(
+        run_id=run_id,
+        operations=(
+            _FakeOp(position=1, family="instrument", verb="call", args={"name": "load_board"}),
+            _FakeOp(position=2, family="instrument", verb="call", args={"name": "reset"}),
+            _FakeOp(position=3, family="observe", verb="screenshot", args={"label": "start"}),
+            _FakeOp(position=4, family="observe", verb="screenshot", args={"label": "game-over"}),
+        ),
+    )
+    fake_turn = _FakeAuditTurn({run_id: pkg})
+    game_path = _write_game_bundle(tmp_path, run_ids=[run_id], frames_count=2, moves=0)
+
+    # Act
+    report = audit_games([game_path], turn=fake_turn)
+
+    # Assert
+    assert report.games[0].ok is False
+    assert report.violations >= 1
+    assert list(report.games[0].disallowed_calls) == [
+        {"run_id": run_id, "op_index": 0, "tool": "load_board"}
+    ]
+
+
+def test_audit_flags_disallowed_tool_when_session_has_no_reset(tmp_path: Path) -> None:
+    """A disallowed instrumentation call in a session with no reset fails with call index and tool."""
+    # Arrange
+    run_id = "run_p8s2t4_0002"
+    pkg = _FakePackage(
+        run_id=run_id,
+        operations=(
+            _FakeOp(position=1, family="instrument", verb="call", args={"name": "set_score"}),
+            _FakeOp(position=2, family="observe", verb="screenshot", args={"label": "start"}),
+            _FakeOp(position=3, family="observe", verb="screenshot", args={"label": "game-over"}),
+        ),
+    )
+    fake_turn = _FakeAuditTurn({run_id: pkg})
+    game_path = _write_game_bundle(tmp_path, run_ids=[run_id], frames_count=2, moves=0)
+
+    # Act
+    report = audit_games([game_path], turn=fake_turn)
+
+    # Assert
+    assert report.games[0].ok is False
+    assert report.violations >= 1
+    assert list(report.games[0].disallowed_calls) == [
+        {"run_id": run_id, "op_index": 0, "tool": "set_score"}
+    ]
+
+
+def test_audit_flags_instrument_call_before_first_reset_even_if_allowlisted(
+    tmp_path: Path,
+) -> None:
+    """Any instrumentation call made before the first reset is flagged with call index and tool."""
+    # Arrange
+    run_id = "run_p8s2t4_0003"
+    pkg = _FakePackage(
+        run_id=run_id,
+        operations=(
+            _FakeOp(position=1, family="instrument", verb="call", args={"name": "get_state"}),
+            _FakeOp(position=2, family="instrument", verb="call", args={"name": "reset"}),
+            _FakeOp(position=3, family="observe", verb="screenshot", args={"label": "start"}),
+            _FakeOp(position=4, family="observe", verb="screenshot", args={"label": "game-over"}),
+        ),
+    )
+    fake_turn = _FakeAuditTurn({run_id: pkg})
+    game_path = _write_game_bundle(tmp_path, run_ids=[run_id], frames_count=2, moves=0)
+
+    # Act
+    report = audit_games([game_path], turn=fake_turn)
+
+    # Assert
+    assert report.games[0].ok is False
+    assert report.violations >= 1
+    assert list(report.games[0].disallowed_calls) == [
+        {"run_id": run_id, "op_index": 0, "tool": "get_state"}
+    ]
+
+
 def test_resolve_inputs_resolves_relative_game_json_against_results_parent(tmp_path: Path) -> None:
     """TEST D2: _resolve_inputs resolves relative game_json against results file parent."""
     # Arrange

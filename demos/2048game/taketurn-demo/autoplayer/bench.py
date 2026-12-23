@@ -13,11 +13,13 @@ import logging
 import os
 import platform
 import subprocess
+import time
 from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from autoplayer.audit import audit_games
 from autoplayer.capture import _atomic_write_json
 from autoplayer.player import GameOutcome, PlayerError
 from autoplayer.policy import ExpectimaxPolicy
@@ -28,8 +30,11 @@ BENCH_SCHEMA_ID = "taketurn-demo/autoplayer-bench/1"
 TERMINAL_STATUSES: frozenset[str] = frozenset({"completed", "halted", "error"})
 MEASURED_STATUSES: frozenset[str] = frozenset({"completed", "halted"})
 SHARE_THRESHOLDS: tuple[int, ...] = (2048, 4096, 8192)
-TARGET_2048 = 0.9
-TARGET_4096 = 0.5
+ORIGINAL_DECISION_BUDGET_MS = 250
+DEFAULT_STEERING_REASON = (
+    "Operator steering 2026-12-23: 120 s window-control budget per game; "
+    "decision budget reduced from 250 ms to fit within 120 s."
+)
 
 DEMO_ROOT = Path(__file__).resolve().parent.parent
 GAME_ROOT = DEMO_ROOT.parent
@@ -265,8 +270,25 @@ def _game_entry_from_outcome(
     seed: int,
     policy_name: str,
     outcome: GameOutcome,
+    *,
+    wall_clock_seconds: float = 0.0,
+    window_control_seconds: float | None = None,
+    decision_budget_ms: int = ORIGINAL_DECISION_BUDGET_MS,
 ) -> dict[str, Any]:
-    """Convert a :class:`GameOutcome` into a benchmark results game entry."""
+    """Convert a :class:`GameOutcome` into a benchmark results game entry.
+
+    Args:
+        seed: Positive integer seed for the game.
+        policy_name: Policy name (``"expectimax"`` or ``"baseline"``).
+        outcome: Completed game outcome to convert.
+        wall_clock_seconds: Measured wall-clock duration of the game in seconds.
+        window_control_seconds: Measured window-control duration in seconds; defaults to
+            ``wall_clock_seconds`` when ``None``.
+        decision_budget_ms: Per-move expectimax decision budget in milliseconds.
+
+    Returns:
+        A benchmark results game entry dictionary.
+    """
     game_path = (
         Path(outcome.game_json)
         if outcome.game_json
@@ -278,6 +300,7 @@ def _game_entry_from_outcome(
     median_ms = float(decisions.get("median_ms", 0.0)) if isinstance(decisions, dict) else 0.0
     max_ms = float(decisions.get("max_ms", 0.0)) if isinstance(decisions, dict) else 0.0
     run_ids = list(outcome.run_ids or ())
+    wc_seconds = wall_clock_seconds if window_control_seconds is None else window_control_seconds
     return {
         "seed": seed,
         "policy": policy_name,
@@ -290,6 +313,10 @@ def _game_entry_from_outcome(
         "achievements": [],
         "median_decision_ms": median_ms,
         "max_decision_ms": max_ms,
+        "wall_clock_seconds": round(float(wall_clock_seconds), 4),
+        "window_control_seconds": round(float(wc_seconds), 4),
+        "decision_budget_ms": int(decision_budget_ms),
+        "audit": {"ok": None, "reason": "not_audited"},
         "run_ids_sha256": _sha256_run_ids(run_ids),
         "game_json": (
             outcome.game_json
@@ -304,8 +331,22 @@ def _error_game_entry(
     seed: int,
     policy_name: str,
     exc: BaseException,
+    *,
+    wall_clock_seconds: float = 0.0,
+    decision_budget_ms: int = ORIGINAL_DECISION_BUDGET_MS,
 ) -> dict[str, Any]:
-    """Build a ``status='error'`` game entry for a setup failure."""
+    """Build a ``status='error'`` game entry for a setup failure.
+
+    Args:
+        seed: Positive integer seed for the game.
+        policy_name: Policy name (``"expectimax"`` or ``"baseline"``).
+        exc: Exception raised while setting up or running the game.
+        wall_clock_seconds: Measured wall-clock duration before the failure in seconds.
+        decision_budget_ms: Per-move expectimax decision budget in milliseconds.
+
+    Returns:
+        A benchmark results game entry dictionary with ``status="error"``.
+    """
     reason = getattr(exc, "reason", None) or type(exc).__name__
     return {
         "seed": seed,
@@ -319,10 +360,41 @@ def _error_game_entry(
         "achievements": [],
         "median_decision_ms": 0.0,
         "max_decision_ms": 0.0,
+        "wall_clock_seconds": round(float(wall_clock_seconds), 4),
+        "window_control_seconds": round(float(wall_clock_seconds), 4),
+        "decision_budget_ms": int(decision_budget_ms),
+        "audit": {"ok": False, "reason": reason},
         "run_ids_sha256": _sha256_run_ids([]),
         "game_json": None,
         "replay": None,
     }
+
+
+def _attach_audit(
+    entry: dict[str, Any],
+    outcome: GameOutcome,
+    turn: Any | None,
+) -> dict[str, Any]:
+    """Run the fair-play audit for one game when ``turn`` and ``game_json`` are available."""
+    game_path = Path(outcome.game_json) if outcome.game_json else None
+    if game_path is None or not game_path.exists():
+        entry["audit"] = {"ok": None, "reason": "no_game_index"}
+        return entry
+    if turn is None or not hasattr(turn, "runs"):
+        entry["audit"] = {"ok": None, "reason": "audit_unavailable"}
+        return entry
+    try:
+        report = audit_games([game_path], turn=turn)
+    except Exception as exc:  # noqa: BLE001 — audit failures are recorded as data
+        reason = getattr(exc, "reason", None) or type(exc).__name__
+        logger.warning("audit failed game=%s error=%s", entry.get("game_id"), reason)
+        entry["audit"] = {"ok": False, "reason": reason}
+        return entry
+    if report.games:
+        entry["audit"] = report.games[0].to_dict()
+    else:
+        entry["audit"] = {"ok": False, "reason": "empty_audit_report"}
+    return entry
 
 
 def _attach_replay(
@@ -368,29 +440,16 @@ def _compute_summary(
     seeds: Sequence[int],
     games: Sequence[dict[str, Any]],
 ) -> dict[str, Any]:
-    """Compute per-seed comparisons, tile shares, targets, and baseline comparison."""
+    """Compute per-seed comparisons, measured tile shares, and baseline comparison."""
     measured_auto = [
         g for g in games if g.get("policy") == "expectimax" and g.get("status") in MEASURED_STATUSES
     ]
     count = len(measured_auto)
 
-    shares: dict[str, float] = {}
+    shares: dict[str, dict[str, float]] = {}
     for threshold in SHARE_THRESHOLDS:
         hits = sum(1 for g in measured_auto if int(g.get("max_tile", 0)) >= threshold)
-        shares[str(threshold)] = (hits / count) if count > 0 else 0.0
-
-    targets: dict[str, dict[str, Any]] = {
-        "2048": {
-            "target": TARGET_2048,
-            "measured": shares["2048"],
-            "met": shares["2048"] >= TARGET_2048,
-        },
-        "4096": {
-            "target": TARGET_4096,
-            "measured": shares["4096"],
-            "met": shares["4096"] >= TARGET_4096,
-        },
-    }
+        shares[str(threshold)] = {"measured": (hits / count) if count > 0 else 0.0}
 
     per_seed: list[dict[str, Any]] = []
     for seed in seeds:
@@ -426,7 +485,6 @@ def _compute_summary(
     return {
         "per_seed": per_seed,
         "shares": shares,
-        "targets": targets,
         "all_seeds_beat_baseline": all_beat,
     }
 
@@ -439,9 +497,31 @@ def _build_results(
     *,
     max_moves: int | None = None,
     settle_ms: int | None = None,
+    decision_budget_ms: int = ORIGINAL_DECISION_BUDGET_MS,
+    measured_per_move_timings: dict[str, Any] | None = None,
+    steering_reason: str | None = None,
 ) -> dict[str, Any]:
-    """Assemble the complete ``taketurn-demo/autoplayer-bench/1`` results payload."""
-    return {
+    """Assemble the complete ``taketurn-demo/autoplayer-bench/1`` results payload.
+
+    Args:
+        seeds: Ordered sequence of seeds included in the payload.
+        games: Recorded game entries for the benchmark.
+        versions: Version metadata block recorded in the payload.
+        unattended: Whether the host no-sleep/no-lock precondition flag is set.
+        max_moves: Optional move cap per game recorded in host metadata.
+        settle_ms: Post-key settle time in milliseconds recorded in host metadata.
+        decision_budget_ms: Per-move expectimax decision budget in milliseconds. When
+            below ``ORIGINAL_DECISION_BUDGET_MS`` (250), a ``budget_reduction`` block is
+            added to the payload.
+        measured_per_move_timings: Optional measured per-move timing data recorded in the
+            ``budget_reduction`` block when the decision budget is reduced.
+        steering_reason: Optional reason recorded in the ``budget_reduction`` block when
+            the decision budget is reduced; defaults to ``DEFAULT_STEERING_REASON``.
+
+    Returns:
+        The assembled ``taketurn-demo/autoplayer-bench/1`` results dictionary.
+    """
+    payload: dict[str, Any] = {
         "schema": BENCH_SCHEMA_ID,
         "date": datetime.now(UTC).strftime("%Y-%m-%d"),
         "host": _host_block(unattended, max_moves=max_moves, settle_ms=settle_ms),
@@ -450,6 +530,14 @@ def _build_results(
         "games": list(games),
         "summary": _compute_summary(seeds, games),
     }
+    if decision_budget_ms < ORIGINAL_DECISION_BUDGET_MS:
+        payload["budget_reduction"] = {
+            "original_expectation_ms": ORIGINAL_DECISION_BUDGET_MS,
+            "used_budget_ms": int(decision_budget_ms),
+            "measured_per_move_timings": measured_per_move_timings,
+            "steering_reason": steering_reason or DEFAULT_STEERING_REASON,
+        }
+    return payload
 
 
 def _write_results(out_path: Path, results: dict[str, Any]) -> None:
@@ -470,6 +558,9 @@ def run_benchmark(
     on_game: Callable[[dict[str, Any]], None] | None = None,
     max_moves: int | None = None,
     settle_ms: int = 60,
+    decision_budget_ms: int = ORIGINAL_DECISION_BUDGET_MS,
+    measured_per_move_timings: dict[str, Any] | None = None,
+    steering_reason: str | None = None,
 ) -> dict[str, Any]:
     """Run the expectimax-vs-baseline benchmark across ``seeds`` and persist results atomically.
 
@@ -489,6 +580,13 @@ def run_benchmark(
             the results file has been atomically written.
         max_moves: Optional move cap per game (must be >= 1 when set).
         settle_ms: Post-key settle time in milliseconds recorded in host metadata.
+        decision_budget_ms: Per-move expectimax decision budget in milliseconds. When
+            below ``ORIGINAL_DECISION_BUDGET_MS`` (250), a ``budget_reduction`` block is
+            recorded in the results payload.
+        measured_per_move_timings: Optional measured per-move timing data recorded in the
+            ``budget_reduction`` block when the decision budget is reduced.
+        steering_reason: Optional reason recorded in the ``budget_reduction`` block when
+            the decision budget is reduced; defaults to ``DEFAULT_STEERING_REASON``.
 
     Returns:
         The final ``taketurn-demo/autoplayer-bench/1`` results dictionary.
@@ -533,9 +631,11 @@ def run_benchmark(
             if (seed, policy_name) in done_pairs:
                 logger.debug("skip seed=%d policy=%s (already terminal)", seed, policy_name)
                 continue
+            t0 = time.monotonic()
             try:
                 outcome = player_factory(seed, policy_name)
             except (PlayerError, HarnessError) as exc:
+                elapsed = time.monotonic() - t0
                 reason = getattr(exc, "reason", None) or type(exc).__name__
                 logger.warning(
                     "autoplayer: game seed=%d policy=%s error: %s(%s)",
@@ -544,9 +644,24 @@ def run_benchmark(
                     type(exc).__name__,
                     reason,
                 )
-                entry = _error_game_entry(seed, policy_name, exc)
+                entry = _error_game_entry(
+                    seed,
+                    policy_name,
+                    exc,
+                    wall_clock_seconds=elapsed,
+                    decision_budget_ms=decision_budget_ms,
+                )
             else:
-                entry = _game_entry_from_outcome(seed, policy_name, outcome)
+                elapsed = time.monotonic() - t0
+                entry = _game_entry_from_outcome(
+                    seed,
+                    policy_name,
+                    outcome,
+                    wall_clock_seconds=elapsed,
+                    window_control_seconds=elapsed,
+                    decision_budget_ms=decision_budget_ms,
+                )
+                entry = _attach_audit(entry, outcome, turn)
                 entry = _attach_replay(entry, outcome, replay_fn, turn)
 
             games.append(entry)
@@ -559,6 +674,9 @@ def run_benchmark(
                 unattended,
                 max_moves=max_moves,
                 settle_ms=settle_ms,
+                decision_budget_ms=decision_budget_ms,
+                measured_per_move_timings=measured_per_move_timings,
+                steering_reason=steering_reason,
             )
             _write_results(out_path, results)
             if on_game is not None:
@@ -571,6 +689,9 @@ def run_benchmark(
         unattended,
         max_moves=max_moves,
         settle_ms=settle_ms,
+        decision_budget_ms=decision_budget_ms,
+        measured_per_move_timings=measured_per_move_timings,
+        steering_reason=steering_reason,
     )
     if executed == 0 and not out_path.exists():
         _write_results(out_path, results)

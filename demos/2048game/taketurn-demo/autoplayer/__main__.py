@@ -1,6 +1,6 @@
 """Command-line entry point for the autoplayer package.
 
-Exposes the ``play``, ``replay``, ``audit``, and ``corpus`` subcommands.
+Exposes the ``play``, ``replay``, ``audit``, ``corpus``, and ``bench`` subcommands.
 """
 
 from __future__ import annotations
@@ -110,6 +110,12 @@ def build_parser() -> argparse.ArgumentParser:
     bench_parser.add_argument("--out", type=Path, default=None)
     bench_parser.add_argument("--platform", default="windows")
     bench_parser.add_argument("--settle-ms", type=int, default=60)
+    bench_parser.add_argument(
+        "--budget-ms",
+        type=int,
+        default=250,
+        help="Per-move expectimax decision budget in milliseconds (default: 250)",
+    )
     bench_parser.add_argument(
         "--max-moves",
         type=int,
@@ -328,7 +334,11 @@ def _run_bench(
     player_factory: Callable[[int, str], Any] | None = None,
     turn: Any | None = None,
 ) -> int:
-    """Run the expectimax-vs-baseline benchmark and write results atomically."""
+    """Run the expectimax-vs-baseline benchmark and write results atomically.
+
+    Reads the ``--budget-ms`` option (default 250) and forwards it as the per-move
+    decision budget, and prints per-game progress lines as games run.
+    """
     _configure_logging(bool(getattr(args, "debug", False)))
 
     try:
@@ -343,6 +353,7 @@ def _run_bench(
         return 2
 
     settle_ms = int(getattr(args, "settle_ms", 60))
+    budget_ms = int(getattr(args, "budget_ms", 250))
     out_arg = getattr(args, "out", None)
     out_path = (
         Path(out_arg)
@@ -395,6 +406,10 @@ def _run_bench(
                         settle_ms=settle_ms,
                         max_moves=max_moves,
                         seed=seed,
+                        progress=lambda m, s=seed, p=policy_name: print(
+                            f"  PROGRESS seed={s} policy={p} moves={m}",
+                            flush=True,
+                        ),
                     )
                     outcome = player.play()
                 return outcome
@@ -405,7 +420,8 @@ def _run_bench(
         print(
             f"GAME={entry['game_id']} SEED={entry['seed']} POLICY={entry['policy']} "
             f"STATUS={entry['status']} SCORE={entry['score']} "
-            f"MAX_TILE={entry['max_tile']} MOVES={entry['moves']}"
+            f"MAX_TILE={entry['max_tile']} MOVES={entry['moves']}",
+            flush=True,
         )
 
     try:
@@ -419,6 +435,7 @@ def _run_bench(
             on_game=_print_game,
             max_moves=max_moves,
             settle_ms=settle_ms,
+            decision_budget_ms=budget_ms,
         )
     except KeyboardInterrupt:
         print("INTERRUPTED=1")

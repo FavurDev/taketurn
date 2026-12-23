@@ -181,6 +181,7 @@ def _audit_one_game(
     unreadable: list[dict[str, object]] = []
     screenshot_count = 0
     moves = 0
+    # Global operation index across all run packages in this game (not a per-call counter).
     op_global_index = 0
 
     for run_id in run_ids:
@@ -206,7 +207,7 @@ def _audit_one_game(
                         )
                     else:
                         seen_first_reset = True
-                elif seen_first_reset and tool not in ALLOWED_TOOLS:
+                elif not seen_first_reset or tool not in ALLOWED_TOOLS:
                     disallowed_calls.append(
                         {"run_id": run_id, "op_index": op_global_index, "tool": tool}
                     )

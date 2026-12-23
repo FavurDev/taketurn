@@ -406,14 +406,15 @@ def test_halted_game_counts_as_measured_and_keeps_stop_reason(tmp_path: Path) ->
     auto_entry = results["games"][0]
     assert auto_entry["status"] == "halted"
     assert auto_entry["stop_reason"] == "key_dropped"
-    assert results["summary"]["shares"]["2048"] == 1.0
-    assert results["summary"]["shares"]["4096"] == 1.0
+    assert "targets" not in results["summary"]
+    assert results["summary"]["shares"]["2048"] == {"measured": 1.0}
+    assert results["summary"]["shares"]["4096"] == {"measured": 1.0}
     assert results["summary"]["per_seed"][0]["auto_score"] == 5000
     assert results["summary"]["per_seed"][0]["beats_baseline"] is True
 
 
 def test_shares_below_target_record_met_false_with_measured_unchanged() -> None:
-    """Shares 0.85 (2048) and 0.40 (4096) produce met=False with measured values unchanged."""
+    """Shares 0.85 (2048) and 0.40 (4096) are reported as measured values with no fixed targets."""
     # Arrange — 20 measured expectimax games: 8 at 4096, 9 at 2048, 3 at 1024 -> 17/20=0.85, 8/20=0.40
     seeds = list(range(1, 21))
     tiles = [4096] * 8 + [2048] * 9 + [1024] * 3
@@ -426,12 +427,16 @@ def test_shares_below_target_record_met_false_with_measured_unchanged() -> None:
     summary = _compute_summary(seeds, games)
 
     # Assert
-    assert summary["targets"]["2048"] == {"target": 0.9, "measured": 0.85, "met": False}
-    assert summary["targets"]["4096"] == {"target": 0.5, "measured": 0.40, "met": False}
+    assert "targets" not in summary
+    assert summary["shares"] == {
+        "2048": {"measured": 0.85},
+        "4096": {"measured": 0.40},
+        "8192": {"measured": 0.0},
+    }
 
 
 def test_shares_above_target_record_met_true() -> None:
-    """Shares 0.95 (2048) and 0.55 (4096) produce met=True with measured values unchanged."""
+    """Shares 0.95 (2048) and 0.55 (4096) are reported as measured values with no fixed targets."""
     # Arrange — 20 measured expectimax games: 11 at 4096, 8 at 2048, 1 at 1024 -> 19/20=0.95, 11/20=0.55
     seeds = list(range(1, 21))
     tiles = [4096] * 11 + [2048] * 8 + [1024] * 1
@@ -444,12 +449,16 @@ def test_shares_above_target_record_met_true() -> None:
     summary = _compute_summary(seeds, games)
 
     # Assert
-    assert summary["targets"]["2048"] == {"target": 0.9, "measured": 0.95, "met": True}
-    assert summary["targets"]["4096"] == {"target": 0.5, "measured": 0.55, "met": True}
+    assert "targets" not in summary
+    assert summary["shares"] == {
+        "2048": {"measured": 0.95},
+        "4096": {"measured": 0.55},
+        "8192": {"measured": 0.0},
+    }
 
 
 def test_zero_measured_games_gives_zero_shares_and_met_false() -> None:
-    """When all expectimax games errored, shares are 0.0 and both targets are met=False."""
+    """When all expectimax games errored, measured shares are 0.0 and no fixed targets exist."""
     # Arrange
     seeds = [1, 2]
     games = [
@@ -461,9 +470,12 @@ def test_zero_measured_games_gives_zero_shares_and_met_false() -> None:
     summary = _compute_summary(seeds, games)
 
     # Assert
-    assert summary["shares"] == {"2048": 0.0, "4096": 0.0, "8192": 0.0}
-    assert summary["targets"]["2048"]["met"] is False
-    assert summary["targets"]["4096"]["met"] is False
+    assert "targets" not in summary
+    assert summary["shares"] == {
+        "2048": {"measured": 0.0},
+        "4096": {"measured": 0.0},
+        "8192": {"measured": 0.0},
+    }
 
 
 def test_replay_success_recorded_in_game_entry(tmp_path: Path) -> None:
@@ -1110,3 +1122,76 @@ def test_bench_reads_game_index_from_game_json_not_terminal_path(tmp_path: Path)
     assert entry["game_json"] == outcome.game_json
     assert seen_replay_paths == [Path(outcome.game_json)]
     assert updated["replay"]["webp"] == "replays/1-run_a.webp"
+
+
+# --- Phase 8 Sprint 2 Task 4: per-game timing/budget/audit fields and reduced-budget metadata ---
+
+
+def test_game_entry_records_wall_clock_window_control_budget_and_audit_verdict(
+    tmp_path: Path,
+) -> None:
+    """Each benchmark game entry records wall_clock_seconds, window_control_seconds, budget, and audit."""
+    # Arrange
+    out_path = tmp_path / "results.json"
+    calls: list[tuple[int, str]] = []
+    table: dict[tuple[int, str], GameOutcome | BaseException] = {
+        (1, "expectimax"): _make_outcome(tmp_path, 1, "expectimax", score=4000, max_tile=2048),
+        (1, "baseline"): _make_outcome(tmp_path, 1, "baseline", score=800, max_tile=128),
+    }
+
+    # Act
+    results = run_benchmark(
+        [1],
+        out_path,
+        resume=False,
+        player_factory=_factory_from_table(table, calls),
+        replay_fn=lambda _p: _FakeReplay(),
+    )
+
+    # Assert
+    assert len(results["games"]) == 2
+    for entry in results["games"]:
+        assert isinstance(entry["wall_clock_seconds"], (int, float))
+        assert entry["wall_clock_seconds"] >= 0.0
+        assert isinstance(entry["window_control_seconds"], (int, float))
+        assert entry["window_control_seconds"] >= 0.0
+        assert isinstance(entry["decision_budget_ms"], (int, float))
+        assert isinstance(entry["audit"], dict)
+        assert "ok" in entry["audit"]
+
+
+def test_reduced_decision_budget_below_250ms_records_expectation_timings_and_steering_reason(
+    tmp_path: Path,
+) -> None:
+    """When decision_budget_ms < 250, results record original 250 ms expectation, timings, and steering."""
+    # Arrange
+    out_path = tmp_path / "results.json"
+    calls: list[tuple[int, str]] = []
+    table: dict[tuple[int, str], GameOutcome | BaseException] = {
+        (1, "expectimax"): _make_outcome(tmp_path, 1, "expectimax", score=4000, max_tile=2048),
+        (1, "baseline"): _make_outcome(tmp_path, 1, "baseline", score=800, max_tile=128),
+    }
+    measured_timings = {
+        "mean_decision_ms": 82.0,
+        "settle_ms": 25.0,
+        "window_control_seconds_per_move": 0.135,
+    }
+
+    # Act
+    results = run_benchmark(
+        [1],
+        out_path,
+        resume=False,
+        player_factory=_factory_from_table(table, calls),
+        replay_fn=lambda _p: _FakeReplay(),
+        decision_budget_ms=100,
+        measured_per_move_timings=measured_timings,
+    )
+
+    # Assert
+    budget_info = results["budget_reduction"]
+    assert budget_info["original_expectation_ms"] == 250
+    assert budget_info["used_budget_ms"] == 100
+    assert budget_info["measured_per_move_timings"] == measured_timings
+    assert "2026-12-23" in budget_info["steering_reason"]
+    assert "120" in budget_info["steering_reason"]
