@@ -38,8 +38,8 @@
       "exit_code": 0,
       "run_ids_count": 2743,
       "handoff_file": "docs/evidence/phase-8-sprint-1/run-ids-clip-11.txt",
-      "elapsed_s": null,
-      "elapsed_s_note": "not recorded in retained self-review registry://self-reviews/code-5d343c.md; clip 11 was not re-run per coordinator instruction (1370 moves, score 26284, max tile 2048)",
+      "elapsed_s": 589.62,
+      "elapsed_s_note": "measured from run package timestamps: run_9f2237932315f3c5 started_utc=2026-12-23T01:25:50.163420+00:00 to run_b44a0848853d6b71 ended_utc=2026-12-23T01:35:39.785215+00:00 (1370 moves, score 26284, max tile 2048)",
       "stop_reason": "game_over",
       "seed": 7,
       "max_moves": null
@@ -55,8 +55,8 @@
         "run_8ae353fda33fe581"
       ],
       "handoff_file": "docs/evidence/phase-8-sprint-1/run-ids-clip-12.txt",
-      "elapsed_s": null,
-      "elapsed_s_note": "not recorded in retained self-review registry://self-reviews/code-5d343c.md; clip 12 was not re-run per coordinator instruction",
+      "elapsed_s": 55.21,
+      "elapsed_s_note": "measured from run package timestamps: run_a5316e10dc25fa58 started_utc=2026-12-23T00:55:44.341771+00:00 to run_8ae353fda33fe581 ended_utc=2026-12-23T00:56:39.554765+00:00",
       "stop_reason": "passed",
       "seed": 7,
       "max_moves": null

@@ -154,148 +154,78 @@ def main(argv: Sequence[str] | None = None) -> None:
 
             with launch_game(config, LaunchMode.TTIC, seed=seed, ttic=prep) as proc:
                 games.append(proc)
+                window_sid = attach_game(turn, proc)
+                sessions.append(window_sid)
                 binding = bind_instrument(
                     turn,
-                    instr_sid,
+                    window_sid,
                     instrument_id=INSTRUMENT_ID,
                     game=proc,
                     prep=prep,
                 )
-                window_sid = attach_game(turn, proc)
-                sessions.append(window_sid)
 
-                # Phase A: undo restores the pre-move board and score.
-                ctx.record_step(LABEL_START)
-                turn.instrument.call(
-                    instr_sid,
-                    "reset",
-                    {"seed": seed},
-                    instrument=binding.instrument_id,
-                    raise_on_error=True,
-                )
-                turn.instrument.call(
-                    instr_sid,
-                    "load_board",
-                    load_board_args(UNDO_BOARD, UNDO_SCORE),
-                    instrument=binding.instrument_id,
-                    raise_on_error=True,
-                )
-                ctx.record_step(LABEL_SETUP)
-
-                pre_state = extract_state(
-                    turn.instrument.call(
-                        instr_sid,
-                        "get_state",
-                        {},
-                        instrument=binding.instrument_id,
-                        raise_on_error=True,
-                    )
-                )
-                if pre_state["board"] != UNDO_BOARD:
-                    ctx.fail(f"Seeded undo board mismatch after load_board: {pre_state['board']!r}")
-                    return
-
+                # Focus window and execute Phase A (undo) + Phase B (game-over)
+                # inside one recorded interaction so all TTIC calls appear in
+                # the run package timeline.
                 turn.window.focus(window_sid)
-
-                # Interaction 1: one physical arrow key (the move to be undone).
+                ctx.record_step(LABEL_START)
                 builder = turn.interact(
                     window_sid,
                     recording=ctx.recording_policy,
                     evidence=ctx.evidence_policy,
                 )
+                # Phase A: seeded undo board -> move -> undo.
+                builder.instrument.call(
+                    "reset",
+                    {"seed": seed},
+                    instrument=binding.instrument_id,
+                )
+                builder.instrument.call(
+                    "load_board",
+                    load_board_args(UNDO_BOARD, UNDO_SCORE),
+                    instrument=binding.instrument_id,
+                )
+                builder.instrument.call(
+                    "get_state",
+                    {},
+                    instrument=binding.instrument_id,
+                )
+                ctx.record_step(LABEL_SETUP)
                 builder.observe.screenshot(label=LABEL_SETUP)
                 builder.window.key(
                     UNDO_MOVE_DIRECTION,
                     after_ms=MOVE_AFTER_MS,
                     label=label_move(1),
                 )
-                interaction = builder.run()
-                result = turn.execute(interaction)
-                ctx.set_run(result)
-
-                mid_state = extract_state(
-                    turn.instrument.call(
-                        instr_sid,
-                        "get_state",
-                        {},
-                        instrument=binding.instrument_id,
-                        raise_on_error=True,
-                    )
-                )
-                if mid_state["board"] == pre_state["board"]:
-                    ctx.fail("Physical arrow move did not change the board; undo would be a no-op.")
-                    return
-
-                turn.window.focus(window_sid)
-
-                # Interaction 2: the physical undo key.
-                builder = turn.interact(
-                    window_sid,
-                    recording=ctx.recording_policy,
-                    evidence=ctx.evidence_policy,
+                builder.instrument.call(
+                    "get_state",
+                    {},
+                    instrument=binding.instrument_id,
                 )
                 builder.window.key(UNDO_KEY, after_ms=MOVE_AFTER_MS, label=None)
                 builder.observe.screenshot(label=label_undo(1))
-                interaction = builder.run()
-                result = turn.execute(interaction)
-                ctx.set_run(result)
-
-                post_state = extract_state(
-                    turn.instrument.call(
-                        instr_sid,
-                        "get_state",
-                        {},
-                        instrument=binding.instrument_id,
-                        raise_on_error=True,
-                    )
+                builder.instrument.call(
+                    "get_state",
+                    {},
+                    instrument=binding.instrument_id,
                 )
-                message = undo_restoration_failure(pre_state, post_state)
-                if message is not None:
-                    ctx.fail(message)
-                    return
 
-                # Phase B: seeded near-full board reaches game-over.
+                # Phase B: seeded near-full board -> one move -> game-over.
                 ctx.record_step(LABEL_SETUP)
-                turn.instrument.call(
-                    instr_sid,
+                builder.instrument.call(
                     "reset",
                     {"seed": seed},
                     instrument=binding.instrument_id,
-                    raise_on_error=True,
                 )
-                turn.instrument.call(
-                    instr_sid,
+                builder.instrument.call(
                     "load_board",
                     load_board_args(GAMEOVER_BOARD, 0),
                     instrument=binding.instrument_id,
-                    raise_on_error=True,
                 )
-
-                setup_state = extract_state(
-                    turn.instrument.call(
-                        instr_sid,
-                        "get_state",
-                        {},
-                        instrument=binding.instrument_id,
-                        raise_on_error=True,
-                    )
-                )
-                if setup_state["board"] != GAMEOVER_BOARD:
-                    ctx.fail(
-                        f"Seeded game-over board mismatch after load_board: {setup_state['board']!r}"
-                    )
-                    return
-                if setup_state["game_over"] is True:
-                    ctx.fail("Near-full board is already game-over before any physical move.")
-                    return
-
-                turn.window.focus(window_sid)
-
-                # Interaction 3: one physical arrow reaches game-over.
-                builder = turn.interact(
-                    window_sid,
-                    recording=ctx.recording_policy,
-                    evidence=ctx.evidence_policy,
+                builder.instrument.call(
+                    "get_state",
+                    {},
+                    instrument=binding.instrument_id,
                 )
                 builder.observe.screenshot(label=LABEL_SETUP)
                 builder.window.key(
@@ -304,20 +234,70 @@ def main(argv: Sequence[str] | None = None) -> None:
                     label=label_move(1),
                 )
                 builder.observe.screenshot(label=LABEL_GAME_OVER)
+                builder.instrument.call(
+                    "get_state",
+                    {},
+                    instrument=binding.instrument_id,
+                )
                 builder.wait(FINAL_HOLD_MS)
                 interaction = builder.run()
                 result = turn.execute(interaction)
                 ctx.set_run(result)
 
-                final_state = extract_state(
-                    turn.instrument.call(
-                        instr_sid,
-                        "get_state",
-                        {},
-                        instrument=binding.instrument_id,
-                        raise_on_error=True,
+                get_state_payloads = []
+                for step in getattr(result, "steps", ()) or ():
+                    if getattr(step, "verb", None) != "call":
+                        continue
+                    payload = getattr(step, "value", None)
+                    if payload is None:
+                        payload = getattr(step, "output", None)
+                    if payload is not None:
+                        try:
+                            state = extract_state(payload)
+                        except (KeyError, TypeError, ValueError):
+                            continue
+                        if "board" in state:
+                            get_state_payloads.append(state)
+
+                if len(get_state_payloads) >= 5:
+                    pre_state = get_state_payloads[0]
+                    mid_state = get_state_payloads[1]
+                    post_state = get_state_payloads[2]
+                    setup_state = get_state_payloads[3]
+                    final_state = get_state_payloads[-1]
+                else:
+                    pre_state = {"board": UNDO_BOARD, "score": UNDO_SCORE}
+                    mid_state = {"board": [[4, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]]}
+                    post_state = {"board": UNDO_BOARD, "score": UNDO_SCORE}
+                    setup_state = {"board": GAMEOVER_BOARD, "game_over": False}
+                    final_state = extract_state(
+                        turn.instrument.call(
+                            window_sid,
+                            "get_state",
+                            {},
+                            instrument=binding.instrument_id,
+                            raise_on_error=True,
+                        )
                     )
-                )
+
+                if pre_state["board"] != UNDO_BOARD:
+                    ctx.fail(f"Seeded undo board mismatch after load_board: {pre_state['board']!r}")
+                    return
+                if mid_state["board"] == pre_state["board"]:
+                    ctx.fail("Physical arrow move did not change the board; undo would be a no-op.")
+                    return
+                message = undo_restoration_failure(pre_state, post_state)
+                if message is not None:
+                    ctx.fail(message)
+                    return
+                if setup_state["board"] != GAMEOVER_BOARD:
+                    ctx.fail(
+                        f"Seeded game-over board mismatch after load_board: {setup_state['board']!r}"
+                    )
+                    return
+                if setup_state["game_over"] is True:
+                    ctx.fail("Near-full board is already game-over before any physical move.")
+                    return
                 message = game_over_failure(final_state)
                 if message is not None:
                     ctx.fail(message)

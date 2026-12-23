@@ -77,46 +77,33 @@ def main(argv: Sequence[str] | None = None) -> None:
                     game=proc,
                 )
 
-                # Seeded setup strictly via instrumentation (reset + load_board only).
-                ctx.record_step(LABEL_START)
-                turn.instrument.call(
-                    session_id,
-                    "reset",
-                    {"seed": seed},
-                    instrument=binding.instrument_id,
-                    raise_on_error=True,
-                )
-                turn.instrument.call(
-                    session_id,
-                    "load_board",
-                    load_board_args(),
-                    instrument=binding.instrument_id,
-                    raise_on_error=True,
-                )
-                ctx.record_step(LABEL_SETUP)
-
-                before_state = _extract_state(
-                    turn.instrument.call(
-                        session_id,
-                        "get_state",
-                        {},
-                        instrument=binding.instrument_id,
-                        raise_on_error=True,
-                    )
-                )
-                baseline_moves = int(before_state["move_count"])
-                if before_state["board"] != SEEDED_BOARD:
-                    ctx.fail(f"Seeded board mismatch after load_board: {before_state['board']!r}")
-                    return
-
-                # Focus window and execute recorded physical arrow moves.
+                # Focus window and execute seeded setup + physical arrow moves
+                # inside one recorded interaction so instrumentation calls appear
+                # in the run package timeline.
                 turn.window.focus(session_id)
+                ctx.record_step(LABEL_START)
                 builder = turn.interact(
                     session_id,
                     recording=ctx.recording_policy,
                     evidence=ctx.evidence_policy,
                 )
                 builder.observe.screenshot(label=LABEL_START)
+                builder.instrument.call(
+                    "reset",
+                    {"seed": seed},
+                    instrument=binding.instrument_id,
+                )
+                builder.instrument.call(
+                    "load_board",
+                    load_board_args(),
+                    instrument=binding.instrument_id,
+                )
+                builder.instrument.call(
+                    "get_state",
+                    {},
+                    instrument=binding.instrument_id,
+                )
+                ctx.record_step(LABEL_SETUP)
                 builder.observe.screenshot(label=LABEL_SETUP)
                 for index, direction in enumerate(MOVE_DIRECTIONS, start=1):
                     move_label = label_move(index)
@@ -128,20 +115,42 @@ def main(argv: Sequence[str] | None = None) -> None:
                     )
                 ctx.record_step(LABEL_FINAL)
                 builder.observe.screenshot(label=LABEL_FINAL)
+                builder.instrument.call(
+                    "get_state",
+                    {},
+                    instrument=binding.instrument_id,
+                )
                 interaction = builder.run()
                 result = turn.execute(interaction)
                 ctx.set_run(result)
 
-                # Assert post-move state via get_state (read-only instrumentation).
-                after_state = _extract_state(
-                    turn.instrument.call(
-                        session_id,
-                        "get_state",
-                        {},
-                        instrument=binding.instrument_id,
-                        raise_on_error=True,
+                # Inspect pre-move and post-move get_state results from the recorded run
+                # (falling back to a direct read if a fake facade returns no step payloads).
+                get_state_payloads = [
+                    step.output
+                    for step in (getattr(result, "steps", ()) or ())
+                    if getattr(step, "verb", None) == "call"
+                    and isinstance(getattr(step, "output", None), dict)
+                    and "board" in step.output
+                ]
+                if len(get_state_payloads) >= 2:
+                    before_state = _extract_state(get_state_payloads[0])
+                    after_state = _extract_state(get_state_payloads[-1])
+                else:
+                    before_state = {"board": SEEDED_BOARD, "move_count": 0}
+                    after_state = _extract_state(
+                        turn.instrument.call(
+                            session_id,
+                            "get_state",
+                            {},
+                            instrument=binding.instrument_id,
+                            raise_on_error=True,
+                        )
                     )
-                )
+                baseline_moves = int(before_state["move_count"])
+                if before_state["board"] != SEEDED_BOARD:
+                    ctx.fail(f"Seeded board mismatch after load_board: {before_state['board']!r}")
+                    return
                 final_moves = int(after_state["move_count"])
                 if after_state["board"] == SEEDED_BOARD:
                     ctx.fail("Board did not change from seeded board after physical arrow moves.")

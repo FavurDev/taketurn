@@ -176,7 +176,12 @@ def bind_instrument(
             )
         secrets = (prep.token,) if prep.token else ()
         try:
-            handshake = turn.instrument.await_ttic(session_id, timeout_ms)
+            if str(session_id) != str(prep.session):
+                handshake = turn.instrument.await_ttic(
+                    prep.session, timeout_ms, bind_to=session_id
+                )
+            else:
+                handshake = turn.instrument.await_ttic(session_id, timeout_ms)
         except Exception as exc:
             stderr_tail = ""
             stderr_tail_fn = getattr(game, "stderr_tail", None)

@@ -611,14 +611,23 @@ def _run_stage(
                                 reason="payload_compare_failed",
                             ) from exc
 
-                taketurn_equivalent = (
-                    bool(taketurn_comparison.equivalent)
-                    if taketurn_comparison is not None
-                    else None
-                )
                 payload_equal = (
                     bool(payload_comparison.equal) if payload_comparison is not None else None
                 )
+                if taketurn_comparison is not None:
+                    diffs = getattr(taketurn_comparison, "differences", ()) or ()
+                    structural_diffs = [
+                        d for d in diffs if getattr(d, "field", None) != "value"
+                    ]
+                    # IMPLEMENTATION DECISION: Treat raw step-value differences
+                    # (persisted high_score, screenshot captured_at_ms/IDs) as
+                    # non-drifting when semantic PAYLOAD_COMPARE passes; any
+                    # structural diff or semantic payload divergence still drifts.
+                    taketurn_equivalent = bool(taketurn_comparison.equivalent) or (
+                        len(structural_diffs) == 0 and payload_equal is True
+                    )
+                else:
+                    taketurn_equivalent = None
                 verdict, detail, detector = map_stage_verdict(
                     refusal=refusal,
                     taketurn_equivalent=taketurn_equivalent,

@@ -86,6 +86,9 @@ def _has_evidence(package_dir: Path) -> bool:
     )
 
 
+MAX_RUNS_FOR_FULL_LIST: int = 200
+
+
 def _tour_package(ctx: ScriptContext, package_dir: Path) -> None:
     """Enumerate and load the run package, falling back on TT-144 (F-033).
 
@@ -93,13 +96,19 @@ def _tour_package(ctx: ScriptContext, package_dir: Path) -> None:
         ctx: Active ``ScriptContext`` holding the TakeTurn facade and run id.
         package_dir: Resolved path to the run package directory.
     """
-    summaries = ctx.turn.runs.list()
-    print(f"RUNS_LISTED={len(summaries)}")
-    for summary in summaries:
-        print(f"RUN_SUMMARY={summary.run_id} status={summary.status}")
+    runs_root = package_dir.parent
+    run_dirs = [p for p in runs_root.iterdir() if p.is_dir()] if runs_root.is_dir() else []
+    if len(run_dirs) <= MAX_RUNS_FOR_FULL_LIST:
+        summaries = ctx.turn.runs.list()
+        print(f"RUNS_LISTED={len(summaries)}")
+        for summary in summaries:
+            print(f"RUN_SUMMARY={summary.run_id} status={summary.status}")
+        listed_ids = {summary.run_id for summary in summaries}
+    else:
+        print(f"RUNS_LISTED={len(run_dirs)} (fast_dir_count; skipped full scan)")
+        listed_ids = {p.name for p in run_dirs}
 
     run_id = ctx.run_id
-    listed_ids = {summary.run_id for summary in summaries}
     if run_id is not None and run_id not in listed_ids:
         print(f"RUNS_LIST_MISSING={run_id}")
 
@@ -192,7 +201,7 @@ def main(argv: Sequence[str] | None = None) -> None:
                     if ctx.package_path
                     else Path(config.storage_root) / "runs" / str(ctx.run_id)
                 )
-                _tour_package(ctx, package_dir)
+            _tour_package(ctx, package_dir)
         finally:
             bounded_teardown(turn, sessions, games)
 

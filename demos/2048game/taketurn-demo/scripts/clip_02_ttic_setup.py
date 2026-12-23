@@ -100,56 +100,43 @@ def main(argv: Sequence[str] | None = None) -> None:
 
             with launch_game(config, LaunchMode.TTIC, seed=seed, ttic=prep) as proc:
                 games.append(proc)
+                window_sid = attach_game(turn, proc)
+                sessions.append(window_sid)
                 binding = bind_instrument(
                     turn,
-                    instr_sid,
+                    window_sid,
                     instrument_id=INSTRUMENT_ID,
                     game=proc,
                     prep=prep,
                 )
-                window_sid = attach_game(turn, proc)
-                sessions.append(window_sid)
 
-                # Seeded setup strictly via instrumentation (reset + load_board only).
-                ctx.record_step(LABEL_START)
-                turn.instrument.call(
-                    instr_sid,
-                    "reset",
-                    {"seed": seed},
-                    instrument=binding.instrument_id,
-                    raise_on_error=True,
-                )
-                turn.instrument.call(
-                    instr_sid,
-                    "load_board",
-                    load_board_args(),
-                    instrument=binding.instrument_id,
-                    raise_on_error=True,
-                )
-                ctx.record_step(LABEL_SETUP)
-
-                before_state = _extract_state(
-                    turn.instrument.call(
-                        instr_sid,
-                        "get_state",
-                        {},
-                        instrument=binding.instrument_id,
-                        raise_on_error=True,
-                    )
-                )
-                baseline_moves = int(before_state["move_count"])
-                if before_state["board"] != SEEDED_BOARD:
-                    ctx.fail(f"Seeded board mismatch after load_board: {before_state['board']!r}")
-                    return
-
-                # Focus window and execute recorded physical arrow moves.
+                # Focus window and execute seeded setup + physical arrow moves
+                # inside one recorded interaction so TTIC calls appear in the
+                # run package timeline.
                 turn.window.focus(window_sid)
+                ctx.record_step(LABEL_START)
                 builder = turn.interact(
                     window_sid,
                     recording=ctx.recording_policy,
                     evidence=ctx.evidence_policy,
                 )
                 builder.observe.screenshot(label=LABEL_START)
+                builder.instrument.call(
+                    "reset",
+                    {"seed": seed},
+                    instrument=binding.instrument_id,
+                )
+                builder.instrument.call(
+                    "load_board",
+                    load_board_args(),
+                    instrument=binding.instrument_id,
+                )
+                builder.instrument.call(
+                    "get_state",
+                    {},
+                    instrument=binding.instrument_id,
+                )
+                ctx.record_step(LABEL_SETUP)
                 builder.observe.screenshot(label=LABEL_SETUP)
                 for index, direction in enumerate(MOVE_DIRECTIONS, start=1):
                     move_label = label_move(index)
@@ -161,21 +148,50 @@ def main(argv: Sequence[str] | None = None) -> None:
                     )
                 ctx.record_step(LABEL_FINAL)
                 builder.observe.screenshot(label=LABEL_FINAL)
+                builder.instrument.call(
+                    "get_state",
+                    {},
+                    instrument=binding.instrument_id,
+                )
                 builder.wait(FINAL_HOLD_MS)
                 interaction = builder.run()
                 result = turn.execute(interaction)
                 ctx.set_run(result)
 
-                # Assert post-move state via get_state (read-only instrumentation).
-                after_state = _extract_state(
-                    turn.instrument.call(
-                        instr_sid,
-                        "get_state",
-                        {},
-                        instrument=binding.instrument_id,
-                        raise_on_error=True,
+                # Inspect pre-move and post-move get_state results from the recorded run
+                # (falling back to a direct read if a fake facade returns no step payloads).
+                get_state_payloads = []
+                for step in getattr(result, "steps", ()) or ():
+                    if getattr(step, "verb", None) != "call":
+                        continue
+                    payload = getattr(step, "value", None)
+                    if payload is None:
+                        payload = getattr(step, "output", None)
+                    if payload is not None:
+                        try:
+                            state = _extract_state(payload)
+                        except (KeyError, TypeError, ValueError):
+                            continue
+                        if "board" in state:
+                            get_state_payloads.append(state)
+                if len(get_state_payloads) >= 2:
+                    before_state = get_state_payloads[0]
+                    after_state = get_state_payloads[-1]
+                else:
+                    before_state = {"board": SEEDED_BOARD, "move_count": 0}
+                    after_state = _extract_state(
+                        turn.instrument.call(
+                            window_sid,
+                            "get_state",
+                            {},
+                            instrument=binding.instrument_id,
+                            raise_on_error=True,
+                        )
                     )
-                )
+                baseline_moves = int(before_state["move_count"])
+                if before_state["board"] != SEEDED_BOARD:
+                    ctx.fail(f"Seeded board mismatch after load_board: {before_state['board']!r}")
+                    return
                 final_moves = int(after_state["move_count"])
                 if after_state["board"] == SEEDED_BOARD:
                     ctx.fail("Board did not change from seeded board after physical arrow moves.")

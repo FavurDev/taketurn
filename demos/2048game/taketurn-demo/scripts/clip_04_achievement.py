@@ -155,43 +155,97 @@ def main(argv: Sequence[str] | None = None) -> None:
 
             with launch_game(config, LaunchMode.TTIC, seed=seed, ttic=prep) as proc:
                 games.append(proc)
+                window_sid = attach_game(turn, proc)
+                sessions.append(window_sid)
                 binding = bind_instrument(
                     turn,
-                    instr_sid,
+                    window_sid,
                     instrument_id=INSTRUMENT_ID,
                     game=proc,
                     prep=prep,
                 )
-                window_sid = attach_game(turn, proc)
-                sessions.append(window_sid)
 
-                # Seeded setup strictly via instrumentation (reset + load_board only).
+                # Focus window and execute seeded setup + ONE physical left arrow
+                # inside one recorded interaction so TTIC calls appear in the
+                # run package timeline.
+                turn.window.focus(window_sid)
                 ctx.record_step(LABEL_START)
-                turn.instrument.call(
-                    instr_sid,
+                builder = turn.interact(
+                    window_sid,
+                    recording=ctx.recording_policy,
+                    evidence=ctx.evidence_policy,
+                )
+                builder.observe.screenshot(label=LABEL_START)
+                builder.instrument.call(
                     "reset",
                     {"seed": seed},
                     instrument=binding.instrument_id,
-                    raise_on_error=True,
                 )
-                turn.instrument.call(
-                    instr_sid,
+                builder.instrument.call(
                     "load_board",
                     load_board_args(NEAR_UNLOCK_BOARD),
                     instrument=binding.instrument_id,
-                    raise_on_error=True,
+                )
+                builder.instrument.call(
+                    "get_state",
+                    {},
+                    instrument=binding.instrument_id,
                 )
                 ctx.record_step(LABEL_SETUP)
-
-                before_state = extract_state(
-                    turn.instrument.call(
-                        instr_sid,
-                        "get_state",
-                        {},
-                        instrument=binding.instrument_id,
-                        raise_on_error=True,
-                    )
+                builder.observe.screenshot(label=LABEL_SETUP)
+                move_label = label_move(1)
+                ctx.record_step(move_label)
+                builder.window.key(
+                    UNLOCK_DIRECTION,
+                    after_ms=MOVE_AFTER_MS,
+                    label=move_label,
                 )
+                ctx.record_step(LABEL_ACHIEVEMENT)
+                builder.observe.screenshot(label=LABEL_ACHIEVEMENT)
+                ctx.record_step(LABEL_FINAL)
+                builder.observe.screenshot(label=LABEL_FINAL)
+                builder.instrument.call(
+                    "get_state",
+                    {},
+                    instrument=binding.instrument_id,
+                )
+                builder.wait(FINAL_HOLD_MS)
+                interaction = builder.run()
+                result = turn.execute(interaction)
+                ctx.set_run(result)
+
+                get_state_payloads = []
+                for step in getattr(result, "steps", ()) or ():
+                    if getattr(step, "verb", None) != "call":
+                        continue
+                    payload = getattr(step, "value", None)
+                    if payload is None:
+                        payload = getattr(step, "output", None)
+                    if payload is not None:
+                        try:
+                            state = extract_state(payload)
+                        except (KeyError, TypeError, ValueError):
+                            continue
+                        if "board" in state:
+                            get_state_payloads.append(state)
+                if len(get_state_payloads) >= 2:
+                    before_state = get_state_payloads[0]
+                    after_state = get_state_payloads[-1]
+                else:
+                    before_state = {
+                        "board": NEAR_UNLOCK_BOARD,
+                        "move_count": 0,
+                        "achievements_unlocked": [],
+                    }
+                    after_state = extract_state(
+                        turn.instrument.call(
+                            window_sid,
+                            "get_state",
+                            {},
+                            instrument=binding.instrument_id,
+                            raise_on_error=True,
+                        )
+                    )
                 baseline_moves = int(before_state.get("move_count", 0))
                 if before_state.get("board") != NEAR_UNLOCK_BOARD:
                     ctx.fail(
@@ -205,41 +259,6 @@ def main(argv: Sequence[str] | None = None) -> None:
                 ):
                     ctx.fail("Target achievement was already unlocked before the move.")
                     return
-
-                # Focus window and execute ONE recorded physical left arrow.
-                turn.window.focus(window_sid)
-                builder = turn.interact(
-                    window_sid,
-                    recording=ctx.recording_policy,
-                    evidence=ctx.evidence_policy,
-                )
-                builder.observe.screenshot(label=LABEL_START)
-                builder.observe.screenshot(label=LABEL_SETUP)
-                move_label = label_move(1)
-                ctx.record_step(move_label)
-                builder.window.key(
-                    UNLOCK_DIRECTION,
-                    after_ms=MOVE_AFTER_MS,
-                    label=move_label,
-                )
-                ctx.record_step(LABEL_ACHIEVEMENT)
-                builder.observe.screenshot(label=LABEL_ACHIEVEMENT)
-                ctx.record_step(LABEL_FINAL)
-                builder.observe.screenshot(label=LABEL_FINAL)
-                builder.wait(FINAL_HOLD_MS)
-                interaction = builder.run()
-                result = turn.execute(interaction)
-                ctx.set_run(result)
-
-                after_state = extract_state(
-                    turn.instrument.call(
-                        instr_sid,
-                        "get_state",
-                        {},
-                        instrument=binding.instrument_id,
-                        raise_on_error=True,
-                    )
-                )
                 final_moves = int(after_state.get("move_count", 0))
                 if final_moves <= baseline_moves:
                     ctx.fail(

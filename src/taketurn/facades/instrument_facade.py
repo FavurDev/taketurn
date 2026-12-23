@@ -214,19 +214,29 @@ class InstrumentFacade:
         """
         return self._service.ttic_endpoint(session_id)
 
-    def await_ttic(self, session_id: SessionId | str, timeout_ms: int = 10000) -> ProviderHandshake:
+    def await_ttic(
+        self,
+        session_id: SessionId | str,
+        timeout_ms: int = 10000,
+        *,
+        bind_to: SessionId | str | None = None,
+    ) -> ProviderHandshake:
         """Block until the session's client registers, then bind a TticProvider.
 
         Args:
             session_id: Session awaiting registration.
             timeout_ms: Registration wait budget in milliseconds.
+            bind_to: Optional target session to attach the resulting TTIC binding to
+                (defaults to ``session_id``).
 
         Returns:
             ProviderHandshake with provider_kind 'ttic' and protocol 'ttic/1'.
         """
         return cast(
             "ProviderHandshake",
-            self._tt._runtime.run(self._service.await_ttic(session_id, timeout_ms=timeout_ms)),
+            self._tt._runtime.run(
+                self._service.await_ttic(session_id, timeout_ms=timeout_ms, bind_to=bind_to)
+            ),
         )
 
     def start_ttic_listener(self, *, host: str = "127.0.0.1", port: int = 0) -> TticListenerHandle:

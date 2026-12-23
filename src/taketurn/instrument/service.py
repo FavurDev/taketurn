@@ -545,13 +545,21 @@ class InstrumentService:
         return handshake
 
     async def await_ttic(
-        self, session_id: SessionId | str, timeout_ms: int = 10000
+        self,
+        session_id: SessionId | str,
+        timeout_ms: int = 10000,
+        *,
+        bind_to: SessionId | str | None = None,
     ) -> ProviderHandshake:
         """Block until the session's client registers, then bind a TticProvider.
 
         Args:
-            session_id: Session awaiting registration.
+            session_id: Session awaiting registration (the ID sent in the TTIC handshake).
             timeout_ms: Registration wait budget in milliseconds.
+            bind_to: Optional target session to attach the resulting TTIC binding to
+                (defaults to ``session_id``). Useful when TTIC registration was
+                prepared before a window session was attached so both share one
+                recorded interaction session.
 
         Returns:
             ProviderHandshake with provider_kind 'ttic' and protocol 'ttic/1'.
@@ -564,14 +572,21 @@ class InstrumentService:
             sid = record.session_id
         except SessionNotFoundError:
             sid = SessionId(str(session_id))
+        if bind_to is not None:
+            try:
+                target_sid = self._validate_session(bind_to).session_id
+            except SessionNotFoundError:
+                target_sid = SessionId(str(bind_to))
+        else:
+            target_sid = sid
         key = str(sid)
-        if self.bindings.has_binding(sid, "ttic"):
-            existing = self.bindings.get(sid, "ttic")
+        if self.bindings.has_binding(target_sid, "ttic"):
+            existing = self.bindings.get(target_sid, "ttic")
             if not isinstance(existing.provider, _LoopbackProvider):
                 return existing.handshake
         arrived = self._arrived_ttic.pop(key, None)
         if arrived is not None:
-            return self._build_ttic_binding(sid, arrived)
+            return self._build_ttic_binding(target_sid, arrived)
         loop = asyncio.get_running_loop()
         fut: asyncio.Future[Any] = loop.create_future()
         self._pending_ttic[key] = fut
@@ -582,7 +597,7 @@ class InstrumentService:
             raise InstrumentTimeoutError(
                 operation="await_ttic", elapsed_ms=float(timeout_ms), timeout_ms=timeout_ms
             ) from None
-        return self._build_ttic_binding(sid, connection)
+        return self._build_ttic_binding(target_sid, connection)
 
     async def detach(self, session_id: SessionId | str, instrument: str | None = None) -> None:
         """Idempotently remove bindings and close providers.

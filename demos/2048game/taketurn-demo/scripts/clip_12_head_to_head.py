@@ -640,6 +640,19 @@ def main(
         print(f"expectimax {auto.score} {auto.max_tile} {auto.moves}", file=out_stream, flush=True)
         print(f"baseline {base.score} {base.max_tile} {base.moves}", file=out_stream, flush=True)
         print(f"VERDICT={verdict}", file=out_stream, flush=True)
+        wc_seconds = sum(
+            max(
+                0.0,
+                (
+                    datetime.fromisoformat(outcomes[s].finished_utc)
+                    - datetime.fromisoformat(outcomes[s].started_utc)
+                ).total_seconds(),
+            )
+            for s in STAGES
+        )
+        print(f"WINDOW_CONTROL_SECONDS={wc_seconds:.2f}", file=out_stream, flush=True)
+        if args.max_moves is not None:
+            print("STOP_REASON=max_moves STATUS=capped", file=out_stream, flush=True)
 
         ctx.record_step("assert")
         problems: list[str] = []

@@ -18,6 +18,7 @@ import importlib
 import importlib.metadata
 import logging
 import sys
+import time
 import uuid
 from collections.abc import Callable, Mapping, Sequence
 from contextlib import ExitStack
@@ -115,8 +116,9 @@ def _format_game_line(game_json_path: str | Path, outcome: GameOutcome) -> str:
     Returns:
         Formatted summary string ``GAME=... STATUS=... SCORE=... MAX_TILE=... MOVES=...``.
     """
+    display_status = "capped" if outcome.stop_reason == "max_moves" else outcome.status
     return (
-        f"GAME={game_json_path} STATUS={outcome.status} "
+        f"GAME={game_json_path} STATUS={display_status} "
         f"SCORE={outcome.final_score} MAX_TILE={outcome.max_tile} MOVES={outcome.moves}"
     )
 
@@ -352,6 +354,7 @@ def main(
         force_value = "key-drop" if args.force_failure else None
 
         try:
+            wc_start = time.monotonic()
             if player_factory is not None:
                 ctx.record_step("play")
                 player = player_factory(seed, settle_ms, force_value)
@@ -392,6 +395,7 @@ def main(
                     ctx.record_step("teardown")
                     bounded_teardown(turn, sessions, games, shutdown=False)
                     teardown_done = True
+            window_control_s = time.monotonic() - wc_start
 
             ctx.record_step("replay")
             game_json = outcome.game_json or str(game_dir / GAME_NAME)
@@ -406,6 +410,7 @@ def main(
                 _resolve_package_path(run_id, config, turn) if run_id is not None else None
             )
             print(_format_game_line(game_json, outcome), file=out_stream, flush=True)
+            print(f"WINDOW_CONTROL_SECONDS={window_control_s:.2f}", file=out_stream, flush=True)
             if replay is not None:
                 print(f"EXPORT={replay.webp}", file=out_stream, flush=True)
             if outcome.stop_reason == "max_moves":
