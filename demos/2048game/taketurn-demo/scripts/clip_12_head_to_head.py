@@ -138,9 +138,10 @@ def _has_package_evidence(package_dir: Path) -> bool:
     """
     if not package_dir.is_dir():
         return False
-    frames_dir = package_dir / "frames"
-    if frames_dir.is_dir() and any(entry.is_file() for entry in frames_dir.iterdir()):
-        return True
+    for subdir_name in ("frames", "observations"):
+        subdir = package_dir / subdir_name
+        if subdir.is_dir() and any(entry.is_file() for entry in subdir.iterdir()):
+            return True
     return any(
         entry.is_file() and entry.suffix.lower() in VIDEO_SUFFIXES
         for entry in package_dir.iterdir()
@@ -393,6 +394,7 @@ def _play_stage(
     force_failure_value: str | None,
     max_moves: int | None,
     game_dir: Path,
+    progress: Callable[[int], Any] | None = None,
 ) -> _StageOutcome:
     """Launch, play, and tear down one head-to-head stage.
 
@@ -431,6 +433,7 @@ def _play_stage(
                 settle_ms=settle_ms,
                 force_failure=force_failure_value,
                 max_moves=max_moves,
+                progress=progress,
             )
             outcome = player.play()
             run_id = outcome.terminal_run_id or (outcome.run_ids[-1] if outcome.run_ids else None)
@@ -564,6 +567,11 @@ def main(
                         force_failure_value=force_value,
                         max_moves=args.max_moves,
                         game_dir=game_dir,
+                        progress=lambda n, _stage=stage: print(
+                            f"PROGRESS stage={_stage} moves={n}",
+                            file=out_stream,
+                            flush=True,
+                        ),
                     )
                 stage_outcome = outcomes[stage]
                 print(

@@ -14,10 +14,12 @@ exits 1 whenever either child failed or a leak/retention assertion fails.
 
 from __future__ import annotations
 
+import argparse
 import hashlib
 import importlib
 import importlib.metadata
 import threading
+import time
 from collections.abc import Mapping, Sequence
 from contextlib import ExitStack
 from dataclasses import dataclass
@@ -38,11 +40,11 @@ from harness import (
     label_move,
     launch_game,
     load_config,
-    parse_args,
     run_script,
     write_run_record,
 )
 from harness.package_recorder import record_observation_package
+from harness.script import build_parser
 
 SCRIPT_NAME: str = "clip_10_concurrency"
 CLIP_ID: str = "10"
@@ -524,6 +526,25 @@ def _run_child(
     )
 
 
+def _parse_clip10_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
+    """Parse Clip 10 CLI arguments, extending the shared parser with ``--hold-ms``.
+
+    Args:
+        argv: Optional CLI argument sequence; defaults to ``sys.argv[1:]``.
+
+    Returns:
+        Parsed :class:`argparse.Namespace` including ``hold_ms`` (default 0).
+    """
+    parser = build_parser()
+    parser.add_argument(
+        "--hold-ms",
+        type=int,
+        default=0,
+        help="optional post-attach hold in milliseconds before interaction (default: 0)",
+    )
+    return parser.parse_args(argv)
+
+
 def main(argv: Sequence[str] | None = None) -> None:
     """Run Clip 10 (two concurrent plain instances with bounded safe cleanup).
 
@@ -533,7 +554,8 @@ def main(argv: Sequence[str] | None = None) -> None:
     Args:
         argv: Optional CLI argument sequence; defaults to ``sys.argv[1:]``.
     """
-    args = parse_args(argv)
+    args = _parse_clip10_args(argv)
+    hold_ms = max(0, int(args.hold_ms))
     config = load_config(platform=args.platform)
     ensure_game_env(config)
 
@@ -600,6 +622,8 @@ def main(argv: Sequence[str] | None = None) -> None:
                     f"CLIP10_WINDOWS a={bounds_a} b={bounds_b} overlap={overlap_text}",
                     flush=True,
                 )
+                if hold_ms > 0:
+                    time.sleep(hold_ms / 1000.0)
 
                 ctx.record_step("interact")
 

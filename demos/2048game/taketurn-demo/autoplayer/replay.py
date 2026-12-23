@@ -79,6 +79,24 @@ def assemble_replay(
         )
 
     frames_path = resolved_game_path.parent / str(game_json.get("frames", "frames.jsonl"))
+    export_run_ids = run_ids
+    if frames_path.exists():
+        seen_ids: set[str] = set()
+        frame_run_ids: list[str] = []
+        for raw_line in frames_path.read_text(encoding="utf-8").splitlines():
+            line = raw_line.strip()
+            if not line:
+                continue
+            try:
+                entry = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            rid = entry.get("run_id") if isinstance(entry, dict) else None
+            if isinstance(rid, str) and rid and rid not in seen_ids:
+                seen_ids.add(rid)
+                frame_run_ids.append(rid)
+        if frame_run_ids:
+            export_run_ids = frame_run_ids
     stop_reason = (
         (game_json.get("halt_reason") or game_json.get("stop_reason"))
         if game_json.get("status") == "halted"
@@ -86,7 +104,7 @@ def assemble_replay(
     )
 
     export = turn.runs.export_animation(
-        run_ids,
+        export_run_ids,
         preset=preset,
         captions=frames_path if frames_path.exists() else None,
         stop_reason=stop_reason,

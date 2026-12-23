@@ -321,6 +321,7 @@ class ClosedLoopPlayer:
         max_moves: int | None = None,
         max_runtime_s: float | None = None,
         seed: int | None = None,
+        progress: Callable[[int], Any] | None = None,
     ) -> None:
         """Initialise the closed-loop player.
 
@@ -336,6 +337,7 @@ class ClosedLoopPlayer:
             max_moves: Optional safety cap on moves played.
             max_runtime_s: Optional safety cap on wall-clock runtime in seconds.
             seed: Optional RNG seed forwarded to the game-side ``reset`` tool.
+            progress: Optional callback invoked every 50 moves with ``move_index``.
 
         Raises:
             PlayerError: If ``force_failure`` is invalid or ``capture`` is ``None``.
@@ -358,6 +360,7 @@ class ClosedLoopPlayer:
         self._max_moves = max_moves
         self._max_runtime_s = max_runtime_s
         self._seed = seed
+        self._progress = progress
 
     def _call_tool(self, tool_name: str, arguments: dict[str, Any] | None = None) -> dict[str, Any]:
         raw = self._turn.instrument.call(self._session_id, tool_name, arguments or {})
@@ -712,6 +715,8 @@ class ClosedLoopPlayer:
                 move_count=prev_move_count,
             )
             moves = move_index
+            if self._progress is not None and move_index % 50 == 0:
+                self._progress(move_index)
 
             try:
                 spec = self._validate_rules()

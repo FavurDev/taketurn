@@ -132,9 +132,10 @@ def _has_package_evidence(package_dir: Path) -> bool:
     """
     if not package_dir.is_dir():
         return False
-    frames_dir = package_dir / "frames"
-    if frames_dir.is_dir() and any(entry.is_file() for entry in frames_dir.iterdir()):
-        return True
+    for subdir_name in ("frames", "observations"):
+        subdir = package_dir / subdir_name
+        if subdir.is_dir() and any(entry.is_file() for entry in subdir.iterdir()):
+            return True
     return any(
         entry.is_file() and entry.suffix.lower() in VIDEO_SUFFIXES
         for entry in package_dir.iterdir()
@@ -381,6 +382,11 @@ def main(
                         settle_ms=settle_ms,
                         force_failure=force_value,
                         max_moves=args.max_moves,
+                        progress=lambda n: print(
+                            f"PROGRESS stage={DEFAULT_POLICY} moves={n}",
+                            file=out_stream,
+                            flush=True,
+                        ),
                     )
                     outcome = player.play()
                     ctx.record_step("teardown")
