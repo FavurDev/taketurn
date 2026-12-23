@@ -1,0 +1,50 @@
+{
+  "bindings": [],
+  "ended_utc": "2026-12-23T02:16:59.248784+00:00",
+  "evidence": {
+    "retention": "always"
+  },
+  "failing_index": null,
+  "failing_operation_id": null,
+  "format": "taketurn.run-package",
+  "frames_captured": 9,
+  "interaction_id": "int_45a2252f56d2",
+  "limits": {
+    "max_runtime_ms": 60000,
+    "max_steps": 256
+  },
+  "package_schema_version": 1,
+  "parts": [
+    "manifest.json",
+    "operations.json",
+    "steps.json",
+    "timeline.json",
+    "instrumentation.json",
+    "diagnostics.json"
+  ],
+  "recording": {
+    "frame_interval_ms": 250,
+    "frames": true,
+    "max_frames": 600,
+    "video": "if_available"
+  },
+  "replay_config": {
+    "required_bindings": [],
+    "requires_window_target": true,
+    "stop_on_error": true,
+    "timing_mode": "recorded"
+  },
+  "run_id": "run_8289f2a5860720f4",
+  "session_id": "ses_81023a41520a44e8b6ca6e59110e8e44",
+  "source_run_id": null,
+  "started_utc": "2026-12-23T02:16:53.129988+00:00",
+  "status": "completed",
+  "step_count": 17,
+  "video": {
+    "backend": null,
+    "path": null,
+    "reason": "no reliable window-video backend without a new runtime dependency (ADR-609; cadence verdict in probes/spikes/reports/spike_a/a2_single_session.json)",
+    "status": "unavailable"
+  },
+  "window_target": null
+}

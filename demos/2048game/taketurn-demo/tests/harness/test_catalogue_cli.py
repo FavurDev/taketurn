@@ -844,3 +844,133 @@ def test_cut_stage_pending_detection_cases(tmp_path: Path) -> None:
     assert result_c is True
     assert result_d is True
     assert result_e is False
+
+
+def test_raw_pairs_repeatable_storage_root_with_run_id(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """raw pairs repeatable --storage-root options by position with --run-id."""
+    # Arrange
+    run_a = "run_0000000000a1"
+    run_b = "run_0000000000a2"
+    root_a = tmp_path / "root_a"
+    root_b = tmp_path / "root_b"
+    shutil.copytree(FIXTURES_DIR / "runs" / run_a, root_a / "runs" / run_a)
+    shutil.copytree(FIXTURES_DIR / "runs" / run_b, root_b / "runs" / run_b)
+    demo = tmp_path / "demo"
+    argv = [
+        "raw",
+        "--clip",
+        "10",
+        "--run-id",
+        run_a,
+        "--storage-root",
+        str(root_a),
+        "--run-id",
+        run_b,
+        "--storage-root",
+        str(root_b),
+    ]
+
+    # Act
+    code, out, _err = _run_cli(argv, capsys, demo)
+
+    # Assert
+    assert code == 0
+    assert any(line.startswith("CATALOGUE=10 STEP=raw STATUS=ok") for line in out)
+    source_path = demo / "clips" / "raw" / "clip-10" / "SOURCE.json"
+    assert source_path.is_file()
+    payload = json.loads(source_path.read_text(encoding="utf-8"))
+    assert payload["run_ids"] == [run_a, run_b]
+
+
+def test_verify_resolves_multi_root_clip_10(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """verify with two storage roots reports clip 10 ok while a single root reports violations."""
+    # Arrange
+    run_a = "run_0000000000a1"
+    run_b = "run_0000000000a2"
+    root_a = tmp_path / "root_a"
+    root_b = tmp_path / "root_b"
+    shutil.copytree(FIXTURES_DIR / "runs" / run_a, root_a / "runs" / run_a)
+    shutil.copytree(FIXTURES_DIR / "runs" / run_b, root_b / "runs" / run_b)
+    demo = tmp_path / "demo"
+    raw_code, _raw_out, _raw_err = _run_cli(
+        [
+            "raw",
+            "--clip",
+            "10",
+            "--run-id",
+            run_a,
+            "--storage-root",
+            str(root_a),
+            "--run-id",
+            run_b,
+            "--storage-root",
+            str(root_b),
+        ],
+        capsys,
+        demo,
+    )
+    assert raw_code == 0
+
+    # Act
+    single_code, single_out, _single_err = _run_cli(
+        ["verify", "--clip", "10", "--storage-root", str(root_a)],
+        capsys,
+        demo,
+    )
+    multi_code, multi_out, _multi_err = _run_cli(
+        [
+            "verify",
+            "--clip",
+            "10",
+            "--storage-root",
+            str(root_a),
+            "--storage-root",
+            str(root_b),
+        ],
+        capsys,
+        demo,
+    )
+
+    # Assert
+    assert single_code == 1
+    assert any(line.startswith("CATALOGUE=10 STEP=verify STATUS=violations") for line in single_out)
+    assert multi_code == 0
+    assert any(line.startswith("CATALOGUE=10 STEP=verify STATUS=ok") for line in multi_out)
+
+
+def test_raw_rejects_mismatched_storage_root_and_run_id_counts(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """raw refuses repeated --storage-root when count differs from --run-id count (exit 64)."""
+    # Arrange
+    run_a = "run_0000000000a1"
+    root_a = tmp_path / "root_a"
+    root_b = tmp_path / "root_b"
+    root_a.mkdir()
+    root_b.mkdir()
+    demo = tmp_path / "demo"
+    argv = [
+        "raw",
+        "--clip",
+        "10",
+        "--run-id",
+        run_a,
+        "--storage-root",
+        str(root_a),
+        "--storage-root",
+        str(root_b),
+    ]
+
+    # Act
+    code, _out, err = _run_cli(argv, capsys, demo)
+
+    # Assert
+    assert code == 64
+    assert "--storage-root count must match --run-id count" in err

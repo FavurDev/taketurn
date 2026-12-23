@@ -508,6 +508,8 @@ def export_raw(
     storage_root: Path,
     dest_root: Path,
     failure_label: str | None = None,
+    turns: Mapping[str, Any] | None = None,
+    storage_roots: Mapping[str, Path] | None = None,
 ) -> RawSource:
     """Copy screenshot frames and package manifests byte-identically into a raw clip dir.
 
@@ -525,6 +527,12 @@ def export_raw(
         dest_root: Parent directory under which ``clip-<clip_id>`` is published.
         failure_label: Optional explicit failure label required when exporting a
             non-passed (``status != "completed"``) package (ADR-703).
+        turns: Optional mapping of run ID to a per-run TakeTurn facade used to
+            load that run's package. When ``None`` (the default) or when a run
+            ID is absent, the single ``turn`` facade is used for that run.
+        storage_roots: Optional mapping of run ID to that run's storage root
+            directory. When ``None`` (the default) or when a run ID is absent,
+            the single ``storage_root`` is used for that run.
 
     Returns:
         :class:`RawSource` describing the published raw directory.
@@ -545,14 +553,19 @@ def export_raw(
 
     storage_path = Path(storage_root)
     dest_root_path = Path(dest_root)
-    canonical_root = storage_path.resolve(strict=False)
+    run_storage_map: dict[str, Path] = {
+        rid: Path(storage_roots[rid]) if (storage_roots is not None and rid in storage_roots) else storage_path
+        for rid in ordered_ids
+    }
+    run_canonical_map: dict[str, Path] = {rid: path.resolve(strict=False) for rid, path in run_storage_map.items()}
     dest = dest_root_path / f"clip-{clip_id}"
 
     # Step 2: load and validate every package before touching disk.
     packages: list[tuple[str, Any]] = []
     package_status: dict[str, str] = {}
     for run_id in ordered_ids:
-        package = _load_package(turn, run_id, clip_id=clip_id)
+        run_turn = turns[run_id] if (turns is not None and run_id in turns) else turn
+        package = _load_package(run_turn, run_id, clip_id=clip_id)
         package_status[run_id] = str(package.status)
         packages.append((run_id, package))
 
@@ -585,7 +598,7 @@ def export_raw(
     resolved_frames: list[tuple[FramePlan, Path]] = []
     for plan in plans:
         source_path = resolve_contained(
-            storage_path,
+            run_storage_map[plan.run_id],
             plan.source_ref,
             clip_id=clip_id,
             run_id=plan.run_id,
@@ -603,7 +616,7 @@ def export_raw(
     for run_id, _package in packages:
         manifest_ref = f"runs/{run_id}/manifest.json"
         manifest_path = resolve_contained(
-            storage_path,
+            run_storage_map[run_id],
             manifest_ref,
             clip_id=clip_id,
             run_id=run_id,
@@ -621,7 +634,7 @@ def export_raw(
     part_sources: list[tuple[str, str, str, Path, bool]] = []
     for position, run_id in enumerate(ordered_ids):
         for part, source_ref, part_path in _caption_part_sources(
-            storage_path,
+            run_storage_map[run_id],
             run_id,
             clip_id,
         ):
@@ -636,7 +649,7 @@ def export_raw(
         expected_files.append(
             RawFileEntry(
                 path=rel,
-                source_ref=source_ref_for(source_path, plan.source_ref, canonical_root),
+                source_ref=source_ref_for(source_path, plan.source_ref, run_canonical_map[plan.run_id]),
                 sha256=sha256_file(source_path),
                 bytes=source_path.stat().st_size,
             )
@@ -766,18 +779,35 @@ def export_raw(
     return RawSource.from_dict(payload, raw_dir=dest)
 
 
-def verify_raw(raw_dir: Path, storage_root: Path | None = None) -> list[str]:
+def _run_id_from_source_ref(source_ref: str) -> str | None:
+    """Extract the run ID from a ``runs/<run_id>/...`` relative source reference."""
+    parts = source_ref.replace("\\", "/").split("/")
+    if len(parts) >= 2 and parts[0] == "runs" and parts[1]:
+        return parts[1]
+    return None
+
+
+def verify_raw(
+    raw_dir: Path,
+    storage_root: Path | None = None,
+    *,
+    storage_roots: Mapping[str, Path] | None = None,
+) -> list[str]:
     """Validate a raw clip directory against its ``SOURCE.json`` ledger.
 
     Checks schema, file existence, raw-dir containment, SHA-256 hashes, byte
-    sizes, and ``frame_count``. When ``storage_root`` is supplied, also checks
-    live source containment, existence, SHA-256 hashes, and run manifest
-    resolvability.
+    sizes, and ``frame_count``. When ``storage_root`` or ``storage_roots`` is
+    supplied, also checks live source containment, existence, SHA-256 hashes,
+    and run manifest resolvability.
 
     Args:
         raw_dir: Path to the raw clip directory containing ``SOURCE.json``.
-        storage_root: Optional TakeTurn storage root for live re-hashing and
-            manifest resolvability checks.
+        storage_root: Optional default TakeTurn storage root for live
+            re-hashing and manifest resolvability checks.
+        storage_roots: Optional mapping of run ID to that run's storage root
+            directory. When provided, each ``runs/<run_id>/...`` entry and run
+            manifest is resolved against ``storage_roots[run_id]``, falling
+            back to ``storage_root`` when the run ID is absent.
 
     Returns:
         List of human-readable violation strings; empty list means valid.
@@ -862,17 +892,30 @@ def verify_raw(raw_dir: Path, storage_root: Path | None = None) -> list[str]:
             f"frame_count: recorded {recorded_count}, found {actual_frames} frame files"
         )
 
-    if storage_root is not None:
-        root = Path(storage_root)
-        canonical_root = root.resolve(strict=False)
+    if storage_root is not None or storage_roots:
+        default_root = Path(storage_root) if storage_root is not None else None
+        per_run_map: dict[str, Path] = (
+            {str(rid): Path(rpath) for rid, rpath in storage_roots.items()}
+            if storage_roots
+            else {}
+        )
         clip_id_str = str(payload.get("clip_id"))
         for entry in well_formed:
+            entry_run_id = _run_id_from_source_ref(entry["source_ref"])
+            entry_root = (
+                per_run_map[entry_run_id]
+                if (entry_run_id is not None and entry_run_id in per_run_map)
+                else default_root
+            )
+            if entry_root is None:
+                violations.append(f"{entry['path']}: source missing at {entry['source_ref']}")
+                continue
             try:
                 source = resolve_contained(
-                    root,
+                    entry_root,
                     entry["source_ref"],
                     clip_id=clip_id_str,
-                    run_id=None,
+                    run_id=entry_run_id,
                 )
             except CatalogueError:
                 violations.append(f"{entry['path']}: source_ref escapes storage root")
@@ -899,7 +942,11 @@ def verify_raw(raw_dir: Path, storage_root: Path | None = None) -> list[str]:
         run_ids = payload.get("run_ids")
         if isinstance(run_ids, list):
             for run_id in run_ids:
-                manifest = canonical_root / "runs" / str(run_id) / "manifest.json"
+                run_root = per_run_map.get(str(run_id), default_root)
+                if run_root is None:
+                    violations.append(f"run {run_id}: manifest missing under storage root")
+                    continue
+                manifest = run_root.resolve(strict=False) / "runs" / str(run_id) / "manifest.json"
                 if not manifest.is_file():
                     violations.append(f"run {run_id}: manifest missing under storage root")
                     continue

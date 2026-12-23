@@ -193,8 +193,9 @@ def _add_shared_options(parser: argparse.ArgumentParser) -> None:
     )
     parser.add_argument(
         "--storage-root",
+        action="append",
         default=None,
-        help="Override the TakeTurn storage root directory.",
+        help="Override the TakeTurn storage root directory (repeatable on raw, paired with --run-id).",
     )
     parser.add_argument(
         "--debug",
@@ -291,18 +292,21 @@ def _probe_candidate(
     *,
     tier: str,
     default_status: str,
+    extra_turns: Sequence[Any] = (),
 ) -> dict[str, object]:
     """Resolve ``run_id`` through ``turn.runs.load`` into an inventory candidate dict."""
     resolvable = False
     frame_count = 0
     status = default_status
-    try:
-        package = turn.runs.load(run_id)
-        resolvable = True
-        frame_count = len(derive_frames(package))
-        status = str(package.status)
-    except Exception:
-        resolvable = False
+    for candidate_turn in (turn, *extra_turns):
+        try:
+            package = candidate_turn.runs.load(run_id)
+            resolvable = True
+            frame_count = len(derive_frames(package))
+            status = str(package.status)
+            break
+        except Exception:
+            resolvable = False
     return {
         "run_id": run_id,
         "tier": tier,
@@ -318,28 +322,55 @@ def _candidates_for_clip(
     spec: ClipSpec,
     records: Sequence[RunRecord],
     unreadable: Sequence[tuple[str, str]],
+    *,
+    extra_turns: Sequence[Any] = (),
+    demo_root: Path | None = None,
 ) -> list[dict[str, object]]:
     """Build the ordered ADR-703 candidate list for ``spec``."""
     del unreadable  # Document-level unreadable records cannot be attributed to a clip.
     candidates: list[dict[str, object]] = []
+    seen_ids: set[str] = set()
     for record in records:
-        if record.clip == spec.clip_id:
+        if record.clip == spec.clip_id and record.run_id not in seen_ids:
+            seen_ids.add(record.run_id)
             candidates.append(
                 _probe_candidate(
                     turn,
                     record.run_id,
                     tier=TIER_FRESH,
                     default_status=record.status,
+                    extra_turns=extra_turns,
                 )
             )
+    if demo_root is not None:
+        source_json = demo_root / RAW_REL_ROOT / f"clip-{spec.clip_id}" / "SOURCE.json"
+        source_payload = try_read_json(source_json) if source_json.is_file() else None
+        if isinstance(source_payload, Mapping):
+            raw_run_ids = source_payload.get("run_ids")
+            if isinstance(raw_run_ids, list):
+                for raw_rid in raw_run_ids:
+                    rid = str(raw_rid)
+                    if rid not in seen_ids:
+                        seen_ids.add(rid)
+                        candidates.append(
+                            _probe_candidate(
+                                turn,
+                                rid,
+                                tier=TIER_FRESH,
+                                default_status="unknown",
+                                extra_turns=extra_turns,
+                            )
+                        )
     for clip_id, run_id in RETAINED_CANDIDATES:
-        if clip_id == spec.clip_id:
+        if clip_id == spec.clip_id and run_id not in seen_ids:
+            seen_ids.add(run_id)
             candidates.append(
                 _probe_candidate(
                     turn,
                     run_id,
                     tier=TIER_RETAINED,
                     default_status="unknown",
+                    extra_turns=extra_turns,
                 )
             )
     return candidates
@@ -379,12 +410,33 @@ def _select_for_clip(
     return (None, "tier-3 disclosed gap (no resolvable candidate)")
 
 
-def _build_inventory(turn: Any, storage_root: Path) -> dict[str, object]:
+def _build_inventory(
+    turn: Any,
+    storage_root: Path,
+    *,
+    extra_roots: Sequence[Path] = (),
+    extra_turns: Sequence[Any] = (),
+    demo_root: Path | None = None,
+) -> dict[str, object]:
     """Build the read-only ``taketurn-demo/run-inventory/1`` document for all 12 clips."""
-    records, unreadable = _load_harness_records(storage_root)
+    all_records: list[RunRecord] = []
+    all_unreadable: list[tuple[str, str]] = []
+    for root in (storage_root, *extra_roots):
+        root_records, root_unreadable = _load_harness_records(root)
+        all_records.extend(root_records)
+        all_unreadable.extend(root_unreadable)
+    records = tuple(all_records)
+    unreadable = tuple(all_unreadable)
     rows: list[dict[str, object]] = []
     for spec in CLIP_SPECS:
-        candidates = _candidates_for_clip(turn, spec, records, unreadable)
+        candidates = _candidates_for_clip(
+            turn,
+            spec,
+            records,
+            unreadable,
+            extra_turns=extra_turns,
+            demo_root=demo_root,
+        )
         selected, reason = _select_for_clip(spec, candidates)
         rows.append(
             {
@@ -407,12 +459,21 @@ def _run_inventory(
     turn: Any,
     storage_root: Path,
     demo_root: Path,
+    *,
+    extra_roots: Sequence[Path] = (),
+    extra_turns: Sequence[Any] = (),
 ) -> int:
     """Execute the ``inventory`` subcommand and write ``run-inventory.json``."""
     target_specs = _target_specs(args)
     target_ids = frozenset(spec.clip_id for spec in target_specs)
     start = time.monotonic()
-    payload = _build_inventory(turn, storage_root)
+    payload = _build_inventory(
+        turn,
+        storage_root,
+        extra_roots=extra_roots,
+        extra_turns=extra_turns,
+        demo_root=demo_root,
+    )
     out_path = demo_root / INVENTORY_REL_PATH
     out_path.parent.mkdir(parents=True, exist_ok=True)
     write_json_lf(out_path, payload)
@@ -435,11 +496,31 @@ def _selected_run_ids(turn: Any, storage_root: Path, spec: ClipSpec) -> tuple[st
     return () if selected is None else selected
 
 
+def _resolve_raw_storage_roots(
+    args: argparse.Namespace,
+    demo_root: Path,
+) -> tuple[Path, dict[str, Path] | None]:
+    """Resolve one or per-run storage roots for the ``raw`` subcommand."""
+    raw_roots: list[str] | None = args.storage_root
+    if not raw_roots:
+        return _resolve_storage_root(None, demo_root), None
+    if len(raw_roots) == 1:
+        return _resolve_storage_root(raw_roots[0], demo_root), None
+    if not args.run_id or len(raw_roots) != len(args.run_id):
+        raise _UsageError("--storage-root count must match --run-id count when repeated")
+    resolved_roots = [_resolve_storage_root(root_arg, demo_root) for root_arg in raw_roots]
+    per_run_roots = dict(zip(args.run_id, resolved_roots, strict=True))
+    return resolved_roots[0], per_run_roots
+
+
 def _run_raw(
     args: argparse.Namespace,
     turn: Any,
     storage_root: Path,
     demo_root: Path,
+    *,
+    per_run_turns: Mapping[str, Any] | None = None,
+    per_run_roots: Mapping[str, Path] | None = None,
 ) -> int:
     """Execute the ``raw`` subcommand for the selected clip(s)."""
     specs = _target_specs(args)
@@ -458,7 +539,10 @@ def _run_raw(
             shutil.rmtree(clip_dir)
         elif clip_dir.exists():
             try:
-                existing_violations = verify_raw(clip_dir, storage_root=storage_root)
+                existing_violations = verify_raw(
+                    clip_dir,
+                    storage_root=None if per_run_roots is not None else storage_root,
+                )
             except CatalogueError:
                 existing_violations = ["existing raw directory is unreadable"]
             if existing_violations:
@@ -474,6 +558,8 @@ def _run_raw(
             storage_root=storage_root,
             dest_root=dest_root,
             failure_label=args.failure_label,
+            turns=per_run_turns,
+            storage_roots=per_run_roots,
         )
         _emit(
             "raw",
@@ -640,10 +726,35 @@ def _cut_stage_pending(demo_root: Path, clip_ids: Sequence[str]) -> bool:
     return False
 
 
+def _per_run_roots_for_raw(
+    raw_dir: Path,
+    storage_roots: Sequence[Path],
+) -> dict[str, Path] | None:
+    """Map each ledger ``run_id`` in ``raw_dir/SOURCE.json`` to its matching root."""
+    if len(storage_roots) <= 1:
+        return None
+    payload = try_read_json(raw_dir / "SOURCE.json")
+    if not isinstance(payload, Mapping):
+        return None
+    raw_run_ids = payload.get("run_ids")
+    if not isinstance(raw_run_ids, list):
+        return None
+    mapping: dict[str, Path] = {}
+    for raw_rid in raw_run_ids:
+        rid = str(raw_rid)
+        for root in storage_roots:
+            if (root / "runs" / rid / "manifest.json").is_file():
+                mapping[rid] = root
+                break
+    return mapping or None
+
+
 def _run_verify(
     args: argparse.Namespace,
     storage_root: Path,
     demo_root: Path,
+    *,
+    storage_roots: Sequence[Path] | None = None,
 ) -> int:
     """Execute the ``verify`` subcommand with staged raw and optional strict manifest gating."""
     specs = _target_specs(args)
@@ -651,6 +762,9 @@ def _run_verify(
     if require_watch and not args.all:
         raise _UsageError("--require-watch requires --all")
 
+    candidate_roots: tuple[Path, ...] = (
+        tuple(storage_roots) if storage_roots else (storage_root,)
+    )
     any_violation = False
     for spec in specs:
         start = time.monotonic()
@@ -658,8 +772,13 @@ def _run_verify(
         if not raw_dir.is_dir():
             violations = [f"clip {spec.clip_id}: raw directory missing"]
         else:
+            per_run_roots = _per_run_roots_for_raw(raw_dir, candidate_roots)
             try:
-                violations = verify_raw(raw_dir, storage_root=storage_root)
+                violations = verify_raw(
+                    raw_dir,
+                    storage_root=storage_root,
+                    storage_roots=per_run_roots,
+                )
             except CatalogueError as exc:
                 if exc.reason == "source_unreadable":
                     violations = [f"clip {spec.clip_id}: {exc}"]
@@ -727,21 +846,76 @@ def main(
         )
         return EXIT_USAGE
 
-    turn: Any = None
+    turns_to_close: list[Any] = []
     start = time.monotonic()
     clip_or_dash = args.clip if args.clip is not None else "--"
     try:
         if args.command == "manifest":
             return _run_manifest(args, resolved_demo_root)
         _validate_selector(args)
-        storage_root = _resolve_storage_root(args.storage_root, resolved_demo_root)
-        if args.command == "verify":
-            return _run_verify(args, storage_root, resolved_demo_root)
-        turn = TakeTurn(storage_root=storage_root)
-        if args.command == "inventory":
-            return _run_inventory(args, turn, storage_root, resolved_demo_root)
         if args.command == "raw":
-            return _run_raw(args, turn, storage_root, resolved_demo_root)
+            storage_root, per_run_roots = _resolve_raw_storage_roots(args, resolved_demo_root)
+            turn = TakeTurn(storage_root=storage_root)
+            turns_to_close.append(turn)
+            per_run_turns: dict[str, Any] | None = None
+            if per_run_roots is not None:
+                turn_by_root: dict[Path, Any] = {storage_root: turn}
+                for root in per_run_roots.values():
+                    if root not in turn_by_root:
+                        extra_turn = TakeTurn(storage_root=root)
+                        turns_to_close.append(extra_turn)
+                        turn_by_root[root] = extra_turn
+                per_run_turns = {rid: turn_by_root[root] for rid, root in per_run_roots.items()}
+            return _run_raw(
+                args,
+                turn,
+                storage_root,
+                resolved_demo_root,
+                per_run_turns=per_run_turns,
+                per_run_roots=per_run_roots,
+            )
+        if args.command in ("verify", "inventory"):
+            raw_root_args = args.storage_root or [None]
+            resolved_roots = [
+                _resolve_storage_root(root_arg, resolved_demo_root)
+                for root_arg in raw_root_args
+            ]
+            storage_root = resolved_roots[0]
+            if args.command == "verify":
+                return _run_verify(
+                    args,
+                    storage_root,
+                    resolved_demo_root,
+                    storage_roots=resolved_roots,
+                )
+            turn = TakeTurn(storage_root=storage_root)
+            turns_to_close.append(turn)
+            extra_roots: list[Path] = []
+            extra_turns: list[Any] = []
+            seen_roots: set[Path] = {storage_root}
+            for root in resolved_roots[1:]:
+                if root not in seen_roots:
+                    seen_roots.add(root)
+                    extra_turn = TakeTurn(storage_root=root)
+                    turns_to_close.append(extra_turn)
+                    extra_roots.append(root)
+                    extra_turns.append(extra_turn)
+            return _run_inventory(
+                args,
+                turn,
+                storage_root,
+                resolved_demo_root,
+                extra_roots=extra_roots,
+                extra_turns=extra_turns,
+            )
+        if args.storage_root and len(args.storage_root) > 1:
+            raise _UsageError(
+                "--storage-root may only be repeated with raw, verify, or inventory"
+            )
+        storage_root_arg = args.storage_root[0] if args.storage_root else None
+        storage_root = _resolve_storage_root(storage_root_arg, resolved_demo_root)
+        turn = TakeTurn(storage_root=storage_root)
+        turns_to_close.append(turn)
         if args.command == "cut":
             return _run_cut(args, turn, resolved_demo_root)
         raise _UsageError(f"unknown command: {args.command}")
@@ -790,8 +964,8 @@ def main(
             traceback.print_exc(file=sys.stderr)
         return EXIT_ERROR
     finally:
-        if turn is not None:
-            bounded_teardown(turn, (), ())
+        for active_turn in turns_to_close:
+            bounded_teardown(active_turn, (), ())
 
 
 if __name__ == "__main__":

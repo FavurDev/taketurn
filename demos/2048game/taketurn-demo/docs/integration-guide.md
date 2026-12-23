@@ -1013,8 +1013,8 @@ poetry run python -m scripts.clip_10_concurrency --platform windows
 ```
 
 - **Expected exit**: `0`
-- **Run package**: `.taketurn/clip10-<id>/` (2 concurrent plain game instances)
-- **Sourcing status**: Finding `F-P7-01` — no committed cut or `clips/MANIFEST.md` row exists yet for Clip 10; run the command above on an interactive desktop to produce a local run package.
+- **Run package**: `.taketurn/clip10-a/runs/run_e2704524efe4ee55` and `.taketurn/clip10-b/runs/run_8289f2a5860720f4` (2 concurrent plain game instances; raw export: `clips/raw/clip-10` via `build_clip_catalogue raw --clip 10 --run-id run_e2704524efe4ee55 --storage-root .taketurn/clip10-a --run-id run_8289f2a5860720f4 --storage-root .taketurn/clip10-b`; inventory: `build_clip_catalogue inventory --all --storage-root .taketurn --storage-root .taketurn/clip10-a --storage-root .taketurn/clip10-b`)
+- **Sourcing status**: Raw exported to `clips/raw/clip-10` (`run_e2704524efe4ee55`, `run_8289f2a5860720f4`, 6 frames). Finding `F-P7-01` — no committed cut or `clips/MANIFEST.md` row exists yet for Clip 10; `build_clip_catalogue verify --all --storage-root .taketurn --storage-root .taketurn/clip10-a --storage-root .taketurn/clip10-b` exited `1` with clips 01–10 `ok` and clips 11–12 `violations` (`clip 11: raw directory missing`, `clip 12: raw directory missing`, not exported in this sprint).
 
 ### Clip 11
 
