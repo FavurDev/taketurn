@@ -57,6 +57,10 @@ def select_adapter(
         from taketurn.window.adapters.windows import WindowsAdapter
 
         return cast("type[WindowPlatformAdapter]", WindowsAdapter)
+    if host == "selkies-wayland":
+        from taketurn.window.adapters.selkies_wayland import SelkiesWaylandAdapter
+
+        return cast("type[WindowPlatformAdapter]", SelkiesWaylandAdapter)
     if host.startswith("linux"):
         from taketurn.window.adapters.linux_x11 import LinuxX11Adapter
 
