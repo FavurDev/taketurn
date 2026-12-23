@@ -92,18 +92,73 @@ def _load_library(library_name: str) -> Any:
         return _DummyDLL()
 
 
+def _install_x11_error_handler(library: Any) -> None:
+    """Install a non-fatal X11 error handler on ``library`` when available.
+
+    libX11's default error handler calls ``exit(1)`` on any protocol error such
+    as a transient ``BadWindow`` during window enumeration. Installing a no-op
+    handler returning 0 lets failed X11 calls return an error status instead of
+    terminating the Python process.
+    """
+    if isinstance(library, _DummyDLL):
+        return
+    setter = getattr(library, "XSetErrorHandler", None)
+    if not callable(setter):
+        return
+    if getattr(library, "_taketurn_x11_error_handler", None) is not None:
+        return
+    import ctypes
+
+    handler_type = ctypes.CFUNCTYPE(ctypes.c_int, ctypes.c_void_p, ctypes.c_void_p)
+
+    def _ignore_x11_error(_display: Any, _error_event: Any) -> int:
+        return 0
+
+    callback = handler_type(_ignore_x11_error)
+    try:
+        setter.argtypes = [ctypes.c_void_p]
+        setter.restype = ctypes.c_void_p
+    except (AttributeError, TypeError):
+        pass
+    try:
+        setter(callback)
+        library._taketurn_x11_error_handler = callback
+    except (OSError, TypeError, ctypes.ArgumentError):
+        return
+
+
+def _init_x11_threads(library: Any) -> None:
+    """Call ``XInitThreads`` once on ``library`` so concurrent X11 calls are thread-safe."""
+    if isinstance(library, _DummyDLL):
+        return
+    if getattr(library, "_taketurn_x11_threads_initialized", False):
+        return
+    init_fn = getattr(library, "XInitThreads", None)
+    if not callable(init_fn):
+        return
+    try:
+        init_fn()
+        library._taketurn_x11_threads_initialized = True
+    except (OSError, TypeError):
+        return
+
+
 def _load_x11() -> Any:
     """Load libX11.so.6 lazily with guarded fallback.
 
     Applies the X11 prototype table after a real load so ctypes marshals
-    pointer-sized arguments and return values correctly (TD-001).
+    pointer-sized arguments and return values correctly (TD-001), initializes
+    Xlib thread support once, and installs a non-fatal X11 error handler so
+    transient BadWindow errors do not kill the process.
 
     Returns:
         libX11 handle or _DummyDLL when unavailable.
     """
     handle = _load_library("libX11.so.6")
     if not isinstance(handle, _DummyDLL):
+        _init_x11_threads(handle)
         _apply_x11_prototypes(handle)
+        _install_x11_error_handler(handle)
     return handle
 
 
@@ -298,6 +353,8 @@ def _apply_x11_prototypes(library: Any) -> None:
             ctypes.c_int,
         ),
         ("XFlush", [ctypes.c_void_p], ctypes.c_int),
+        ("XRaiseWindow", [ctypes.c_void_p, ctypes.c_ulong], ctypes.c_int),
+        ("XSync", [ctypes.c_void_p, ctypes.c_int], ctypes.c_int),
         ("XStringToKeysym", [ctypes.c_char_p], ctypes.c_ulong),
         ("XKeysymToKeycode", [ctypes.c_void_p, ctypes.c_ulong], ctypes.c_uint),
         ("XDisplayWidth", [ctypes.c_void_p, ctypes.c_int], ctypes.c_int),
@@ -1416,6 +1473,22 @@ class LinuxX11Adapter:
                     ),
                     handle=handle,
                 )
+            # IMPLEMENTATION DECISION: raise the target window and sync before
+            # XGetImage on non-composited X11 (e.g. Xvfb + Openbox). Rationale:
+            # when two overlapping windows exist (clip 10), XGetImage on an
+            # occluded window returns zeroed/black pixels (TT-014). Raising and
+            # syncing ensures the drawable is exposed before reading pixels.
+            # Alternatives: XComposite off-screen redirection (not available on
+            # plain Xvfb without a compositor).
+            raise_fn = getattr(x11, "XRaiseWindow", None)
+            if callable(raise_fn):
+                try:
+                    raise_fn(display, win_id)
+                    sync_fn = getattr(x11, "XSync", None)
+                    if callable(sync_fn):
+                        sync_fn(display, 0)
+                except OSError:
+                    pass
             start = time.monotonic()
             try:
                 ximage = x11.XGetImage(display, win_id, cap_x, cap_y, cap_w, cap_h, plane_mask, 2)

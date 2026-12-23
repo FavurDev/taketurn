@@ -1,0 +1,683 @@
+{
+  "items": [
+    {
+      "artifact_ref": "runs/run_27659baf9ea733a4/observations/op_0001.png",
+      "ended_ms": 92,
+      "error_code": null,
+      "family": "observe",
+      "index": 0,
+      "operation_id": "op_0001",
+      "started_ms": 0,
+      "status": "ok",
+      "value": {
+        "backend": "x11_xgetimage",
+        "captured_at_ms": 158362340,
+        "client_bounds": {
+          "height": 800,
+          "space": "client",
+          "width": 700,
+          "x": 0,
+          "y": 0
+        },
+        "decoration": {
+          "border_x": 0,
+          "derived_at_ms": 158361912,
+          "dx": 0,
+          "dy": 0,
+          "titlebar_y": 0
+        },
+        "dpi_scale": 1.0,
+        "grid": null,
+        "image_bytes": null,
+        "image_ref": "runs/run_27659baf9ea733a4/observations/op_0001.png",
+        "label": "start",
+        "monitor": {
+          "bounds": {
+            "height": 1080,
+            "space": "screen",
+            "width": 1920,
+            "x": 0,
+            "y": 0
+          },
+          "dpi_scale": 1.0,
+          "is_primary": true,
+          "monitor_id": "x11_monitor_0"
+        },
+        "observation_id": "obs_93980fc143360fe8e17b544d0d4a1a24",
+        "region": null,
+        "schema_version": 1,
+        "session_id": "ses_a5c756acb1304c8c95f03949daedd69c",
+        "window_bounds": {
+          "height": 800,
+          "space": "screen",
+          "width": 700,
+          "x": 0,
+          "y": 0
+        }
+      },
+      "verb": "screenshot",
+      "warnings": []
+    },
+    {
+      "artifact_ref": null,
+      "ended_ms": 217,
+      "error_code": null,
+      "family": "instrument",
+      "index": 1,
+      "operation_id": "op_0002",
+      "started_ms": 165,
+      "status": "ok",
+      "value": {
+        "_meta": {
+          "io.modelcontextprotocol/serverInfo": {
+            "name": "favur2048",
+            "version": ""
+          }
+        },
+        "content": [
+          {
+            "schema_version": 1,
+            "text": "{\"schema\":\"favur2048.state/1\",\"rows\":4,\"cols\":4,\"board\":[[0,0,0,2],[0,2,0,0],[0,0,0,0],[0,0,0,0]],\"score\":0,\"high_score\":188,\"move_count\":0,\"history_depth\":0,\"game_over\":false,\"achievements_unlocked\":[],\"twist\":{\"name\":\"spawn preview\",\"preview\":{\"value\":2,\"row\":0,\"col\":2}}}",
+            "type": "text"
+          }
+        ],
+        "is_error": false,
+        "resultType": "complete",
+        "schema_version": 1,
+        "structured": {
+          "achievements_unlocked": [],
+          "board": [
+            [
+              0,
+              0,
+              0,
+              2
+            ],
+            [
+              0,
+              2,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0
+            ]
+          ],
+          "cols": 4,
+          "game_over": false,
+          "high_score": 188,
+          "history_depth": 0,
+          "move_count": 0,
+          "rows": 4,
+          "schema": "favur2048.state/1",
+          "score": 0,
+          "twist": {
+            "name": "spawn preview",
+            "preview": {
+              "col": 2,
+              "row": 0,
+              "value": 2
+            }
+          }
+        }
+      },
+      "verb": "call",
+      "warnings": []
+    },
+    {
+      "artifact_ref": null,
+      "ended_ms": 298,
+      "error_code": null,
+      "family": "instrument",
+      "index": 2,
+      "operation_id": "op_0003",
+      "started_ms": 288,
+      "status": "ok",
+      "value": {
+        "_meta": {
+          "io.modelcontextprotocol/serverInfo": {
+            "name": "favur2048",
+            "version": ""
+          }
+        },
+        "content": [
+          {
+            "schema_version": 1,
+            "text": "{\"schema\":\"favur2048.state/1\",\"rows\":4,\"cols\":4,\"board\":[[2,2,0,0],[0,4,0,0],[0,0,0,0],[0,0,0,0]],\"score\":0,\"high_score\":188,\"move_count\":0,\"history_depth\":0,\"game_over\":false,\"achievements_unlocked\":[],\"twist\":{\"name\":\"spawn preview\",\"preview\":{\"value\":2,\"row\":3,\"col\":1}}}",
+            "type": "text"
+          }
+        ],
+        "is_error": false,
+        "resultType": "complete",
+        "schema_version": 1,
+        "structured": {
+          "achievements_unlocked": [],
+          "board": [
+            [
+              2,
+              2,
+              0,
+              0
+            ],
+            [
+              0,
+              4,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0
+            ]
+          ],
+          "cols": 4,
+          "game_over": false,
+          "high_score": 188,
+          "history_depth": 0,
+          "move_count": 0,
+          "rows": 4,
+          "schema": "favur2048.state/1",
+          "score": 0,
+          "twist": {
+            "name": "spawn preview",
+            "preview": {
+              "col": 1,
+              "row": 3,
+              "value": 2
+            }
+          }
+        }
+      },
+      "verb": "call",
+      "warnings": []
+    },
+    {
+      "artifact_ref": null,
+      "ended_ms": 379,
+      "error_code": null,
+      "family": "instrument",
+      "index": 3,
+      "operation_id": "op_0004",
+      "started_ms": 368,
+      "status": "ok",
+      "value": {
+        "_meta": {
+          "io.modelcontextprotocol/serverInfo": {
+            "name": "favur2048",
+            "version": ""
+          }
+        },
+        "content": [
+          {
+            "schema_version": 1,
+            "text": "{\"schema\":\"favur2048.state/1\",\"rows\":4,\"cols\":4,\"board\":[[2,2,0,0],[0,4,0,0],[0,0,0,0],[0,0,0,0]],\"score\":0,\"high_score\":188,\"move_count\":0,\"history_depth\":0,\"game_over\":false,\"achievements_unlocked\":[],\"twist\":{\"name\":\"spawn preview\",\"preview\":{\"value\":2,\"row\":3,\"col\":1}}}",
+            "type": "text"
+          }
+        ],
+        "is_error": false,
+        "resultType": "complete",
+        "schema_version": 1,
+        "structured": {
+          "achievements_unlocked": [],
+          "board": [
+            [
+              2,
+              2,
+              0,
+              0
+            ],
+            [
+              0,
+              4,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0
+            ]
+          ],
+          "cols": 4,
+          "game_over": false,
+          "high_score": 188,
+          "history_depth": 0,
+          "move_count": 0,
+          "rows": 4,
+          "schema": "favur2048.state/1",
+          "score": 0,
+          "twist": {
+            "name": "spawn preview",
+            "preview": {
+              "col": 1,
+              "row": 3,
+              "value": 2
+            }
+          }
+        }
+      },
+      "verb": "call",
+      "warnings": []
+    },
+    {
+      "artifact_ref": "runs/run_27659baf9ea733a4/observations/op_0005.png",
+      "ended_ms": 512,
+      "error_code": null,
+      "family": "observe",
+      "index": 4,
+      "operation_id": "op_0005",
+      "started_ms": 447,
+      "status": "ok",
+      "value": {
+        "backend": "x11_xgetimage",
+        "captured_at_ms": 158362767,
+        "client_bounds": {
+          "height": 800,
+          "space": "client",
+          "width": 700,
+          "x": 0,
+          "y": 0
+        },
+        "decoration": {
+          "border_x": 0,
+          "derived_at_ms": 158361912,
+          "dx": 0,
+          "dy": 0,
+          "titlebar_y": 0
+        },
+        "dpi_scale": 1.0,
+        "grid": null,
+        "image_bytes": null,
+        "image_ref": "runs/run_27659baf9ea733a4/observations/op_0005.png",
+        "label": "setup",
+        "monitor": {
+          "bounds": {
+            "height": 1080,
+            "space": "screen",
+            "width": 1920,
+            "x": 0,
+            "y": 0
+          },
+          "dpi_scale": 1.0,
+          "is_primary": true,
+          "monitor_id": "x11_monitor_0"
+        },
+        "observation_id": "obs_3019c4449b461bbb094cadcb16394db6",
+        "region": null,
+        "schema_version": 1,
+        "session_id": "ses_a5c756acb1304c8c95f03949daedd69c",
+        "window_bounds": {
+          "height": 800,
+          "space": "screen",
+          "width": 700,
+          "x": 0,
+          "y": 0
+        }
+      },
+      "verb": "screenshot",
+      "warnings": []
+    },
+    {
+      "artifact_ref": null,
+      "ended_ms": 782,
+      "error_code": null,
+      "family": "window",
+      "index": 5,
+      "operation_id": "op_0006",
+      "started_ms": 580,
+      "status": "ok",
+      "value": {
+        "dispatched": "key_press"
+      },
+      "verb": "key",
+      "warnings": []
+    },
+    {
+      "artifact_ref": null,
+      "ended_ms": 1058,
+      "error_code": null,
+      "family": "window",
+      "index": 6,
+      "operation_id": "op_0007",
+      "started_ms": 856,
+      "status": "ok",
+      "value": {
+        "dispatched": "key_press"
+      },
+      "verb": "key",
+      "warnings": []
+    },
+    {
+      "artifact_ref": null,
+      "ended_ms": 1333,
+      "error_code": null,
+      "family": "window",
+      "index": 7,
+      "operation_id": "op_0008",
+      "started_ms": 1131,
+      "status": "ok",
+      "value": {
+        "dispatched": "key_press"
+      },
+      "verb": "key",
+      "warnings": []
+    },
+    {
+      "artifact_ref": null,
+      "ended_ms": 1606,
+      "error_code": null,
+      "family": "window",
+      "index": 8,
+      "operation_id": "op_0009",
+      "started_ms": 1404,
+      "status": "ok",
+      "value": {
+        "dispatched": "key_press"
+      },
+      "verb": "key",
+      "warnings": []
+    },
+    {
+      "artifact_ref": "runs/run_27659baf9ea733a4/observations/op_0010.png",
+      "ended_ms": 1750,
+      "error_code": null,
+      "family": "observe",
+      "index": 9,
+      "operation_id": "op_0010",
+      "started_ms": 1682,
+      "status": "ok",
+      "value": {
+        "backend": "x11_xgetimage",
+        "captured_at_ms": 158364003,
+        "client_bounds": {
+          "height": 800,
+          "space": "client",
+          "width": 700,
+          "x": 0,
+          "y": 0
+        },
+        "decoration": {
+          "border_x": 0,
+          "derived_at_ms": 158361912,
+          "dx": 0,
+          "dy": 0,
+          "titlebar_y": 0
+        },
+        "dpi_scale": 1.0,
+        "grid": null,
+        "image_bytes": null,
+        "image_ref": "runs/run_27659baf9ea733a4/observations/op_0010.png",
+        "label": "final",
+        "monitor": {
+          "bounds": {
+            "height": 1080,
+            "space": "screen",
+            "width": 1920,
+            "x": 0,
+            "y": 0
+          },
+          "dpi_scale": 1.0,
+          "is_primary": true,
+          "monitor_id": "x11_monitor_0"
+        },
+        "observation_id": "obs_d467a467fd4f34b34b3ae845611aec53",
+        "region": null,
+        "schema_version": 1,
+        "session_id": "ses_a5c756acb1304c8c95f03949daedd69c",
+        "window_bounds": {
+          "height": 800,
+          "space": "screen",
+          "width": 700,
+          "x": 0,
+          "y": 0
+        }
+      },
+      "verb": "screenshot",
+      "warnings": []
+    },
+    {
+      "artifact_ref": null,
+      "ended_ms": 1838,
+      "error_code": null,
+      "family": "instrument",
+      "index": 10,
+      "operation_id": "op_0011",
+      "started_ms": 1819,
+      "status": "ok",
+      "value": {
+        "_meta": {
+          "io.modelcontextprotocol/serverInfo": {
+            "name": "favur2048",
+            "version": ""
+          }
+        },
+        "content": [
+          {
+            "schema_version": 1,
+            "text": "{\"schema\":\"favur2048.state/1\",\"rows\":4,\"cols\":4,\"board\":[[0,2,8,4],[0,0,0,0],[0,0,0,2],[0,0,0,0]],\"score\":16,\"high_score\":188,\"move_count\":4,\"history_depth\":4,\"game_over\":false,\"achievements_unlocked\":[\"First Merge\"],\"twist\":{\"name\":\"spawn preview\",\"preview\":{\"value\":2,\"row\":2,\"col\":3}}}",
+            "type": "text"
+          }
+        ],
+        "is_error": false,
+        "resultType": "complete",
+        "schema_version": 1,
+        "structured": {
+          "achievements_unlocked": [
+            "First Merge"
+          ],
+          "board": [
+            [
+              0,
+              2,
+              8,
+              4
+            ],
+            [
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              2
+            ],
+            [
+              0,
+              0,
+              0,
+              0
+            ]
+          ],
+          "cols": 4,
+          "game_over": false,
+          "high_score": 188,
+          "history_depth": 4,
+          "move_count": 4,
+          "rows": 4,
+          "schema": "favur2048.state/1",
+          "score": 16,
+          "twist": {
+            "name": "spawn preview",
+            "preview": {
+              "col": 3,
+              "row": 2,
+              "value": 2
+            }
+          }
+        }
+      },
+      "verb": "call",
+      "warnings": []
+    },
+    {
+      "artifact_ref": "runs/run_27659baf9ea733a4/frames/frame_000001_92.png",
+      "ended_ms": 92,
+      "error_code": null,
+      "family": "observe",
+      "index": 1,
+      "operation_id": "op_9001",
+      "started_ms": 92,
+      "status": "ok",
+      "value": null,
+      "verb": "screenshot",
+      "warnings": []
+    },
+    {
+      "artifact_ref": "runs/run_27659baf9ea733a4/frames/frame_000002_217.png",
+      "ended_ms": 217,
+      "error_code": null,
+      "family": "observe",
+      "index": 2,
+      "operation_id": "op_9002",
+      "started_ms": 217,
+      "status": "ok",
+      "value": null,
+      "verb": "screenshot",
+      "warnings": []
+    },
+    {
+      "artifact_ref": "runs/run_27659baf9ea733a4/frames/frame_000003_298.png",
+      "ended_ms": 298,
+      "error_code": null,
+      "family": "observe",
+      "index": 3,
+      "operation_id": "op_9003",
+      "started_ms": 298,
+      "status": "ok",
+      "value": null,
+      "verb": "screenshot",
+      "warnings": []
+    },
+    {
+      "artifact_ref": "runs/run_27659baf9ea733a4/frames/frame_000004_379.png",
+      "ended_ms": 379,
+      "error_code": null,
+      "family": "observe",
+      "index": 4,
+      "operation_id": "op_9004",
+      "started_ms": 379,
+      "status": "ok",
+      "value": null,
+      "verb": "screenshot",
+      "warnings": []
+    },
+    {
+      "artifact_ref": "runs/run_27659baf9ea733a4/frames/frame_000005_512.png",
+      "ended_ms": 512,
+      "error_code": null,
+      "family": "observe",
+      "index": 5,
+      "operation_id": "op_9005",
+      "started_ms": 512,
+      "status": "ok",
+      "value": null,
+      "verb": "screenshot",
+      "warnings": []
+    },
+    {
+      "artifact_ref": "runs/run_27659baf9ea733a4/frames/frame_000006_782.png",
+      "ended_ms": 782,
+      "error_code": null,
+      "family": "observe",
+      "index": 6,
+      "operation_id": "op_9006",
+      "started_ms": 782,
+      "status": "ok",
+      "value": null,
+      "verb": "screenshot",
+      "warnings": []
+    },
+    {
+      "artifact_ref": "runs/run_27659baf9ea733a4/frames/frame_000007_1058.png",
+      "ended_ms": 1058,
+      "error_code": null,
+      "family": "observe",
+      "index": 7,
+      "operation_id": "op_9007",
+      "started_ms": 1058,
+      "status": "ok",
+      "value": null,
+      "verb": "screenshot",
+      "warnings": []
+    },
+    {
+      "artifact_ref": "runs/run_27659baf9ea733a4/frames/frame_000008_1333.png",
+      "ended_ms": 1333,
+      "error_code": null,
+      "family": "observe",
+      "index": 8,
+      "operation_id": "op_9008",
+      "started_ms": 1333,
+      "status": "ok",
+      "value": null,
+      "verb": "screenshot",
+      "warnings": []
+    },
+    {
+      "artifact_ref": "runs/run_27659baf9ea733a4/frames/frame_000009_1606.png",
+      "ended_ms": 1606,
+      "error_code": null,
+      "family": "observe",
+      "index": 9,
+      "operation_id": "op_9009",
+      "started_ms": 1606,
+      "status": "ok",
+      "value": null,
+      "verb": "screenshot",
+      "warnings": []
+    },
+    {
+      "artifact_ref": "runs/run_27659baf9ea733a4/frames/frame_000010_1750.png",
+      "ended_ms": 1750,
+      "error_code": null,
+      "family": "observe",
+      "index": 10,
+      "operation_id": "op_9010",
+      "started_ms": 1750,
+      "status": "ok",
+      "value": null,
+      "verb": "screenshot",
+      "warnings": []
+    },
+    {
+      "artifact_ref": "runs/run_27659baf9ea733a4/frames/frame_000011_1838.png",
+      "ended_ms": 1838,
+      "error_code": null,
+      "family": "observe",
+      "index": 11,
+      "operation_id": "op_9011",
+      "started_ms": 1838,
+      "status": "ok",
+      "value": null,
+      "verb": "screenshot",
+      "warnings": []
+    }
+  ]
+}

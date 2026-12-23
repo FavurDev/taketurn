@@ -1474,3 +1474,133 @@ def test_send_key_raises_input_rejected_for_unmappable_key_name(
     # Act / Assert
     with pytest.raises(InputRejectedError, match="Unmappable key name"):
         adapter.send_key(handle="0x1", key="not_a_real_key", action=KeyAction.PRESS)
+
+
+def test_load_x11_installs_non_fatal_error_handler(monkeypatch: pytest.MonkeyPatch) -> None:
+    """_load_x11 installs a non-fatal XSetErrorHandler so transient BadWindow does not exit(1)."""
+    # Arrange
+    from taketurn.window.adapters import linux_x11
+
+    installed_handlers: list[Any] = []
+
+    class _FakeX11:
+        def XSetErrorHandler(self, handler: Any) -> int:
+            installed_handlers.append(handler)
+            return 0
+
+    fake_lib = _FakeX11()
+    monkeypatch.setattr(linux_x11, "_load_library", lambda _name: fake_lib)
+
+    # Act
+    handle = linux_x11._load_x11()
+
+    # Assert
+    assert handle is fake_lib
+    assert len(installed_handlers) == 1
+    assert installed_handlers[0](None, None) == 0
+    assert getattr(fake_lib, "_taketurn_x11_error_handler", None) is installed_handlers[0]
+
+
+def test_load_x11_calls_xinitthreads_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    """_load_x11 calls XInitThreads once so concurrent X11 threads are thread-safe."""
+    # Arrange
+    from taketurn.window.adapters import linux_x11
+
+    init_calls: list[int] = []
+
+    class _FakeX11:
+        def XInitThreads(self) -> int:
+            init_calls.append(1)
+            return 1
+
+    fake_lib = _FakeX11()
+    monkeypatch.setattr(linux_x11, "_load_library", lambda _name: fake_lib)
+
+    # Act
+    linux_x11._load_x11()
+    linux_x11._load_x11()
+
+    # Assert
+    assert len(init_calls) == 1
+    assert getattr(fake_lib, "_taketurn_x11_threads_initialized", False) is True
+
+
+def test_capture_client_area_raises_window_before_xgetimage(monkeypatch: pytest.MonkeyPatch) -> None:
+    """capture_client_area calls XRaiseWindow before XGetImage so occluded X11 windows are readable."""
+    # Arrange
+    from taketurn.window.adapters import linux_x11
+
+    call_order: list[str] = []
+    expected_pixels = bytes([10, 20, 30, 255] * 4)
+    pixel_buf = ctypes.create_string_buffer(expected_pixels, len(expected_pixels))
+    data_offset = ctypes.sizeof(ctypes.c_int) * 4
+    ximage_buf = ctypes.create_string_buffer(data_offset + 8)
+    ctypes.memmove(
+        ctypes.addressof(ximage_buf) + data_offset,
+        ctypes.addressof(pixel_buf).to_bytes(8, "little"),
+        8,
+    )
+
+    class _FakeX11:
+        def __init__(self) -> None:
+            self._pixel_buf = pixel_buf
+            self._ximage_buf = ximage_buf
+
+        def XOpenDisplay(self, _name: Any) -> int:
+            return 1
+
+        def XCloseDisplay(self, _display: Any) -> int:
+            return 0
+
+        def XGetGeometry(
+            self,
+            _display: Any,
+            _win: Any,
+            root: Any,
+            _x: Any,
+            _y: Any,
+            w: Any,
+            h: Any,
+            _b: Any,
+            d: Any,
+        ) -> int:
+            root.value = 1
+            w.value = 2
+            h.value = 2
+            d.value = 24
+            return 1
+
+        def XGetWindowAttributes(self, _display: Any, _win: Any, attrs: Any) -> int:
+            attrs.map_state = 2
+            attrs.depth = 24
+            return 1
+
+        def XRaiseWindow(self, _display: Any, win: Any) -> int:
+            call_order.append(f"raise:{int(win)}")
+            return 1
+
+        def XSync(self, _display: Any, _discard: Any) -> int:
+            call_order.append("sync")
+            return 1
+
+        def XGetImage(self, *_args: Any) -> int:
+            call_order.append("get_image")
+            return ctypes.addressof(self._ximage_buf)
+
+        def XDestroyImage(self, _img: Any) -> int:
+            return 0
+
+    monkeypatch.setattr(linux_x11.sys, "platform", "linux")
+    monkeypatch.setenv("DISPLAY", ":1")
+    monkeypatch.setattr(linux_x11, "_load_x11", lambda: _FakeX11())
+    monkeypatch.setattr(linux_x11, "_read_window_geometry", lambda *_a, **_kw: None)
+    adapter = linux_x11.LinuxX11Adapter()
+
+    # Act
+    captured = adapter.capture_client_area(handle="0x2a")
+
+    # Assert
+    assert captured.width == 2
+    assert captured.height == 2
+    assert captured.pixels == expected_pixels
+    assert call_order == ["raise:42", "sync", "get_image"]

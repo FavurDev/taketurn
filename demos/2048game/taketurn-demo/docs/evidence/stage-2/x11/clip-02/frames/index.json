@@ -1,0 +1,76 @@
+{
+  "run_id": "run_d714cc75d6437bc9",
+  "total_frames_captured": 13,
+  "total_frames_skipped": 0,
+  "max_frames": 600,
+  "frame_interval_ms": 250,
+  "frames": [
+    {
+      "sequence": 1,
+      "offset_ms": 85,
+      "artifact_ref": "runs/run_d714cc75d6437bc9/frames/frame_000001_85.png"
+    },
+    {
+      "sequence": 2,
+      "offset_ms": 173,
+      "artifact_ref": "runs/run_d714cc75d6437bc9/frames/frame_000002_173.png"
+    },
+    {
+      "sequence": 3,
+      "offset_ms": 252,
+      "artifact_ref": "runs/run_d714cc75d6437bc9/frames/frame_000003_252.png"
+    },
+    {
+      "sequence": 4,
+      "offset_ms": 331,
+      "artifact_ref": "runs/run_d714cc75d6437bc9/frames/frame_000004_331.png"
+    },
+    {
+      "sequence": 5,
+      "offset_ms": 467,
+      "artifact_ref": "runs/run_d714cc75d6437bc9/frames/frame_000005_467.png"
+    },
+    {
+      "sequence": 6,
+      "offset_ms": 737,
+      "artifact_ref": "runs/run_d714cc75d6437bc9/frames/frame_000006_737.png"
+    },
+    {
+      "sequence": 7,
+      "offset_ms": 1013,
+      "artifact_ref": "runs/run_d714cc75d6437bc9/frames/frame_000007_1013.png"
+    },
+    {
+      "sequence": 8,
+      "offset_ms": 1285,
+      "artifact_ref": "runs/run_d714cc75d6437bc9/frames/frame_000008_1285.png"
+    },
+    {
+      "sequence": 9,
+      "offset_ms": 1555,
+      "artifact_ref": "runs/run_d714cc75d6437bc9/frames/frame_000009_1555.png"
+    },
+    {
+      "sequence": 10,
+      "offset_ms": 1693,
+      "artifact_ref": "runs/run_d714cc75d6437bc9/frames/frame_000010_1693.png"
+    },
+    {
+      "sequence": 11,
+      "offset_ms": 1771,
+      "artifact_ref": "runs/run_d714cc75d6437bc9/frames/frame_000011_1771.png"
+    },
+    {
+      "sequence": 12,
+      "offset_ms": 1838,
+      "artifact_ref": "runs/run_d714cc75d6437bc9/frames/frame_000012_1838.png"
+    },
+    {
+      "sequence": 13,
+      "offset_ms": 36926,
+      "artifact_ref": "runs/run_d714cc75d6437bc9/frames/frame_000013_36926.png"
+    }
+  ],
+  "skipped_frames": [],
+  "warnings": []
+}

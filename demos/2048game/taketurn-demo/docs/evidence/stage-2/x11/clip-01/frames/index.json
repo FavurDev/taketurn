@@ -1,0 +1,51 @@
+{
+  "run_id": "run_d796bb5949b528cd",
+  "total_frames_captured": 8,
+  "total_frames_skipped": 0,
+  "max_frames": 600,
+  "frame_interval_ms": 250,
+  "frames": [
+    {
+      "sequence": 1,
+      "offset_ms": 72,
+      "artifact_ref": "runs/run_d796bb5949b528cd/frames/frame_000001_72.png"
+    },
+    {
+      "sequence": 2,
+      "offset_ms": 346,
+      "artifact_ref": "runs/run_d796bb5949b528cd/frames/frame_000002_346.png"
+    },
+    {
+      "sequence": 3,
+      "offset_ms": 624,
+      "artifact_ref": "runs/run_d796bb5949b528cd/frames/frame_000003_624.png"
+    },
+    {
+      "sequence": 4,
+      "offset_ms": 903,
+      "artifact_ref": "runs/run_d796bb5949b528cd/frames/frame_000004_903.png"
+    },
+    {
+      "sequence": 5,
+      "offset_ms": 1182,
+      "artifact_ref": "runs/run_d796bb5949b528cd/frames/frame_000005_1182.png"
+    },
+    {
+      "sequence": 6,
+      "offset_ms": 1330,
+      "artifact_ref": "runs/run_d796bb5949b528cd/frames/frame_000006_1330.png"
+    },
+    {
+      "sequence": 7,
+      "offset_ms": 1399,
+      "artifact_ref": "runs/run_d796bb5949b528cd/frames/frame_000007_1399.png"
+    },
+    {
+      "sequence": 8,
+      "offset_ms": 2971,
+      "artifact_ref": "runs/run_d796bb5949b528cd/frames/frame_000008_2971.png"
+    }
+  ],
+  "skipped_frames": [],
+  "warnings": []
+}
