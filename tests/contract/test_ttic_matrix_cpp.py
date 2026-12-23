@@ -217,7 +217,13 @@ def test_fixtures_cpp_no_taketurn_import() -> None:
     # Act
     assert target.is_dir(), "missing cpp fixture dir"
     files = [
-        p for p in target.rglob("*") if p.is_file() and "build" not in p.relative_to(target).parts
+        p
+        for p in target.rglob("*")
+        if p.is_file()
+        and not any(
+            part == "build" or part.startswith("build-")
+            for part in p.relative_to(target).parent.parts
+        )
     ]
     assert files, "expected cpp fixture files"
     # Assert: case-sensitive scan

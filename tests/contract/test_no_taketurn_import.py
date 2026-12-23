@@ -105,7 +105,11 @@ def scan_directory(root: Path) -> list[ScanFinding]:
     # fixture source and build-definition files only, so prune build-output dirs.
     pruned = {"build", "target", "node_modules", "bin", "obj"}
     for dirpath, dirnames, filenames in os.walk(root):
-        dirnames[:] = sorted(d for d in dirnames if d not in pruned and not d.startswith("."))
+        dirnames[:] = sorted(
+            d
+            for d in dirnames
+            if d not in pruned and not d.startswith("build-") and not d.startswith(".")
+        )
         for name in sorted(filenames):
             item = Path(dirpath) / name
             if item.is_file():
@@ -226,11 +230,20 @@ def test_generated_build_artifacts_excluded(tmp_path: Path) -> None:
     # Arrange
     tree = tmp_path / "tree"
     (tree / "build").mkdir(parents=True)
+    (tree / "build-linux" / "CMakeFiles").mkdir(parents=True)
     (tree / "app.py").write_text("import taketurn\n", encoding="utf-8")
     (tree / "build" / "artifact.txt").write_text("C:/Projects/taketurn/fixture\n", encoding="utf-8")
+    (tree / "build-linux" / "CMakeFiles" / "CMakeConfigureLog.yaml").write_text(
+        "/home/abc/.cache/pypoetry/virtualenvs/taketurn-xS3fZVNL-py3.13/bin/python\n",
+        encoding="utf-8",
+    )
     # Act
     findings = scan_directory(tree)
     # Assert
     assert len(findings) == 1
     assert findings[0].file_path.name == "app.py"
-    assert all("build" not in f.file_path.parts for f in findings)
+    assert all(
+        not (part == "build" or part.startswith("build-"))
+        for f in findings
+        for part in f.file_path.parts
+    )
