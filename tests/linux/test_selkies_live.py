@@ -48,7 +48,7 @@ def test_selkies_live_enumerate_send_key_and_capture_non_uniform_frame(tmp_path:
 
     adapter = SelkiesWaylandAdapter(storage_root=tmp_path)
     env = dict(os.environ)
-    env.setdefault("DISPLAY", ":0")
+    env["DISPLAY"] = ":0"
     env.setdefault("WAYLAND_DISPLAY", "wayland-0")
     env.setdefault("XDG_RUNTIME_DIR", "/config/.XDG")
 

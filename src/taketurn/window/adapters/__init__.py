@@ -1,6 +1,9 @@
 """Window adapter host selection (Phase 3 Sprint 1 Task 3).
 
-Pure host identification; no platform calls, no probing, no import-time side effects.
+Host identification with FR-6 backend detection: on linux with no explicit
+platform override, selection consults the environment and probes the loopback
+Computer Use API (bounded TCP connect) to choose between selkies-wayland and
+x11. No import-time side effects.
 """
 
 # CHANGELOG:
@@ -39,15 +42,20 @@ def select_adapter(
     platform_override: str | None = None,
     env_override: Mapping[str, str] | None = None,
 ) -> type[WindowPlatformAdapter]:
-    """Select the window adapter class by pure host identification.
+    """Select the window adapter class from the host platform and environment.
 
     Args:
         platform_override: Host platform string override (defaults to sys.platform).
-        env_override: Accepted for API stability but not consulted; selection is
-            pure host identification.
+            An explicit "selkies-wayland" selects the Selkies adapter directly.
+        env_override: Environment mapping consulted for FR-6 backend detection on
+            linux when platform_override is None (e.g. PIXELFLUX_WAYLAND,
+            WAYLAND_DISPLAY, DISPLAY). Detection performs a bounded loopback
+            probe of the Computer Use API.
 
     Returns:
-        The WindowsAdapter class for win32; the LinuxX11Adapter class for linux.
+        The WindowsAdapter class for win32; the SelkiesWaylandAdapter class for
+        selkies-wayland (explicit override or detected on linux); the
+        LinuxX11Adapter class otherwise on linux.
 
     Raises:
         TakeTurnError: If the platform is unknown.
@@ -62,6 +70,13 @@ def select_adapter(
 
         return cast("type[WindowPlatformAdapter]", SelkiesWaylandAdapter)
     if host.startswith("linux"):
+        if platform_override is None:
+            from taketurn.window.detect import detect_backend
+
+            if detect_backend(env=env_override, platform=host) == "selkies-wayland":
+                from taketurn.window.adapters.selkies_wayland import SelkiesWaylandAdapter
+
+                return cast("type[WindowPlatformAdapter]", SelkiesWaylandAdapter)
         from taketurn.window.adapters.linux_x11 import LinuxX11Adapter
 
         return cast("type[WindowPlatformAdapter]", LinuxX11Adapter)
