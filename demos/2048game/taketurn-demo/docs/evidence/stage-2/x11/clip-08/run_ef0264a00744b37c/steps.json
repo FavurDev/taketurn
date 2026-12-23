@@ -1,0 +1,304 @@
+{
+  "items": [
+    {
+      "artifact_ref": null,
+      "ended_ms": 96,
+      "error_code": null,
+      "family": "instrument",
+      "index": 0,
+      "operation_id": "op_0001",
+      "started_ms": 0,
+      "status": "ok",
+      "value": {
+        "_meta": {
+          "io.modelcontextprotocol/serverInfo": {
+            "name": "favur2048",
+            "version": ""
+          }
+        },
+        "content": [
+          {
+            "schema_version": 1,
+            "text": "{\"schema\":\"favur2048.state/1\",\"rows\":4,\"cols\":4,\"board\":[[2,2,4,0],[0,0,0,0],[0,0,0,0],[0,0,0,0]],\"score\":0,\"high_score\":34940,\"move_count\":0,\"history_depth\":0,\"game_over\":false,\"achievements_unlocked\":[],\"twist\":{\"name\":\"spawn preview\",\"preview\":{\"value\":2,\"row\":3,\"col\":1}}}",
+            "type": "text"
+          }
+        ],
+        "is_error": false,
+        "resultType": "complete",
+        "schema_version": 1,
+        "structured": {
+          "achievements_unlocked": [],
+          "board": [
+            [
+              2,
+              2,
+              4,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0
+            ]
+          ],
+          "cols": 4,
+          "game_over": false,
+          "high_score": 34940,
+          "history_depth": 0,
+          "move_count": 0,
+          "rows": 4,
+          "schema": "favur2048.state/1",
+          "score": 0,
+          "twist": {
+            "name": "spawn preview",
+            "preview": {
+              "col": 1,
+              "row": 3,
+              "value": 2
+            }
+          }
+        }
+      },
+      "verb": "call",
+      "warnings": []
+    },
+    {
+      "artifact_ref": null,
+      "ended_ms": 148,
+      "error_code": null,
+      "family": "instrument",
+      "index": 1,
+      "operation_id": "op_0002",
+      "started_ms": 96,
+      "status": "ok",
+      "value": {
+        "_meta": {
+          "io.modelcontextprotocol/serverInfo": {
+            "name": "favur2048",
+            "version": ""
+          }
+        },
+        "content": [
+          {
+            "schema_version": 1,
+            "text": "{\"schema\":\"favur2048.state/1\",\"rows\":4,\"cols\":4,\"board\":[[2,2,4,0],[0,0,0,0],[0,0,0,0],[0,0,0,0]],\"score\":0,\"high_score\":34940,\"move_count\":0,\"history_depth\":0,\"game_over\":false,\"achievements_unlocked\":[],\"twist\":{\"name\":\"spawn preview\",\"preview\":{\"value\":2,\"row\":3,\"col\":1}}}",
+            "type": "text"
+          }
+        ],
+        "is_error": false,
+        "resultType": "complete",
+        "schema_version": 1,
+        "structured": {
+          "achievements_unlocked": [],
+          "board": [
+            [
+              2,
+              2,
+              4,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0
+            ]
+          ],
+          "cols": 4,
+          "game_over": false,
+          "high_score": 34940,
+          "history_depth": 0,
+          "move_count": 0,
+          "rows": 4,
+          "schema": "favur2048.state/1",
+          "score": 0,
+          "twist": {
+            "name": "spawn preview",
+            "preview": {
+              "col": 1,
+              "row": 3,
+              "value": 2
+            }
+          }
+        }
+      },
+      "verb": "call",
+      "warnings": []
+    },
+    {
+      "artifact_ref": null,
+      "ended_ms": 351,
+      "error_code": null,
+      "family": "window",
+      "index": 2,
+      "operation_id": "op_0003",
+      "started_ms": 148,
+      "status": "ok",
+      "value": {
+        "dispatched": "key_press"
+      },
+      "verb": "key",
+      "warnings": []
+    },
+    {
+      "artifact_ref": null,
+      "ended_ms": 356,
+      "error_code": null,
+      "family": "instrument",
+      "index": 3,
+      "operation_id": "op_0004",
+      "started_ms": 351,
+      "status": "ok",
+      "value": {
+        "_meta": {
+          "io.modelcontextprotocol/serverInfo": {
+            "name": "favur2048",
+            "version": ""
+          }
+        },
+        "content": [
+          {
+            "schema_version": 1,
+            "text": "{\"schema\":\"favur2048.state/1\",\"rows\":4,\"cols\":4,\"board\":[[4,4,0,0],[0,0,0,0],[0,0,0,0],[0,2,0,0]],\"score\":4,\"high_score\":34940,\"move_count\":1,\"history_depth\":1,\"game_over\":false,\"achievements_unlocked\":[\"First Merge\"],\"twist\":{\"name\":\"spawn preview\",\"preview\":{\"value\":2,\"row\":3,\"col\":1}}}",
+            "type": "text"
+          }
+        ],
+        "is_error": false,
+        "resultType": "complete",
+        "schema_version": 1,
+        "structured": {
+          "achievements_unlocked": [
+            "First Merge"
+          ],
+          "board": [
+            [
+              4,
+              4,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              2,
+              0,
+              0
+            ]
+          ],
+          "cols": 4,
+          "game_over": false,
+          "high_score": 34940,
+          "history_depth": 1,
+          "move_count": 1,
+          "rows": 4,
+          "schema": "favur2048.state/1",
+          "score": 4,
+          "twist": {
+            "name": "spawn preview",
+            "preview": {
+              "col": 1,
+              "row": 3,
+              "value": 2
+            }
+          }
+        }
+      },
+      "verb": "call",
+      "warnings": []
+    },
+    {
+      "artifact_ref": "runs/run_ef0264a00744b37c/observations/op_0005.png",
+      "ended_ms": 450,
+      "error_code": null,
+      "family": "observe",
+      "index": 4,
+      "operation_id": "op_0005",
+      "started_ms": 356,
+      "status": "ok",
+      "value": {
+        "backend": "x11_xgetimage",
+        "captured_at_ms": 167090068,
+        "client_bounds": {
+          "height": 800,
+          "space": "client",
+          "width": 700,
+          "x": 0,
+          "y": 0
+        },
+        "decoration": {
+          "border_x": 0,
+          "derived_at_ms": 167089250,
+          "dx": 0,
+          "dy": 0,
+          "titlebar_y": 0
+        },
+        "dpi_scale": 1.0,
+        "grid": null,
+        "image_bytes": null,
+        "image_ref": "runs/run_ef0264a00744b37c/observations/op_0005.png",
+        "label": "final",
+        "monitor": {
+          "bounds": {
+            "height": 1080,
+            "space": "screen",
+            "width": 1920,
+            "x": 0,
+            "y": 0
+          },
+          "dpi_scale": 1.0,
+          "is_primary": true,
+          "monitor_id": "x11_monitor_0"
+        },
+        "observation_id": "obs_e67f9114ef589e1f3df07c762b10cbf3",
+        "region": null,
+        "schema_version": 1,
+        "session_id": "ses_f595e75b31204885b49daeae9b29bf6e",
+        "window_bounds": {
+          "height": 800,
+          "space": "screen",
+          "width": 700,
+          "x": 0,
+          "y": 0
+        }
+      },
+      "verb": "screenshot",
+      "warnings": []
+    }
+  ]
+}
