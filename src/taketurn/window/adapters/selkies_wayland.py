@@ -497,7 +497,9 @@ class SelkiesWaylandAdapter:
             the system temporary directory when omitted.
         cu_base_url: Loopback Computer Use API URL (default ``http://127.0.0.1:5000/``).
         cu_transport: Optional injectable transport for :class:`CuClient`.
-        display: Xwayland DISPLAY string for ``xwininfo``/``xdotool`` (default ``":0"``).
+        display: Optional explicit Xwayland DISPLAY override for ``xwininfo``/``xprop``/``xdotool``.
+            When omitted (``None``), inherits a non-blank ``DISPLAY`` from ``os.environ`` and
+            falls back to ``":0"`` when unset or blank.
         frame_fallback_fps: Frame-fallback capture rate in Hz (IR-S-033 default 2.0).
         command_runner: Optional injectable subprocess runner ``(argv, env) -> str``
             for window enumeration and focus commands.
@@ -508,7 +510,7 @@ class SelkiesWaylandAdapter:
         storage_root: Path | None = None,
         cu_base_url: str = DEFAULT_CU_BASE_URL,
         cu_transport: CuTransport | None = None,
-        display: str = _DEFAULT_DISPLAY,
+        display: str | None = None,
         frame_fallback_fps: float = _DEFAULT_FALLBACK_FPS,
         command_runner: Callable[[list[str], dict[str, str]], str] | None = None,
         monotonic_fn: Callable[[], float] | None = None,
@@ -521,7 +523,7 @@ class SelkiesWaylandAdapter:
         )
         self._lock_path: Path = self._storage_root / _LOCK_FILENAME
         self._cu: CuClient = CuClient(base_url=cu_base_url, transport=cu_transport)
-        self._display: str = display
+        self._display: str | None = display
         self._frame_fallback_fps: float = float(frame_fallback_fps)
         self._min_frame_interval_s: float = 1.0 / self._frame_fallback_fps
         self._last_capture_monotonic: float | None = None
@@ -544,9 +546,12 @@ class SelkiesWaylandAdapter:
         return self._frame_fallback_fps
 
     def _x_env(self) -> dict[str, str]:
-        """Build an environment dictionary with ``DISPLAY`` pinned to Xwayland."""
+        """Build an environment dictionary with ``DISPLAY`` resolved for Xwayland."""
         env = dict(os.environ)
-        env["DISPLAY"] = self._display
+        if self._display is not None:
+            env["DISPLAY"] = self._display
+        elif not env.get("DISPLAY", "").strip():
+            env["DISPLAY"] = _DEFAULT_DISPLAY
         return env
 
     def _run_x_command(self, argv: list[str], env: dict[str, str]) -> str:

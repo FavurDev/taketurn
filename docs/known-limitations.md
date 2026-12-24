@@ -19,3 +19,9 @@ fatal: could not read Password for 'https://charlessolar@github.com': terminal p
 ```
 
 - **Workaround**: host credentials are not altered outside the repository. Local commits are made with explicit pathspecs; the push is retried once the host credential helper is repaired. Until then the Stage 2 head is not on `origin/main` and no GitHub Actions run exists for it.
+
+## Windows and Linux Autoplayer Benchmarks Deferred to Post-Release
+
+- **Scope**: the 20-seed Windows benchmark and the Linux benchmark legs (3 seeds on X11 in `tt-x11` and 1 seed on `selkies-wayland` in `tt-wayland`).
+- **Limitation**: Both the Windows and Linux autoplayer benchmarks are deferred to post-release under Owner Directive 2026-12-23 Revision 3, section E (E1). No complete uncapped games exist for the 3 X11 seeds or the 1 `selkies-wayland` seed: a complete 2048 game requires roughly 510-544 s of window control, exceeding the operator's 120 s window-control budget (section E4).
+- **Retained Artifacts**: `demos/2048game/taketurn-demo/autoplayer/results/2026-12-24-x11.json` records bounded runs only (3 seeds, both policies, 6 games, each capped at `--max-moves 60`, `stop_reason: max_moves`; not complete games). `demos/2048game/taketurn-demo/autoplayer/results/2026-12-24-selkies-wayland.json` records seed 1 with `status: error` (`stop_reason: window_not_found`) from before the `DISPLAY` inheritance fix in `src/taketurn/window/adapters/selkies_wayland.py`. No further benchmark games are run before the public release.

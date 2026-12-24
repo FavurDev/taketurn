@@ -46,7 +46,7 @@ def test_selkies_live_enumerate_send_key_and_capture_non_uniform_frame(tmp_path:
     # Arrange
     from taketurn.window.adapters.selkies_wayland import SelkiesWaylandAdapter
 
-    adapter = SelkiesWaylandAdapter(storage_root=tmp_path)
+    adapter = SelkiesWaylandAdapter(storage_root=tmp_path, display=":0")
     env = dict(os.environ)
     env["DISPLAY"] = ":0"
     env.setdefault("WAYLAND_DISPLAY", "wayland-0")

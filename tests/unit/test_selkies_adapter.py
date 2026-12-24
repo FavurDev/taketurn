@@ -641,3 +641,98 @@ def test_capability_profile_documents_capture_gdi_token_mapping(tmp_path: Path) 
     joined_notes = " ".join(profile.notes)
     assert "CAPTURE_GDI" in joined_notes
     assert "IR-S-033" in joined_notes
+
+
+# ---------------------------------------------------------------------------
+# 7. Xwayland DISPLAY resolution (host env, ":0" fallback, explicit override)
+# ---------------------------------------------------------------------------
+
+
+def _make_recording_runner(
+    recorded_envs: list[dict[str, str]],
+) -> Any:
+    def _runner(argv: list[str], env: dict[str, str]) -> str:
+        recorded_envs.append(dict(env))
+        if argv and argv[0] == "xwininfo":
+            return RECORDED_XWININFO_TREE
+        return ""
+
+    return _runner
+
+
+def test_x_env_uses_host_display_when_display_arg_omitted(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """When display is omitted and host DISPLAY is set, Xwayland commands inherit it."""
+    # Arrange
+    from taketurn.window.adapters.selkies_wayland import SelkiesWaylandAdapter
+
+    monkeypatch.setenv("DISPLAY", ":1")
+    recorded_envs: list[dict[str, str]] = []
+    adapter = SelkiesWaylandAdapter(
+        storage_root=tmp_path,
+        cu_transport=lambda *a, **kw: {"result": "ok"},
+        command_runner=_make_recording_runner(recorded_envs),
+    )
+
+    # Act
+    adapter.enumerate_windows()
+
+    # Assert
+    assert recorded_envs, "Expected command_runner to be invoked by enumerate_windows()"
+    assert recorded_envs[0]["DISPLAY"] == ":1", f"Expected DISPLAY=':1', got {recorded_envs[0]['DISPLAY']!r}"
+
+
+@pytest.mark.parametrize("env_display", [None, "", "   "])
+def test_x_env_falls_back_to_default_display_when_env_unset_or_blank(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    env_display: str | None,
+) -> None:
+    """When display is omitted and host DISPLAY is unset or blank, fall back to ':0'."""
+    # Arrange
+    from taketurn.window.adapters.selkies_wayland import SelkiesWaylandAdapter
+
+    if env_display is None:
+        monkeypatch.delenv("DISPLAY", raising=False)
+    else:
+        monkeypatch.setenv("DISPLAY", env_display)
+    recorded_envs: list[dict[str, str]] = []
+    adapter = SelkiesWaylandAdapter(
+        storage_root=tmp_path,
+        cu_transport=lambda *a, **kw: {"result": "ok"},
+        command_runner=_make_recording_runner(recorded_envs),
+    )
+
+    # Act
+    adapter.enumerate_windows()
+
+    # Assert
+    assert recorded_envs, "Expected command_runner to be invoked by enumerate_windows()"
+    assert recorded_envs[0]["DISPLAY"] == ":0", f"Expected DISPLAY=':0', got {recorded_envs[0]['DISPLAY']!r}"
+
+
+def test_x_env_explicit_display_arg_overrides_host_env(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """An explicit display constructor argument overrides host DISPLAY."""
+    # Arrange
+    from taketurn.window.adapters.selkies_wayland import SelkiesWaylandAdapter
+
+    monkeypatch.setenv("DISPLAY", ":1")
+    recorded_envs: list[dict[str, str]] = []
+    adapter = SelkiesWaylandAdapter(
+        storage_root=tmp_path,
+        cu_transport=lambda *a, **kw: {"result": "ok"},
+        display=":2",
+        command_runner=_make_recording_runner(recorded_envs),
+    )
+
+    # Act
+    adapter.enumerate_windows()
+
+    # Assert
+    assert recorded_envs, "Expected command_runner to be invoked by enumerate_windows()"
+    assert recorded_envs[0]["DISPLAY"] == ":2", f"Expected DISPLAY=':2', got {recorded_envs[0]['DISPLAY']!r}"
