@@ -224,18 +224,17 @@ CLIP_SPECS: Final[tuple[ClipSpec, ...]] = (
         script_module="scripts.clip_11_autoplayer",
         command=(
             "cd demos/2048game/taketurn-demo\n"
-            "poetry run python -m scripts.clip_11_autoplayer --platform windows\n"
-            "# NOT_EXECUTED: uncapped live autoplayer game exceeds the 120 s live cap"
+            "poetry run python -m scripts.clip_11_autoplayer --platform windows"
         ),
         expected_exit=0,
         min_seconds=CLIP_MIN_SECONDS,
         max_seconds=CLIP11_MAX_SECONDS,
         preset=CUT_PRESET,
         source_policy="retained",
-        run_count=1,
+        run_count=2743,
         subject="gameplay",
         hand_edits="none",
-        known_limitations=("F-P6-02", "60-move cap"),
+        known_limitations=("F-P6-02",),
     ),
     ClipSpec(
         clip_id="12",
@@ -243,8 +242,7 @@ CLIP_SPECS: Final[tuple[ClipSpec, ...]] = (
         script_module="scripts.clip_12_head_to_head",
         command=(
             "cd demos/2048game/taketurn-demo\n"
-            "poetry run python -m scripts.clip_12_head_to_head --platform windows\n"
-            "# NOT_EXECUTED: uncapped live head-to-head comparison exceeds the 120 s live cap"
+            "poetry run python -m scripts.clip_12_head_to_head --platform windows"
         ),
         expected_exit=0,
         min_seconds=CLIP_MIN_SECONDS,
@@ -254,7 +252,7 @@ CLIP_SPECS: Final[tuple[ClipSpec, ...]] = (
         run_count=2,
         subject="gameplay",
         hand_edits="none",
-        known_limitations=("F-P6-02", "60-move cap"),
+        known_limitations=("F-P6-02",),
     ),
 )
 

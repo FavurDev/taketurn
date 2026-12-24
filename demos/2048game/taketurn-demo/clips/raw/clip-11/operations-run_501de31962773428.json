@@ -1,0 +1,33 @@
+{
+  "items": [
+    {
+      "after_ms": 60,
+      "args": {
+        "key": "Up"
+      },
+      "before_ms": 0,
+      "family": "window",
+      "label": null,
+      "operation_id": "op_0001",
+      "origin": "direct",
+      "position": 1,
+      "timeout_ms": null,
+      "verb": "key"
+    },
+    {
+      "after_ms": 0,
+      "args": {
+        "arguments": {},
+        "name": "get_ready"
+      },
+      "before_ms": 0,
+      "family": "instrument",
+      "label": "get_ready",
+      "operation_id": "op_0002",
+      "origin": "direct",
+      "position": 2,
+      "timeout_ms": 5000,
+      "verb": "call"
+    }
+  ]
+}

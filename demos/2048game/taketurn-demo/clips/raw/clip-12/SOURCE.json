@@ -1,0 +1,104 @@
+{
+  "schema": "taketurn-demo/raw-source/1",
+  "clip_id": "12",
+  "run_ids": [
+    "run_a5316e10dc25fa58",
+    "run_8ae353fda33fe581"
+  ],
+  "package_status": {
+    "run_a5316e10dc25fa58": "completed",
+    "run_8ae353fda33fe581": "completed"
+  },
+  "failure_label": null,
+  "source_commit": null,
+  "platform": "windows",
+  "backend": "win32",
+  "files": [
+    {
+      "path": "frames/0000-game-over.png",
+      "source_ref": "runs/run_a5316e10dc25fa58/observations/op_0001.png",
+      "sha256": "3d8f65c50b11e85277c9b50f5f558149516e369bf856cd82a2de9f0b120b49d5",
+      "bytes": 34995
+    },
+    {
+      "path": "frames/0001-game-over.png",
+      "source_ref": "runs/run_8ae353fda33fe581/observations/op_0001.png",
+      "sha256": "5ca307333f0574bed5a88631090758324764f9adee6b378f03973288e4267a92",
+      "bytes": 32377
+    },
+    {
+      "path": "package.json",
+      "source_ref": "runs/run_a5316e10dc25fa58/manifest.json",
+      "sha256": "f4e9359443a6c4e04dc10c49fd48a951d71116322d1b0da3c5f0798ed888ae8e",
+      "bytes": 1183
+    },
+    {
+      "path": "package-run_8ae353fda33fe581.json",
+      "source_ref": "runs/run_8ae353fda33fe581/manifest.json",
+      "sha256": "245a4b402631ffe4e47f6e054d6f88d25e6b1cffcee264f3914ccda211f6cb99",
+      "bytes": 1183
+    },
+    {
+      "path": "operations.json",
+      "source_ref": "runs/run_a5316e10dc25fa58/operations.json",
+      "sha256": "c9d17e9069432abb1e8301cce3761d916c5a515b194ccd0633efd5ea5d485dff",
+      "bytes": 318
+    },
+    {
+      "path": "steps.json",
+      "source_ref": "runs/run_a5316e10dc25fa58/steps.json",
+      "sha256": "ffdeca1d45c8b37d1b900e5d90c3d5cf92c22ae74b0a3e1395b9d0e42c59dad5",
+      "bytes": 1556
+    },
+    {
+      "path": "diagnostics.json",
+      "source_ref": "runs/run_a5316e10dc25fa58/diagnostics.json",
+      "sha256": "ee6a5df9bcad8e2892a3fd5be4f4f99baaca56f36c75f6af1cc41d54fb6f48ee",
+      "bytes": 103
+    },
+    {
+      "path": "timeline.json",
+      "source_ref": "runs/run_a5316e10dc25fa58/timeline.json",
+      "sha256": "0343639fac1511a32a4c9a92c7655a6e9f9ad3a600fc6f30b5bdad6806160a97",
+      "bytes": 18
+    },
+    {
+      "path": "instrumentation.json",
+      "source_ref": "runs/run_a5316e10dc25fa58/instrumentation.json",
+      "sha256": "0343639fac1511a32a4c9a92c7655a6e9f9ad3a600fc6f30b5bdad6806160a97",
+      "bytes": 18
+    },
+    {
+      "path": "operations-run_8ae353fda33fe581.json",
+      "source_ref": "runs/run_8ae353fda33fe581/operations.json",
+      "sha256": "c9d17e9069432abb1e8301cce3761d916c5a515b194ccd0633efd5ea5d485dff",
+      "bytes": 318
+    },
+    {
+      "path": "steps-run_8ae353fda33fe581.json",
+      "source_ref": "runs/run_8ae353fda33fe581/steps.json",
+      "sha256": "35e2248b488b4f60d2234ea779a4660e974257e3f596a6eaec4d24e08b944c8f",
+      "bytes": 1556
+    },
+    {
+      "path": "diagnostics-run_8ae353fda33fe581.json",
+      "source_ref": "runs/run_8ae353fda33fe581/diagnostics.json",
+      "sha256": "ee6a5df9bcad8e2892a3fd5be4f4f99baaca56f36c75f6af1cc41d54fb6f48ee",
+      "bytes": 103
+    },
+    {
+      "path": "timeline-run_8ae353fda33fe581.json",
+      "source_ref": "runs/run_8ae353fda33fe581/timeline.json",
+      "sha256": "0343639fac1511a32a4c9a92c7655a6e9f9ad3a600fc6f30b5bdad6806160a97",
+      "bytes": 18
+    },
+    {
+      "path": "instrumentation-run_8ae353fda33fe581.json",
+      "source_ref": "runs/run_8ae353fda33fe581/instrumentation.json",
+      "sha256": "0343639fac1511a32a4c9a92c7655a6e9f9ad3a600fc6f30b5bdad6806160a97",
+      "bytes": 18
+    }
+  ],
+  "frame_count": 2,
+  "copied_at": "2026-12-23T07:38:36.024710+00:00"
+}

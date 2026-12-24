@@ -1,0 +1,18 @@
+{
+  "items": [
+    {
+      "after_ms": 0,
+      "args": {
+        "label": "game-over"
+      },
+      "before_ms": 0,
+      "family": "observe",
+      "label": "game-over",
+      "operation_id": "op_0001",
+      "origin": "direct",
+      "position": 1,
+      "timeout_ms": null,
+      "verb": "screenshot"
+    }
+  ]
+}

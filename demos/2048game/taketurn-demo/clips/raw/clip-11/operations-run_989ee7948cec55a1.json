@@ -1,0 +1,18 @@
+{
+  "items": [
+    {
+      "after_ms": 0,
+      "args": {
+        "label": "move-00140"
+      },
+      "before_ms": 0,
+      "family": "observe",
+      "label": "move-00140",
+      "operation_id": "op_0001",
+      "origin": "direct",
+      "position": 1,
+      "timeout_ms": null,
+      "verb": "screenshot"
+    }
+  ]
+}

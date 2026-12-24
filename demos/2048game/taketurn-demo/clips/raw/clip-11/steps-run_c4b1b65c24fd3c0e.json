@@ -1,0 +1,53 @@
+{
+  "items": [
+    {
+      "artifact_ref": null,
+      "ended_ms": 63,
+      "error_code": null,
+      "family": "window",
+      "index": 0,
+      "operation_id": "op_0001",
+      "started_ms": 0,
+      "status": "ok",
+      "value": {
+        "dispatched": "key_press"
+      },
+      "verb": "key",
+      "warnings": []
+    },
+    {
+      "artifact_ref": null,
+      "ended_ms": 84,
+      "error_code": null,
+      "family": "instrument",
+      "index": 1,
+      "operation_id": "op_0002",
+      "started_ms": 64,
+      "status": "ok",
+      "value": {
+        "_meta": {
+          "io.modelcontextprotocol/serverInfo": {
+            "name": "favur2048",
+            "version": ""
+          }
+        },
+        "content": [
+          {
+            "schema_version": 1,
+            "text": "{\"ready\":true,\"frame\":0}",
+            "type": "text"
+          }
+        ],
+        "is_error": false,
+        "resultType": "complete",
+        "schema_version": 1,
+        "structured": {
+          "frame": 0,
+          "ready": true
+        }
+      },
+      "verb": "call",
+      "warnings": []
+    }
+  ]
+}

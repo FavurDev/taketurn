@@ -1014,37 +1014,37 @@ poetry run python -m scripts.clip_10_concurrency --platform windows
 
 - **Expected exit**: `0`
 - **Run package**: `.taketurn/clip10-a/runs/run_e2704524efe4ee55` and `.taketurn/clip10-b/runs/run_8289f2a5860720f4` (2 concurrent plain game instances; raw export: `clips/raw/clip-10` via `build_clip_catalogue raw --clip 10 --run-id run_e2704524efe4ee55 --storage-root .taketurn/clip10-a --run-id run_8289f2a5860720f4 --storage-root .taketurn/clip10-b`; inventory: `build_clip_catalogue inventory --all --storage-root .taketurn --storage-root .taketurn/clip10-a --storage-root .taketurn/clip10-b`)
-- **Sourcing status**: Raw exported to `clips/raw/clip-10` (`run_e2704524efe4ee55`, `run_8289f2a5860720f4`, 6 frames). Finding `F-P7-01` — no committed cut or `clips/MANIFEST.md` row exists yet for Clip 10; `build_clip_catalogue verify --all --storage-root .taketurn --storage-root .taketurn/clip10-a --storage-root .taketurn/clip10-b` exited `1` with clips 01–10 `ok` and clips 11–12 `violations` (`clip 11: raw directory missing`, `clip 12: raw directory missing`, not exported in this sprint).
+- **Sourcing status**: Raw exported to `clips/raw/clip-10` (`run_e2704524efe4ee55`, `run_8289f2a5860720f4`, 6 frames). Finding `F-P7-01` — no committed cut or `clips/MANIFEST.md` row exists yet for Clip 10; `build_clip_catalogue verify --all --storage-root .taketurn --storage-root .taketurn/clip10-a --storage-root .taketurn/clip10-b` exited `0` with all 12 clips (`01`–`12`) `ok`.
 
 ### Clip 11
 
 Seeded expectimax autoplayer game and replay (`scripts.clip_11_autoplayer`). Known
-limitations: `F-P6-02`, `60-move cap`.
+limitations: `F-P6-02`.
 
 ```powershell
 cd demos/2048game/taketurn-demo
 poetry run python -m scripts.clip_11_autoplayer --platform windows
-# NOT_EXECUTED: uncapped live autoplayer game exceeds the 120 s live cap
+# EXPECTED_EXIT: 0
 ```
 
 - **Expected exit**: `0`
-- **Run package**: `.taketurn/runs/<run_id>/`
-- **Sourcing status**: Finding `F-P7-02` — registered as `over-cap` in [Commands not executed live](#commands-not-executed-live) because an uncapped live autoplayer game exceeds the 120 s doc-command cap; no committed cut or `clips/MANIFEST.md` row exists yet.
+- **Run package**: `.taketurn/runs/<run_id>/` (2743 per-move run IDs listed in `docs/evidence/phase-8-sprint-1/run-ids-clip-11.txt`, one complete uncapped game; raw export: `clips/raw/clip-11` via `build_clip_catalogue raw --clip 11 --run-ids-file docs/evidence/phase-8-sprint-1/run-ids-clip-11.txt --storage-root .taketurn`)
+- **Sourcing status**: Raw exported to `clips/raw/clip-11` from retained uncapped complete-game run packages (2743 runs, 1372 frames, 17831 files, 55611393 bytes). No committed cut or `clips/MANIFEST.md` row exists yet; known limitation `F-P6-02`.
 
 ### Clip 12
 
 Expectimax vs baseline head-to-head (`scripts.clip_12_head_to_head`). Known
-limitations: `F-P6-02`, `60-move cap`.
+limitations: `F-P6-02`.
 
 ```powershell
 cd demos/2048game/taketurn-demo
 poetry run python -m scripts.clip_12_head_to_head --platform windows
-# NOT_EXECUTED: uncapped live head-to-head comparison exceeds the 120 s live cap
+# EXPECTED_EXIT: 0
 ```
 
 - **Expected exit**: `0`
-- **Run package**: `.taketurn/runs/<run_id>/` (2 runs)
-- **Sourcing status**: Finding `F-P7-02` — registered as `over-cap` in [Commands not executed live](#commands-not-executed-live) because an uncapped live head-to-head comparison exceeds the 120 s doc-command cap; no committed cut or `clips/MANIFEST.md` row exists yet.
+- **Run package**: `.taketurn/runs/run_a5316e10dc25fa58` and `.taketurn/runs/run_8ae353fda33fe581` (2 runs listed in `docs/evidence/phase-8-sprint-1/run-ids-clip-12.txt`; raw export: `clips/raw/clip-12` via `build_clip_catalogue raw --clip 12 --run-ids-file docs/evidence/phase-8-sprint-1/run-ids-clip-12.txt --storage-root .taketurn`)
+- **Sourcing status**: Raw exported to `clips/raw/clip-12` from retained run packages (`run_a5316e10dc25fa58`, `run_8ae353fda33fe581`, 2 frames, 15 files, 77346 bytes). No committed cut or `clips/MANIFEST.md` row exists yet; known limitation `F-P6-02`.
 
 ## Integrate your own app
 

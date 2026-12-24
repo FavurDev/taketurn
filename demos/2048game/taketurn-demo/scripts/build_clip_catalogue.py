@@ -181,6 +181,11 @@ def _add_shared_options(parser: argparse.ArgumentParser) -> None:
         help="Explicit run ID (repeatable, order preserved).",
     )
     parser.add_argument(
+        "--run-ids-file",
+        default=None,
+        help="Path to a newline-delimited run-ID file (mutually exclusive with --run-id).",
+    )
+    parser.add_argument(
         "--failure-label",
         default=None,
         help="Failure label for tier-3 failed packages.",
@@ -496,6 +501,34 @@ def _selected_run_ids(turn: Any, storage_root: Path, spec: ClipSpec) -> tuple[st
     return () if selected is None else selected
 
 
+def _resolve_explicit_run_ids(
+    args: argparse.Namespace,
+    demo_root: Path,
+) -> tuple[str, ...] | None:
+    """Resolve explicit run IDs from ``--run-id`` or ``--run-ids-file``."""
+    run_id_args: list[str] | None = getattr(args, "run_id", None)
+    run_ids_file: str | None = getattr(args, "run_ids_file", None)
+    if run_id_args and run_ids_file:
+        raise _UsageError("--run-id and --run-ids-file are mutually exclusive")
+    if run_id_args:
+        return tuple(run_id_args)
+    if run_ids_file is None:
+        return None
+    file_path = Path(run_ids_file)
+    if not file_path.is_absolute() and not file_path.is_file():
+        file_path = demo_root / file_path
+    if not file_path.is_file():
+        raise _UsageError(f"--run-ids-file not found: {run_ids_file}")
+    ids = tuple(
+        line.strip()
+        for line in file_path.read_text(encoding="utf-8").splitlines()
+        if line.strip()
+    )
+    if not ids:
+        raise _UsageError(f"--run-ids-file is empty: {run_ids_file}")
+    return ids
+
+
 def _resolve_raw_storage_roots(
     args: argparse.Namespace,
     demo_root: Path,
@@ -506,10 +539,11 @@ def _resolve_raw_storage_roots(
         return _resolve_storage_root(None, demo_root), None
     if len(raw_roots) == 1:
         return _resolve_storage_root(raw_roots[0], demo_root), None
-    if not args.run_id or len(raw_roots) != len(args.run_id):
+    explicit_ids = _resolve_explicit_run_ids(args, demo_root)
+    if not explicit_ids or len(raw_roots) != len(explicit_ids):
         raise _UsageError("--storage-root count must match --run-id count when repeated")
     resolved_roots = [_resolve_storage_root(root_arg, demo_root) for root_arg in raw_roots]
-    per_run_roots = dict(zip(args.run_id, resolved_roots, strict=True))
+    per_run_roots = dict(zip(explicit_ids, resolved_roots, strict=True))
     return resolved_roots[0], per_run_roots
 
 
@@ -527,7 +561,8 @@ def _run_raw(
     dest_root = demo_root / RAW_REL_ROOT
     for spec in specs:
         start = time.monotonic()
-        run_ids = tuple(args.run_id) if args.run_id else _selected_run_ids(turn, storage_root, spec)
+        explicit_ids = _resolve_explicit_run_ids(args, demo_root)
+        run_ids = explicit_ids if explicit_ids is not None else _selected_run_ids(turn, storage_root, spec)
         if not run_ids:
             raise CatalogueError(
                 f"no run id selected for clip {spec.clip_id}",
@@ -551,6 +586,11 @@ def _run_raw(
                     reason="raw_exists",
                     clip_id=spec.clip_id,
                 )
+        progress_cb = (
+            (lambda msg: (sys.stderr.write(msg + "\n"), sys.stderr.flush(), None)[2])
+            if len(run_ids) > 10
+            else None
+        )
         raw = export_raw(
             turn,
             spec,
@@ -560,6 +600,7 @@ def _run_raw(
             failure_label=args.failure_label,
             turns=per_run_turns,
             storage_roots=per_run_roots,
+            progress_callback=progress_cb,
         )
         _emit(
             "raw",

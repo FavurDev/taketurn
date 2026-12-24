@@ -17,7 +17,7 @@ import itertools
 import json
 import os
 import shutil
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -510,6 +510,7 @@ def export_raw(
     failure_label: str | None = None,
     turns: Mapping[str, Any] | None = None,
     storage_roots: Mapping[str, Path] | None = None,
+    progress_callback: Callable[[str], None] | None = None,
 ) -> RawSource:
     """Copy screenshot frames and package manifests byte-identically into a raw clip dir.
 
@@ -560,14 +561,22 @@ def export_raw(
     run_canonical_map: dict[str, Path] = {rid: path.resolve(strict=False) for rid, path in run_storage_map.items()}
     dest = dest_root_path / f"clip-{clip_id}"
 
+    def _report(message: str) -> None:
+        if progress_callback is not None:
+            progress_callback(message)
+
     # Step 2: load and validate every package before touching disk.
+    total_runs = len(ordered_ids)
+    _report(f"[raw clip-{clip_id}] loading {total_runs} run package(s)...")
     packages: list[tuple[str, Any]] = []
     package_status: dict[str, str] = {}
-    for run_id in ordered_ids:
+    for idx, run_id in enumerate(ordered_ids, start=1):
         run_turn = turns[run_id] if (turns is not None and run_id in turns) else turn
         package = _load_package(run_turn, run_id, clip_id=clip_id)
         package_status[run_id] = str(package.status)
         packages.append((run_id, package))
+        if idx % 500 == 0 or idx == total_runs:
+            _report(f"[raw clip-{clip_id}] loaded {idx}/{total_runs} packages")
 
     for run_id, package in packages:
         if package.status != "completed" and failure_label is None:
@@ -641,9 +650,11 @@ def export_raw(
             part_sources.append((run_id, part, source_ref, part_path, position == 0))
 
     # Step 5: compute expected ledger entries in frames-then-package order.
+    _report(f"[raw clip-{clip_id}] hashing {len(resolved_frames)} frames and {len(part_sources)} caption parts...")
     expected_files: list[RawFileEntry] = []
     frame_targets: list[tuple[FramePlan, Path, str]] = []
-    for plan, source_path in resolved_frames:
+    total_frames = len(resolved_frames)
+    for idx, (plan, source_path) in enumerate(resolved_frames, start=1):
         name = f"{plan.index:04d}-{sanitize_label(plan.label)}.png"
         rel = f"{FRAMES_DIR_NAME}/{name}"
         expected_files.append(
@@ -655,6 +666,8 @@ def export_raw(
             )
         )
         frame_targets.append((plan, source_path, rel))
+        if idx % 500 == 0 or idx == total_frames:
+            _report(f"[raw clip-{clip_id}] hashed {idx}/{total_frames} frames")
 
     package_targets: list[tuple[str, Path, str]] = []
     for position, (run_id, manifest_ref, manifest_path) in enumerate(manifest_sources):
@@ -719,7 +732,7 @@ def export_raw(
     stage = dest_root_path / f".clip-{clip_id}.staging-{os.getpid()}-{next(_TMP_COUNTER)}"
     try:
         (stage / FRAMES_DIR_NAME).mkdir(parents=True, exist_ok=False)
-        for plan, source_path, rel in frame_targets:
+        for idx, (plan, source_path, rel) in enumerate(frame_targets, start=1):
             target = stage / rel
             copy_file(source_path, target)
             src_hash = sha256_file(source_path)
@@ -731,8 +744,10 @@ def export_raw(
                     clip_id=clip_id,
                     run_id=plan.run_id,
                 )
+            if idx % 500 == 0 or idx == len(frame_targets):
+                _report(f"[raw clip-{clip_id}] copied {idx}/{len(frame_targets)} frames")
 
-        for run_id, manifest_path, rel in package_targets:
+        for idx, (run_id, manifest_path, rel) in enumerate(package_targets, start=1):
             target = stage / rel
             copy_file(manifest_path, target)
             src_hash = sha256_file(manifest_path)
@@ -744,8 +759,10 @@ def export_raw(
                     clip_id=clip_id,
                     run_id=run_id,
                 )
+            if idx % 500 == 0 or idx == len(package_targets):
+                _report(f"[raw clip-{clip_id}] copied {idx}/{len(package_targets)} manifests")
 
-        for run_id, parsed_part, rel in part_targets:
+        for idx, (run_id, parsed_part, rel) in enumerate(part_targets, start=1):
             target = stage / rel
             write_json_lf(target, parsed_part)
             dst_hash = sha256_file(target)
@@ -756,6 +773,8 @@ def export_raw(
                     clip_id=clip_id,
                     run_id=run_id,
                 )
+            if idx % 2000 == 0 or idx == len(part_targets):
+                _report(f"[raw clip-{clip_id}] wrote {idx}/{len(part_targets)} caption parts")
 
         payload: dict[str, object] = {
             "schema": RAW_SOURCE_SCHEMA,
