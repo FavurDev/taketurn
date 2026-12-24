@@ -16,12 +16,15 @@ from taketurn.errors import (
 from taketurn.media import (
     AnimationExport,
     FrameRef,
+    Mp4Export,
     PacingPolicy,
     build_captions,
     encode_webp,
     get_preset,
     select_frames,
+    validate_layout,
 )
+from taketurn.media.encode_mp4 import encode_mp4
 from taketurn.models import SessionId, SessionStatus
 from taketurn.sequence.catalog import RunCatalog, RunSummary
 from taketurn.sequence.compat import build_live_session_view
@@ -322,6 +325,8 @@ class RunsFacade:
             )
 
         export_preset = get_preset(preset)
+        if not export_preset.quality_ladder:
+            raise AnimationInputError(reason="unknown_preset")
         selected = select_frames(frames_by_run, labels)
         policy = pacing if pacing is not None else PacingPolicy()
         durations = policy.plan(len(selected))
@@ -347,4 +352,126 @@ class RunsFacade:
             stem="animation",
             stop_reason=stop_reason,
             run_ids=ordered_ids,
+        )
+
+    def export_mp4(
+        self,
+        run_ids: str | Sequence[str],
+        *,
+        preset: str = "x",
+        labels: str | None = None,
+        pacing: PacingPolicy | None = None,
+        captions: Mapping[str, str] | Path | str | None = None,
+        layout: str = "single",
+        output_path: Path | str | None = None,
+    ) -> Mp4Export:
+        """Export recorded run screenshots into an MP4 video via ffmpeg.
+
+        Args:
+            run_ids: Single run ID or ordered sequence of run IDs to export.
+            preset: Export preset name (typically ``"x"``).
+            labels: Optional glob pattern filtering frame labels.
+            pacing: Optional pacing policy controlling frame durations.
+            captions: Optional caption mapping or JSONL file path.
+            layout: Layout name: ``"single"`` or ``"side-by-side"`` (exactly 2 runs).
+            output_path: Optional destination MP4 path (may be outside storage
+                root; parent directories are created automatically).
+
+        Returns:
+            :class:`Mp4Export` metadata describing the written MP4 file.
+
+        Raises:
+            MediaDependencyMissingError: If ffmpeg or Pillow is unavailable (TT-161).
+            AnimationInputError: If layout/run_ids/preset/frames are invalid (TT-162).
+            AnimationSizeBudgetError: If the preset byte budget cannot be met (TT-163).
+            AnimationOutputError: If ffmpeg encoding or writing fails (TT-164).
+        """
+        ordered_ids = (run_ids,) if isinstance(run_ids, str) else tuple(run_ids)
+        validate_layout(layout, len(ordered_ids))
+
+        packages: list[tuple[str, RunPackage]] = []
+        for run_id in ordered_ids:
+            try:
+                package = self._catalog.load(run_id)
+            except RunNotFoundError as exc:
+                raise AnimationInputError(reason="unknown_run", run_id=run_id) from exc
+            packages.append((run_id, package))
+
+        frames_by_run: list[tuple[str, tuple[FrameRef, ...]]] = [
+            (run_id, self._extract_frames(package)) for run_id, package in packages
+        ]
+        if sum(len(frames) for _run_id, frames in frames_by_run) == 0:
+            raise AnimationInputError(
+                reason="run_has_no_screenshots",
+                run_id=ordered_ids[0],
+            )
+
+        export_preset = get_preset(preset)
+        policy = pacing if pacing is not None else PacingPolicy()
+        dest: Path = (
+            self._tt._storage.resolve(f"runs/{ordered_ids[0]}/exports/animation.mp4")
+            if output_path is None
+            else Path(output_path)
+        )
+
+        if layout == "side-by-side":
+            for side, (side_run_id, side_frames) in (
+                ("left", frames_by_run[0]),
+                ("right", frames_by_run[1]),
+            ):
+                if not side_frames:
+                    raise AnimationInputError(
+                        reason=f"empty_{side}_side",
+                        run_id=side_run_id,
+                        hint=f"record at least one screenshot for the {side} side run '{side_run_id}'",
+                    )
+            left_selected = select_frames([frames_by_run[0]], labels)
+            right_selected = select_frames([frames_by_run[1]], labels)
+            for side, (side_run_id, _), selected_frames in (
+                ("left", frames_by_run[0], left_selected),
+                ("right", frames_by_run[1], right_selected),
+            ):
+                if not selected_frames:
+                    raise AnimationInputError(
+                        reason=f"empty_{side}_side",
+                        run_id=side_run_id,
+                        hint=f"provide at least one matching frame for the {side} side run '{side_run_id}'",
+                    )
+            left_captions = build_captions(left_selected, captions)
+            right_captions = build_captions(right_selected, captions)
+            pair_count = max(len(left_selected), len(right_selected))
+            paired_frames = [
+                (
+                    left_selected[min(i, len(left_selected) - 1)],
+                    right_selected[min(i, len(right_selected) - 1)],
+                )
+                for i in range(pair_count)
+            ]
+            paired_captions = [
+                (
+                    left_captions[min(i, len(left_captions) - 1)],
+                    right_captions[min(i, len(right_captions) - 1)],
+                )
+                for i in range(pair_count)
+            ]
+            durations = policy.plan(pair_count)
+            return encode_mp4(
+                frames=(),
+                durations=durations,
+                captions=(),
+                preset=export_preset,
+                output_path=dest,
+                paired_frames=paired_frames,
+                paired_captions=paired_captions,
+            )
+
+        selected = select_frames(frames_by_run, labels)
+        durations = policy.plan(len(selected))
+        caption_texts = build_captions(selected, captions)
+        return encode_mp4(
+            frames=selected,
+            durations=durations,
+            captions=caption_texts,
+            preset=export_preset,
+            output_path=dest,
         )

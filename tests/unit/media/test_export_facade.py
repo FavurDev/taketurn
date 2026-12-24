@@ -230,3 +230,96 @@ def test_export_animation_empty_label_glob_raises_tt162_before_writing(
     # Assert
     assert exc_info.value.code == "TT-162"
     assert not out_dir.exists()
+
+
+def _seed_empty_run_into(storage_root: Path, run_id: str) -> str:
+    """Persist a zero-screenshot run package into an existing storage root."""
+    from taketurn.artifacts import StorageManager
+    from taketurn.sequence.evidence import RunPackageWriter
+    from taketurn.sequence.model import (
+        EvidencePolicy,
+        Interaction,
+        Operation,
+        RecordingPolicy,
+        SequenceLimits,
+    )
+    from taketurn.sequence.package import PackageBuilder
+    from taketurn.sequence.results import SequenceResult, StepResult
+
+    interaction = Interaction(
+        interaction_id="int_5eed000300cc",
+        session_id="ses_seed_0003",  # type: ignore[arg-type]
+        operations=(
+            Operation(
+                operation_id="op_0001",
+                position=1,
+                family="window",
+                verb="click",
+                args={"x": 10, "y": 20},
+            ),
+        ),
+        limits=SequenceLimits(),
+        evidence=EvidencePolicy(retention="always"),
+        recording=RecordingPolicy(),
+    )
+    result = SequenceResult(
+        interaction_id="int_5eed000300cc",
+        run_id=run_id,
+        session_id="ses_seed_0003",  # type: ignore[arg-type]
+        status="completed",
+        steps=(
+            StepResult(
+                operation_id="op_0001",
+                index=0,
+                family="window",
+                verb="click",
+                status="ok",
+                started_ms=10,
+                ended_ms=40,
+            ),
+        ),
+        failing_operation_id=None,
+        failing_index=None,
+    )
+    package = PackageBuilder.build(
+        interaction,
+        result,
+        "2026-10-03T12:00:00+00:00",
+        ended_utc="2026-10-03T12:00:05+00:00",
+    )
+    store = StorageManager(storage_root)
+    RunPackageWriter(store).write(package, EvidencePolicy(retention="always"))
+    return run_id
+
+
+@pytest.mark.parametrize("empty_side", ["left", "right"])
+def test_export_mp4_side_by_side_empty_run_raises_tt162_naming_empty_side(
+    seeded_media_run: dict[str, Any],
+    seeded_media_turn: TakeTurn,
+    empty_side: str,
+) -> None:
+    """Side-by-side MP4 export with an empty run raises TT-162 naming the empty side."""
+    # Arrange
+    storage_root: Path = seeded_media_run["storage_root"]
+    populated_run_id: str = seeded_media_run["run_id"]
+    empty_run_id = _seed_empty_run_into(storage_root, "run_000000000099")
+    run_ids = (
+        [empty_run_id, populated_run_id]
+        if empty_side == "left"
+        else [populated_run_id, empty_run_id]
+    )
+    out_mp4 = storage_root / f"out_sbs_empty_{empty_side}.mp4"
+
+    # Act
+    with pytest.raises(AnimationInputError) as exc_info:
+        seeded_media_turn.runs.export_mp4(
+            run_ids,
+            preset="x",
+            layout="side-by-side",
+            output_path=out_mp4,
+        )
+
+    # Assert
+    assert exc_info.value.code == "TT-162"
+    assert empty_side in str(exc_info.value).lower()
+    assert not out_mp4.exists()

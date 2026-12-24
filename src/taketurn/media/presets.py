@@ -5,12 +5,12 @@ Stdlib only; never imports Pillow.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
 from typing import TYPE_CHECKING
 
-from taketurn.errors import AnimationInputError
+from taketurn.errors import AnimationInputError, AnimationSizeBudgetError
 
 if TYPE_CHECKING:
     PRESETS: Mapping[str, ExportPreset]
@@ -18,21 +18,89 @@ if TYPE_CHECKING:
 
 @dataclass(frozen=True, slots=True)
 class ExportPreset:
-    """Immutable size, quality-ladder, and decimation preset for WebP export.
+    """Immutable size, quality-ladder, decimation, and codec preset for media export.
 
     Attributes:
-        name: Canonical preset name (e.g., ``"github"``, ``"social"``).
-        max_bytes: Maximum permitted WebP file size in bytes.
-        size: Output ``(width, height)`` in pixels.
+        name: Canonical preset name (e.g., ``"github"``, ``"social"``, ``"x"``).
+        max_bytes: Maximum permitted output file size in bytes.
+        size: Maximum output ``(width, height)`` in pixels.
         quality_ladder: Descending WebP quality rungs to try at full frame count.
         decimate_steps: Ascending keep-every-N divisors applied after the ladder.
+        codec: Target video codec name (``"webp"`` or ``"h264"``).
+        profile: Target codec profile (e.g., ``"high"`` for H.264 High).
+        pix_fmt: Target pixel format (e.g., ``"yuv420p"``).
+        max_fps: Maximum permitted frames per second.
+        max_duration_s: Maximum permitted duration in seconds.
     """
 
     name: str
     max_bytes: int
     size: tuple[int, int]
-    quality_ladder: tuple[int, ...]
-    decimate_steps: tuple[int, ...]
+    quality_ladder: tuple[int, ...] = ()
+    decimate_steps: tuple[int, ...] = ()
+    codec: str = "webp"
+    profile: str = ""
+    pix_fmt: str = ""
+    max_fps: int = 60
+    max_duration_s: int = 140
+
+
+@dataclass(frozen=True, slots=True)
+class Mp4EncodeParams:
+    """Chosen bitrate and frame-rate rung for MP4 encoding.
+
+    Attributes:
+        bitrate_kbps: Target video bitrate in kilobits per second.
+        fps: Target video frame rate in frames per second.
+    """
+
+    bitrate_kbps: int
+    fps: int
+
+
+def _x_step_down_ladder(max_fps: int) -> tuple[Mp4EncodeParams, ...]:
+    raw_rungs = (
+        (4000, 30),
+        (2500, 30),
+        (1500, 30),
+        (1000, 24),
+        (750, 20),
+        (500, 15),
+        (300, 10),
+    )
+    return tuple(Mp4EncodeParams(bitrate_kbps=br, fps=min(fps, max_fps)) for br, fps in raw_rungs)
+
+
+def step_down_x_preset(
+    preset: ExportPreset,
+    measure_bytes: Callable[[int, int], int],
+) -> Mp4EncodeParams:
+    """Deterministically step down bitrate and fps until ``preset.max_bytes`` holds.
+
+    Args:
+        preset: Target MP4 export preset (typically ``PRESETS["x"]``).
+        measure_bytes: Callback ``(bitrate_kbps, fps) -> encoded_bytes`` invoked
+            for each rung in descending order until the byte budget is met.
+
+    Returns:
+        The first :class:`Mp4EncodeParams` rung whose encoded size is within
+        ``preset.max_bytes``.
+
+    Raises:
+        AnimationSizeBudgetError: If every rung exceeds ``preset.max_bytes`` (TT-163).
+    """
+    smallest: int | None = None
+    for rung in _x_step_down_ladder(preset.max_fps):
+        encoded_bytes = int(measure_bytes(rung.bitrate_kbps, rung.fps))
+        if smallest is None or encoded_bytes < smallest:
+            smallest = encoded_bytes
+        if encoded_bytes <= preset.max_bytes:
+            return rung
+    raise AnimationSizeBudgetError(
+        reason="budget_exceeded",
+        smallest_bytes=smallest,
+        max_bytes=preset.max_bytes,
+    )
 
 
 def _build_presets() -> Mapping[str, ExportPreset]:
@@ -51,6 +119,18 @@ def _build_presets() -> Mapping[str, ExportPreset]:
                 size=(700, 800),
                 quality_ladder=(90, 85, 80, 75),
                 decimate_steps=(2, 3, 4),
+            ),
+            "x": ExportPreset(
+                name="x",
+                max_bytes=15 * 1024 * 1024,
+                size=(1280, 1024),
+                quality_ladder=(),
+                decimate_steps=(),
+                codec="h264",
+                profile="high",
+                pix_fmt="yuv420p",
+                max_fps=60,
+                max_duration_s=140,
             ),
         }
     )
@@ -83,6 +163,6 @@ def get_preset(name: str) -> ExportPreset:
         raise AnimationInputError(
             reason="unknown_preset",
             label=name,
-            hint='choose preset "github" or "social"',
+            hint='choose preset "github", "social", or "x"',
         )
     return presets[name]
