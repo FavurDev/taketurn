@@ -784,3 +784,56 @@ def test_none_process_id_uses_unknown_pid_sentinel_without_type_error(tmp_path: 
     assert (
         by_title["2048"].process_id == _UNKNOWN_PID_SENTINEL
     ), f"Expected process_id={_UNKNOWN_PID_SENTINEL}, got {by_title['2048'].process_id!r}"
+
+
+@pytest.mark.parametrize("resolved_pid", [None, 0, -1, -42])
+def test_parse_xwininfo_entries_maps_none_or_non_positive_pid_to_sentinel(
+    resolved_pid: int | None,
+) -> None:
+    """_parse_xwininfo_entries maps None, 0, or negative pid_resolver values to _UNKNOWN_PID_SENTINEL."""
+    # Arrange
+    from taketurn.window.adapters.selkies_wayland import (
+        _UNKNOWN_PID_SENTINEL,
+        _parse_xwininfo_entries,
+    )
+
+    # Act
+    entries = _parse_xwininfo_entries(
+        RECORDED_XWININFO_TREE,
+        pid_resolver=lambda _handle: resolved_pid,
+    )
+
+    # Assert
+    assert entries, "Expected non-empty parsed entries for RECORDED_XWININFO_TREE"
+    for entry in entries:
+        assert (
+            entry.pid_known is False
+        ), f"Expected pid_known=False for resolved_pid={resolved_pid!r}, got {entry!r}"
+        assert entry.info.process_id == _UNKNOWN_PID_SENTINEL, (
+            f"Expected process_id={_UNKNOWN_PID_SENTINEL} for resolved_pid={resolved_pid!r}, "
+            f"got {entry.info.process_id!r}"
+        )
+
+
+def test_parse_xwininfo_entries_preserves_positive_pid_with_pid_known_true() -> None:
+    """_parse_xwininfo_entries preserves a positive pid_resolver result and sets pid_known=True."""
+    # Arrange
+    from taketurn.window.adapters.selkies_wayland import _parse_xwininfo_entries
+
+    expected_pid = 4242
+
+    # Act
+    entries = _parse_xwininfo_entries(
+        RECORDED_XWININFO_TREE,
+        pid_resolver=lambda _handle: expected_pid,
+    )
+
+    # Assert
+    assert entries, "Expected non-empty parsed entries for RECORDED_XWININFO_TREE"
+    for entry in entries:
+        assert (
+            entry.pid_known is True
+        ), f"Expected pid_known=True for resolved_pid={expected_pid}, got {entry!r}"
+        assert (
+            entry.info.process_id == expected_pid
+        ), f"Expected process_id={expected_pid}, got {entry.info.process_id!r}"
