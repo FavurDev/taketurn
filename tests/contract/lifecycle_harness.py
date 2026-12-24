@@ -330,7 +330,9 @@ class LifecycleHarnessLauncher:
             )
             if build_proc.returncode != 0:
                 detail = (build_proc.stderr or build_proc.stdout or "").strip()[:400]
-                raise FixtureError(f"cargo build failed (rc={build_proc.returncode}): {detail}")
+                raise FixtureError(
+                    -32000, f"cargo build failed (rc={build_proc.returncode}): {detail}"
+                )
         proc = subprocess.Popen(
             spawn_cmd,
             cwd=spawn_cwd,
@@ -359,7 +361,7 @@ class LifecycleHarnessLauncher:
             except Exception:
                 pass
             suffix = f" (stderr: {stderr_tail})" if stderr_tail else ""
-            raise FixtureError(f"registration timed out: {exc!r}{suffix}") from exc
+            raise FixtureError(-32000, f"registration timed out: {exc!r}{suffix}") from exc
         client = HarnessFixtureClient(self._service, self._loop, session_id, proc)
         return HarnessFixtureSession(process=proc, client=client)
 
