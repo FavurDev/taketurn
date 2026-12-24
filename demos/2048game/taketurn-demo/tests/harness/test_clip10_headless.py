@@ -652,7 +652,11 @@ def _setup_clip10_headless_fakes(
 
     monkeypatch.setattr(clip10, "load_config", _fake_load_config)
     monkeypatch.setattr(clip10, "ensure_game_env", lambda _cfg: None)
-    monkeypatch.setattr(clip10, "launch_game", lambda _cfg, _mode, *, seed=None: _FakeGameProcess())
+    monkeypatch.setattr(
+        clip10,
+        "launch_game",
+        lambda _cfg, _mode, *, seed=None, extra_env=None: _FakeGameProcess(),
+    )
     monkeypatch.setattr(clip10, "attach_game", lambda _turn, _game: next(attach_ids))
     monkeypatch.setattr(clip10, "_default_turn_factory", _fake_turn_factory)
     monkeypatch.setattr(clip10, "bounded_teardown", _fake_bounded_teardown)
@@ -721,3 +725,157 @@ def test_clip10_existing_cleanup_assertions(
         assert report.leftover_pids == ()
         assert report.leftover_sessions == ()
     assert "leftover" not in stdout.lower()
+
+
+def test_clip10_missing_run_id_reports_instance_failure_detail(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """When an instance produces no run id and has a failure dict, problem names error_type and message."""
+    # Arrange
+    import scripts.clip_10_concurrency as clip10
+
+    turns, _ = _setup_clip10_headless_fakes(monkeypatch, tmp_path)
+
+    def _fail_focus(_session_id: str) -> None:
+        raise RuntimeError("XGetImage returned black frame")
+
+    monkeypatch.setattr(turns["b"].window, "focus", _fail_focus)
+
+    recorded_failures: list[str] = []
+    orig_run_script = clip10.run_script
+
+    @contextlib.contextmanager
+    def _spying_run_script(*args: Any, **kwargs: Any) -> Any:
+        with orig_run_script(*args, **kwargs) as ctx:
+            orig_fail = ctx.fail
+
+            def _record_fail(message: str) -> None:
+                recorded_failures.append(message)
+                orig_fail(message)
+
+            monkeypatch.setattr(ctx, "fail", _record_fail)
+            yield ctx
+
+    monkeypatch.setattr(clip10, "run_script", _spying_run_script)
+    buf = io.StringIO()
+
+    # Act
+    with contextlib.redirect_stdout(buf), pytest.raises(SystemExit) as exc_info:
+        clip10.main(["--platform", "linux"])
+
+    # Assert
+    stdout = buf.getvalue()
+    assert exc_info.value.code == 1, f"Expected exit 1, got {exc_info.value.code}.\nstdout:\n{stdout}"
+    assert recorded_failures, f"Expected ctx.fail to be called.\nstdout:\n{stdout}"
+    problem_msg = recorded_failures[-1]
+    assert (
+        "instance b produced no run id (RuntimeError: XGetImage returned black frame)" in problem_msg
+    ), f"Expected failure detail in problem message, got: {problem_msg!r}"
+
+
+def test_clip10_missing_run_id_without_failure_detail_keeps_plain_message(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """When an instance produces no run id and has no failure detail, plain message is kept."""
+    # Arrange
+    import scripts.clip_10_concurrency as clip10
+
+    _setup_clip10_headless_fakes(monkeypatch, tmp_path)
+    orig_run_child = clip10._run_child
+
+    def _run_child_no_detail(tag: str, **kwargs: Any) -> Any:
+        if tag == "b":
+            return clip10._ChildOutcome(
+                tag="b",
+                run_id=None,
+                package_path=None,
+                status="failed",
+                exit_code=1,
+                failure=None,
+                recording={"requested": "video", "used": "frames", "frame_count": 0},
+                seed=kwargs["seed"],
+                started_utc="2026-12-23T00:00:00Z",
+                finished_utc="2026-12-23T00:00:01Z",
+                observation_ids=(),
+            )
+        return orig_run_child(tag, **kwargs)
+
+    monkeypatch.setattr(clip10, "_run_child", _run_child_no_detail)
+
+    recorded_failures: list[str] = []
+    orig_run_script = clip10.run_script
+
+    @contextlib.contextmanager
+    def _spying_run_script(*args: Any, **kwargs: Any) -> Any:
+        with orig_run_script(*args, **kwargs) as ctx:
+            orig_fail = ctx.fail
+
+            def _record_fail(message: str) -> None:
+                recorded_failures.append(message)
+                orig_fail(message)
+
+            monkeypatch.setattr(ctx, "fail", _record_fail)
+            yield ctx
+
+    monkeypatch.setattr(clip10, "run_script", _spying_run_script)
+    buf = io.StringIO()
+
+    # Act
+    with contextlib.redirect_stdout(buf), pytest.raises(SystemExit) as exc_info:
+        clip10.main(["--platform", "linux"])
+
+    # Assert
+    stdout = buf.getvalue()
+    assert exc_info.value.code == 1, f"Expected exit 1, got {exc_info.value.code}.\nstdout:\n{stdout}"
+    assert recorded_failures, f"Expected ctx.fail to be called.\nstdout:\n{stdout}"
+    problem_msg = recorded_failures[-1]
+    segments = [part.strip() for part in problem_msg.split(";")]
+    assert "instance b produced no run id" in segments, (
+        f"Expected plain 'instance b produced no run id' segment, got: {segments!r}"
+    )
+
+
+def test_clip10_launches_instances_with_non_overlapping_window_positions(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """Clip 10 launches instances a and b with non-overlapping SDL_VIDEO_WINDOW_POS values."""
+    # Arrange
+    import scripts.clip_10_concurrency as clip10
+
+    _setup_clip10_headless_fakes(monkeypatch, tmp_path)
+    launched_envs: list[dict[str, str]] = []
+
+    def _recording_launch_game(
+        _cfg: Any,
+        _mode: Any,
+        *,
+        seed: int | None = None,
+        extra_env: Any = None,
+    ) -> _FakeGameProcess:
+        _ = seed
+        launched_envs.append(dict(extra_env or {}))
+        return _FakeGameProcess()
+
+    monkeypatch.setattr(clip10, "launch_game", _recording_launch_game)
+    buf = io.StringIO()
+
+    # Act
+    with contextlib.redirect_stdout(buf), pytest.raises(SystemExit) as exc_info:
+        clip10.main(["--platform", "linux"])
+
+    # Assert
+    assert exc_info.value.code == 0, f"Expected exit 0, got {exc_info.value.code}.\n{buf.getvalue()}"
+    assert len(launched_envs) == 2, f"Expected 2 game launches, got {len(launched_envs)}"
+    pos_a = launched_envs[0].get("SDL_VIDEO_WINDOW_POS")
+    pos_b = launched_envs[1].get("SDL_VIDEO_WINDOW_POS")
+    assert pos_a and pos_b, f"Expected SDL_VIDEO_WINDOW_POS on both launches, got {launched_envs!r}"
+    ax, ay = (int(part) for part in pos_a.split(","))
+    bx, by = (int(part) for part in pos_b.split(","))
+    rect_a = {"left": ax, "top": ay, "width": 700, "height": 800}
+    rect_b = {"left": bx, "top": by, "width": 700, "height": 800}
+    assert clip10._rectangles_intersect(rect_a, rect_b) is False, (
+        f"Expected non-overlapping 700x800 launch positions, got a={pos_a!r}, b={pos_b!r}"
+    )

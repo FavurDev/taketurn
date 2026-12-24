@@ -1,0 +1,62 @@
+{
+  "items": [
+    {
+      "artifact_ref": "runs/run_69e8e7bc6a9da875/observations/op_0001.png",
+      "ended_ms": 72,
+      "error_code": null,
+      "family": "observe",
+      "index": 0,
+      "operation_id": "op_0001",
+      "started_ms": 0,
+      "status": "ok",
+      "value": {
+        "backend": "x11_xgetimage",
+        "captured_at_ms": 163334028,
+        "client_bounds": {
+          "height": 800,
+          "space": "client",
+          "width": 700,
+          "x": 0,
+          "y": 0
+        },
+        "decoration": {
+          "border_x": 0,
+          "derived_at_ms": 162326645,
+          "dx": 0,
+          "dy": 0,
+          "titlebar_y": 0
+        },
+        "dpi_scale": 1.0,
+        "grid": null,
+        "image_bytes": null,
+        "image_ref": "runs/run_69e8e7bc6a9da875/observations/op_0001.png",
+        "label": "game-over",
+        "monitor": {
+          "bounds": {
+            "height": 1080,
+            "space": "screen",
+            "width": 1920,
+            "x": 0,
+            "y": 0
+          },
+          "dpi_scale": 1.0,
+          "is_primary": true,
+          "monitor_id": "x11_monitor_0"
+        },
+        "observation_id": "obs_d1cadf5e2438975e05b95c4b6bcb8209",
+        "region": null,
+        "schema_version": 1,
+        "session_id": "ses_0bd24592c33742f2b24d95e202f01825",
+        "window_bounds": {
+          "height": 800,
+          "space": "screen",
+          "width": 700,
+          "x": 0,
+          "y": 0
+        }
+      },
+      "verb": "screenshot",
+      "warnings": []
+    }
+  ]
+}

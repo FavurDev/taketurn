@@ -59,6 +59,13 @@ VIDEO_SUFFIXES: tuple[str, ...] = (".mp4", ".webm", ".gif", ".webp")
 LABEL_LAUNCHED: str = "launched"
 LABEL_INPUT_SENT: str = "input-sent"
 LABEL_BEFORE_CLEANUP: str = "before-cleanup"
+# IMPLEMENTATION DECISION: place instances a and b side-by-side via SDL_VIDEO_WINDOW_POS.
+# Rationale: each Favur 2048 window is 700x800; on non-composited X11 (Xvfb 1920x1080 +
+# Openbox), overlapping windows cause XGetImage on the occluded window to return black
+# frames (TT-014). Side-by-side placement (20,40 and 760,40) eliminates overlap.
+# Alternatives: XComposite redirection (unavailable on plain Xvfb) or serializing launches.
+WINDOW_POS_A: str = "20,40"
+WINDOW_POS_B: str = "760,40"
 
 
 @dataclass(frozen=True)
@@ -595,9 +602,23 @@ def main(argv: Sequence[str] | None = None) -> None:
         try:
             with ExitStack() as stack:
                 ctx.record_step("launch")
-                game_a = stack.enter_context(launch_game(config_a, LaunchMode.PLAIN, seed=seed_a))
+                game_a = stack.enter_context(
+                    launch_game(
+                        config_a,
+                        LaunchMode.PLAIN,
+                        seed=seed_a,
+                        extra_env={"SDL_VIDEO_WINDOW_POS": WINDOW_POS_A},
+                    )
+                )
                 games_a = [game_a]
-                game_b = stack.enter_context(launch_game(config_b, LaunchMode.PLAIN, seed=seed_b))
+                game_b = stack.enter_context(
+                    launch_game(
+                        config_b,
+                        LaunchMode.PLAIN,
+                        seed=seed_b,
+                        extra_env={"SDL_VIDEO_WINDOW_POS": WINDOW_POS_B},
+                    )
+                )
                 games_b = [game_b]
 
                 ctx.record_step("attach")
@@ -767,7 +788,14 @@ def main(argv: Sequence[str] | None = None) -> None:
                     problems.append("instance a did not stay passed under --force-failure")
             for tag in INSTANCE_TAGS:
                 if outcomes[tag].run_id is None:
-                    problems.append(f"instance {tag} produced no run id")
+                    detail = outcomes[tag].failure
+                    if detail:
+                        problems.append(
+                            f"instance {tag} produced no run id "
+                            f"({detail.get('error_type')}: {detail.get('message')})"
+                        )
+                    else:
+                        problems.append(f"instance {tag} produced no run id")
 
             parent_id = parent_run_id(child_records[0].run_id, child_records[1].run_id)
             parent_package = str(Path(config.storage_root) / "runs" / parent_id)

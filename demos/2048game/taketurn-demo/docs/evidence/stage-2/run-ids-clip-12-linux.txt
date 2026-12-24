@@ -1,0 +1,7 @@
+exit_code=0
+status=complete
+window_control_seconds=1182.00
+stop_reason=game_over
+run_69e8e7bc6a9da875
+run_670972e2bc810569
+run_2cc93a9e2be17377
