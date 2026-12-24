@@ -112,8 +112,12 @@ class _FakeInteractionBuilder:
     def _screenshot(self, *, label: str | None = None, **_kwargs: Any) -> None:
         self.ops.append({"family": "observe", "verb": "screenshot", "label": label})
 
-    def _key(self, key: str, *, after_ms: int = 0, label: str | None = None, **_kwargs: Any) -> None:
-        self.ops.append({"family": "window", "verb": "key", "key": key, "after_ms": after_ms, "label": label})
+    def _key(
+        self, key: str, *, after_ms: int = 0, label: str | None = None, **_kwargs: Any
+    ) -> None:
+        self.ops.append(
+            {"family": "window", "verb": "key", "key": key, "after_ms": after_ms, "label": label}
+        )
 
     def _instrument_call(
         self,
@@ -231,7 +235,9 @@ class _FakeGameState:
 class _SmokeFakeTurn:
     """Headless fake TakeTurn facade with a real in-memory + tmp_path run store."""
 
-    def __init__(self, storage_root: Path, *, shared_packages: dict[str, _FakeRunPackage] | None = None) -> None:
+    def __init__(
+        self, storage_root: Path, *, shared_packages: dict[str, _FakeRunPackage] | None = None
+    ) -> None:
         self.storage_root = Path(storage_root)
         self._packages: dict[str, _FakeRunPackage] = (
             shared_packages if shared_packages is not None else {}
@@ -269,7 +275,9 @@ class _SmokeFakeTurn:
     def _bounds(self, _session_id: str) -> dict[str, int]:
         return dict(self._rect)
 
-    def _move(self, _session_id: str, x: int | None = None, y: int | None = None, **_kwargs: Any) -> None:
+    def _move(
+        self, _session_id: str, x: int | None = None, y: int | None = None, **_kwargs: Any
+    ) -> None:
         if x is not None:
             self._rect["x"] = int(x)
         if y is not None:
@@ -278,7 +286,9 @@ class _SmokeFakeTurn:
     def _window_key(self, _session_id: str, key: str, **_kwargs: Any) -> None:
         self.game.apply_key(key)
 
-    def _capture(self, _session_id: str, *, label: str | None = None, **_kwargs: Any) -> _FakeObservation:
+    def _capture(
+        self, _session_id: str, *, label: str | None = None, **_kwargs: Any
+    ) -> _FakeObservation:
         self._obs_counter += 1
         # Vary color per capture so pixel-diff assertions observe a real change.
         color = (20 + (self._obs_counter * 40) % 200, 40, 60)
@@ -456,13 +466,17 @@ def _patch_standard_clip(
         monkeypatch.setattr(
             module,
             "ttic_prepare",
-            lambda _turn, *, session_id: SimpleNamespace(session_id=session_id, url="ws://127.0.0.1:0", token="tok"),
+            lambda _turn, *, session_id: SimpleNamespace(
+                session_id=session_id, url="ws://127.0.0.1:0", token="tok"
+            ),
         )
     if hasattr(module, "bind_instrument"):
         monkeypatch.setattr(
             module,
             "bind_instrument",
-            lambda _turn, _sid, *, instrument_id, **_kw: SimpleNamespace(instrument_id=instrument_id),
+            lambda _turn, _sid, *, instrument_id, **_kw: SimpleNamespace(
+                instrument_id=instrument_id
+            ),
         )
 
     orig_run_script = module.run_script
@@ -491,7 +505,9 @@ def test_clip_01_records_package_and_prints_resolvable_run_id(
 
     # Assert
     captured = capsys.readouterr()
-    assert exit_codes == [0], f"Expected exit 0, got {exit_codes!r}; stdout:\n{captured.out}\nstderr:\n{captured.err}"
+    assert exit_codes == [
+        0
+    ], f"Expected exit 0, got {exit_codes!r}; stdout:\n{captured.out}\nstderr:\n{captured.err}"
     run_id = _extract_run_id(captured.out)
     loaded = fake_turn.runs.load(run_id)
     assert loaded.run_id == run_id
@@ -512,7 +528,9 @@ def test_clip_02_records_package_and_prints_resolvable_run_id(
 
     # Assert
     captured = capsys.readouterr()
-    assert exit_codes == [0], f"Expected exit 0, got {exit_codes!r}; stdout:\n{captured.out}\nstderr:\n{captured.err}"
+    assert exit_codes == [
+        0
+    ], f"Expected exit 0, got {exit_codes!r}; stdout:\n{captured.out}\nstderr:\n{captured.err}"
     run_id = _extract_run_id(captured.out)
     loaded = fake_turn.runs.load(run_id)
     assert loaded.run_id == run_id
@@ -641,7 +659,9 @@ def test_clip_08_records_package_and_prints_resolvable_run_id(
         builder.observe.screenshot(label="start")
         res = turn.execute(builder.run())
         if stage_counter["n"] == 1:
-            return SimpleNamespace(run_id=res.run_id, passed=True, status="passed", frames_captured=1)
+            return SimpleNamespace(
+                run_id=res.run_id, passed=True, status="passed", frames_captured=1
+            )
         return SimpleNamespace(run_id=res.run_id, passed=False, status="failed", frames_captured=1)
 
     @contextlib.contextmanager
@@ -658,7 +678,9 @@ def test_clip_08_records_package_and_prints_resolvable_run_id(
         prepare_build=_fake_prepare_build,
         launch_game=_fake_launch_game,
         attach_game=lambda _turn, _proc, **_kw: "sess_08",
-        bind_instrument=lambda _turn, _sid, *, instrument_id, **_kw: SimpleNamespace(instrument_id=instrument_id),
+        bind_instrument=lambda _turn, _sid, *, instrument_id, **_kw: SimpleNamespace(
+            instrument_id=instrument_id
+        ),
         load_module=lambda _path: SimpleNamespace(
             run_regression=_run_regression,
             check_expectations=lambda _res: (
@@ -742,7 +764,10 @@ def test_clip_09_records_package_and_prints_resolvable_run_id(
             diffs=(diff,),
             differences=(diff,),
             divergences=(diff,),
-            to_dict=lambda: {"equal": False, "divergences": [{"pointer": "/score", "expected": 8, "actual": 16}]},
+            to_dict=lambda: {
+                "equal": False,
+                "divergences": [{"pointer": "/score", "expected": 8, "actual": 16}],
+            },
         )
 
     @contextlib.contextmanager
@@ -759,7 +784,9 @@ def test_clip_09_records_package_and_prints_resolvable_run_id(
         prepare_build=_fake_prepare_build,
         launch_game=_fake_launch_game,
         attach_game=lambda _turn, _proc, **_kw: "sess_09",
-        bind_instrument=lambda _turn, _sid, *, instrument_id, **_kw: SimpleNamespace(instrument_id=instrument_id),
+        bind_instrument=lambda _turn, _sid, *, instrument_id, **_kw: SimpleNamespace(
+            instrument_id=instrument_id
+        ),
         teardown=lambda *_a, **_kw: None,
         now=lambda: "2026-12-23T00:00:00Z",
         load_package=lambda turn, run_id: turn.runs.load(run_id),
@@ -843,12 +870,14 @@ def test_clip_10_records_package_and_prints_resolvable_run_id(
 
     # Assert
     captured = capsys.readouterr()
-    assert exit_codes == [0], (
-        f"Expected exit 0, got {exit_codes!r}; stdout:\n{captured.out}\nstderr:\n{captured.err}"
-    )
+    assert exit_codes == [
+        0
+    ], f"Expected exit 0, got {exit_codes!r}; stdout:\n{captured.out}\nstderr:\n{captured.err}"
     parent_id = _extract_run_id(captured.out)
     assert parent_id.startswith("run_")
-    assert len(shared_packages) >= 2, f"Expected child run packages recorded, got {list(shared_packages)!r}"
+    assert (
+        len(shared_packages) >= 2
+    ), f"Expected child run packages recorded, got {list(shared_packages)!r}"
     for child_id in shared_packages:
         assert root_turn.runs.load(child_id).run_id == child_id
 

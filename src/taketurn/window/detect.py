@@ -162,9 +162,13 @@ def run_doctor(
             if cu_reachable:
                 backend = "selkies-wayland"
                 if wayland_display and xdg_runtime_dir:
-                    env_detail = f"WAYLAND_DISPLAY={wayland_display}, XDG_RUNTIME_DIR={xdg_runtime_dir}"
+                    env_detail = (
+                        f"WAYLAND_DISPLAY={wayland_display}, XDG_RUNTIME_DIR={xdg_runtime_dir}"
+                    )
                 else:
-                    env_detail = f"PIXELFLUX_WAYLAND={resolved_env.get('PIXELFLUX_WAYLAND', '').strip()}"
+                    env_detail = (
+                        f"PIXELFLUX_WAYLAND={resolved_env.get('PIXELFLUX_WAYLAND', '').strip()}"
+                    )
                 probes["wayland_env"] = {
                     "ok": True,
                     "critical": True,

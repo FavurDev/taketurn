@@ -54,6 +54,7 @@ def _stub_core_collaborators(monkeypatch, order=None):
         if order is None:
             monkeypatch.setattr(mod, name, mock.MagicMock())
         else:
+
             def _ctor(*a, _n=name, **k):
                 order.append(_n)
                 return mock.Mock()

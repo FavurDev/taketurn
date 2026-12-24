@@ -555,10 +555,14 @@ def export_raw(
     storage_path = Path(storage_root)
     dest_root_path = Path(dest_root)
     run_storage_map: dict[str, Path] = {
-        rid: Path(storage_roots[rid]) if (storage_roots is not None and rid in storage_roots) else storage_path
+        rid: Path(storage_roots[rid])
+        if (storage_roots is not None and rid in storage_roots)
+        else storage_path
         for rid in ordered_ids
     }
-    run_canonical_map: dict[str, Path] = {rid: path.resolve(strict=False) for rid, path in run_storage_map.items()}
+    run_canonical_map: dict[str, Path] = {
+        rid: path.resolve(strict=False) for rid, path in run_storage_map.items()
+    }
     dest = dest_root_path / f"clip-{clip_id}"
 
     def _report(message: str) -> None:
@@ -650,7 +654,9 @@ def export_raw(
             part_sources.append((run_id, part, source_ref, part_path, position == 0))
 
     # Step 5: compute expected ledger entries in frames-then-package order.
-    _report(f"[raw clip-{clip_id}] hashing {len(resolved_frames)} frames and {len(part_sources)} caption parts...")
+    _report(
+        f"[raw clip-{clip_id}] hashing {len(resolved_frames)} frames and {len(part_sources)} caption parts..."
+    )
     expected_files: list[RawFileEntry] = []
     frame_targets: list[tuple[FramePlan, Path, str]] = []
     total_frames = len(resolved_frames)
@@ -660,7 +666,9 @@ def export_raw(
         expected_files.append(
             RawFileEntry(
                 path=rel,
-                source_ref=source_ref_for(source_path, plan.source_ref, run_canonical_map[plan.run_id]),
+                source_ref=source_ref_for(
+                    source_path, plan.source_ref, run_canonical_map[plan.run_id]
+                ),
                 sha256=sha256_file(source_path),
                 bytes=source_path.stat().st_size,
             )
@@ -914,9 +922,7 @@ def verify_raw(
     if storage_root is not None or storage_roots:
         default_root = Path(storage_root) if storage_root is not None else None
         per_run_map: dict[str, Path] = (
-            {str(rid): Path(rpath) for rid, rpath in storage_roots.items()}
-            if storage_roots
-            else {}
+            {str(rid): Path(rpath) for rid, rpath in storage_roots.items()} if storage_roots else {}
         )
         clip_id_str = str(payload.get("clip_id"))
         for entry in well_formed:

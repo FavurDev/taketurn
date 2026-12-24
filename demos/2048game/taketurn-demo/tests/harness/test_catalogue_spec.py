@@ -247,8 +247,8 @@ def test_clipspec_is_frozen() -> None:
         ),
         ("09", 30, 90, "fresh", 2, "gameplay", "none", ()),
         ("10", 30, 90, "fresh", 2, "gameplay", "none", ()),
-            ("11", 30, 180, "retained", 2743, "gameplay", "none", ("F-P6-02",)),
-            ("12", 30, 90, "retained", 2, "gameplay", "none", ("F-P6-02",)),
+        ("11", 30, 180, "retained", 2743, "gameplay", "none", ("F-P6-02",)),
+        ("12", 30, 90, "retained", 2, "gameplay", "none", ("F-P6-02",)),
     ],
 )
 def test_windows_preset_policy_run_count_subject_edits_limitations(

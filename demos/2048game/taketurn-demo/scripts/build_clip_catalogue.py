@@ -520,9 +520,7 @@ def _resolve_explicit_run_ids(
     if not file_path.is_file():
         raise _UsageError(f"--run-ids-file not found: {run_ids_file}")
     ids = tuple(
-        line.strip()
-        for line in file_path.read_text(encoding="utf-8").splitlines()
-        if line.strip()
+        line.strip() for line in file_path.read_text(encoding="utf-8").splitlines() if line.strip()
     )
     if not ids:
         raise _UsageError(f"--run-ids-file is empty: {run_ids_file}")
@@ -562,7 +560,11 @@ def _run_raw(
     for spec in specs:
         start = time.monotonic()
         explicit_ids = _resolve_explicit_run_ids(args, demo_root)
-        run_ids = explicit_ids if explicit_ids is not None else _selected_run_ids(turn, storage_root, spec)
+        run_ids = (
+            explicit_ids
+            if explicit_ids is not None
+            else _selected_run_ids(turn, storage_root, spec)
+        )
         if not run_ids:
             raise CatalogueError(
                 f"no run id selected for clip {spec.clip_id}",
@@ -803,9 +805,7 @@ def _run_verify(
     if require_watch and not args.all:
         raise _UsageError("--require-watch requires --all")
 
-    candidate_roots: tuple[Path, ...] = (
-        tuple(storage_roots) if storage_roots else (storage_root,)
-    )
+    candidate_roots: tuple[Path, ...] = tuple(storage_roots) if storage_roots else (storage_root,)
     any_violation = False
     for spec in specs:
         start = time.monotonic()
@@ -918,8 +918,7 @@ def main(
         if args.command in ("verify", "inventory"):
             raw_root_args = args.storage_root or [None]
             resolved_roots = [
-                _resolve_storage_root(root_arg, resolved_demo_root)
-                for root_arg in raw_root_args
+                _resolve_storage_root(root_arg, resolved_demo_root) for root_arg in raw_root_args
             ]
             storage_root = resolved_roots[0]
             if args.command == "verify":
@@ -950,9 +949,7 @@ def main(
                 extra_turns=extra_turns,
             )
         if args.storage_root and len(args.storage_root) > 1:
-            raise _UsageError(
-                "--storage-root may only be repeated with raw, verify, or inventory"
-            )
+            raise _UsageError("--storage-root may only be repeated with raw, verify, or inventory")
         storage_root_arg = args.storage_root[0] if args.storage_root else None
         storage_root = _resolve_storage_root(storage_root_arg, resolved_demo_root)
         turn = TakeTurn(storage_root=storage_root)

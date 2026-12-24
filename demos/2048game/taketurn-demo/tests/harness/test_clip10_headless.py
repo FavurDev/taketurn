@@ -766,11 +766,14 @@ def test_clip10_missing_run_id_reports_instance_failure_detail(
 
     # Assert
     stdout = buf.getvalue()
-    assert exc_info.value.code == 1, f"Expected exit 1, got {exc_info.value.code}.\nstdout:\n{stdout}"
+    assert (
+        exc_info.value.code == 1
+    ), f"Expected exit 1, got {exc_info.value.code}.\nstdout:\n{stdout}"
     assert recorded_failures, f"Expected ctx.fail to be called.\nstdout:\n{stdout}"
     problem_msg = recorded_failures[-1]
     assert (
-        "instance b produced no run id (RuntimeError: XGetImage returned black frame)" in problem_msg
+        "instance b produced no run id (RuntimeError: XGetImage returned black frame)"
+        in problem_msg
     ), f"Expected failure detail in problem message, got: {problem_msg!r}"
 
 
@@ -828,13 +831,15 @@ def test_clip10_missing_run_id_without_failure_detail_keeps_plain_message(
 
     # Assert
     stdout = buf.getvalue()
-    assert exc_info.value.code == 1, f"Expected exit 1, got {exc_info.value.code}.\nstdout:\n{stdout}"
+    assert (
+        exc_info.value.code == 1
+    ), f"Expected exit 1, got {exc_info.value.code}.\nstdout:\n{stdout}"
     assert recorded_failures, f"Expected ctx.fail to be called.\nstdout:\n{stdout}"
     problem_msg = recorded_failures[-1]
     segments = [part.strip() for part in problem_msg.split(";")]
-    assert "instance b produced no run id" in segments, (
-        f"Expected plain 'instance b produced no run id' segment, got: {segments!r}"
-    )
+    assert (
+        "instance b produced no run id" in segments
+    ), f"Expected plain 'instance b produced no run id' segment, got: {segments!r}"
 
 
 def test_clip10_launches_instances_with_non_overlapping_window_positions(
@@ -867,7 +872,9 @@ def test_clip10_launches_instances_with_non_overlapping_window_positions(
         clip10.main(["--platform", "linux"])
 
     # Assert
-    assert exc_info.value.code == 0, f"Expected exit 0, got {exc_info.value.code}.\n{buf.getvalue()}"
+    assert (
+        exc_info.value.code == 0
+    ), f"Expected exit 0, got {exc_info.value.code}.\n{buf.getvalue()}"
     assert len(launched_envs) == 2, f"Expected 2 game launches, got {len(launched_envs)}"
     pos_a = launched_envs[0].get("SDL_VIDEO_WINDOW_POS")
     pos_b = launched_envs[1].get("SDL_VIDEO_WINDOW_POS")
@@ -876,6 +883,6 @@ def test_clip10_launches_instances_with_non_overlapping_window_positions(
     bx, by = (int(part) for part in pos_b.split(","))
     rect_a = {"left": ax, "top": ay, "width": 700, "height": 800}
     rect_b = {"left": bx, "top": by, "width": 700, "height": 800}
-    assert clip10._rectangles_intersect(rect_a, rect_b) is False, (
-        f"Expected non-overlapping 700x800 launch positions, got a={pos_a!r}, b={pos_b!r}"
-    )
+    assert (
+        clip10._rectangles_intersect(rect_a, rect_b) is False
+    ), f"Expected non-overlapping 700x800 launch positions, got a={pos_a!r}, b={pos_b!r}"

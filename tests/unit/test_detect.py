@@ -135,7 +135,9 @@ def test_run_doctor_reports_unsupported_capabilities_with_reason_on_selkies_wayl
     assert report["backend"] == "selkies-wayland"
     assert report["ok"] is True
     capabilities = report["capabilities"]
-    assert capability_name in capabilities, f"Missing capability {capability_name!r} in {capabilities!r}"
+    assert (
+        capability_name in capabilities
+    ), f"Missing capability {capability_name!r} in {capabilities!r}"
     entry = capabilities[capability_name]
     assert entry["supported"] is False
     assert isinstance(entry["reason"], str) and entry["reason"].strip() != ""

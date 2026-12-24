@@ -34,7 +34,9 @@ def test_encode_mp4_real_ffmpeg_meets_x_preset_limits(tmp_path: Path) -> None:
     for idx in range(5):
         img_path = frames_dir / f"frame_{idx:03d}.png"
         Image.new("RGB", (700, 800), (30 + idx * 40, 90, 150)).save(img_path, format="PNG")
-        frames.append(FrameRef(path=img_path, label=f"move-{idx:05d}", run_id="run_0123456789ab", index=idx))
+        frames.append(
+            FrameRef(path=img_path, label=f"move-{idx:05d}", run_id="run_0123456789ab", index=idx)
+        )
         durations.append(120)
         captions.append(f"Move {idx}")
 

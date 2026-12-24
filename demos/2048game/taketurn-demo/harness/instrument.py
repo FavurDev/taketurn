@@ -177,9 +177,7 @@ def bind_instrument(
         secrets = (prep.token,) if prep.token else ()
         try:
             if str(session_id) != str(prep.session):
-                handshake = turn.instrument.await_ttic(
-                    prep.session, timeout_ms, bind_to=session_id
-                )
+                handshake = turn.instrument.await_ttic(prep.session, timeout_ms, bind_to=session_id)
             else:
                 handshake = turn.instrument.await_ttic(session_id, timeout_ms)
         except Exception as exc:

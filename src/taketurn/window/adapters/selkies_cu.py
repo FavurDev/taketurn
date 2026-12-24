@@ -167,13 +167,22 @@ class CuClient:
         payload: dict[str, Any] = {"action": action, **params}
         try:
             response = self._transport(self._base_url, payload, self._timeout)
-        except (urllib.error.URLError, OSError, TimeoutError, json.JSONDecodeError, ValueError, TypeError) as exc:
+        except (
+            urllib.error.URLError,
+            OSError,
+            TimeoutError,
+            json.JSONDecodeError,
+            ValueError,
+            TypeError,
+        ) as exc:
             raise WindowAdapterError(
                 exc,
                 f"Selkies Computer Use API request failed for action '{action}': {exc}",
             ) from exc
         if not isinstance(response, dict):
-            err = ValueError(f"CU API returned non-dict response for '{action}': {type(response).__name__}")
+            err = ValueError(
+                f"CU API returned non-dict response for '{action}': {type(response).__name__}"
+            )
             raise WindowAdapterError(err, str(err)) from err
         error_text = response.get("error")
         if error_text:
@@ -265,7 +274,12 @@ class CuClient:
 
     def scroll(self, x: int, y: int, direction: str, amount: int = 3) -> dict[str, Any]:
         """Scroll at ``(x, y)`` in ``direction`` by ``amount``."""
-        return self.post("scroll", coordinate=[int(x), int(y)], scroll_direction=direction, scroll_amount=int(amount))
+        return self.post(
+            "scroll",
+            coordinate=[int(x), int(y)],
+            scroll_direction=direction,
+            scroll_amount=int(amount),
+        )
 
     def wait(self, duration: float) -> dict[str, Any]:
         """Ask the CU API to wait for ``duration`` seconds."""

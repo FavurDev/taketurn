@@ -181,12 +181,14 @@ def test_host_wide_input_lock_serializes_concurrent_dispatchers(tmp_path: Path) 
     # Assert
     assert errors == [], f"Unexpected worker errors: {errors!r}"
     assert len(events) == 4, f"Expected 4 enter/exit events, got {events!r}"
-    assert events[0][0] == "enter" and events[1] == ("exit", events[0][1]), (
-        f"Concurrent dispatches overlapped: {events!r}"
-    )
-    assert events[2][0] == "enter" and events[3] == ("exit", events[2][1]), (
-        f"Concurrent dispatches overlapped: {events!r}"
-    )
+    assert events[0][0] == "enter" and events[1] == (
+        "exit",
+        events[0][1],
+    ), f"Concurrent dispatches overlapped: {events!r}"
+    assert events[2][0] == "enter" and events[3] == (
+        "exit",
+        events[2][1],
+    ), f"Concurrent dispatches overlapped: {events!r}"
 
 
 def test_host_wide_input_lock_is_released_after_failing_dispatch(tmp_path: Path) -> None:
@@ -300,7 +302,9 @@ def _make_minimal_png(
 
     ihdr = struct.pack(">IIBBBBB", width, height, 8, color_type, 0, 0, 0)
     idat = zlib.compress(raw_rows)
-    return b"\x89PNG\r\n\x1a\n" + _chunk(b"IHDR", ihdr) + _chunk(b"IDAT", idat) + _chunk(b"IEND", b"")
+    return (
+        b"\x89PNG\r\n\x1a\n" + _chunk(b"IHDR", ihdr) + _chunk(b"IDAT", idat) + _chunk(b"IEND", b"")
+    )
 
 
 def test_cu_client_error_paths_raise_observation_error_not_type_error() -> None:
@@ -681,7 +685,9 @@ def test_x_env_uses_host_display_when_display_arg_omitted(
 
     # Assert
     assert recorded_envs, "Expected command_runner to be invoked by enumerate_windows()"
-    assert recorded_envs[0]["DISPLAY"] == ":1", f"Expected DISPLAY=':1', got {recorded_envs[0]['DISPLAY']!r}"
+    assert (
+        recorded_envs[0]["DISPLAY"] == ":1"
+    ), f"Expected DISPLAY=':1', got {recorded_envs[0]['DISPLAY']!r}"
 
 
 @pytest.mark.parametrize("env_display", [None, "", "   "])
@@ -710,7 +716,9 @@ def test_x_env_falls_back_to_default_display_when_env_unset_or_blank(
 
     # Assert
     assert recorded_envs, "Expected command_runner to be invoked by enumerate_windows()"
-    assert recorded_envs[0]["DISPLAY"] == ":0", f"Expected DISPLAY=':0', got {recorded_envs[0]['DISPLAY']!r}"
+    assert (
+        recorded_envs[0]["DISPLAY"] == ":0"
+    ), f"Expected DISPLAY=':0', got {recorded_envs[0]['DISPLAY']!r}"
 
 
 def test_x_env_explicit_display_arg_overrides_host_env(
@@ -735,4 +743,44 @@ def test_x_env_explicit_display_arg_overrides_host_env(
 
     # Assert
     assert recorded_envs, "Expected command_runner to be invoked by enumerate_windows()"
-    assert recorded_envs[0]["DISPLAY"] == ":2", f"Expected DISPLAY=':2', got {recorded_envs[0]['DISPLAY']!r}"
+    assert (
+        recorded_envs[0]["DISPLAY"] == ":2"
+    ), f"Expected DISPLAY=':2', got {recorded_envs[0]['DISPLAY']!r}"
+
+
+def test_none_process_id_uses_unknown_pid_sentinel_without_type_error(tmp_path: Path) -> None:
+    """When a Selkies window reports no process id (None), use _UNKNOWN_PID_SENTINEL with pid_known=False."""
+    # Arrange
+    from taketurn.window.adapters.selkies_wayland import (
+        _UNKNOWN_PID_SENTINEL,
+        SelkiesWaylandAdapter,
+        _parse_xwininfo_entries,
+    )
+
+    recorded_envs: list[dict[str, str]] = []
+    adapter = SelkiesWaylandAdapter(
+        storage_root=tmp_path,
+        cu_transport=lambda *a, **kw: {"result": "ok"},
+        command_runner=_make_recording_runner(recorded_envs),
+    )
+
+    # Act
+    parsed_entries = _parse_xwininfo_entries(
+        RECORDED_XWININFO_TREE,
+        pid_resolver=lambda _handle: None,
+    )
+    enumerated_windows = adapter.enumerate_windows()
+
+    # Assert
+    assert parsed_entries, "Expected non-empty parsed entries for RECORDED_XWININFO_TREE"
+    for entry in parsed_entries:
+        assert entry.pid_known is False, f"Expected pid_known=False, got {entry!r}"
+        assert (
+            entry.info.process_id == _UNKNOWN_PID_SENTINEL
+        ), f"Expected process_id={_UNKNOWN_PID_SENTINEL}, got {entry.info.process_id!r}"
+
+    by_title = {window.title: window for window in enumerated_windows}
+    assert "2048" in by_title, f"Expected '2048' window in {enumerated_windows!r}"
+    assert (
+        by_title["2048"].process_id == _UNKNOWN_PID_SENTINEL
+    ), f"Expected process_id={_UNKNOWN_PID_SENTINEL}, got {by_title['2048'].process_id!r}"

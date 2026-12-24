@@ -1525,7 +1525,9 @@ def test_load_x11_calls_xinitthreads_once(monkeypatch: pytest.MonkeyPatch) -> No
     assert getattr(fake_lib, "_taketurn_x11_threads_initialized", False) is True
 
 
-def test_capture_client_area_raises_window_before_xgetimage(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_capture_client_area_raises_window_before_xgetimage(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """capture_client_area calls XRaiseWindow before XGetImage so occluded X11 windows are readable."""
     # Arrange
     from taketurn.window.adapters import linux_x11

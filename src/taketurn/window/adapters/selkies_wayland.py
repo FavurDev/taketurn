@@ -72,7 +72,9 @@ _LOCK_FILENAME: str = "selkies-input.lock"
 _UNKNOWN_PID_SENTINEL: int = 2147483647
 _DEFAULT_LOCK_TIMEOUT_S: float = 30.0
 _XPROP_PID_RE = re.compile(r"_NET_WM_PID\([^)]*\)\s*=\s*(\d+)")
-_ROOT_GEOM_RE = re.compile(r"^\s*xwininfo:\s+Window id:\s+0x[0-9a-fA-F]+.*?\b(\d+)x(\d+)\+(-?\d+)\+(-?\d+)", re.MULTILINE)
+_ROOT_GEOM_RE = re.compile(
+    r"^\s*xwininfo:\s+Window id:\s+0x[0-9a-fA-F]+.*?\b(\d+)x(\d+)\+(-?\d+)\+(-?\d+)", re.MULTILINE
+)
 
 _UNSUPPORTED_CAPABILITIES: tuple[tuple[str, str], ...] = (
     (
@@ -151,7 +153,9 @@ def _acquire_host_input_lock(
     lock_path.parent.mkdir(parents=True, exist_ok=True)
     thread_lock = _HostLockRegistry.get(lock_path)
     if not thread_lock.acquire(timeout=timeout_s):
-        err = TimeoutError(f"Timed out after {timeout_s}s waiting for in-process input lock {lock_path}")
+        err = TimeoutError(
+            f"Timed out after {timeout_s}s waiting for in-process input lock {lock_path}"
+        )
         raise WindowAdapterError(err, str(err)) from err
     try:
         fh = lock_path.open("a+b")
@@ -219,7 +223,12 @@ def _parse_root_geometry(output: str) -> Bounds | None:
     match = _ROOT_GEOM_RE.search(output)
     if match is None:
         return None
-    width, height, x, y = int(match.group(1)), int(match.group(2)), int(match.group(3)), int(match.group(4))
+    width, height, x, y = (
+        int(match.group(1)),
+        int(match.group(2)),
+        int(match.group(3)),
+        int(match.group(4)),
+    )
     if width <= 0 or height <= 0:
         return None
     return Bounds(x=x, y=y, width=width, height=height, space=CoordinateSpace.SCREEN)
@@ -519,7 +528,9 @@ class SelkiesWaylandAdapter:
         if frame_fallback_fps <= 0:
             raise ValueError(f"frame_fallback_fps must be positive, got {frame_fallback_fps}")
         self._storage_root: Path = (
-            Path(storage_root) if storage_root is not None else Path(tempfile.gettempdir()) / "taketurn"
+            Path(storage_root)
+            if storage_root is not None
+            else Path(tempfile.gettempdir()) / "taketurn"
         )
         self._lock_path: Path = self._storage_root / _LOCK_FILENAME
         self._cu: CuClient = CuClient(base_url=cu_base_url, transport=cu_transport)
@@ -527,7 +538,9 @@ class SelkiesWaylandAdapter:
         self._frame_fallback_fps: float = float(frame_fallback_fps)
         self._min_frame_interval_s: float = 1.0 / self._frame_fallback_fps
         self._last_capture_monotonic: float | None = None
-        self._monotonic: Callable[[], float] = monotonic_fn if monotonic_fn is not None else time.monotonic
+        self._monotonic: Callable[[], float] = (
+            monotonic_fn if monotonic_fn is not None else time.monotonic
+        )
         self._sleep: Callable[[float], None] = sleep_fn if sleep_fn is not None else time.sleep
         self._command_runner: Callable[[list[str], dict[str, str]], str] = (
             command_runner if command_runner is not None else self._run_x_command
@@ -568,7 +581,9 @@ class SelkiesWaylandAdapter:
         except OSError as exc:
             raise WindowAdapterError(exc, f"Failed to execute {argv[0]}: {exc}") from exc
         if proc.returncode != 0:
-            err = RuntimeError(f"{argv[0]} exited with code {proc.returncode}: {proc.stderr.strip()}")
+            err = RuntimeError(
+                f"{argv[0]} exited with code {proc.returncode}: {proc.stderr.strip()}"
+            )
             raise WindowAdapterError(err, str(err)) from err
         return proc.stdout
 
@@ -683,7 +698,9 @@ class SelkiesWaylandAdapter:
             if selector is not None:
                 if selector.handle is not None and info.handle.lower() != selector.handle.lower():
                     continue
-                if selector.process_id is not None and (not entry.pid_known or info.process_id != selector.process_id):
+                if selector.process_id is not None and (
+                    not entry.pid_known or info.process_id != selector.process_id
+                ):
                     continue
                 if selector.title_contains is not None and (
                     info.title is None or selector.title_contains.lower() not in info.title.lower()

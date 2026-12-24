@@ -616,9 +616,7 @@ def _run_stage(
                 )
                 if taketurn_comparison is not None:
                     diffs = getattr(taketurn_comparison, "differences", ()) or ()
-                    structural_diffs = [
-                        d for d in diffs if getattr(d, "field", None) != "value"
-                    ]
+                    structural_diffs = [d for d in diffs if getattr(d, "field", None) != "value"]
                     # IMPLEMENTATION DECISION: Treat raw step-value differences
                     # (persisted high_score, screenshot captured_at_ms/IDs) as
                     # non-drifting when semantic PAYLOAD_COMPARE passes; any
