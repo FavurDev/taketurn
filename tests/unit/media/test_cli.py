@@ -97,7 +97,7 @@ def test_cli_runs_export_bad_usage_exits_two(
     # Act
     missing_id_code = cli.main(["runs", "export"])
     missing_id_out = capsys.readouterr()
-    bad_preset_code = cli.main(["runs", "export", "run_0123456789ab", "--preset", "x"])
+    bad_preset_code = cli.main(["runs", "export", "run_0123456789ab", "--preset", "nope"])
     bad_preset_out = capsys.readouterr()
 
     # Assert
