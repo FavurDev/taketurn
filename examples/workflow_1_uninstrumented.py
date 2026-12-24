@@ -47,7 +47,11 @@ def main() -> int:
             adapter = _scripted_adapter()
             windows = client.window.find_windows(title_contains="Example", adapter=adapter)
             print(f"[WORKFLOW 1] Discovered {len(windows)} window(s)")
-            session_id = client.window.attach_window(title_contains="Example", adapter=adapter)
+            session_id = client.window.attach_window(
+                title_contains="Example",
+                adapter=adapter,
+                assume_ownership=True,
+            )
             print(f"[WORKFLOW 1] Session created with ID: {session_id}")
             focused = client.window.focus(session_id)
             print(f"[WORKFLOW 1] Window focus acquired: {focused}")
