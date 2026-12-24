@@ -72,7 +72,6 @@ def resolve_bridge_interpreter(venv_root: Any) -> str:
     )
 
 
-BRIDGE_INTERPRETER = resolve_bridge_interpreter(_DEMO_ROOT.parent / ".venv-spike")
 TRANSCRIPT_PATH = str(_DEMO_ROOT / "spikes" / "out" / "s4_transcript.json")
 STILL_PATH = str(_DEMO_ROOT / "docs" / "img" / "s4-post-detach.png")
 ATTACH_RETRY_ATTEMPTS = 20
@@ -969,7 +968,7 @@ def main(argv: list[str] | None = None) -> int:
         transcript_path=TRANSCRIPT_PATH,
         still_path=STILL_PATH,
         bridge_script=BRIDGE_SCRIPT,
-        bridge_interpreter=BRIDGE_INTERPRETER,
+        bridge_interpreter=resolve_bridge_interpreter(_DEMO_ROOT.parent / ".venv-spike"),
         storage_root=STORAGE_ROOT,
         window_title=WINDOW_TITLE,
         register_timeout_ms=REGISTER_TIMEOUT_MS,
