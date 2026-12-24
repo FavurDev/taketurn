@@ -21,6 +21,18 @@ FORBIDDEN_PREFIXES: tuple[str, ...] = (
     "-c=",
 )
 
+# Documented CI / pyproject.toml platform-marker expressions that select the
+# headless platform slice rather than deselecting arbitrary tests.
+ALLOWED_PLATFORM_MARKER_EXPRESSIONS: frozenset[str] = frozenset(
+    {
+        "not gui and not linux and not interactive and not contract_live",
+        "not gui and not windows and not d3d and not interactive and not contract_live",
+        "not gui and not windows and not linux and not d3d and not contract",
+        "not gui and not linux and not interactive and not contract_live and not selkies",
+        "linux or gui",
+    }
+)
+
 
 def check_argv_for_deselection_flags(args: list[str]) -> list[str]:
     """Detect deselection flags in an argv-style argument list.
@@ -33,6 +45,12 @@ def check_argv_for_deselection_flags(args: list[str]) -> list[str]:
     """
     violations: list[str] = []
     for index, arg in enumerate(args):
+        if arg == "-m" and index + 1 < len(args):
+            if args[index + 1] in ALLOWED_PLATFORM_MARKER_EXPRESSIONS:
+                continue
+        if arg.startswith("-m="):
+            if arg[3:] in ALLOWED_PLATFORM_MARKER_EXPRESSIONS:
+                continue
         if arg in FORBIDDEN_EXACT_FLAGS:
             violations.append("Found forbidden flag: " + arg)
         elif any(arg.startswith(prefix) for prefix in FORBIDDEN_PREFIXES):

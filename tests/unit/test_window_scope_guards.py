@@ -80,6 +80,17 @@ ALLOWED_NUMERIC_CONSTANTS = frozenset(
         65535,
         1000000,
         13369376,
+        # FR-6 backend detection & Selkies Wayland adapter constants
+        # (default HTTP/HTTPS ports, CU probe/lock timeouts, fallback screen size).
+        0.002,
+        0.1,
+        0.5,
+        24,
+        30.0,
+        80,
+        443,
+        1080,
+        1920,
     }
 )
 
@@ -119,7 +130,24 @@ ALLOWED_ADAPTER_IMPORT_ROOTS = frozenset(
         "taketurn.window.adapters.base",
         "taketurn.window.adapters.fake",
         "taketurn.window.adapters.linux_x11",
+        "taketurn.window.adapters.selkies_cu",
+        "taketurn.window.adapters.selkies_wayland",
         "taketurn.window.adapters.windows",
+        "taketurn.window.detect",
+        # Stdlib modules used by selkies_cu.py and selkies_wayland.py.
+        "base64",
+        "contextlib",
+        "fcntl",
+        "ipaddress",
+        "json",
+        "msvcrt",
+        "re",
+        "struct",
+        "subprocess",
+        "tempfile",
+        "threading",
+        "urllib",
+        "zlib",
     }
 )
 

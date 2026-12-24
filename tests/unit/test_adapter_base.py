@@ -183,6 +183,7 @@ def test_adapter_terminal_leaf_imports() -> None:
             or mod.startswith("taketurn.capabilities")
             or mod == "taketurn.window.models"
             or mod.startswith("taketurn.window.models")
+            or mod == "taketurn.window.detect"
             or mod.startswith("taketurn.window.adapters")
             or mod in ("collections.abc", "dataclasses", "enum", "typing", "os", "sys")
         )
