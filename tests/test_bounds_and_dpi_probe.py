@@ -61,6 +61,7 @@ def test_t4_01_probe_imports_are_stdlib_only():
     assert not (mods & FORBIDDEN), f"forbidden imports: {sorted(mods & FORBIDDEN)}"
 
 
+@pytest.mark.windows
 def test_t4_02_fixture_window_lifecycle_and_class_name():
     # Arrange
     probe = _load_probe()
@@ -80,6 +81,7 @@ def test_t4_02_fixture_window_lifecycle_and_class_name():
     fake_root.quit.assert_called_once()
 
 
+@pytest.mark.windows
 def test_t4_03_bounds_axis_output_format_and_delta():
     # Arrange
     probe = _load_probe()
@@ -111,6 +113,7 @@ def test_t4_03_bounds_axis_output_format_and_delta():
     )
 
 
+@pytest.mark.windows
 def test_t4_04_coordinate_roundtrip_zero_tolerance():
     # Arrange
     probe = _load_probe()
@@ -145,6 +148,7 @@ def test_t4_04_coordinate_roundtrip_zero_tolerance():
     )
 
 
+@pytest.mark.windows
 @pytest.mark.parametrize(
     ("dpi", "scale"), [(96, "1.00"), (120, "1.25"), (144, "1.50"), (192, "2.00")]
 )
@@ -187,6 +191,7 @@ def test_t4_06_multimonitor_geometry_and_environment_limited():
     assert data["status"] == "ENVIRONMENT_LIMITED: no monitors enumerated"
 
 
+@pytest.mark.windows
 def test_t4_07_verdict_lines_match_readme_contract():
     # Arrange: drive the probe's real axis functions under mock
     probe = _load_probe()
@@ -275,6 +280,7 @@ def test_t4_08_coordinate_conversion_findings_section_structure():
     assert "DECORATION_DELTA:" in text and "TOLERANCE_PX: 0" in text
 
 
+@pytest.mark.windows
 def test_t4_09_edge_cases_and_fallbacks():
     # Arrange
     probe = _load_probe()

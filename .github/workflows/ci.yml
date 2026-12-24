@@ -98,10 +98,20 @@ jobs:
         python-version: ["3.13"]
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Configure Git filemode and line endings
+        run: |
+          git config core.filemode false
+          git config core.autocrlf false
       - uses: actions/setup-python@v5
         id: setup-python
         with:
           python-version: ${{ matrix.python-version }}
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
       - name: Install Poetry
         run: pipx install poetry==2.1.2 --python "${{ steps.setup-python.outputs.python-path }}"
       - name: Install dependencies

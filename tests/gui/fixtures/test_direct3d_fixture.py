@@ -101,6 +101,7 @@ def _signalling_loop(fixture):
     return _loop
 
 
+@pytest.mark.windows
 def test_mocked_d3d_device_creation_failure_raises_typed_error():
     # Arrange: fixture with mocked D3D11 creation failing.
     mod = _load_fixture_module()

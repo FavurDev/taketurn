@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+import sys
 import threading
 from collections.abc import Mapping
 from pathlib import Path
@@ -87,7 +89,15 @@ def test_create_gating_raises_before_ledger_or_token() -> None:
         registry.create(target)
     # Assert
     assert exc_info.value.capability == Capability.CAPTURE_ACCELERATED
-    assert exc_info.value.verdict == "NEGATIVE_RESULT"
+    # On Linux without DISPLAY or WAYLAND_DISPLAY, capabilities._select_phase1_snapshot
+    # selects backend="headless" with an empty evidence table, so the honest verdict
+    # is "BLOCKED"; on Windows and display-backed Linux, Phase 1 evidence records
+    # CAPTURE_ACCELERATED as "NEGATIVE_RESULT".
+    is_linux_headless = sys.platform.startswith("linux") and not (
+        os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")
+    )
+    expected_verdict = "BLOCKED" if is_linux_headless else "NEGATIVE_RESULT"
+    assert exc_info.value.verdict == expected_verdict
     assert id_calls == []
     assert token_calls == []
     assert registry.list_active() == []

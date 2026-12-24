@@ -89,8 +89,8 @@ def test_cli_doctor_json_exits_two_and_names_failing_critical_probe(
     assert payload["probes"]["cu_api"]["critical"] is True
 
 
-def test_python_m_taketurn_doctor_json_subprocess_exits_zero_on_windows() -> None:
-    """Functional: python -m taketurn doctor --json exits 0 on Windows and reports backend windows."""
+def test_python_m_taketurn_doctor_json_subprocess_exits_zero() -> None:
+    """Functional: python -m taketurn doctor --json exits 0 and reports the active platform backend."""
     # Arrange
     cmd = [sys.executable, "-m", "taketurn", "doctor", "--json"]
 
@@ -105,3 +105,6 @@ def test_python_m_taketurn_doctor_json_subprocess_exits_zero_on_windows() -> Non
     assert "capabilities" in payload
     if sys.platform == "win32":
         assert payload["backend"] == "windows"
+    elif sys.platform.startswith("linux"):
+        assert payload["backend"] in {"x11", "selkies-wayland"}
+        assert payload["ok"] is True

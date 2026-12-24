@@ -116,7 +116,9 @@ class StorageManager:
         """
         if not isinstance(relative_path, (str, Path)):
             raise StorageContainmentError(cast("str", relative_path), self._storage_root)
-        cand_path = relative_path if isinstance(relative_path, Path) else Path(relative_path)
+        # Treat backslashes as path separators on all platforms so Windows-style
+        # traversal sequences (e.g. "..\\escape.json") cannot bypass containment on POSIX.
+        cand_path = Path(str(relative_path).replace("\\", "/"))
         if cand_path.is_absolute():
             target_path = cand_path
         else:

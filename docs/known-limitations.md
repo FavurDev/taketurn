@@ -25,3 +25,17 @@ fatal: could not read Password for 'https://charlessolar@github.com': terminal p
 - **Scope**: the 20-seed Windows benchmark and the Linux benchmark legs (3 seeds on X11 in `tt-x11` and 1 seed on `selkies-wayland` in `tt-wayland`).
 - **Limitation**: Both the Windows and Linux autoplayer benchmarks are deferred to post-release under Owner Directive 2026-12-23 Revision 3, section E (E1). No complete uncapped games exist for the 3 X11 seeds or the 1 `selkies-wayland` seed: a complete 2048 game requires roughly 510-544 s of window control, exceeding the operator's 120 s window-control budget (section E4).
 - **Retained Artifacts**: `demos/2048game/taketurn-demo/autoplayer/results/2026-12-24-x11.json` records bounded runs only (3 seeds, both policies, 6 games, each capped at `--max-moves 60`, `stop_reason: max_moves`; not complete games). `demos/2048game/taketurn-demo/autoplayer/results/2026-12-24-selkies-wayland.json` records seed 1 with `status: error` (`stop_reason: window_not_found`) from before the `DISPLAY` inheritance fix in `src/taketurn/window/adapters/selkies_wayland.py`. No further benchmark games are run before the public release.
+
+## Windows-Only Probe and Direct3D Fixture Tests Deselected on Linux
+
+The following tests mock Win32 `user32` / Direct3D11 `ctypes` bindings that are unavailable on Linux and are marked with `@pytest.mark.windows` (deselected by `-m "... and not windows ..."` in `test-linux-headless`; executed on Windows in `test-windows-headless`):
+
+| Test | Reason |
+| --- | --- |
+| `tests/test_bounds_and_dpi_probe.py::test_t4_02_fixture_window_lifecycle_and_class_name` | Win32 `user32`/D3D `ctypes` bindings unavailable on Linux |
+| `tests/test_bounds_and_dpi_probe.py::test_t4_03_bounds_axis_output_format_and_delta` | Win32 `user32`/D3D `ctypes` bindings unavailable on Linux |
+| `tests/test_bounds_and_dpi_probe.py::test_t4_04_coordinate_roundtrip_zero_tolerance` | Win32 `user32`/D3D `ctypes` bindings unavailable on Linux |
+| `tests/test_bounds_and_dpi_probe.py::test_t4_05_dpi_awareness_scale_factor_calculation` | Win32 `user32`/D3D `ctypes` bindings unavailable on Linux |
+| `tests/test_bounds_and_dpi_probe.py::test_t4_07_verdict_lines_match_readme_contract` | Win32 `user32`/D3D `ctypes` bindings unavailable on Linux |
+| `tests/test_bounds_and_dpi_probe.py::test_t4_09_edge_cases_and_fallbacks` | Win32 `user32`/D3D `ctypes` bindings unavailable on Linux |
+| `tests/gui/fixtures/test_direct3d_fixture.py::test_mocked_d3d_device_creation_failure_raises_typed_error` | Win32 `user32`/D3D `ctypes` bindings unavailable on Linux |
