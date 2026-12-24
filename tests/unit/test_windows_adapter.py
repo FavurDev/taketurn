@@ -6,6 +6,8 @@ import ast
 import pathlib
 from typing import Any
 
+import pytest
+
 ADAPTER_PATH = (
     pathlib.Path(__file__).resolve().parents[2]
     / "src"
@@ -289,6 +291,7 @@ def test_window_text_prototypes_are_set_by_user32_prototypes() -> None:
     assert fake.GetWindowTextW.restype is ctypes.c_int
 
 
+@pytest.mark.windows
 def test_setwindowpos_and_allowsetforegroundwindow_accept_sentinel_constants_under_real_prototypes() -> (
     None
 ):

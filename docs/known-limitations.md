@@ -39,3 +39,4 @@ The following tests mock Win32 `user32` / Direct3D11 `ctypes` bindings that are 
 | `tests/test_bounds_and_dpi_probe.py::test_t4_07_verdict_lines_match_readme_contract` | Win32 `user32`/D3D `ctypes` bindings unavailable on Linux |
 | `tests/test_bounds_and_dpi_probe.py::test_t4_09_edge_cases_and_fallbacks` | Win32 `user32`/D3D `ctypes` bindings unavailable on Linux |
 | `tests/gui/fixtures/test_direct3d_fixture.py::test_mocked_d3d_device_creation_failure_raises_typed_error` | Win32 `user32`/D3D `ctypes` bindings unavailable on Linux |
+| `tests/unit/test_windows_adapter.py::test_setwindowpos_and_allowsetforegroundwindow_accept_sentinel_constants_under_real_prototypes` | Win32 `user32` `ctypes` prototypes; 32-bit `DWORD` sentinel semantics only on Windows |

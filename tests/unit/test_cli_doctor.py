@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 from typing import Any
@@ -89,8 +90,8 @@ def test_cli_doctor_json_exits_two_and_names_failing_critical_probe(
     assert payload["probes"]["cu_api"]["critical"] is True
 
 
-def test_python_m_taketurn_doctor_json_subprocess_exits_zero() -> None:
-    """Functional: python -m taketurn doctor --json exits 0 and reports the active platform backend."""
+def test_python_m_taketurn_doctor_json_subprocess_reports_platform_contract() -> None:
+    """Functional: python -m taketurn doctor --json obeys the per-platform exit-code and JSON contract."""
     # Arrange
     cmd = [sys.executable, "-m", "taketurn", "doctor", "--json"]
 
@@ -98,13 +99,33 @@ def test_python_m_taketurn_doctor_json_subprocess_exits_zero() -> None:
     proc = subprocess.run(cmd, capture_output=True, text=True, check=False, timeout=30)
 
     # Assert
-    assert proc.returncode == 0, f"stderr={proc.stderr!r} stdout={proc.stdout!r}"
     payload = json.loads(proc.stdout)
     assert isinstance(payload, dict)
     assert "backend" in payload
+    assert "ok" in payload
     assert "capabilities" in payload
+    assert "probes" in payload
+
     if sys.platform == "win32":
+        assert proc.returncode == 0, f"stderr={proc.stderr!r} stdout={proc.stdout!r}"
         assert payload["backend"] == "windows"
-    elif sys.platform.startswith("linux"):
-        assert payload["backend"] in {"x11", "selkies-wayland"}
         assert payload["ok"] is True
+    elif sys.platform.startswith("linux"):
+        has_display = bool(
+            os.environ.get("DISPLAY", "").strip() or os.environ.get("WAYLAND_DISPLAY", "").strip()
+        )
+        if has_display:
+            assert proc.returncode == 0, f"stderr={proc.stderr!r} stdout={proc.stdout!r}"
+            assert payload["backend"] in {"x11", "selkies-wayland"}
+            assert payload["ok"] is True
+        else:
+            # Per src/taketurn/window/detect.py:189-208 (run_doctor), headless Linux without
+            # DISPLAY or WAYLAND_DISPLAY reports backend="unknown", ok=False, and a failing
+            # critical "backend" probe, causing cli._run_doctor to exit 2.
+            assert proc.returncode == 2, f"stderr={proc.stderr!r} stdout={proc.stdout!r}"
+            assert payload["backend"] == "unknown"
+            assert payload["ok"] is False
+            assert payload["probes"]["backend"]["ok"] is False
+            assert payload["probes"]["backend"]["critical"] is True
+    else:
+        assert proc.returncode in {0, 2}, f"stderr={proc.stderr!r} stdout={proc.stdout!r}"
