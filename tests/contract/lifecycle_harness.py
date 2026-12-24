@@ -18,6 +18,7 @@ import json
 import os
 import re
 import subprocess
+import sys
 import warnings
 from collections.abc import Callable, Mapping
 from pathlib import Path
@@ -307,6 +308,8 @@ class LifecycleHarnessLauncher:
         # from the workspace root ("cannot find main module"); running from
         # the package dir with "." preserves the spec's intent with zero
         # engine changes. Alternatives: GO111MODULE=off (breaks module deps).
+        if spawn_cmd and spawn_cmd[0] in ("python", "python3"):
+            spawn_cmd[0] = sys.executable
         if (
             len(spawn_cmd) >= 3
             and spawn_cmd[0] == "go"
@@ -315,6 +318,19 @@ class LifecycleHarnessLauncher:
         ):
             spawn_cwd = self._workspace_root / spawn_cmd[2]
             spawn_cmd[2] = "."
+        elif len(spawn_cmd) >= 2 and spawn_cmd[0] == "cargo" and spawn_cmd[1] == "run":
+            build_cmd = ["cargo", "build", *spawn_cmd[2:]]
+            build_proc = subprocess.run(
+                build_cmd,
+                cwd=spawn_cwd,
+                capture_output=True,
+                text=True,
+                timeout=180,
+                check=False,
+            )
+            if build_proc.returncode != 0:
+                detail = (build_proc.stderr or build_proc.stdout or "").strip()[:400]
+                raise FixtureError(f"cargo build failed (rc={build_proc.returncode}): {detail}")
         proc = subprocess.Popen(
             spawn_cmd,
             cwd=spawn_cwd,
@@ -335,8 +351,15 @@ class LifecycleHarnessLauncher:
                 _CONNECT_TIMEOUT_S,
             )
         except Exception as exc:
-            self._reap_now(proc)
-            raise FixtureError(-1, f"registration timed out: {exc!r}") from exc
+            _reap_process(proc)
+            stderr_tail = ""
+            try:
+                if proc.stderr is not None:
+                    stderr_tail = proc.stderr.read().strip()[:400]
+            except Exception:
+                pass
+            suffix = f" (stderr: {stderr_tail})" if stderr_tail else ""
+            raise FixtureError(f"registration timed out: {exc!r}{suffix}") from exc
         client = HarnessFixtureClient(self._service, self._loop, session_id, proc)
         return HarnessFixtureSession(process=proc, client=client)
 

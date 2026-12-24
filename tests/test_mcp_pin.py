@@ -181,7 +181,10 @@ def test_env5_conventional_commit():
         pytest.skip(
             "ENVIRONMENT_LIMITED:toolchain - git repository metadata not available; boundary check requires a git checkout"
         )
-    PIN_COMMIT = "3b0b55d"
+    PIN_COMMIT = "3b0b55d2a1f868f4924d18466cfd44f00a259a7b"
+    present = _run(["git", "cat-file", "-e", f"{PIN_COMMIT}^{{commit}}"])
+    if present.returncode != 0:
+        _run(["git", "fetch", "--no-tags", "--depth=1", "origin", PIN_COMMIT])
     msg_result = _run(["git", "log", "-1", "--format=%s", PIN_COMMIT])
     # Act
     subject = msg_result.stdout.strip()

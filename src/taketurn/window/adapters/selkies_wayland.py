@@ -26,6 +26,7 @@ import os
 import re
 import struct
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -161,12 +162,7 @@ def _acquire_host_input_lock(
         fh = lock_path.open("a+b")
         locked_os = False
         try:
-            if os.name == "posix":
-                import fcntl
-
-                fcntl.flock(fh.fileno(), fcntl.LOCK_EX)
-                locked_os = True
-            elif os.name == "nt":
+            if sys.platform == "win32":
                 import msvcrt
 
                 fh.seek(0, os.SEEK_END)
@@ -187,19 +183,24 @@ def _acquire_host_input_lock(
                             )
                             raise WindowAdapterError(err, str(err)) from exc
                         time.sleep(0.002)
+            else:
+                import fcntl
+
+                fcntl.flock(fh.fileno(), fcntl.LOCK_EX)
+                locked_os = True
             yield
         finally:
             try:
                 if locked_os:
-                    if os.name == "posix":
-                        import fcntl
-
-                        fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
-                    elif os.name == "nt":
+                    if sys.platform == "win32":
                         import msvcrt
 
                         fh.seek(0)
                         msvcrt.locking(fh.fileno(), msvcrt.LK_UNLCK, 1)
+                    else:
+                        import fcntl
+
+                        fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
             finally:
                 fh.close()
     finally:
@@ -260,8 +261,12 @@ def _parse_xwininfo_entries(
         seen_handles.add(norm_handle)
         proc_name = wm_class or wm_instance or None
         resolved_pid = pid_resolver(norm_handle) if pid_resolver is not None else None
-        pid_known = isinstance(resolved_pid, int) and resolved_pid > 0
-        process_id = resolved_pid if pid_known else _UNKNOWN_PID_SENTINEL
+        if resolved_pid is not None and resolved_pid > 0:
+            pid_known = True
+            process_id = resolved_pid
+        else:
+            pid_known = False
+            process_id = _UNKNOWN_PID_SENTINEL
         info = WindowInfo(
             handle=norm_handle,
             process_id=process_id,

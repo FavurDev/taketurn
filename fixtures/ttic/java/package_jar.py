@@ -23,9 +23,14 @@ def main() -> int:
     Raises:
         OSError: If the jar file cannot be written.
     """
+    force = "--force" in sys.argv[1:]
     fixture_dir = Path(__file__).resolve().parent
     compile_proc = subprocess.run(
-        ["javac", "App.java"], cwd=fixture_dir, capture_output=True, text=True
+        ["javac", "--release", "17", "App.java"],
+        cwd=fixture_dir,
+        capture_output=True,
+        text=True,
+        check=False,
     )
     if compile_proc.returncode != 0:
         sys.stderr.write(compile_proc.stderr)
@@ -33,6 +38,14 @@ def main() -> int:
     manifest = "Manifest-Version: 1.0\r\nMain-Class: App\r\n\r\n"
     jar_path = fixture_dir / "app.jar"
     class_files = sorted(fixture_dir.glob("*.class"))
+    if not force and jar_path.is_file():
+        try:
+            with zipfile.ZipFile(jar_path, "r") as existing:
+                names = set(existing.namelist())
+            if {"META-INF/MANIFEST.MF", "App.class"}.issubset(names):
+                return 0
+        except zipfile.BadZipFile:
+            pass
     # IMPLEMENTATION DECISION: fixed archive metadata so every build is
     # byte-identical. Rationale: the tracked app.jar is rebuilt by the java
     # contract test on every suite run; stamping file mtimes dirtied the tree.
