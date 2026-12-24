@@ -5,3 +5,17 @@
 - **Scope**: `tests/contract/test_ttic_matrix_go.py`, `tests/contract/test_ttic_matrix_csharp.py`, and the `go` / `csharp` rows of `tests/contract/test_ttic_lifecycle_matrix.py`.
 - **Limitation**: The local `tt-x11` container image does not include the Go (`go`) or .NET 10 (`dotnet`) toolchains, so those contract tests fail with `FileNotFoundError` when `poetry run pytest tests/contract -q -rs` is run locally inside `tt-x11`.
 - **CI Coverage**: The GitHub Actions `ttic-contract` job in `.github/workflows/ci.yml` installs both toolchains (`actions/setup-go@v5` and `actions/setup-dotnet@v4` with `dotnet-version: "10.0.x"`) on `ubuntu-22.04`. No tests are skipped or deselected.
+
+## Origin/Main Push Refusal (TD-P8S1-2)
+
+- **Scope**: pushing local commits to `origin/main` (remote `https://github.com/FavurDev/taketurn.git`) from this Windows host.
+- **Limitation**: `git push origin main` is refused by the host Git credential helper; `git fetch` is refused identically, so the remote state cannot be verified from this host. The refusal (retried 2026-12-24, exit code 1) is quoted verbatim:
+
+```
+fatal: Can not use the 'cache' credential store on Windows due to lack of UNIX socket support in Git for Windows.
+See https://aka.ms/gcm/credstores for more information.
+error: cannot spawn cmd /c exit 1: No such file or directory
+fatal: could not read Password for 'https://charlessolar@github.com': terminal prompts disabled
+```
+
+- **Workaround**: host credentials are not altered outside the repository. Local commits are made with explicit pathspecs; the push is retried once the host credential helper is repaired. Until then the Stage 2 head is not on `origin/main` and no GitHub Actions run exists for it.
