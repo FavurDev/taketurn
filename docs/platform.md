@@ -17,7 +17,7 @@ TakeTurn's Python extras are installed via `pip install "taketurn[<extra>]"`. Tw
 optional system-level dependencies are not installed by pip:
 
 - **`ffmpeg` and `ffprobe` on `PATH`**: Required only for MP4 animation export
-  (`tt.runs.export_animation(..., format="mp4")` or `taketurn runs export --format mp4`).
+  (`tt.runs.export_mp4(...)` or `taketurn runs export --format mp4`).
   When absent, MP4 export fails cleanly with `TT-161`. WebP export uses Pillow
   (`taketurn[media]`) and does not require `ffmpeg`.
 - **X11 client libraries (`libX11`, `libXtst`, `libXext`)**: Loaded via `ctypes`

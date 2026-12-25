@@ -1025,12 +1025,7 @@ def load_allowlist(path: str | Path) -> tuple[AllowlistEntry, ...]:
                 f"allowlist entry {idx} rule_id must not contain wildcards or globs",
                 reason="invalid_allowlist",
             )
-        if (
-            not isinstance(reason, str)
-            or not reason.strip()
-            or "\n" in reason
-            or "\r" in reason
-        ):
+        if not isinstance(reason, str) or not reason.strip() or "\n" in reason or "\r" in reason:
             raise ReleaseScanError(
                 f"allowlist entry {idx} reason must be a non-empty single-line string",
                 reason="invalid_allowlist",
@@ -1432,7 +1427,9 @@ def scan_history(
     now = clock if clock is not None else time.monotonic
     started = now()
     last_progress = started
-    emit_progress = progress_sink if progress_sink is not None else (lambda msg: print(msg, flush=True))
+    emit_progress = (
+        progress_sink if progress_sink is not None else (lambda msg: print(msg, flush=True))
+    )
     secrets = tuple(s for s in known_secrets if s)
 
     allowlist_map: dict[str, AllowlistEntry] = {}

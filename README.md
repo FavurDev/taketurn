@@ -12,7 +12,7 @@ TakeTurn is a Python library for programmatic interaction, observation, and inst
 - **Visual observation (`tt.observe`)** — capture client-area PNG screenshots with bounds, DPI scale, and renderability metadata.
 - **Instrumentation (`tt.instrument`)** — connect to Model Context Protocol (MCP) servers (`taketurn[mcp]`) or accept outbound TakeTurn Instrumentation Contract (TTIC v1) WebSocket connections (`taketurn[ttic]`) through a single provider-neutral surface.
 - **Ordered sequences (`tt.interact` / `tt.execute`)** — record mixed window and instrumentation steps, execute them deterministically with per-target locking, and persist RunPackage v1 bundles.
-- **Run catalog, replay & media export (`tt.runs`)** — list, load, replay, and compare persisted runs with pre-flight schema-drift refusal, and export animated WebP (`taketurn[media]`) or MP4 (`ffmpeg`) animations via `tt.runs.export_animation` or the `taketurn` CLI.
+- **Run catalog, replay & media export (`tt.runs`)** — list, load, replay, and compare persisted runs with pre-flight schema-drift refusal, and export animated WebP (`taketurn[media]`) or MP4 (`ffmpeg`) animations via `tt.runs.export_animation` (WebP), `tt.runs.export_mp4` (MP4), or the `taketurn runs export` CLI.
 - **Regression generation (`tt.regression`)** — emit deterministic pytest regression modules from recorded runs with failure evidence capture.
 - **Session management (`tt.sessions`)** — create, inspect, dispatch to, and cleanly tear down active sessions.
 

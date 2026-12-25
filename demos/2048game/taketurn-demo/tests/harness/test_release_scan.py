@@ -1021,11 +1021,7 @@ def test_d8_privacy_rules_report_host_username_and_absolute_windows_and_posix_pa
     archive_dir = _write_tree(
         tmp_path / "privacy_dir",
         {
-            "notes/env.txt": (
-                f"owner={fake_user}\n"
-                f"win={win_path}\n"
-                f"posix={posix_path}\n"
-            ),
+            "notes/env.txt": (f"owner={fake_user}\n" f"win={win_path}\n" f"posix={posix_path}\n"),
         },
     )
 
@@ -1368,7 +1364,9 @@ def test_d8_extract_archive_extracts_wheel_and_sdist_members(tmp_path: Path) -> 
     # Assert
     assert whl_res.member_count == 2
     assert whl_res.extracted_files == 2
-    assert (whl_dest / "sample" / "__init__.py").read_text(encoding="utf-8") == "__version__ = '1.0.0'\n"
+    assert (whl_dest / "sample" / "__init__.py").read_text(
+        encoding="utf-8"
+    ) == "__version__ = '1.0.0'\n"
     assert (whl_dest / "sample-1.0.0.dist-info" / "METADATA").is_file()
 
     assert sdist_res.member_count == 3
