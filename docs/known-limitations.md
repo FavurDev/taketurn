@@ -6,19 +6,11 @@
 - **Limitation**: The local `tt-x11` container image does not include the Go (`go`) or .NET 10 (`dotnet`) toolchains, so those contract tests fail with `FileNotFoundError` when `poetry run pytest tests/contract -q -rs` is run locally inside `tt-x11`.
 - **CI Coverage**: The GitHub Actions `ttic-contract` job in `.github/workflows/ci.yml` installs both toolchains (`actions/setup-go@v5` and `actions/setup-dotnet@v4` with `dotnet-version: "10.0.x"`) on `ubuntu-22.04`. No tests are skipped or deselected.
 
-## Origin/Main Push Refusal (TD-P8S1-2)
+## Origin/Main Push Refusal (TD-P8S1-2 — Resolved)
 
 - **Scope**: pushing local commits to `origin/main` (remote `https://github.com/FavurDev/taketurn.git`) from this Windows host.
-- **Limitation**: `git push origin main` is refused by the host Git credential helper; `git fetch` is refused identically, so the remote state cannot be verified from this host. The refusal (retried 2026-12-24, exit code 1) is quoted verbatim:
-
-```
-fatal: Can not use the 'cache' credential store on Windows due to lack of UNIX socket support in Git for Windows.
-See https://aka.ms/gcm/credstores for more information.
-error: cannot spawn cmd /c exit 1: No such file or directory
-fatal: could not read Password for 'https://charlessolar@github.com': terminal prompts disabled
-```
-
-- **Workaround**: host credentials are not altered outside the repository. Local commits are made with explicit pathspecs; the push is retried once the host credential helper is repaired. Until then the Stage 2 head is not on `origin/main` and no GitHub Actions run exists for it.
+- **Historical Limitation**: On 2026-12-24, `git push origin main` and `git fetch` were initially refused by the host Git credential helper (`fatal: Can not use the 'cache' credential store on Windows due to lack of UNIX socket support in Git for Windows`).
+- **Resolution**: Resolved on 2026-12-24 once Favur respected the host credential store. Local commits (including `55fc762` and `6103692`) were pushed to `origin/main` and GitHub Actions runs execute normally on the pushed heads.
 
 ## Windows and Linux Autoplayer Benchmarks Deferred to Post-Release
 
@@ -40,3 +32,15 @@ The following tests mock Win32 `user32` / Direct3D11 `ctypes` bindings that are 
 | `tests/test_bounds_and_dpi_probe.py::test_t4_09_edge_cases_and_fallbacks` | Win32 `user32`/D3D `ctypes` bindings unavailable on Linux |
 | `tests/gui/fixtures/test_direct3d_fixture.py::test_mocked_d3d_device_creation_failure_raises_typed_error` | Win32 `user32`/D3D `ctypes` bindings unavailable on Linux |
 | `tests/unit/test_windows_adapter.py::test_setwindowpos_and_allowsetforegroundwindow_accept_sentinel_constants_under_real_prototypes` | Win32 `user32` `ctypes` prototypes; 32-bit `DWORD` sentinel semantics only on Windows |
+
+## Phase 1 Throwaway Spike Removal (TD-P9S1-1 / SOW.24)
+
+- **Scope**: `demos/2048game/taketurn-demo/spikes/` and `demos/2048game/taketurn-demo/tests/spikes/` (55 files, 14,449 deletions), removed in commit `580bbcc` per `SOW.24`.
+- **Reason**: The Phase 1 spikes and their spike tests were throwaway prototypes that depended on an uncommitted `spikes/out` golden set and on a `.venv-spike` interpreter that the CI `game-suite` job does not provision. Consequently, they failed collection and runtime in GitHub Actions CI run `51680587102` (29 failed, 6 errors).
+- **CI and Local Verification**: The CI `game-suite` job sets `FAVUR2048_GAME_PYTHON` to the Poetry interpreter instead; `.venv-spike` defaults elsewhere are preserved. After the removal, the `game-suite` command collects and passes locally in shards:
+  - `pytest --collect-only`: 2,136 collected, 0 errors.
+  - `harness`: 775 passed, 1 xfailed.
+  - `autoplayer` / `conformance` / `docs` / `generated` / `demo` / `tools`: 335 passed.
+  - `2048game/tests/instrumentation`: 600 passed.
+  - `2048game/tests` (top-level): 423 passed, 2 skipped.
+- **Historical References**: References to the removed spikes in `CHANGELOG.md` files, `docs/findings.md`, `docs/discovery.md`, `docs/evidence/**`, and `harness/secret_scan_baseline.json` are retained unchanged as records of past work.

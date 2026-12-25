@@ -976,7 +976,10 @@ def test_committed_manifest_is_consistent() -> None:
     """T1 (AC-2, AC-3): Committed manifest validates for 01-09 and matches re-render."""
     # Arrange
     from harness.manifest import parse_manifest, render_manifest, validate_manifest
-    from scripts.build_clip_catalogue import _collect_manifest_facts
+    from scripts.build_clip_catalogue import (
+        _collect_manifest_facts,
+        _manifest_specs_to_render,
+    )
 
     manifest_path = DEMO_ROOT / "clips" / "MANIFEST.md"
     assert manifest_path.is_file(), f"Committed manifest missing: {manifest_path}"
@@ -989,9 +992,7 @@ def test_committed_manifest_is_consistent() -> None:
     # Act
     violations = validate_manifest(entries, DEMO_ROOT, require_watch=True)
     raws, cuts, watches = _collect_manifest_facts(DEMO_ROOT)
-    sourced_specs = tuple(
-        spec for spec in CLIP_SPECS if spec.clip_id in raws and spec.clip_id in cuts
-    )
+    sourced_specs = _manifest_specs_to_render(CLIP_SPECS, raws, cuts)
     re_rendered = render_manifest(sourced_specs, raws, cuts, watches)
 
     # Assert (AC-2)
@@ -1107,6 +1108,15 @@ def test_manifest_driver_renders_only_sourced_specs(
         )
         _write_watch(tmp_path, cid, cut_sha256=sha)
 
+    # Clip 10 has a raw SOURCE.json but no built cut; clips 11-12 have neither.
+    _write_driver_raw(
+        tmp_path,
+        "10",
+        statuses={"run_10": "passed"},
+        failure_label=None,
+        frame_count=10,
+    )
+
     monkeypatch.setattr(
         build_clip_catalogue,
         "probe_webp",
@@ -1130,6 +1140,7 @@ def test_manifest_driver_renders_only_sourced_specs(
     assert [entry.clip_id for entry in entries] == list(_SOURCED_CLIP_IDS)
     assert "CATALOGUE=09 STEP=manifest STATUS=violations REASON=manifest" in captured.out
     assert "CATALOGUE=10 STEP=manifest" not in captured.out
+    assert "clip 10: no built cut" in captured.err
     assert "manifest: expected 12 entries, found 9" in captured.err
 
 

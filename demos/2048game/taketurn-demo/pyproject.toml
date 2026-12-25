@@ -1,7 +1,7 @@
 [tool.poetry]
 name = "taketurn-demo"
 version = "0.1.0"
-description = "Phase 1 spike harness for the 2048 integration track (throwaway)"
+description = "2048 integration demo harness, clip catalogue, and autoplayer for TakeTurn"
 package-mode = false
 
 [tool.poetry.dependencies]

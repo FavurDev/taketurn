@@ -700,16 +700,46 @@ def _collect_manifest_facts(
     return (raws, cuts, watches)
 
 
+def _manifest_specs_to_render(
+    requested_specs: Sequence[ClipSpec],
+    raws: Mapping[str, RawFacts],
+    cuts: Mapping[str, CutFacts],
+) -> tuple[ClipSpec, ...]:
+    """Return specs eligible for ``clips/MANIFEST.md``.
+
+    Once cuts exist (``cuts`` is non-empty), only clips with both a raw export
+    (``SOURCE.json``) and a built cut are rendered so raw-only clips do not
+    emit pending placeholders alongside built cuts. During the raw-only stage
+    (``cuts`` empty), all clips with ``SOURCE.json`` are rendered as pending.
+
+    Args:
+        requested_specs: Ordered clip specifications requested for manifest rendering.
+        raws: Mapping of two-digit ``clip_id`` to collected :class:`RawFacts`.
+        cuts: Mapping of two-digit ``clip_id`` to collected :class:`CutFacts`.
+
+    Returns:
+        Tuple of specs to render into ``clips/MANIFEST.md``.
+    """
+    if cuts:
+        return tuple(
+            spec
+            for spec in requested_specs
+            if spec.clip_id in raws and spec.clip_id in cuts
+        )
+    return tuple(spec for spec in requested_specs if spec.clip_id in raws)
+
+
 def _run_manifest(args: argparse.Namespace, demo_root: Path) -> int:
     """Execute the ``manifest`` subcommand: render, write LF-terminated, and validate."""
     requested_specs = _target_specs(args)
     start = time.monotonic()
     raws, cuts, watches = _collect_manifest_facts(demo_root)
-    sourced_specs = tuple(spec for spec in requested_specs if spec.clip_id in raws)
-    skipped_specs = tuple(spec for spec in requested_specs if spec.clip_id not in raws)
+    sourced_specs = _manifest_specs_to_render(requested_specs, raws, cuts)
+    rendered_ids = {spec.clip_id for spec in sourced_specs}
+    skipped_specs = tuple(spec for spec in requested_specs if spec.clip_id not in rendered_ids)
     if not sourced_specs:
         raise CatalogueError(
-            "no sourced clips to render",
+            "no sourced clips with cuts to render",
             reason="source_unreadable",
         )
     text = render_manifest(sourced_specs, raws, cuts, watches)
@@ -725,9 +755,10 @@ def _run_manifest(args: argparse.Namespace, demo_root: Path) -> int:
     for spec in sourced_specs:
         _emit("manifest", spec.clip_id, status, reason=reason, elapsed_s=elapsed)
     for spec in skipped_specs:
+        missing = "no SOURCE.json" if spec.clip_id not in raws else "no built cut"
         _hint(
-            f"clip {spec.clip_id}: no SOURCE.json — not rendered "
-            "(unsourced clip, gap reported by validate_manifest)",
+            f"clip {spec.clip_id}: {missing} — not rendered "
+            "(incomplete clip, gap reported by validate_manifest)",
             demo_root=demo_root,
         )
     for violation in violations[:_MAX_HINTS_PER_CLIP]:
