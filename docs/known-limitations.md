@@ -59,3 +59,9 @@ The following tests mock Win32 `user32` / Direct3D11 `ctypes` bindings that are 
   - `2048game/tests/instrumentation`: 600 passed.
   - `2048game/tests` (top-level): 423 passed, 2 skipped.
 - **Historical References**: References to the removed spikes in `CHANGELOG.md` files, `docs/findings.md`, `docs/discovery.md`, `docs/evidence/**`, and `harness/secret_scan_baseline.json` are retained unchanged as records of past work.
+
+## Pre-Publish Install Commands and `tt-x11` Poetry Commands (Phase 9 Sprint 2 Task 6)
+
+- **Scope**: `pip install taketurn`, `pip install "taketurn[mcp]"`, `pip install "taketurn[ttic]"`, `pip install "taketurn[media]"`, `pip install "taketurn[all]"`, `pip install taketurn==<prior_version>`, and `poetry add taketurn` in `README.md` and `demos/2048game/taketurn-demo/docs/integration-guide.md` ("Integrate your own app"); `poetry install`, `poetry install --extras ttic`, and `poetry run pytest` inside the local `tt-x11` container.
+- **Reason (PyPI install commands)**: TakeTurn `1.0.0` has not yet been published to PyPI (publishing is owner-triggered after release sign-off). Local clean-install verification installs from the locally built wheel (`dist/taketurn-1.0.0-py3-none-any.whl`) instead.
+- **Reason (`tt-x11` Poetry commands)**: The local `tt-x11` container image does not have `poetry` installed (`poetry: not found`, `docker-ea237a`), so `poetry install` and `poetry run pytest` cannot run inside `tt-x11`. Linux `poetry install` and `poetry run pytest` are covered by GitHub Actions CI (`test-linux-headless`).
