@@ -1,11 +1,12 @@
 # TakeTurn User Guide
 
-Status: Phase 6 in progress (Phase 4 complete; Phase 5 complete).
+Status: `1.0.0` release preparation (not yet published).
 
 Start here. Each page covers one public namespace on the `TakeTurn` facade:
 
 ## API pages
 
+- [Public API Reference](api.md) — complete public surface exported from `taketurn`.
 - [Window control](window.md) — discover, attach, focus, and send input.
 - [Observation](observe.md) — capture screenshots, crops, and grid cells.
 - [Instrumentation](instrument.md) — attach MCP/TTIC providers, call tools.
@@ -35,7 +36,9 @@ Start here. Each page covers one public namespace on the `TakeTurn` facade:
 
 ## Guide and platform pages
 
-- [Platform support](platform.md) — Windows/Linux support matrix with honest verdicts.
+- [Platform support](platform.md) — Windows/Linux support matrix and optional system dependencies.
+- [Known limitations](known-limitations.md) — known limitations, CI environment skips, and post-release deferrals.
+- [Development history](development-history.md) — pre-1.0.0 development sprint log.
 - [Troubleshooting](troubleshooting.md) — common failures and recovery hints.
 - [Scope](scope.md) — what TakeTurn does.
 - [Non-goals](non-goals.md) — what TakeTurn explicitly does not do.

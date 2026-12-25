@@ -1,5 +1,20 @@
 # Known Limitations
 
+## Post-Release Deferrals (Owner Directive Revision 3, Section E)
+
+The following items are **deferred to post-release (owner directive Revision 3, section E)**:
+
+- **Autoplayer benchmarks (E1 — SOW.8–SOW.22)**: 20-seed Windows benchmark and Linux benchmark legs (3 seeds on X11 in `tt-x11`, 1 seed on `selkies-wayland` in `tt-wayland`) — deferred to post-release (owner directive Revision 3, section E).
+- **Presentation clip cuts and README gallery (E2/E3 — SOW.31–SOW.32)**: presentation clip cuts, contact-sheet gallery, and README clip/gallery claims — deferred to post-release (owner directive Revision 3, section E).
+- **Complete uncapped 2048 games (E4)**: full uncapped 2048 autoplayer games (~510–544 s of window control, exceeding the operator's 120 s window-control budget) — deferred to post-release (owner directive Revision 3, section E).
+- **Carried-over scope and open question**: Phase 8 Milestone 3 (`P8.6`–`P8.9`), Phase 7 `P7.1`–`P7.3`, and open question `oq-13ee327a` — deferred to post-release (owner directive Revision 3, section E).
+
+## Phase 9 Sprint 1 `tt-x11` Mypy Leg (`QAC-1.1000008`)
+
+- **Scope**: `QAC-1.1000008` local `tt-x11` container `mypy --strict src` leg.
+- **Limitation**: Disclosed unverified in Phase 9 Sprint 1 because `mypy --strict src` was not executed separately inside the local `tt-x11` container.
+- **CI Coverage**: GitHub Actions `lint-type` and `ci` jobs execute `mypy --strict src` on Linux and passed in run `51734266424`.
+
 ## Local Linux Container (`tt-x11`) TTIC Contract Toolchains
 
 - **Scope**: `tests/contract/test_ttic_matrix_go.py`, `tests/contract/test_ttic_matrix_csharp.py`, and the `go` / `csharp` rows of `tests/contract/test_ttic_lifecycle_matrix.py`.
@@ -15,7 +30,7 @@
 ## Windows and Linux Autoplayer Benchmarks Deferred to Post-Release
 
 - **Scope**: the 20-seed Windows benchmark and the Linux benchmark legs (3 seeds on X11 in `tt-x11` and 1 seed on `selkies-wayland` in `tt-wayland`).
-- **Limitation**: Both the Windows and Linux autoplayer benchmarks are deferred to post-release under Owner Directive 2026-12-23 Revision 3, section E (E1). No complete uncapped games exist for the 3 X11 seeds or the 1 `selkies-wayland` seed: a complete 2048 game requires roughly 510-544 s of window control, exceeding the operator's 120 s window-control budget (section E4).
+- **Limitation**: Both the Windows and Linux autoplayer benchmarks are deferred to post-release (owner directive Revision 3, section E). No complete uncapped games exist for the 3 X11 seeds or the 1 `selkies-wayland` seed: a complete 2048 game requires roughly 510-544 s of window control, exceeding the operator's 120 s window-control budget (section E4).
 - **Retained Artifacts**: `demos/2048game/taketurn-demo/autoplayer/results/2026-12-24-x11.json` records bounded runs only (3 seeds, both policies, 6 games, each capped at `--max-moves 60`, `stop_reason: max_moves`; not complete games). `demos/2048game/taketurn-demo/autoplayer/results/2026-12-24-selkies-wayland.json` records seed 1 with `status: error` (`stop_reason: window_not_found`) from before the `DISPLAY` inheritance fix in `src/taketurn/window/adapters/selkies_wayland.py`. No further benchmark games are run before the public release.
 
 ## Windows-Only Probe and Direct3D Fixture Tests Deselected on Linux

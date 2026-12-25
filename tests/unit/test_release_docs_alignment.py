@@ -48,21 +48,25 @@ def _pyproject_version() -> str:
 
 def test_changelog_heading_matches_single_source() -> None:
     # Arrange
+    # Updated for 1.0.0 release (Phase 9 Sprint 2 Task 5): CHANGELOG now leads with ## [1.0.0].
     content = _changelog()
     # Act
-    match = re.search(r"^## \[(?P<ver>\d+\.\d+\.\d+)\] - 2026-10-05$", content, flags=re.MULTILINE)
+    match = re.search(
+        r"^## \[(?P<ver>\d+\.\d+\.\d+)\] - \d{4}-\d{2}-\d{2}$", content, flags=re.MULTILINE
+    )
     # Assert
-    assert match is not None, "CHANGELOG must keep heading ## [0.0.1] - 2026-10-05"
-    assert match.group("ver") == "0.0.1"
+    assert match is not None, "CHANGELOG must have a dated ## [1.0.0] heading"
+    assert match.group("ver") == "1.0.0"
     assert match.group("ver") == _pyproject_version()
     assert match.group("ver") == taketurn.packaging.taketurn_version()
 
 
 def test_changelog_lists_delivered_capabilities() -> None:
     # Arrange
+    # Updated for 1.0.0 release (Phase 9 Sprint 2 Task 5): inspect the ## [1.0.0] Added section.
     content = _changelog()
     # Act
-    release_tail = content.split("## [0.0.1]", 1)[1]
+    release_tail = content.split("## [1.0.0]", 1)[1]
     added = release_tail.split("### Added", 1)[1].split("###", 1)[0]
     # Assert
     for cap in _CAPABILITIES:

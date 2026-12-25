@@ -85,6 +85,9 @@ def test_readme_installation_commands_match_pyproject():
 
 def test_readme_referenced_relative_paths_exist():
     # Arrange
+    # Updated for 1.0.0 release (Phase 9 Sprint 2 Task 5): README links are absolute https
+    # GitHub blob URLs for PyPI rendering; resolve those blob/main/ paths against REPO_ROOT.
+    github_blob_prefix = "https://github.com/FavurDev/taketurn/blob/main/"
     text = load_readme_content()
     # Act
     link_targets = re.findall(r"\[([^\]]+)\]\(([^\)]+)\)", text)
@@ -92,7 +95,9 @@ def test_readme_referenced_relative_paths_exist():
     candidates: list[str] = []
     for _, target in link_targets:
         t = target.strip().split()[0].strip("\"'")
-        if t.startswith(("http://", "https://", "mailto:", "#")):
+        if t.startswith(github_blob_prefix):
+            t = t[len(github_blob_prefix) :].split("#", 1)[0]
+        elif t.startswith(("http://", "https://", "mailto:", "#")):
             continue
         if t.startswith(ALLOWED_PREFIXES) or t in ALLOWED_FILES:
             candidates.append(t.rstrip("/"))

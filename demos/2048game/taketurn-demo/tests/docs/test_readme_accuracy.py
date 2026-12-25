@@ -37,7 +37,10 @@ REQUIRED_REACHABLE_REL_PATHS = (
 )
 
 _MD_LINK_RE = re.compile(r"(?<!!)\[[^\]]+\]\(([^)]+)\)")
-_PHASE_4_RE = re.compile(r"\bphase\s+4\b", re.IGNORECASE)
+# Updated for 1.0.0 release (Phase 9 Sprint 2 Task 5): top-level hubs carry the 1.0.0 release
+# label instead of the stale pre-release "Phase 4" status line.
+_RELEASE_LABEL_RE = re.compile(r"\b1\.0\.0\b")
+_GITHUB_BLOB_PREFIX = "https://github.com/FavurDev/taketurn/blob/main/"
 _DISALLOWED_VENV_RE = re.compile(r"\.venv(?!-spike\b)")
 _FALSE_REQS_INCLUDE_RE = re.compile(
     r"requirements-instrumentation\.txt[^.]*\b(?:references|includes?)\b[^.]*"
@@ -122,6 +125,13 @@ def _relative_link_targets(md_path: Path) -> list[tuple[str, Path]]:
     for match in _MD_LINK_RE.finditer(text):
         raw = match.group(1).strip().strip("<>")
         if not raw or raw.startswith("#"):
+            continue
+        # Updated for 1.0.0 release (Phase 9 Sprint 2 Task 5): README.md uses absolute GitHub
+        # blob URLs for PyPI rendering; resolve same-repo blob/main/ URLs against REPO_ROOT.
+        if raw.startswith(_GITHUB_BLOB_PREFIX):
+            repo_rel = raw[len(_GITHUB_BLOB_PREFIX) :].split()[0].split("#", 1)[0]
+            if repo_rel:
+                results.append((raw, (REPO_ROOT / repo_rel).resolve()))
             continue
         lowered = raw.lower()
         if lowered.startswith(("http://", "https://", "mailto:")):
@@ -210,18 +220,22 @@ def test_hub_reaches_taketurn_demo_docs_within_two_hops(hub_rel: Path) -> None:
 
 
 @pytest.mark.parametrize("hub_rel", PHASE_LABEL_HUBS, ids=lambda p: p.as_posix())
-def test_top_level_hubs_mention_phase_4(hub_rel: Path) -> None:
-    """GR-166eeb33.3.1(c): README.md and docs/index.md carry a Phase 4 status label."""
+def test_top_level_hubs_mention_release_label(hub_rel: Path) -> None:
+    """GR-166eeb33.3.1(c): README.md and docs/index.md carry the 1.0.0 release status label.
+
+    Updated for 1.0.0 release (Phase 9 Sprint 2 Task 5): replaced stale 'Phase 4' label check
+    with '1.0.0'.
+    """
     # Arrange
     text = (REPO_ROOT / hub_rel).read_text(encoding="utf-8")
 
     # Act
-    match = _PHASE_4_RE.search(text)
+    match = _RELEASE_LABEL_RE.search(text)
 
     # Assert
     assert (
         match is not None
-    ), f"{hub_rel.as_posix()} must contain a phase status label mentioning 'Phase 4'"
+    ), f"{hub_rel.as_posix()} must contain a release status label mentioning '1.0.0'"
 
 
 def test_game_readme_instrumentation_setup_references_both_requirements() -> None:

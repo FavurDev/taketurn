@@ -22,17 +22,19 @@ def test_changelog_adheres_to_keep_a_changelog() -> None:
 
 def test_readme_references_version_and_changelog() -> None:
     # Arrange
+    # Updated for 1.0.0 release (Phase 9 Sprint 2 Task 5): README cites version 1.0.0.
     path = _REPO_ROOT / "README.md"
     # Act
     content = path.read_text(encoding="utf-8")
     # Assert
-    assert "0.0.1" in content, "README must cite version 0.0.1"
+    assert "1.0.0" in content, "README must cite version 1.0.0"
     assert "CHANGELOG" in content, "README must link CHANGELOG.md"
     assert "Semantic Versioning" in content or "SemVer" in content
 
 
 def test_changelog_has_unreleased_and_compare_links() -> None:
     # Arrange
+    # Updated for 1.0.0 release (Phase 9 Sprint 2 Task 5): compare links now target v1.0.0.
     path = _REPO_ROOT / "CHANGELOG.md"
     # Act
     content = path.read_text(encoding="utf-8")
@@ -40,8 +42,10 @@ def test_changelog_has_unreleased_and_compare_links() -> None:
     assert "## [Unreleased]" in content
     assert "### Breaking Changes" in content
     assert "### Migration Guidance" in content
+    assert "## [1.0.0]" in content
     assert "## [0.0.1]" in content
-    assert "[Unreleased]: https://github.com/FavurDev/taketurn/compare/v0.0.1...HEAD" in content
+    assert "[Unreleased]: https://github.com/FavurDev/taketurn/compare/v1.0.0...HEAD" in content
+    assert "[1.0.0]: https://github.com/FavurDev/taketurn/compare/v0.0.1...v1.0.0" in content
     assert "[0.0.1]: https://github.com/FavurDev/taketurn/releases/tag/v0.0.1" in content
 
 
@@ -72,15 +76,15 @@ def test_changelog_and_release_notes_dates_agree() -> None:
     assert "taketurn[all]" in notes, "release-notes must list taketurn[all] extra"
 
 
-def test_readme_has_yank_recovery_and_pre_release_status() -> None:
+def test_readme_has_install_and_yank_recovery() -> None:
     # Arrange
+    # Updated for 1.0.0 release (Phase 9 Sprint 2 Task 5): README is now the 1.0.0 PyPI page
+    # with `pip install taketurn` instead of the pre-release "not yet published" notice.
     path = _REPO_ROOT / "README.md"
     # Act
     content = path.read_text(encoding="utf-8")
-    lowered = content.lower()
     # Assert
-    assert "not yet published" in lowered or "not published" in lowered
-    assert "public pypi" in lowered
+    assert "pip install taketurn" in content
     assert "poetry install" in content
     assert "### Rollout, Rollback & Yank Recovery" in content
     assert "592" in content
@@ -91,7 +95,7 @@ def test_changelog_unreleased_has_no_duplicates() -> None:
     # Arrange
     content = (_REPO_ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
     # Act
-    unrel = content.split("## [Unreleased]")[1].split("## [0.0.1]")[0]
+    unrel = content.split("## [Unreleased]")[1].split("## [1.0.0]")[0]
     added = unrel.split("### Added")[1].split("###")[0] if "### Added" in unrel else ""
     # Assert: Unreleased must not duplicate 0.0.1 items. (Sprint 4 added
     # legitimate Unreleased/Added entries, so the old "- None." expectation
