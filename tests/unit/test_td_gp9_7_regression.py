@@ -31,9 +31,9 @@ def test_changelog_footer_urls_resolve_against_v0_0_1() -> None:
     changelog_path = _REPO_ROOT / "CHANGELOG.md"
     # Act
     changelog_text = changelog_path.read_text(encoding="utf-8")
-    # Assert
+    # Assert — updated for 1.0.0 CHANGELOG rewrite (commit ea37cb3): Unreleased now compares against v1.0.0.
     assert (
-        "[Unreleased]: https://github.com/FavurDev/taketurn/compare/v0.0.1...HEAD" in changelog_text
+        "[Unreleased]: https://github.com/FavurDev/taketurn/compare/v1.0.0...HEAD" in changelog_text
     )
     assert "[0.0.1]: https://github.com/FavurDev/taketurn/releases/tag/v0.0.1" in changelog_text
 
@@ -41,13 +41,16 @@ def test_changelog_footer_urls_resolve_against_v0_0_1() -> None:
 def test_changelog_footer_urls_syntax_and_targets() -> None:
     # Arrange
     changelog_path = _REPO_ROOT / "CHANGELOG.md"
-    # Act
+    # Act — updated for 1.0.0 CHANGELOG rewrite (commit ea37cb3): footer now includes [1.0.0].
     lines = [line.strip() for line in changelog_path.read_text(encoding="utf-8").splitlines()]
-    footer_lines = [line for line in lines if line.startswith(("[Unreleased]:", "[0.0.1]:"))]
+    footer_lines = [
+        line for line in lines if line.startswith(("[Unreleased]:", "[1.0.0]:", "[0.0.1]:"))
+    ]
     # Assert
-    assert len(footer_lines) == 2
-    assert "https://github.com/FavurDev/taketurn/compare/v0.0.1...HEAD" in footer_lines[0]
-    assert "https://github.com/FavurDev/taketurn/releases/tag/v0.0.1" in footer_lines[1]
+    assert len(footer_lines) == 3
+    assert "https://github.com/FavurDev/taketurn/compare/v1.0.0...HEAD" in footer_lines[0]
+    assert "https://github.com/FavurDev/taketurn/compare/v0.0.1...v1.0.0" in footer_lines[1]
+    assert "https://github.com/FavurDev/taketurn/releases/tag/v0.0.1" in footer_lines[2]
 
 
 def test_per_version_release_notes_v0_0_1_exists() -> None:

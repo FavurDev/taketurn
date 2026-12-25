@@ -79,10 +79,13 @@ def test_required_anchors_preserved() -> None:
     assert "Completion Judgment" not in h2s
 
 
-def test_replays_readme_linked_from_root_readme() -> None:
-    """Root README.md links to demos/2048game/taketurn-demo/autoplayer/replays/README.md."""
-    text = ROOT_README.read_text(encoding="utf-8")
-    assert "demos/2048game/taketurn-demo/autoplayer/replays/README.md" in text
+def test_replays_readme_linked_from_docs_index_linked_from_root_readme() -> None:
+    """docs/index.md links to autoplayer/replays/README.md and root README.md links docs/index.md."""
+    # Updated for 1.0.0 PyPI-page README rewrite (commit ea37cb3): replays README is linked from docs/index.md.
+    index_text = (REPO_ROOT / "docs" / "index.md").read_text(encoding="utf-8")
+    assert "demos/2048game/taketurn-demo/autoplayer/replays/README.md" in index_text
+    root_text = ROOT_README.read_text(encoding="utf-8")
+    assert "https://github.com/FavurDev/taketurn/blob/main/docs/index.md" in root_text
 
 
 def test_replays_readme_linked_from_demo_readme() -> None:

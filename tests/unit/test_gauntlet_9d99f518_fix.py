@@ -299,7 +299,12 @@ def test_readme_quickstart_short_path() -> None:
     # Act: quickstart uses high-level selector attach
     # Assert
     assert "attach(title_contains=" in text or "attach_window" in text
-    assert "workflow_9" in text and "taketurn_arena" in text
+    # Updated for 1.0.0 README rewrite (commit ea37cb3): examples are linked by absolute https URLs.
+    assert (
+        "workflow_9" in text
+        and "https://github.com/FavurDev/taketurn/blob/main/examples/workflow_9_ttic_reference.py"
+        in text
+    )
 
 
 def test_readme_examples_intent_grouping() -> None:
