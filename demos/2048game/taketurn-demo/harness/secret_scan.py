@@ -17,12 +17,18 @@ import argparse
 import json
 import os
 import re
+import sys
 import tempfile
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from harness.gitcmd import GitMissingError, GitTimeoutError, run_git
+if __name__ == "__main__":
+    _demo_root = str(Path(__file__).resolve().parents[1])
+    if _demo_root not in sys.path:
+        sys.path.insert(0, _demo_root)
+
+from harness.gitcmd import GitMissingError, GitTimeoutError, run_git  # noqa: E402
 from harness.scan_precision import (
     ORIGIN_CONTAINER_CHUNK,
     ORIGIN_FALLBACK,
@@ -910,6 +916,39 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="directory of shard JSON reports to validate and merge",
     )
+    parser.add_argument(
+        "--artifacts",
+        default=None,
+        help="directory of extracted release artifacts to scan uncapped (D8 archive-dir mode)",
+    )
+    parser.add_argument(
+        "--history",
+        action="store_true",
+        help="scan all git history blobs and map findings to commit and path (D8 history mode)",
+    )
+    parser.add_argument(
+        "--privacy",
+        action="store_true",
+        help="enable privacy rules for host username and absolute host paths (D8)",
+    )
+    parser.add_argument(
+        "--allowlist",
+        default=None,
+        help="path to D8 exact-fingerprint allowlist JSON file",
+    )
+    parser.add_argument(
+        "--extract-archive",
+        action="append",
+        default=None,
+        metavar="PATH",
+        help="archive (.whl, .zip, .tar.gz, .tgz) to extract safely into --extract-dir (repeatable, D8)",
+    )
+    parser.add_argument(
+        "--extract-dir",
+        default=None,
+        metavar="DIR",
+        help="destination directory for --extract-archive (D8)",
+    )
     return parser
 
 
@@ -939,6 +978,45 @@ def main(
     """
     parser = build_parser()
     args = parser.parse_args(argv)
+
+    if args.extract_archive is not None:
+        if args.extract_dir is None:
+            parser.error("--extract-archive requires --extract-dir")
+        if (
+            args.artifacts is not None
+            or args.history
+            or args.release
+            or args.release_merge is not None
+            or args.shard is not None
+            or args.phase4
+            or args.phase5
+            or args.tracked_only
+        ):
+            parser.error("--extract-archive cannot be combined with scan profile flags")
+        from harness.release_scan import run_d8_extract_cli
+
+        return run_d8_extract_cli(args)
+
+    if args.artifacts is not None or args.history:
+        if args.artifacts is not None and args.history:
+            parser.error("--artifacts and --history are mutually exclusive")
+        if (
+            args.release
+            or args.release_merge is not None
+            or args.shard is not None
+            or args.phase4
+            or args.phase5
+            or args.tracked_only
+        ):
+            parser.error("--artifacts/--history cannot be combined with other scan profile flags")
+        from harness.release_scan import run_d8_cli
+
+        return run_d8_cli(
+            args,
+            control_token=control_token,
+            control_bearer=control_bearer,
+            clock=clock,
+        )
 
     if args.release or args.release_merge is not None or args.shard is not None:
         if args.phase4 or args.phase5 or args.tracked_only:

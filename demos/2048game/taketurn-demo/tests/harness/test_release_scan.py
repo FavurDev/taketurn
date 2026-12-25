@@ -947,3 +947,504 @@ def test_existing_parser_defaults_are_unchanged() -> None:
     assert args.precision is False
     assert args.baseline is None
     assert args.tracked_only is False
+
+
+# ---------------------------------------------------------------------------
+# Phase 9 Sprint 3 Task 3 (D8, P9.11) — archive-dir, privacy, allowlist, history
+# ---------------------------------------------------------------------------
+
+
+def _git_checked(repo: Path, *args: str) -> str:
+    """Run a bounded git command in *repo* and return stripped stdout."""
+    import subprocess
+
+    completed = subprocess.run(
+        ["git", "-C", str(repo), *args],
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=30,
+    )
+    return completed.stdout.strip()
+
+
+def _write_allowlist(path: Path, entries: list[dict[str, object]]) -> Path:
+    """Write a D8 exact-fingerprint allowlist JSON file with LF line endings."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    payload = {
+        "schema": "taketurn-demo/d8-allowlist/1",
+        "entries": entries,
+    }
+    with path.open("w", encoding="utf-8", newline="\n") as handle:
+        handle.write(json.dumps(payload, indent=2, sort_keys=True) + "\n")
+    return path
+
+
+def test_d8_archive_dir_scan_reports_seeded_synthetic_token_with_relative_path_and_masked_value(
+    tmp_path: Path,
+) -> None:
+    """D8-UT-1 (P9.11): archive-dir scan reports seeded token with relative path and masked value."""
+    # Arrange
+    mod = _release_scan()
+    sec = _secret_scan()
+    token = _make_token()
+    archive_dir = _write_tree(
+        tmp_path / "extracted_archive",
+        {
+            "pkg/clean.py": "VALUE = 42\n",
+            "pkg/mod.py": f"token = {token!r}\n",
+        },
+    )
+
+    # Act
+    report = mod.scan_directory(archive_dir)
+    serialized = json.dumps(mod.d8_report_to_dict(report))
+
+    # Assert
+    assert report.files_scanned == 2
+    assert report.control_detected is True
+    assert len(report.hits) == 1
+    assert report.hits[0].path == "pkg/mod.py"
+    assert report.hits[0].masked == sec.mask_value(token)
+    assert token not in serialized
+
+
+def test_d8_privacy_rules_report_host_username_and_absolute_windows_and_posix_paths(
+    tmp_path: Path,
+) -> None:
+    """D8-UT-2 (P9.11): privacy rules report host username and absolute Windows/POSIX paths."""
+    # Arrange
+    mod = _release_scan()
+    fake_user = "testuser_d8"
+    win_path = "C:\\Users\\alice\\work\\file.txt"
+    posix_path = "/home/alice/work/file.txt"
+    archive_dir = _write_tree(
+        tmp_path / "privacy_dir",
+        {
+            "notes/env.txt": (
+                f"owner={fake_user}\n"
+                f"win={win_path}\n"
+                f"posix={posix_path}\n"
+            ),
+        },
+    )
+
+    # Act
+    report = mod.scan_directory(archive_dir, privacy=True, host_username=fake_user)
+    serialized = json.dumps(mod.d8_report_to_dict(report))
+    detectors = {hit.detector for hit in report.hits}
+
+    # Assert
+    assert report.control_detected is True
+    assert len(report.hits) >= 3
+    assert all(hit.path == "notes/env.txt" for hit in report.hits)
+    assert any("user" in det or "privacy" in det for det in detectors)
+    assert any("path" in det or "privacy" in det for det in detectors)
+    assert fake_user not in serialized
+    assert win_path not in serialized
+    assert posix_path not in serialized
+
+
+def test_d8_allowlist_suppresses_exact_fingerprint_but_reports_one_char_change(
+    tmp_path: Path,
+) -> None:
+    """D8-UT-3 (P9.11): exact-fingerprint allowlist suppresses match; 1-char change still reports."""
+    # Arrange
+    mod = _release_scan()
+    token = _make_token()
+    mutated_token = token[:-1] + ("A" if token[-1] != "A" else "B")
+    archive_dir = _write_tree(tmp_path / "allowlist_dir", {"pkg/mod.py": f"token = {token!r}\n"})
+    fingerprint = mod.compute_fingerprint("pkg/mod.py", "ttic_token", token)
+    allowlist_path = _write_allowlist(
+        tmp_path / "allowlist.json",
+        [
+            {
+                "fingerprint": fingerprint,
+                "path": "pkg/mod.py",
+                "rule_id": "ttic_token",
+                "reason": "Synthetic test token allowlisted for D8 unit test",
+            }
+        ],
+    )
+
+    # Act
+    suppressed_report = mod.scan_directory(archive_dir, allowlist_path=allowlist_path)
+    (archive_dir / "pkg/mod.py").write_text(f"token = {mutated_token!r}\n", encoding="utf-8")
+    mutated_report = mod.scan_directory(archive_dir, allowlist_path=allowlist_path)
+
+    # Assert
+    assert suppressed_report.control_detected is True
+    assert len(suppressed_report.hits) == 0
+    assert len(suppressed_report.allowlisted) == 1
+    assert mutated_report.control_detected is True
+    assert len(mutated_report.hits) == 1
+    assert mutated_report.hits[0].path == "pkg/mod.py"
+
+
+def test_d8_allowlist_rejects_missing_reason_and_wildcard_entries(tmp_path: Path) -> None:
+    """D8-UT-4 (P9.11): allowlist loader rejects entries missing a reason or using wildcards/globs."""
+    # Arrange
+    mod = _release_scan()
+    valid_fp = hashlib.sha256(b"pkg/mod.py:ttic_token:sample").hexdigest()
+    missing_reason_path = _write_allowlist(
+        tmp_path / "no_reason.json",
+        [
+            {
+                "fingerprint": valid_fp,
+                "path": "pkg/mod.py",
+                "rule_id": "ttic_token",
+                "reason": "",
+            }
+        ],
+    )
+    wildcard_path = _write_allowlist(
+        tmp_path / "wildcard.json",
+        [
+            {
+                "fingerprint": valid_fp,
+                "path": "pkg/*.py",
+                "rule_id": "ttic_token",
+                "reason": "Wildcard path must be rejected",
+            }
+        ],
+    )
+
+    # Act & Assert
+    with pytest.raises((ValueError, mod.ReleaseScanError)):
+        mod.load_allowlist(missing_reason_path)
+
+    with pytest.raises((ValueError, mod.ReleaseScanError)):
+        mod.load_allowlist(wildcard_path)
+
+
+def test_d8_history_scan_maps_deleted_secret_to_commit_sha_and_path(tmp_path: Path) -> None:
+    """D8-IT-1 (P9.11): history mode reports a committed-then-deleted secret with commit sha and path."""
+    # Arrange
+    mod = _release_scan()
+    sec = _secret_scan()
+    token = _make_token()
+    repo = tmp_path / "hist_repo"
+    repo.mkdir(parents=True, exist_ok=True)
+    _git_checked(repo, "init")
+    _git_checked(repo, "config", "user.name", "D8 Test Author")
+    _git_checked(repo, "config", "user.email", "d8-test@example.invalid")
+
+    secret_file = repo / "leaked" / "secret.txt"
+    secret_file.parent.mkdir(parents=True, exist_ok=True)
+    secret_file.write_text(f"token={token}\n", encoding="utf-8", newline="\n")
+    _git_checked(repo, "add", "leaked/secret.txt")
+    _git_checked(repo, "commit", "-m", "Add synthetic secret")
+    commit1_sha = _git_checked(repo, "rev-parse", "HEAD")
+
+    secret_file.unlink()
+    _git_checked(repo, "add", "-u")
+    _git_checked(repo, "commit", "-m", "Delete synthetic secret")
+
+    # Act
+    report = mod.scan_history(repo)
+    serialized = json.dumps(mod.d8_report_to_dict(report))
+
+    # Assert
+    assert report.control_detected is True
+    assert len(report.hits) == 1
+    assert report.hits[0].commit == commit1_sha
+    assert report.hits[0].path == "leaked/secret.txt"
+    assert report.hits[0].masked == sec.mask_value(token)
+    assert token not in serialized
+
+
+def test_d8_positive_controls_fire_in_directory_and_history_modes_and_disabled_control_exits_3(
+    tmp_path: Path,
+) -> None:
+    """D8-UT-5 (P9.11): positive controls fire in each mode; disabled control exits EXIT_CONTROL_MISSED."""
+    # Arrange
+    mod = _release_scan()
+    sec = _secret_scan()
+    archive_dir = _write_tree(tmp_path / "ctrl_dir", {"clean.txt": "hello world\n"})
+    repo = tmp_path / "ctrl_repo"
+    repo.mkdir(parents=True, exist_ok=True)
+    _git_checked(repo, "init")
+    _git_checked(repo, "config", "user.name", "D8 Test Author")
+    _git_checked(repo, "config", "user.email", "d8-test@example.invalid")
+    (repo / "clean.txt").write_text("hello world\n", encoding="utf-8", newline="\n")
+    _git_checked(repo, "add", "clean.txt")
+    _git_checked(repo, "commit", "-m", "Initial clean commit")
+
+    # Act
+    dir_ok = mod.scan_directory(archive_dir)
+    hist_ok = mod.scan_history(repo)
+    dir_disabled = mod.scan_directory(archive_dir, control_token="short")
+    hist_disabled = mod.scan_history(repo, control_token="short")
+
+    # Assert
+    assert dir_ok.control_detected is True
+    assert mod.d8_exit_code(dir_ok) == sec.EXIT_CLEAN
+    assert hist_ok.control_detected is True
+    assert mod.d8_exit_code(hist_ok) == sec.EXIT_CLEAN
+    assert dir_disabled.control_detected is False
+    assert mod.d8_exit_code(dir_disabled) == sec.EXIT_CONTROL_MISSED
+    assert hist_disabled.control_detected is False
+    assert mod.d8_exit_code(hist_disabled) == sec.EXIT_CONTROL_MISSED
+
+
+def test_d8_cli_artifacts_and_history_modes_emit_summary_and_write_report(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """D8-IT-2 (P9.11): CLI --artifacts and --history emit summary lines and write LF JSON reports."""
+    # Arrange
+    sec = _secret_scan()
+    archive_dir = _write_tree(tmp_path / "dist_extracted", {"pkg/a.py": "x = 1\n"})
+    artifacts_out = tmp_path / "artifacts-report.json"
+
+    repo = tmp_path / "cli_hist_repo"
+    repo.mkdir(parents=True, exist_ok=True)
+    _git_checked(repo, "init")
+    _git_checked(repo, "config", "user.name", "D8 Test Author")
+    _git_checked(repo, "config", "user.email", "d8-test@example.invalid")
+    (repo / "clean.py").write_text("y = 2\n", encoding="utf-8", newline="\n")
+    _git_checked(repo, "add", "clean.py")
+    _git_checked(repo, "commit", "-m", "Clean commit")
+    history_out = tmp_path / "history-report.json"
+
+    monkeypatch.chdir(repo)
+    monkeypatch.setenv("TAKETURN_SCAN_SECRET", "")
+
+    # Act
+    code_art = sec.main(["--artifacts", str(archive_dir), "--out", str(artifacts_out)])
+    out_art = capsys.readouterr().out
+    code_hist = sec.main(["--history", "--out", str(history_out)])
+    out_hist = capsys.readouterr().out
+
+    # Assert
+    assert code_art == sec.EXIT_CLEAN
+    assert "D8_SCAN mode=directory" in out_art
+    assert "files_scanned=1" in out_art
+    assert "hits=0" in out_art
+    assert "controls=ok" in out_art
+    assert artifacts_out.is_file()
+    assert b"\r\n" not in artifacts_out.read_bytes()
+
+    assert code_hist == sec.EXIT_CLEAN
+    assert "D8_SCAN mode=history" in out_hist
+    assert "hits=0" in out_hist
+    assert "controls=ok" in out_hist
+    assert history_out.is_file()
+    assert b"\r\n" not in history_out.read_bytes()
+
+
+def test_d8_history_scan_emits_progress_line_when_interval_elapses(tmp_path: Path) -> None:
+    """D8-UT-6 (A6): history scan emits a progress line whenever progress_interval_s elapses."""
+    # Arrange
+    mod = _release_scan()
+    repo = tmp_path / "prog_repo"
+    repo.mkdir(parents=True, exist_ok=True)
+    _git_checked(repo, "init")
+    _git_checked(repo, "config", "user.name", "D8 Test Author")
+    _git_checked(repo, "config", "user.email", "d8-test@example.invalid")
+    (repo / "a.txt").write_text("alpha\n", encoding="utf-8", newline="\n")
+    (repo / "b.txt").write_text("beta\n", encoding="utf-8", newline="\n")
+    _git_checked(repo, "add", "a.txt", "b.txt")
+    _git_checked(repo, "commit", "-m", "Two files")
+
+    progress_lines: list[str] = []
+    # Clock advances by 130s between ticks so the 120s interval triggers.
+    ticks = iter([0.0, 130.0, 260.0, 390.0, 520.0])
+
+    # Act
+    report = mod.scan_history(
+        repo,
+        progress_interval_s=120.0,
+        progress_sink=progress_lines.append,
+        clock=lambda: next(ticks, 520.0),
+    )
+
+    # Assert
+    assert report.control_detected is True
+    assert len(progress_lines) >= 1
+    assert any("D8_HISTORY_PROGRESS" in line for line in progress_lines)
+
+
+def test_d8_history_scan_reports_secret_introduced_only_by_merge_commit(tmp_path: Path) -> None:
+    """D8-IT-3 (RF-b9f50c09): history mode reports a secret introduced only in a merge commit."""
+    # Arrange
+    mod = _release_scan()
+    sec = _secret_scan()
+    token = _make_token()
+    repo = tmp_path / "merge_hist_repo"
+    repo.mkdir(parents=True, exist_ok=True)
+    _git_checked(repo, "init")
+    _git_checked(repo, "config", "user.name", "D8 Test Author")
+    _git_checked(repo, "config", "user.email", "d8-test@example.invalid")
+
+    (repo / "base.txt").write_text("base\n", encoding="utf-8", newline="\n")
+    _git_checked(repo, "add", "base.txt")
+    _git_checked(repo, "commit", "-m", "Base commit")
+    default_branch = _git_checked(repo, "rev-parse", "--abbrev-ref", "HEAD")
+
+    _git_checked(repo, "checkout", "-b", "side")
+    (repo / "side.txt").write_text("side\n", encoding="utf-8", newline="\n")
+    _git_checked(repo, "add", "side.txt")
+    _git_checked(repo, "commit", "-m", "Side commit")
+
+    _git_checked(repo, "checkout", default_branch)
+    (repo / "main.txt").write_text("main\n", encoding="utf-8", newline="\n")
+    _git_checked(repo, "add", "main.txt")
+    _git_checked(repo, "commit", "-m", "Main commit")
+
+    _git_checked(repo, "merge", "--no-ff", "--no-commit", "side")
+    merge_secret = repo / "merge_only" / "secret.txt"
+    merge_secret.parent.mkdir(parents=True, exist_ok=True)
+    merge_secret.write_text(f"token={token}\n", encoding="utf-8", newline="\n")
+    _git_checked(repo, "add", "merge_only/secret.txt")
+    _git_checked(repo, "commit", "-m", "Merge side with merge-only secret")
+    merge_sha = _git_checked(repo, "rev-parse", "HEAD")
+
+    # Act
+    report = mod.scan_history(repo)
+    serialized = json.dumps(mod.d8_report_to_dict(report))
+
+    # Assert
+    assert report.control_detected is True
+    assert len(report.hits) == 1
+    assert report.hits[0].commit == merge_sha
+    assert report.hits[0].path == "merge_only/secret.txt"
+    assert report.hits[0].masked == sec.mask_value(token)
+    assert token not in serialized
+
+
+def _make_tiny_wheel(path: Path, members: dict[str, bytes]) -> Path:
+    """Create a minimal .whl (zip) archive at *path* with the given member map."""
+    import zipfile
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        for name, data in members.items():
+            zf.writestr(name, data)
+    return path
+
+
+def _make_tiny_sdist(path: Path, members: dict[str, bytes]) -> Path:
+    """Create a minimal .tar.gz sdist archive at *path* with the given member map."""
+    import io
+    import tarfile
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with tarfile.open(path, "w:gz") as tf:
+        for name, data in members.items():
+            info = tarfile.TarInfo(name=name)
+            info.size = len(data)
+            tf.addfile(info, io.BytesIO(data))
+    return path
+
+
+def test_d8_extract_archive_extracts_wheel_and_sdist_members(tmp_path: Path) -> None:
+    """D8-UT-7 (P9.11): extract_archive unpacks .whl and .tar.gz members and reports counts."""
+    # Arrange
+    mod = _release_scan()
+    whl_path = _make_tiny_wheel(
+        tmp_path / "dist" / "sample-1.0.0-py3-none-any.whl",
+        {
+            "sample/__init__.py": b"__version__ = '1.0.0'\n",
+            "sample-1.0.0.dist-info/METADATA": b"Name: sample\nVersion: 1.0.0\n",
+        },
+    )
+    sdist_path = _make_tiny_sdist(
+        tmp_path / "dist" / "sample-1.0.0.tar.gz",
+        {
+            "sample-1.0.0/pyproject.toml": b"[project]\nname = 'sample'\n",
+            "sample-1.0.0/src/sample/__init__.py": b"VALUE = 1\n",
+            "sample-1.0.0/PKG-INFO": b"Name: sample\n",
+        },
+    )
+    whl_dest = tmp_path / "out" / "wheel"
+    sdist_dest = tmp_path / "out" / "sdist"
+
+    # Act
+    whl_res = mod.extract_archive(whl_path, whl_dest)
+    sdist_res = mod.extract_archive(sdist_path, sdist_dest)
+
+    # Assert
+    assert whl_res.member_count == 2
+    assert whl_res.extracted_files == 2
+    assert (whl_dest / "sample" / "__init__.py").read_text(encoding="utf-8") == "__version__ = '1.0.0'\n"
+    assert (whl_dest / "sample-1.0.0.dist-info" / "METADATA").is_file()
+
+    assert sdist_res.member_count == 3
+    assert sdist_res.extracted_files == 3
+    assert (sdist_dest / "sample-1.0.0" / "pyproject.toml").is_file()
+    assert (sdist_dest / "sample-1.0.0" / "src" / "sample" / "__init__.py").read_text(
+        encoding="utf-8"
+    ) == "VALUE = 1\n"
+
+
+def test_d8_extract_archive_refuses_path_traversal_in_zip_and_tar(tmp_path: Path) -> None:
+    """D8-UT-8 (P9.11): extract_archive refuses path-traversal members in .whl and .tar.gz."""
+    # Arrange
+    mod = _release_scan()
+    bad_whl = _make_tiny_wheel(
+        tmp_path / "bad.whl",
+        {
+            "safe/ok.py": b"x = 1\n",
+            "../escape_zip.txt": b"pwned\n",
+        },
+    )
+    bad_sdist = _make_tiny_sdist(
+        tmp_path / "bad.tar.gz",
+        {
+            "safe/ok.py": b"x = 1\n",
+            "../escape_tar.txt": b"pwned\n",
+        },
+    )
+    zip_dest = tmp_path / "zip_dest"
+    tar_dest = tmp_path / "tar_dest"
+
+    # Act & Assert
+    with pytest.raises(mod.ReleaseScanError) as zip_exc:
+        mod.extract_archive(bad_whl, zip_dest)
+    assert zip_exc.value.reason == "unsafe_archive_member"
+    assert not (tmp_path / "escape_zip.txt").exists()
+
+    with pytest.raises(mod.ReleaseScanError) as tar_exc:
+        mod.extract_archive(bad_sdist, tar_dest)
+    assert tar_exc.value.reason == "unsafe_archive_member"
+    assert not (tmp_path / "escape_tar.txt").exists()
+
+
+def test_d8_cli_extract_archive_extracts_multiple_archives_and_prints_summary(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """D8-IT-4 (P9.11): CLI --extract-archive (repeatable) extracts archives and prints counts."""
+    # Arrange
+    sec = _secret_scan()
+    whl_path = _make_tiny_wheel(
+        tmp_path / "pkg-1.0.0-py3-none-any.whl",
+        {"pkg/__init__.py": b"x = 1\n"},
+    )
+    sdist_path = _make_tiny_sdist(
+        tmp_path / "pkg-1.0.0.tar.gz",
+        {"pkg-1.0.0/README.md": b"# pkg\n", "pkg-1.0.0/PKG-INFO": b"Name: pkg\n"},
+    )
+    extract_dir = tmp_path / "d8_extract"
+
+    # Act
+    code = sec.main(
+        [
+            "--extract-archive",
+            str(whl_path),
+            "--extract-archive",
+            str(sdist_path),
+            "--extract-dir",
+            str(extract_dir),
+        ]
+    )
+    out = capsys.readouterr().out
+
+    # Assert
+    assert code == sec.EXIT_CLEAN
+    assert "D8_EXTRACT archive=pkg-1.0.0-py3-none-any.whl members=1 extracted=1" in out
+    assert "D8_EXTRACT archive=pkg-1.0.0.tar.gz members=2 extracted=2" in out
+    assert (extract_dir / "pkg-1.0.0-py3-none-any.whl" / "pkg" / "__init__.py").is_file()
+    assert (extract_dir / "pkg-1.0.0.tar.gz" / "pkg-1.0.0" / "README.md").is_file()
