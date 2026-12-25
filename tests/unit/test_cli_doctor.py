@@ -102,6 +102,8 @@ def test_python_m_taketurn_doctor_json_subprocess_reports_platform_contract() ->
     payload = json.loads(proc.stdout)
     assert isinstance(payload, dict)
     assert "backend" in payload
+    assert "experimental" in payload
+    assert isinstance(payload["experimental"], bool)
     assert "ok" in payload
     assert "capabilities" in payload
     assert "probes" in payload
@@ -109,6 +111,7 @@ def test_python_m_taketurn_doctor_json_subprocess_reports_platform_contract() ->
     if sys.platform == "win32":
         assert proc.returncode == 0, f"stderr={proc.stderr!r} stdout={proc.stdout!r}"
         assert payload["backend"] == "windows"
+        assert payload["experimental"] is False
         assert payload["ok"] is True
     elif sys.platform.startswith("linux"):
         has_display = bool(

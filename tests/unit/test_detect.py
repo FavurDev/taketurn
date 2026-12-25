@@ -160,3 +160,66 @@ def test_select_adapter_auto_detects_selkies_wayland_without_platform_override(
 
     # Assert
     assert adapter_cls is SelkiesWaylandAdapter
+
+
+def test_run_doctor_marks_selkies_wayland_as_experimental() -> None:
+    """run_doctor marks selkies-wayland as experimental=True in its JSON-serializable report."""
+    # Arrange
+    from taketurn.window import detect
+
+    env = {
+        "WAYLAND_DISPLAY": "wayland-0",
+        "XDG_RUNTIME_DIR": "/config/.XDG",
+        "DISPLAY": ":0",
+    }
+
+    # Act
+    report: dict[str, Any] = detect.run_doctor(
+        env=env,
+        platform="linux",
+        cu_probe=lambda _url: True,
+    )
+
+    # Assert
+    assert report["backend"] == "selkies-wayland"
+    assert "experimental" in report, f"Missing 'experimental' key in doctor report: {report!r}"
+    assert report["experimental"] is True
+    assert json.loads(json.dumps(report))["experimental"] is True
+
+
+def test_run_doctor_marks_windows_as_not_experimental() -> None:
+    """run_doctor marks windows as experimental=False in its JSON-serializable report."""
+    # Arrange
+    from taketurn.window import detect
+
+    # Act
+    report: dict[str, Any] = detect.run_doctor(
+        env={},
+        platform="win32",
+        cu_probe=lambda _url: False,
+    )
+
+    # Assert
+    assert report["backend"] == "windows"
+    assert "experimental" in report, f"Missing 'experimental' key in doctor report: {report!r}"
+    assert report["experimental"] is False
+    assert json.loads(json.dumps(report))["experimental"] is False
+
+
+def test_run_doctor_marks_x11_as_not_experimental() -> None:
+    """run_doctor marks x11 as experimental=False in its JSON-serializable report."""
+    # Arrange
+    from taketurn.window import detect
+
+    # Act
+    report: dict[str, Any] = detect.run_doctor(
+        env={"DISPLAY": ":1"},
+        platform="linux",
+        cu_probe=lambda _url: False,
+    )
+
+    # Assert
+    assert report["backend"] == "x11"
+    assert "experimental" in report, f"Missing 'experimental' key in doctor report: {report!r}"
+    assert report["experimental"] is False
+    assert json.loads(json.dumps(report))["experimental"] is False

@@ -134,8 +134,8 @@ def run_doctor(
         cu_probe: Callable taking the CU API base URL and returning True if reachable.
 
     Returns:
-        JSON-serializable dictionary with ``backend``, ``ok``, ``capabilities``,
-        and ``probes``.
+        JSON-serializable dictionary with ``backend``, ``experimental``, ``ok``,
+        ``capabilities``, and ``probes``.
     """
     resolved_env = os.environ if env is None else env
     resolved_platform = sys.platform if platform is None else platform
@@ -208,6 +208,7 @@ def run_doctor(
     ok = backend != "unknown" and all(entry["ok"] for entry in probes.values() if entry["critical"])
     return {
         "backend": backend,
+        "experimental": backend == "selkies-wayland",
         "ok": ok,
         "capabilities": _capabilities_for_backend(backend),
         "probes": probes,
