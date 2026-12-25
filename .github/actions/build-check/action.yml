@@ -1,0 +1,99 @@
+name: Build and check distributions
+description: Build sdist and wheel, validate metadata and archive members, and run clean-venv smoke tests.
+
+runs:
+  using: composite
+  steps:
+    - name: Build sdist and wheel
+      shell: bash
+      run: poetry build
+
+    - name: Check distributions (twine --strict)
+      shell: bash
+      run: poetry run twine check --strict dist/*
+
+    - name: Check wheel contents
+      shell: bash
+      run: poetry run check-wheel-contents dist/*.whl
+
+    - name: Assert archive members
+      shell: bash
+      run: |
+        python - <<'EOF'
+        import glob
+        import tarfile
+        import tomllib
+        import zipfile
+
+        with open("pyproject.toml", "rb") as f:
+            version = tomllib.load(f)["project"]["version"]
+
+        wheels = sorted(glob.glob(f"dist/taketurn-{version}-*.whl"))
+        if len(wheels) != 1:
+            raise SystemExit(f"Expected exactly 1 wheel for {version}, got {wheels!r}")
+        wheel_path = wheels[0]
+        allowed_wheel_prefixes = ("taketurn/", f"taketurn-{version}.dist-info/")
+        with zipfile.ZipFile(wheel_path) as zf:
+            bad_wheel = [
+                name
+                for name in zf.namelist()
+                if not name.startswith(allowed_wheel_prefixes)
+            ]
+        if bad_wheel:
+            raise SystemExit(f"Unexpected wheel members in {wheel_path}: {bad_wheel!r}")
+
+        sdist_path = f"dist/taketurn-{version}.tar.gz"
+        sdist_prefix = f"taketurn-{version}/"
+        allowed_sdist_files = {"pyproject.toml", "README.md", "LICENSE", "PKG-INFO"}
+        with tarfile.open(sdist_path, "r:gz") as tf:
+            bad_sdist = []
+            for member in tf.getmembers():
+                if member.isdir():
+                    continue
+                if not member.name.startswith(sdist_prefix):
+                    bad_sdist.append(member.name)
+                    continue
+                rel = member.name[len(sdist_prefix) :]
+                if rel in allowed_sdist_files or rel.startswith("src/taketurn/"):
+                    continue
+                bad_sdist.append(member.name)
+        if bad_sdist:
+            raise SystemExit(f"Unexpected sdist members in {sdist_path}: {bad_sdist!r}")
+
+        print(f"Archive members verified for {wheel_path} and {sdist_path}")
+        EOF
+
+    - name: Clean-venv smoke (no extras)
+      shell: bash
+      run: |
+        rm -rf /tmp/venv-bare
+        python -m venv /tmp/venv-bare
+        /tmp/venv-bare/bin/pip install dist/*.whl
+        EXPECTED_VERSION=$(python -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')
+        ACTUAL_VERSION=$(/tmp/venv-bare/bin/taketurn --version)
+        if [ "$ACTUAL_VERSION" != "taketurn ${EXPECTED_VERSION}" ]; then
+          echo "Version mismatch: expected 'taketurn ${EXPECTED_VERSION}', got '${ACTUAL_VERSION}'"
+          exit 1
+        fi
+        set +e
+        /tmp/venv-bare/bin/taketurn doctor --json
+        DOCTOR_RC=$?
+        set -e
+        if [ "$DOCTOR_RC" -ne 0 ] && [ "$DOCTOR_RC" -ne 2 ]; then
+          echo "Unexpected exit code from taketurn doctor --json: ${DOCTOR_RC}"
+          exit "$DOCTOR_RC"
+        fi
+        echo "No-extras smoke passed (version=${ACTUAL_VERSION}, doctor_rc=${DOCTOR_RC})"
+
+    - name: Clean-venv smoke ([all] extra)
+      shell: bash
+      run: |
+        rm -rf /tmp/venv-all
+        python -m venv /tmp/venv-all
+        WHEEL=$(ls dist/*.whl)
+        /tmp/venv-all/bin/pip install "${WHEEL}[all]"
+        /tmp/venv-all/bin/python -c "import taketurn; import mcp; import websockets; import jsonschema; import PIL"
+
+    - name: Compute SHA256SUMS
+      shell: bash
+      run: sha256sum dist/*.whl dist/*.tar.gz > dist/SHA256SUMS && cat dist/SHA256SUMS
