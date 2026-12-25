@@ -25,8 +25,8 @@ from pathlib import Path
 from typing import Any
 
 from taketurn.instrument.service import InstrumentService
-from taketurn.regression.lifecycle_engine import FixtureError, run_lifecycle
-from taketurn.regression.lifecycle_models import LifecycleOutcome, LifecycleRow
+from tools.lifecycle_engine import FixtureError, run_lifecycle
+from tools.lifecycle_models import LifecycleOutcome, LifecycleRow
 
 __all__ = [
     "HarnessFixtureClient",

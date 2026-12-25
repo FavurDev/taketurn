@@ -20,16 +20,16 @@ from contextlib import redirect_stdout
 from pathlib import Path
 from typing import Any, cast
 
-from taketurn.regression.lifecycle_models import (
+_REPO_ROOT = Path(__file__).resolve().parent.parent
+if str(_REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(_REPO_ROOT))
+
+from tools.lifecycle_models import (  # noqa: E402
     STATUS_ENVIRONMENT_LIMITED,
     STATUS_FAIL,
     LifecycleOutcome,
     LifecycleRow,
 )
-
-_REPO_ROOT = Path(__file__).resolve().parent.parent
-if str(_REPO_ROOT) not in sys.path:
-    sys.path.insert(0, str(_REPO_ROOT))
 
 SCHEMA = "taketurn.phase9.transcript/1"
 GENERATED_BY = "tools/capture_phase9_transcript.py"
@@ -142,7 +142,7 @@ def _default_runner() -> list[LifecycleOutcome]:
     """Run all LIFECYCLE_ROWS through the real lifecycle matrix harness."""
     from pathlib import Path as _Path
 
-    from taketurn.regression.lifecycle_spec import LIFECYCLE_ROWS
+    from tools.lifecycle_spec import LIFECYCLE_ROWS
     from tests.contract.lifecycle_harness import LifecycleHarnessLauncher, adapt_spec_row, run_row
     from tools.run_lifecycle_matrix import LiveTticEnvironment, probe_toolchain
 

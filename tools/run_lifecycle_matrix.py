@@ -23,9 +23,13 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal, TextIO
 
-from taketurn.instrument.service import InstrumentService
-from taketurn.instrument.ttic.listener import TticListener
-from taketurn.regression.lifecycle_models import LifecycleOutcome
+_REPO_ROOT = str(Path(__file__).resolve().parents[1])
+if _REPO_ROOT not in sys.path:
+    sys.path.insert(0, _REPO_ROOT)
+
+from taketurn.instrument.service import InstrumentService  # noqa: E402
+from taketurn.instrument.ttic.listener import TticListener  # noqa: E402
+from tools.lifecycle_models import LifecycleOutcome  # noqa: E402
 
 SUMMARY_LINE_FORMAT = "{language}: {status} - {reason}"
 EXIT_SUCCESS = 0
@@ -210,7 +214,7 @@ def run_lifecycle_matrix(
     Returns:
         List of LifecycleOutcome instances, one per row.
     """
-    from taketurn.regression.lifecycle_spec import LIFECYCLE_ROWS
+    from tools.lifecycle_spec import LIFECYCLE_ROWS
     from tests.contract.lifecycle_harness import LifecycleHarnessLauncher, adapt_spec_row, run_row
 
     if workspace_root is None:

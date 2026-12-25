@@ -68,7 +68,7 @@ class Capability(enum.Enum):
 
 @dataclass(frozen=True)
 class CapabilityRecord:
-    """Static Phase 1 evidence record for a single capability.
+    """Static capability record for a single capability.
 
     Args:
         capability: Capability described.

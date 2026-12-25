@@ -6,7 +6,7 @@ import ast
 import os
 from pathlib import Path
 
-from taketurn.regression import lifecycle_spec as spec
+from tools import lifecycle_spec as spec
 
 
 def test_all_seven_rows_present() -> None:

@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from taketurn.release_integrity import CheckStatus, ReleaseIntegrityCheck
+from tools.release_integrity import CheckStatus, ReleaseIntegrityCheck
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 _RELEASE_WORKFLOW = _REPO_ROOT / ".github" / "workflows" / "release.yml"

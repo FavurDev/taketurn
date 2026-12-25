@@ -17,8 +17,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
 
-from taketurn.regression.lifecycle_engine import LifecycleLauncher, run_lifecycle
-from taketurn.regression.lifecycle_models import (
+from tools.lifecycle_engine import LifecycleLauncher, run_lifecycle
+from tools.lifecycle_models import (
     STATUS_FAIL,
     STATUS_PASS,
     STEP_NAMES,

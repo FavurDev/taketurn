@@ -15,7 +15,7 @@ import io
 from collections.abc import Callable
 from pathlib import Path
 
-from taketurn.release_integrity import CheckStatus
+from tools.release_integrity import CheckStatus
 from tools.run_release_dry_run import (
     StageOutcome,
     evaluate_dry_run_verdicts,

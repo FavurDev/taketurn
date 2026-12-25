@@ -5,7 +5,7 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
-from taketurn.release_integrity import (
+from tools.release_integrity import (
     CheckStatus,
     ReleaseIntegrityCheck,
     check_release_integrity,
@@ -26,7 +26,7 @@ def _matching_git() -> object:
     return patch("subprocess.run", side_effect=fake_run)
 
 
-def _write_repo(root: Path, version: str = "0.0.1", changelog_version: str | None = None) -> None:
+def _write_repo(root: Path, version: str = "1.0.0", changelog_version: str | None = None) -> None:
     # Arrange helper: synthesize a minimal valid repository tree.
     clog = changelog_version if changelog_version is not None else version
     (root / "pyproject.toml").write_text(
@@ -49,7 +49,7 @@ def test_packaging_constants_consumed_directly() -> None:
     from taketurn import packaging
 
     # Act
-    source = Path("src/taketurn/release_integrity.py").read_text(encoding="utf-8")
+    source = Path("tools/release_integrity.py").read_text(encoding="utf-8")
     tree = ast.parse(source)
     imports_packaging = any(
         isinstance(n, ast.ImportFrom)
@@ -63,7 +63,7 @@ def test_packaging_constants_consumed_directly() -> None:
     assert "packaging.PACKAGE_VERSION" in source
     assert "packaging.PACKAGE_NAME" in source
     assert packaging.PACKAGE_NAME == "taketurn"
-    assert packaging.PACKAGE_VERSION == "0.0.1"
+    assert packaging.PACKAGE_VERSION == "1.0.0"
 
 
 def test_version_agreement_all_match(tmp_path: Path) -> None:
@@ -71,10 +71,10 @@ def test_version_agreement_all_match(tmp_path: Path) -> None:
     _write_repo(tmp_path)
     check = ReleaseIntegrityCheck(repo_root=tmp_path)
     # Act
-    verdict = check.check_version_agreement(tag="v0.0.1")
+    verdict = check.check_version_agreement(tag="v1.0.0")
     # Assert
     assert verdict.status == CheckStatus.PASS
-    assert "0.0.1" in verdict.detail
+    assert "1.0.0" in verdict.detail
 
 
 def test_version_agreement_mismatch_pyproject(tmp_path: Path) -> None:
@@ -82,18 +82,18 @@ def test_version_agreement_mismatch_pyproject(tmp_path: Path) -> None:
     _write_repo(tmp_path, version="0.0.2")
     check = ReleaseIntegrityCheck(repo_root=tmp_path)
     # Act
-    verdict = check.check_version_agreement(tag="v0.0.1")
+    verdict = check.check_version_agreement(tag="v1.0.0")
     # Assert
     assert verdict.status == CheckStatus.FAIL
-    assert "0.0.2" in verdict.detail and "0.0.1" in verdict.detail
+    assert "0.0.2" in verdict.detail and "1.0.0" in verdict.detail
 
 
 def test_version_agreement_mismatch_changelog(tmp_path: Path) -> None:
     # Arrange
-    _write_repo(tmp_path, version="0.0.1", changelog_version="0.9.0")
+    _write_repo(tmp_path, version="1.0.0", changelog_version="0.9.0")
     check = ReleaseIntegrityCheck(repo_root=tmp_path)
     # Act
-    verdict = check.check_version_agreement(tag="v0.0.1")
+    verdict = check.check_version_agreement(tag="v1.0.0")
     # Assert
     assert verdict.status == CheckStatus.FAIL
     assert "changelog" in verdict.detail.lower()
@@ -249,7 +249,7 @@ def test_changelog_and_license_present_and_matched(tmp_path: Path) -> None:
     _write_repo(tmp_path)
     check = ReleaseIntegrityCheck(repo_root=tmp_path)
     # Act
-    verdict = check.check_changelog_and_license("0.0.1")
+    verdict = check.check_changelog_and_license("1.0.0")
     # Assert
     assert verdict.status == CheckStatus.PASS
 
@@ -260,7 +260,7 @@ def test_license_missing_fails(tmp_path: Path) -> None:
     (tmp_path / "LICENSE").unlink()
     check = ReleaseIntegrityCheck(repo_root=tmp_path)
     # Act
-    verdict = check.check_changelog_and_license("0.0.1")
+    verdict = check.check_changelog_and_license("1.0.0")
     # Assert
     assert verdict.status == CheckStatus.FAIL
     assert "LICENSE" in verdict.detail
@@ -271,10 +271,10 @@ def test_changelog_version_entry_missing_fails(tmp_path: Path) -> None:
     _write_repo(tmp_path, changelog_version="0.0.0")
     check = ReleaseIntegrityCheck(repo_root=tmp_path)
     # Act
-    verdict = check.check_changelog_and_license("0.0.1")
+    verdict = check.check_changelog_and_license("1.0.0")
     # Assert
     assert verdict.status == CheckStatus.FAIL
-    assert "0.0.1" in verdict.detail
+    assert "1.0.0" in verdict.detail
 
 
 def test_run_all_full_pass_exit_code_0(tmp_path: Path) -> None:
@@ -284,7 +284,7 @@ def test_run_all_full_pass_exit_code_0(tmp_path: Path) -> None:
     # Act: tag-vs-HEAD PASS path uses a matching-commit fixture (blueprint rule).
     with _matching_git():
         verdict = check.run_all(
-            tag="v0.0.1", chain=["build", "integrity-check", "tag", "dry-run-publish"]
+            tag="v1.0.0", chain=["build", "integrity-check", "tag", "dry-run-publish"]
         )
     # Assert
     assert verdict.status == CheckStatus.PASS
@@ -311,7 +311,7 @@ def test_run_all_unreadable_pyproject_exit_code_2(tmp_path: Path) -> None:
     (tmp_path / "pyproject.toml").unlink()
     check = ReleaseIntegrityCheck(repo_root=tmp_path)
     # Act
-    verdict = check.run_all(tag="v0.0.1")
+    verdict = check.run_all(tag="v1.0.0")
     # Assert
     assert verdict.exit_code == 2
     assert any("pyproject" in m.lower() for m in verdict.mismatches)
@@ -332,7 +332,7 @@ def test_check_release_integrity_convenience_function(tmp_path: Path) -> None:
     _write_repo(tmp_path)
     # Act: tag-vs-HEAD PASS path uses a matching-commit fixture (blueprint rule).
     with _matching_git():
-        verdict = check_release_integrity(repo_root=tmp_path, tag="v0.0.1")
+        verdict = check_release_integrity(repo_root=tmp_path, tag="v1.0.0")
     # Assert
     assert verdict.agree is True
     assert verdict.exit_code == 0

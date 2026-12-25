@@ -65,8 +65,8 @@ def test_adr609_frame_interval_with_rationale():
     assert "frame_interval_ms" in section
 
 
-def test_null_backend_reason_cites_verdict_path():
+def test_null_backend_reason_cites_adr609():
     from taketurn.sequence.recording import NullVideoBackend
 
-    assert VERDICT_REL in NullVideoBackend.UNAVAILABLE_REASON
+    assert "ADR-609" in NullVideoBackend.UNAVAILABLE_REASON
     assert "<verdict>" not in NullVideoBackend.UNAVAILABLE_REASON

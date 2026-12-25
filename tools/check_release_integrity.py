@@ -1,8 +1,8 @@
 """Release integrity CLI (architecture I-8).
 
 Thin stdlib-only wrapper over the T4 seam
-``taketurn.release_integrity.check_release_integrity``. All check logic
-lives in ``src/taketurn/release_integrity.py``; this script only parses
+``tools.release_integrity.check_release_integrity``. All check logic
+lives in ``tools/release_integrity.py``; this script only parses
 arguments, invokes the seam, prints the verdict JSON, and exits with the
 verdict exit code (0 = agree, 1 = mismatch, 2 = unreadable input).
 """
@@ -45,8 +45,11 @@ def main(argv: list[str] | None = None) -> int:
     chain = (
         [stage.strip() for stage in args.chain.split(",") if stage.strip()] if args.chain else None
     )
-    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-    from taketurn.release_integrity import check_release_integrity
+    repo_root_path = Path(__file__).resolve().parents[1]
+    for path_entry in (str(repo_root_path), str(repo_root_path / "src")):
+        if path_entry not in sys.path:
+            sys.path.insert(0, path_entry)
+    from tools.release_integrity import check_release_integrity
 
     verdict = check_release_integrity(
         repo_root=repo_root,

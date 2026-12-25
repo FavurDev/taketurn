@@ -71,10 +71,8 @@ class VideoBackend(Protocol):
 class NullVideoBackend:
     """Honest null-object video backend (ADR-609)."""
 
-    CADENCE_REPORT_PATH = "probes/spikes/reports/spike_a/a2_single_session.json"
     UNAVAILABLE_REASON = (
-        "no reliable window-video backend without a new runtime dependency "
-        "(ADR-609; cadence verdict in probes/spikes/reports/spike_a/a2_single_session.json)"
+        "no reliable window-video backend without a new runtime dependency (ADR-609)"
     )
 
     def probe(self) -> VideoAvailability:

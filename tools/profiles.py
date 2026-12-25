@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from types import MappingProxyType
 from typing import Final
 
-from taketurn.regression.lifecycle_spec import (
+from tools.lifecycle_spec import (
     DEFAULT_PROFILE,
     PROFILE_BASELINE,
     PROFILE_NONE,

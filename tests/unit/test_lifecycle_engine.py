@@ -13,8 +13,8 @@ from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any, cast
 
-from taketurn.regression.lifecycle_engine import FixtureError, run_lifecycle
-from taketurn.regression.lifecycle_models import (
+from tools.lifecycle_engine import FixtureError, run_lifecycle
+from tools.lifecycle_models import (
     STATUS_ENVIRONMENT_LIMITED,
     STATUS_FAIL,
     STATUS_PASS,
@@ -23,7 +23,7 @@ from taketurn.regression.lifecycle_models import (
     LifecycleRow,
     StepVerdict,
 )
-from taketurn.regression.lifecycle_spec import LIFECYCLE_ROWS
+from tools.lifecycle_spec import LIFECYCLE_ROWS
 
 
 class ManualClock:

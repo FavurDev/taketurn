@@ -17,8 +17,8 @@ from typing import Any
 
 import pytest
 
-from taketurn.regression.lifecycle_models import STATUS_ENVIRONMENT_LIMITED, STATUS_PASS
-from taketurn.regression.lifecycle_spec import LIFECYCLE_ROWS
+from tools.lifecycle_models import STATUS_ENVIRONMENT_LIMITED, STATUS_PASS
+from tools.lifecycle_spec import LIFECYCLE_ROWS
 from tests.contract.lifecycle_harness import (
     LifecycleHarnessLauncher,
     adapt_spec_row,

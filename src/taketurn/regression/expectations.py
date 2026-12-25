@@ -7,15 +7,13 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from typing import Literal, Union, cast
+from typing import Literal, cast
 
 from taketurn.errors import ExpectationStepMissingError, RunNotEligibleError
 from taketurn.sequence.model import JsonValue
 from taketurn.sequence.package import RunPackage
 
 StepStatusLiteral = Literal["ok", "failed", "not_executed"]
-
-Expectation = Union["StepStatusExpectation", "StructuredFieldExpectation", "ObservationExpectation"]
 
 
 def resolve_pointer(value: object, pointer: str) -> JsonValue:
@@ -157,6 +155,9 @@ class ObservationExpectation:
         elif self.height is not None:
             descriptions.append(f"height {self.height}")
         return f"step {self.step} observation {', '.join(descriptions)}"
+
+
+Expectation = StepStatusExpectation | StructuredFieldExpectation | ObservationExpectation
 
 
 @dataclass(frozen=True, slots=True)

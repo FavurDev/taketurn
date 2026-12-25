@@ -10,8 +10,8 @@ from types import MappingProxyType
 
 import pytest
 
-from taketurn.regression import lifecycle_spec
-from taketurn.regression.profiles import AVAILABLE_PROFILES, ProfileSelection, resolve_profile
+from tools import lifecycle_spec
+from tools.profiles import AVAILABLE_PROFILES, ProfileSelection, resolve_profile
 
 
 def test_resolve_profile_unset_returns_default() -> None:
@@ -102,7 +102,7 @@ def test_resolve_profile_unavailable_raises_value_error() -> None:
 
 def test_constants_identity() -> None:
     # Arrange
-    from taketurn.regression import profiles
+    from tools import profiles
 
     # Act
     spec_source = (

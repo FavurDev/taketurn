@@ -25,7 +25,11 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, TextIO
 
-from taketurn.release_integrity import CheckStatus, ReleaseIntegrityCheck
+_REPO_ROOT = str(Path(__file__).resolve().parents[1])
+if _REPO_ROOT not in sys.path:
+    sys.path.insert(0, _REPO_ROOT)
+
+from tools.release_integrity import CheckStatus, ReleaseIntegrityCheck  # noqa: E402
 
 EXIT_SUCCESS = 0
 EXIT_FAILURE = 1

@@ -33,8 +33,6 @@ from taketurn.timing import Clock, SystemClock
 from tests.fixtures.fake_target import FakeTarget
 from tests.fixtures.manual_clock import ManualClock
 
-CADENCE_PATH = "probes/spikes/reports/spike_a/a2_single_session.json"
-
 
 def _make_registry(tmp_path: Path) -> tuple[SessionRegistry, FakeTarget, SessionId]:
     # Arrange helper mirroring test_sequence_executor.py conventions.
@@ -106,7 +104,6 @@ class TestNullVideoBackendHonesty:
         assert availability.available is False
         assert availability.backend is None
         assert "ADR-609" in availability.reason
-        assert CADENCE_PATH in availability.reason
         assert outcome.status == "unavailable"
         assert outcome.reason == availability.reason
         assert outcome.path is None

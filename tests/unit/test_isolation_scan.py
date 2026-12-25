@@ -1,6 +1,6 @@
 """Red-phase TDD suite for isolation scan (Phase 9 Sprint 1 Task 4).
 
-Tests ONLY — production module taketurn.regression.isolation does not exist yet.
+Tests ONLY — production module tools.isolation does not exist yet.
 """
 
 # CHANGELOG:
@@ -15,9 +15,9 @@ from typing import Any
 
 import pytest
 
-from taketurn.regression.isolation import Violation, scan_isolation, scan_row_isolation, scan_tree
-from taketurn.regression.lifecycle_engine import FixtureError, run_lifecycle
-from taketurn.regression.lifecycle_models import STATUS_FAIL, STATUS_PASS, STEP_NAMES, LifecycleRow
+from tools.isolation import Violation, scan_isolation, scan_row_isolation, scan_tree
+from tools.lifecycle_engine import FixtureError, run_lifecycle
+from tools.lifecycle_models import STATUS_FAIL, STATUS_PASS, STEP_NAMES, LifecycleRow
 
 HAS_SYMLINK = hasattr(os, "symlink")
 needs_symlink = pytest.mark.skipif(

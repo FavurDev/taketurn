@@ -24,6 +24,10 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, TextIO, cast
 
+_REPO_ROOT = str(Path(__file__).resolve().parents[1])
+if _REPO_ROOT not in sys.path:
+    sys.path.insert(0, _REPO_ROOT)
+
 SCHEMA = "taketurn.phase10.release-proof/1"
 CONCERN_REF = "642e03f9"
 PUBLISH_DETAIL = (
@@ -70,7 +74,7 @@ def run_integrity_stage(
         Tuple of stage outcome and evidence data mapping.
     """
     try:
-        from taketurn.release_integrity import ReleaseIntegrityCheck
+        from tools.release_integrity import ReleaseIntegrityCheck
 
         checker = ReleaseIntegrityCheck(repo_root=root_dir)
         check_result = checker.run_all(tag=tag)

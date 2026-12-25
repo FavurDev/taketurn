@@ -23,7 +23,7 @@ import pytest
 
 import tools.run_lifecycle_matrix as runner
 from taketurn.instrument.models import ToolResult
-from taketurn.regression.lifecycle_models import LifecycleOutcome, StepVerdict
+from tools.lifecycle_models import LifecycleOutcome, StepVerdict
 from tools.run_lifecycle_matrix import (
     evaluate_matrix_verdicts,
     format_all_summaries,

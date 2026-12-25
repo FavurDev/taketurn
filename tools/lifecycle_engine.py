@@ -25,7 +25,7 @@ from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any, Protocol, cast
 
-from taketurn.regression.lifecycle_models import (
+from tools.lifecycle_models import (
     STATUS_ENVIRONMENT_LIMITED,
     STATUS_FAIL,
     STATUS_PASS,
