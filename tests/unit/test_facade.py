@@ -200,7 +200,7 @@ def test_facade_version_exposed() -> None:
         import importlib
 
         importlib.reload(taketurn)
-        assert taketurn.__version__ == "0.0.1"
+        assert taketurn.__version__ == "1.0.0"
 
 
 def test_facade_explicit_config_injection(tmp_path: Path) -> None:

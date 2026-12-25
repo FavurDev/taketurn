@@ -19,31 +19,39 @@ _REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
 
 def test_version_matches_pyproject() -> None:
     # Arrange
+    from taketurn import packaging
+
     with (_REPO_ROOT / "pyproject.toml").open("rb") as fh:
         data = tomllib.load(fh)
     expected = data["project"]["version"]
+    installed = importlib.metadata.version("taketurn")
     # Act
     actual_attr = taketurn.__version__
-    actual_fn = taketurn.get_library_version()
+    actual_fn = packaging.taketurn_version()
     # Assert
-    assert actual_attr == expected == "0.0.1", f"expected 0.0.1, got {actual_attr!r}"
+    assert actual_attr == expected == "1.0.0", f"expected 1.0.0, got {actual_attr!r}"
+    assert actual_attr == installed, f"__version__={actual_attr!r} != installed {installed!r}"
     assert actual_fn == expected
 
 
 def test_version_fallback_to_pyproject(monkeypatch: pytest.MonkeyPatch) -> None:
     # Arrange
+    from taketurn import packaging
+
     def _raise(name: str) -> str:
         raise importlib.metadata.PackageNotFoundError(name)
 
     monkeypatch.setattr(importlib.metadata, "version", _raise)
     # Act
-    actual = taketurn.get_library_version()
+    actual = packaging.taketurn_version()
     # Assert
-    assert actual == "0.0.1"
+    assert actual == "1.0.0"
 
 
 def test_version_both_missing_raises(monkeypatch: pytest.MonkeyPatch) -> None:
     # Arrange
+    from taketurn import packaging
+
     def _raise(name: str) -> str:
         raise importlib.metadata.PackageNotFoundError(name)
 
@@ -58,7 +66,7 @@ def test_version_both_missing_raises(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(pathlib.Path, "is_file", _fake_is_file)
     # Act / Assert
     with pytest.raises(RuntimeError, match="Unable to determine taketurn version"):
-        taketurn.get_library_version()
+        packaging.taketurn_version()
 
 
 def test_version_source_has_no_fallback_string() -> None:
@@ -69,21 +77,23 @@ def test_version_source_has_no_fallback_string() -> None:
     # Assert
     assert 'return "0.0.1"' not in text
     assert "return '0.0.1'" not in text
-    assert "__version__ = get_library_version()" in text
+    assert 'return "1.0.0"' not in text
+    assert "return '1.0.0'" not in text
+    assert "taketurn_version()" in text
 
 
 def test_packaging_version_single_sourced() -> None:
     # Arrange
-    import taketurn
     from taketurn import packaging
 
     # Act
-    expected = taketurn.get_library_version()
+    expected = packaging.taketurn_version()
     # Assert
-    assert packaging.PACKAGE_VERSION == expected
+    assert packaging.PACKAGE_VERSION == expected == "1.0.0"
     src = pathlib.Path(packaging.__file__).read_text(encoding="utf-8")
     assert 'PACKAGE_VERSION: str = "0.0.1"' not in src
-    assert "get_library_version" in src
+    assert 'PACKAGE_VERSION: str = "1.0.0"' not in src
+    assert "def taketurn_version" in src
 
 
 def test_packaging_taketurn_version_matches_installed_metadata() -> None:
@@ -94,8 +104,24 @@ def test_packaging_taketurn_version_matches_installed_metadata() -> None:
     expected = importlib.metadata.version("taketurn")
 
     # Act
-    attr = packaging.taketurn_version  # type: ignore[attr-defined]
+    attr = packaging.taketurn_version
     actual = attr() if callable(attr) else attr
 
     # Assert
-    assert actual == expected
+    assert actual == expected == "1.0.0"
+
+
+def test_cli_version_flag_matches_package_version(capsys: pytest.CaptureFixture[str]) -> None:
+    """taketurn --version output must match taketurn.__version__ and installed metadata."""
+    # Arrange
+    from taketurn import cli
+
+    expected_ver = importlib.metadata.version("taketurn")
+    # Act
+    rc = cli.main(["--version"])
+    captured = capsys.readouterr()
+    # Assert
+    assert rc == 0
+    assert captured.out.strip() == f"taketurn {expected_ver}"
+    assert captured.out.strip() == f"taketurn {taketurn.__version__}"
+    assert captured.out.strip() == "taketurn 1.0.0"

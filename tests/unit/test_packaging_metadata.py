@@ -31,6 +31,12 @@ def test_license_file_and_metadata_compliant() -> None:
     classifiers = proj.get("classifiers", [])
     assert len(classifiers) >= 5
     assert "Programming Language :: Python :: 3.13" in classifiers
+    assert "Development Status :: 5 - Production/Stable" in classifiers, (
+        f"classifiers must include Production/Stable, got {classifiers!r}"
+    )
+    assert "Development Status :: 4 - Beta" not in classifiers, (
+        "classifiers must not retain 4 - Beta after 1.0.0 release"
+    )
 
 
 def test_wheel_contains_license(tmp_path) -> None:
@@ -79,7 +85,7 @@ def test_release_tag_aligned_with_project_version() -> None:
         data = tomllib.load(fh)
     version = data["project"]["version"]
     # Assert
-    assert version == "0.0.1", f"project version must be 0.0.1, got {version!r}"
+    assert version == "1.0.0", f"project version must be 1.0.0, got {version!r}"
     assert isinstance(version, str) and len(version.split(".")) == 3
 
 
@@ -93,7 +99,37 @@ def test_extras_groups_declared() -> None:
     # Assert
     assert extras["mcp"] == ["mcp==2.2.0"]
     assert extras["ttic"] == ["websockets>=13.0,<14.0", "jsonschema>=4.23,<5.0"]
-    assert extras["all"] == ["mcp==2.2.0", "websockets>=13.0,<14.0", "jsonschema>=4.23,<5.0"]
+    assert extras["media"] == ["pillow>=12,<13"]
+    assert extras["all"] == [
+        "mcp==2.2.0",
+        "websockets>=13.0,<14.0",
+        "jsonschema>=4.23,<5.0",
+        "pillow>=12,<13",
+    ]
+
+
+def test_poetry_dependencies_agree_with_project_dependencies() -> None:
+    # Arrange
+    path = _REPO_ROOT / "pyproject.toml"
+    with path.open("rb") as fh:
+        data = tomllib.load(fh)
+    project_deps = data["project"].get("dependencies", [])
+    poetry_deps = data.get("tool", {}).get("poetry", {}).get("dependencies", {})
+    # Act
+    project_names = {
+        dep.split(">=")[0].split("==")[0].split("<")[0].split(";")[0].strip().lower()
+        for dep in project_deps
+    }
+    poetry_runtime_names = {
+        name.lower()
+        for name, spec in poetry_deps.items()
+        if name.lower() != "python" and not (isinstance(spec, dict) and spec.get("optional"))
+    }
+    # Assert
+    assert poetry_runtime_names == project_names, (
+        f"[tool.poetry.dependencies] runtime deps {poetry_runtime_names!r} "
+        f"must agree with [project].dependencies {project_names!r}"
+    )
 
 
 def test_base_install_requires_no_optional_extras() -> None:
@@ -120,7 +156,7 @@ def test_metadata_matches_packaging_constants() -> None:
     extras = proj["optional-dependencies"]
     # Assert
     assert proj["name"] == packaging.PACKAGE_NAME == "taketurn"
-    assert proj["version"] == packaging.PACKAGE_VERSION == "0.0.1"
+    assert proj["version"] == packaging.PACKAGE_VERSION == "1.0.0"
     assert packaging.MCP_PIN in extras["mcp"]
     assert packaging.TTIC_DEP_WEBSOCKETS in extras["ttic"]
     assert packaging.TTIC_DEP_JSONSCHEMA in extras["ttic"]
@@ -150,13 +186,13 @@ def test_build_isolated_wheel_under_tmp_path(tmp_path) -> None:
 
 def test_packaging_version_single_sourced() -> None:
     # Arrange
-    import taketurn
     from taketurn import packaging
 
     # Act
-    expected = taketurn.get_library_version()
+    expected = packaging.taketurn_version()
     # Assert
-    assert packaging.PACKAGE_VERSION == expected
+    assert packaging.PACKAGE_VERSION == expected == "1.0.0"
     src = (_REPO_ROOT / "src" / "taketurn" / "packaging.py").read_text(encoding="utf-8")
     assert 'PACKAGE_VERSION: str = "0.0.1"' not in src
-    assert "get_library_version" in src
+    assert 'PACKAGE_VERSION: str = "1.0.0"' not in src
+    assert "def taketurn_version" in src

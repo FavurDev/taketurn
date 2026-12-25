@@ -22,8 +22,6 @@ import threading
 import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-import importlib.metadata
-from importlib.metadata import PackageNotFoundError
 from pathlib import Path
 from typing import Any, Self
 
@@ -107,29 +105,9 @@ def get_library_version() -> str:
     Raises:
         RuntimeError: If neither package metadata nor pyproject.toml resolves.
     """
-    try:
-        installed = importlib.metadata.version("taketurn")
-        if isinstance(installed, str) and installed:
-            return installed
-    except (PackageNotFoundError, ValueError):
-        pass
-    try:
-        import tomllib as _tomllib
+    from taketurn.packaging import taketurn_version
 
-        for parent in Path(__file__).resolve().parents:
-            candidate = parent / "pyproject.toml"
-            if candidate.is_file():
-                with candidate.open("rb") as fh:
-                    data = _tomllib.load(fh)
-                parsed = data.get("project", {}).get("version")
-                if isinstance(parsed, str) and parsed:
-                    return parsed
-                break
-    except (OSError, ValueError):
-        pass
-    raise RuntimeError(
-        "Unable to determine taketurn version: package metadata not found and pyproject.toml not found"
-    )
+    return taketurn_version()
 
 
 __version__ = get_library_version()
