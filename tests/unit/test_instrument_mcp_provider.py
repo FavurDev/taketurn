@@ -888,10 +888,12 @@ async def test_connect_http_endpoint_without_mcp_names_taketurn_mcp_extra(
 
     # Assert
     message = str(exc_info.value)
-    assert "taketurn[mcp]" in message, f"Expected 'taketurn[mcp]' in error message, got: {message!r}"
-    assert "Failed to connect: No module named" not in message, (
-        f"Expected typed missing-extra guidance instead of wrapped ImportError, got: {message!r}"
-    )
+    assert (
+        "taketurn[mcp]" in message
+    ), f"Expected 'taketurn[mcp]' in error message, got: {message!r}"
+    assert (
+        "Failed to connect: No module named" not in message
+    ), f"Expected typed missing-extra guidance instead of wrapped ImportError, got: {message!r}"
 
 
 @pytest.mark.asyncio
@@ -916,7 +918,9 @@ async def test_connect_stdio_endpoint_without_mcp_names_taketurn_mcp_extra(
 
     # Assert
     message = str(exc_info.value)
-    assert "taketurn[mcp]" in message, f"Expected 'taketurn[mcp]' in error message, got: {message!r}"
-    assert "Failed to connect: No module named" not in message, (
-        f"Expected typed missing-extra guidance instead of wrapped ImportError, got: {message!r}"
-    )
+    assert (
+        "taketurn[mcp]" in message
+    ), f"Expected 'taketurn[mcp]' in error message, got: {message!r}"
+    assert (
+        "Failed to connect: No module named" not in message
+    ), f"Expected typed missing-extra guidance instead of wrapped ImportError, got: {message!r}"
