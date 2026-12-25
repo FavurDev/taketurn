@@ -281,9 +281,9 @@ def test_unsupported_selkies_capabilities_raise_typed_capability_error(
     assert exc_info.value.code == "TT-090"
     message = str(exc_info.value)
     assert feature in message, f"Expected capability {feature!r} in error message: {message!r}"
-    assert "selkies-wayland" in message, (
-        f"Expected backend 'selkies-wayland' in error message: {message!r}"
-    )
+    assert (
+        "selkies-wayland" in message
+    ), f"Expected backend 'selkies-wayland' in error message: {message!r}"
 
 
 # ---------------------------------------------------------------------------
