@@ -87,9 +87,9 @@ def test_exported_callables_and_classes_have_docstrings(
             undocumented.append(name)
 
     # Assert
-    assert undocumented == [], (
-        f"{module_name} exports callables/classes without docstrings: {undocumented}"
-    )
+    assert (
+        undocumented == []
+    ), f"{module_name} exports callables/classes without docstrings: {undocumented}"
 
 
 @pytest.mark.parametrize(("module_name", "module"), PUBLIC_MODULES)
@@ -110,9 +110,9 @@ def test_all_exported_names_appear_in_api_reference(
     ]
 
     # Assert
-    assert missing_from_doc == [], (
-        f"{module_name} exported names missing from {API_DOC_PATH.name}: {missing_from_doc}"
-    )
+    assert (
+        missing_from_doc == []
+    ), f"{module_name} exported names missing from {API_DOC_PATH.name}: {missing_from_doc}"
 
 
 def test_api_reference_error_codes_match_source() -> None:

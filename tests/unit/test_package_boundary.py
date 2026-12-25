@@ -42,9 +42,9 @@ def test_no_repository_tooling_modules_in_package() -> None:
     ]
 
     # Assert
-    assert offending == [], (
-        f"Repository-only tooling modules still present in src/taketurn: {offending}"
-    )
+    assert (
+        offending == []
+    ), f"Repository-only tooling modules still present in src/taketurn: {offending}"
 
 
 def test_no_spike_leftovers_in_package() -> None:
@@ -78,6 +78,4 @@ def test_no_phase_1_evidence_wording_in_package() -> None:
                 matches.append(f"{path.relative_to(REPO_ROOT)}:{line_no}: {line.strip()}")
 
     # Assert
-    assert matches == [], (
-        "Found 'Phase 1 evidence' wording in src/taketurn:\n" + "\n".join(matches)
-    )
+    assert matches == [], "Found 'Phase 1 evidence' wording in src/taketurn:\n" + "\n".join(matches)
