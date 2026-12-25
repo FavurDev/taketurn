@@ -866,3 +866,57 @@ async def test_read_resource_parsing_propagates_base_exception() -> None:
     with pytest.raises(KeyboardInterrupt):
         await provider.read_resource("fixture://doc", timeout_ms=1000)
     await provider.close()
+
+
+@pytest.mark.asyncio
+async def test_connect_http_endpoint_without_mcp_names_taketurn_mcp_extra(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """connect() on HttpEndpoint with mcp unavailable must name taketurn[mcp]."""
+    # Arrange
+    import sys
+
+    endpoint = HttpEndpoint(url="http://127.0.0.1:9/mcp", allow_remote=False)
+    provider = McpProvider(endpoint=endpoint)
+    monkeypatch.setitem(sys.modules, "mcp", None)
+    for mod_name in [k for k in sys.modules if k.startswith("mcp.")]:
+        monkeypatch.setitem(sys.modules, mod_name, None)
+
+    # Act
+    with pytest.raises(InstrumentUnavailableError) as exc_info:
+        await provider.connect(timeout_ms=1000)
+
+    # Assert
+    message = str(exc_info.value)
+    assert "taketurn[mcp]" in message, f"Expected 'taketurn[mcp]' in error message, got: {message!r}"
+    assert "Failed to connect: No module named" not in message, (
+        f"Expected typed missing-extra guidance instead of wrapped ImportError, got: {message!r}"
+    )
+
+
+@pytest.mark.asyncio
+async def test_connect_stdio_endpoint_without_mcp_names_taketurn_mcp_extra(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """connect() on StdioEndpoint with mcp unavailable must name taketurn[mcp]."""
+    # Arrange
+    import sys
+
+    from taketurn.instrument.models import StdioEndpoint
+
+    endpoint = StdioEndpoint(command=("fake-mcp",))
+    provider = McpProvider(endpoint=endpoint)
+    monkeypatch.setitem(sys.modules, "mcp", None)
+    for mod_name in [k for k in sys.modules if k.startswith("mcp.")]:
+        monkeypatch.setitem(sys.modules, mod_name, None)
+
+    # Act
+    with pytest.raises(InstrumentUnavailableError) as exc_info:
+        await provider.connect(timeout_ms=1000)
+
+    # Assert
+    message = str(exc_info.value)
+    assert "taketurn[mcp]" in message, f"Expected 'taketurn[mcp]' in error message, got: {message!r}"
+    assert "Failed to connect: No module named" not in message, (
+        f"Expected typed missing-extra guidance instead of wrapped ImportError, got: {message!r}"
+    )

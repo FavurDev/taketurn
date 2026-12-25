@@ -458,6 +458,8 @@ class McpProvider(InstrumentProvider):
             if self._session is not None and not self._closed and self._handshake is not None:
                 return self._handshake
         self._closed = False
+        if self.session_factory is None:
+            self._verify_mcp_available()
         start = time.monotonic()
         timeout_sec = timeout_ms / 1000.0
         try:
@@ -472,6 +474,8 @@ class McpProvider(InstrumentProvider):
         except ProtocolVersionUnsupportedError:
             raise
         except EndpointPolicyError:
+            raise
+        except InstrumentUnavailableError:
             raise
         except Exception as err:
             await self._teardown()
