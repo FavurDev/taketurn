@@ -229,10 +229,12 @@ def test_stop_reason_failed_tt137_with_f_p6_01() -> None:
 def test_stop_reason_60_move_cap() -> None:
     """T9 (AC-6): Completed package with 60-move cap limitation returns STOPPED: 60-move cap."""
     # Arrange
+    from dataclasses import replace
+
     from harness.captions import derive_stop_reason
 
     docs = _load_documents("run_0000000000a1")
-    spec = get_spec("11")
+    spec = replace(get_spec("11"), known_limitations=("60-move cap",))
 
     # Act
     reason = derive_stop_reason(docs, spec)

@@ -214,6 +214,11 @@ jobs:
         run: |
           poetry env use "${{ steps.setup-python.outputs.python-path }}"
           poetry install --with dev --no-interaction
+      - name: Set game interpreter for CI
+        shell: pwsh
+        run: |
+          $py = (poetry env info --executable).Trim()
+          "FAVUR2048_GAME_PYTHON=$py" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
       - name: Lint 2048 game (ruff check)
         run: poetry run ruff check demos/2048game
       - name: Tests 2048 game suite (headless)

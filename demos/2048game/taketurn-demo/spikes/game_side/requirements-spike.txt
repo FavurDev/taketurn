@@ -1,5 +1,0 @@
-# SPIKE — Phase 1 Sprint 2 Task 1 (throwaway; remove in Phase 9 cleanup).
-# Game-side spike venv pins. Extends the frozen game requirements; never edit demos/2048game/requirements.txt.
--r ../../../requirements.txt
-mcp==2.2.0
-websockets>=13,<14

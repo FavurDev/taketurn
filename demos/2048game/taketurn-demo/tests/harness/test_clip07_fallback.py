@@ -60,10 +60,11 @@ class FakeCtx:
 
 def _make_package(tmp_path: Path) -> Path:
     """Create a minimal frames-only package directory under tmp_path."""
-    frames_dir = tmp_path / "frames"
+    package_dir = tmp_path / "run_0123456789abcdef"
+    frames_dir = package_dir / "frames"
     frames_dir.mkdir(parents=True, exist_ok=True)
     (frames_dir / "frame_0001.png").write_bytes(b"\x89PNG\r\n\x1a\nfake")
-    return tmp_path
+    return package_dir
 
 
 def test_tour_package_tt144_lists_directory_and_cites_f033(

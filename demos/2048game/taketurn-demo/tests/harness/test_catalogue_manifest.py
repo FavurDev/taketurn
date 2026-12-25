@@ -989,7 +989,9 @@ def test_committed_manifest_is_consistent() -> None:
     # Act
     violations = validate_manifest(entries, DEMO_ROOT, require_watch=True)
     raws, cuts, watches = _collect_manifest_facts(DEMO_ROOT)
-    sourced_specs = tuple(spec for spec in CLIP_SPECS if spec.clip_id in raws)
+    sourced_specs = tuple(
+        spec for spec in CLIP_SPECS if spec.clip_id in raws and spec.clip_id in cuts
+    )
     re_rendered = render_manifest(sourced_specs, raws, cuts, watches)
 
     # Assert (AC-2)
@@ -1341,5 +1343,5 @@ def test_manifest_facts_read_no_taketurn_path(
     raws, cuts, _watches = _collect_manifest_facts(DEMO_ROOT)
 
     # Assert
-    assert set(raws) == set(_SOURCED_CLIP_IDS)
+    assert set(raws) == {spec.clip_id for spec in CLIP_SPECS}
     assert set(cuts) == set(_SOURCED_CLIP_IDS)

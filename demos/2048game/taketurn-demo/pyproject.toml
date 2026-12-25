@@ -18,7 +18,7 @@ mypy = "^1.11"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-norecursedirs = [".venv-spike", ".venv", ".taketurn", "spikes/out", ".mypy_cache", ".ruff_cache", ".pytest_cache", "__pycache__"]
+norecursedirs = [".venv-spike", ".venv", ".taketurn", ".mypy_cache", ".ruff_cache", ".pytest_cache", "__pycache__"]
 markers = [
   "gui: interactive GUI spike runs (real desktop)",
   "linux: Linux/X11 spike runs (tt-x11 container)",
@@ -34,17 +34,9 @@ addopts = "--strict-markers -m \"not linux and not gui and not contract_live\""
 [tool.ruff]
 target-version = "py313"
 line-length = 100
-extend-exclude = ["**/.venv-spike/**", "**/.venv/**", "**/.taketurn/**", "spikes/out/**"]
+extend-exclude = ["**/.venv-spike/**", "**/.venv/**", "**/.taketurn/**"]
 
-# Sprint 3 T10 (F4, round-5 repair): Phase 1 throwaway spike evidence tooling
-# (removed in Phase 9 cleanup). Best-effort probe/cleanup patterns (blind
-# except, try-except-pass/continue, unchecked subprocess.run, import order,
-# FLY002, SIM114) are accepted here; tracked as tech debt (TD-004).
-# NOTE: RUF059 was removed — unknown to the pinned ruff ^0.6 (0.6.9);
-# naming it aborts `ruff check` at config parse with exit 1. No behavior change.
 [tool.ruff.lint.per-file-ignores]
-"spikes/**" = ["BLE001", "S110", "S112", "PLW1510", "I001", "FLY002", "SIM114", "RUF100"]
-"tests/spikes/**" = ["BLE001", "S110", "S112", "PLW1510", "I001", "FLY002", "SIM114", "RUF100"]
 # Generated regression modules emitted by TakeTurn (ADR-504); must stay byte-identical
 # to emitter output (unused os/tempfile imports are emitted by the generator).
 "tests/generated/test_regress_*.py" = ["F401"]
@@ -52,7 +44,7 @@ extend-exclude = ["**/.venv-spike/**", "**/.venv/**", "**/.taketurn/**", "spikes
 [tool.mypy]
 python_version = "3.13"
 ignore_missing_imports = true
-exclude = "(^|/)(\\.venv-spike/|\\.venv/|\\.taketurn/|spikes/out/)"
+exclude = "(^|/)(\\.venv-spike/|\\.venv/|\\.taketurn/)"
 
 [tool.ruff.format]
 quote-style = "double"
