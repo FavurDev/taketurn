@@ -55,7 +55,7 @@ def test_changelog_heading_matches_single_source() -> None:
     assert match is not None, "CHANGELOG must keep heading ## [0.0.1] - 2026-10-05"
     assert match.group("ver") == "0.0.1"
     assert match.group("ver") == _pyproject_version()
-    assert match.group("ver") == taketurn.get_library_version()
+    assert match.group("ver") == taketurn.packaging.taketurn_version()
 
 
 def test_changelog_lists_delivered_capabilities() -> None:

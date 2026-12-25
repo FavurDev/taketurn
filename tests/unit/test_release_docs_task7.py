@@ -109,7 +109,7 @@ def test_rel01_changelog_heading_matches_pyproject() -> None:
     version = _pyproject_version()
     # Act: compare version constant (single unit under test: version pin).
     # Assert: exactly one observable outcome per assertion block.
-    assert version == "0.0.1"
+    assert version == "1.0.0"
     assert f"## [{version}]" in text
 
 

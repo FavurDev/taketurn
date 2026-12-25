@@ -143,7 +143,7 @@ def test_wheel_isolated_install_and_import(tmp_path: Path) -> None:
         text=True,
     )
     assert r2.returncode == 0, r2.stderr
-    assert "0.0.1" in r2.stdout
+    assert "1.0.0" in r2.stdout
 
 
 def test_sdist_isolated_install_and_import(tmp_path: Path) -> None:
