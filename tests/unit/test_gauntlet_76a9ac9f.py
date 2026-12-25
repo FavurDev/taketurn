@@ -308,9 +308,9 @@ def test_core_namespace_docs_exist_and_linked():
         assert len(p.read_text(encoding="utf-8").strip()) > 200, f"stub {page}"
         assert page in index or page.split("/")[-1] in index, f"{page} not linked in index"
     # Updated for 1.0.0 PyPI-page README rewrite (commit ea37cb3): README links docs/index.md by absolute https URL.
-    assert "https://github.com/FavurDev/taketurn/blob/main/docs/index.md" in readme, (
-        "docs/index.md absolute URL not linked in README"
-    )
+    assert (
+        "https://github.com/FavurDev/taketurn/blob/main/docs/index.md" in readme
+    ), "docs/index.md absolute URL not linked in README"
 
 
 def test_pyproject_documentation_url():
