@@ -140,3 +140,11 @@ gh release create v1.0.0
 - **PyPI rejects the upload.** Read the `publish-pypi` log for the reason (for example a name conflict or a trusted-publisher mismatch). Correct the cause; a version already uploaded to PyPI cannot be re-uploaded, so a fix needs a new version number.
 
 **Versions cannot be re-uploaded.** Once a version is uploaded to PyPI or TestPyPI it is permanent; you cannot overwrite or re-upload the same version. Any fix after an upload requires a new version number.
+
+---
+
+## Completion Judgment
+
+- Depth review passed: YES - every section is concrete and actionable: the pre-checks name the exact URLs to open and the exact `pyproject.toml` values to confirm; the one-time setup gives the exact owner, repository, workflow and environment values for both indexes and names the required reviewer on `pypi`; the release steps are ordered with the exact commands (`git tag v1.0.0`, `git push origin v1.0.0`, `pip install taketurn==1.0.0`, `gh release create v1.0.0`) and the dispatch paragraph states that a manual dispatch builds and checks only and uploads nothing; the failure section names each failure class (`verify-tag`, `smoke-testpypi`, PyPI rejection) with its recovery action and the non-re-upload rule.
+
+**Pending cross-check.** The job names (`build`, `verify-tag`, `publish-testpypi`, `smoke-testpypi`, `publish-pypi`) and environment names (`testpypi`, `pypi`) in this document follow the ADR-954 contract in `registry://docs/phase-9-architecture.md`. At the time of this review `.github/workflows/release.yml` on disk is still the pre-Task-1 chain (`ci`, `build`, `integrity-check`, `tag`, `dry-run-publish`, `publish`, `smoke`), so the name comparison against the restructured workflow is not yet possible. Re-check every job and environment name against `release.yml` once Task 1 lands and correct this document in a follow-up commit if any name differs.
