@@ -31,12 +31,12 @@ def test_license_file_and_metadata_compliant() -> None:
     classifiers = proj.get("classifiers", [])
     assert len(classifiers) >= 5
     assert "Programming Language :: Python :: 3.13" in classifiers
-    assert "Development Status :: 5 - Production/Stable" in classifiers, (
-        f"classifiers must include Production/Stable, got {classifiers!r}"
-    )
-    assert "Development Status :: 4 - Beta" not in classifiers, (
-        "classifiers must not retain 4 - Beta after 1.0.0 release"
-    )
+    assert (
+        "Development Status :: 5 - Production/Stable" in classifiers
+    ), f"classifiers must include Production/Stable, got {classifiers!r}"
+    assert (
+        "Development Status :: 4 - Beta" not in classifiers
+    ), "classifiers must not retain 4 - Beta after 1.0.0 release"
 
 
 def test_wheel_contains_license(tmp_path) -> None:
