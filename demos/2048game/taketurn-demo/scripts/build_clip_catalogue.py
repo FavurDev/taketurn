@@ -722,9 +722,7 @@ def _manifest_specs_to_render(
     """
     if cuts:
         return tuple(
-            spec
-            for spec in requested_specs
-            if spec.clip_id in raws and spec.clip_id in cuts
+            spec for spec in requested_specs if spec.clip_id in raws and spec.clip_id in cuts
         )
     return tuple(spec for spec in requested_specs if spec.clip_id in raws)
 
