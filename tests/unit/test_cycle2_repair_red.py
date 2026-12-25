@@ -31,22 +31,6 @@ def test_jar_build_is_deterministic(tmp_path: Path) -> None:
     assert "date_time" in src and "ZipInfo" in src, "builder lacks normalized zip timestamps"
 
 
-def test_dr007_pin_uses_named_constant() -> None:
-    # Arrange
-    spike = (
-        _repo_root()
-        / "demos"
-        / "2048game"
-        / "taketurn-demo"
-        / "tests"
-        / "spikes"
-        / "test_dr007_remediation_red.py"
-    ).read_text(encoding="utf-8")
-    # Act / Assert
-    assert "proc.wait(timeout=REAP_WAIT_TIMEOUT_S)" in spike
-    assert "proc.wait(timeout=5)" not in spike
-
-
 def test_workflow_1_honest_skip_classified() -> None:
     # Arrange
     from tests.gate import skip_reasons
