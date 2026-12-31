@@ -46,12 +46,6 @@ def test_gui_skip_gated_by_desktop_probe_ut_4_22b() -> None:
     assert '-m "not gui and not linux and not interactive and not contract_live' in addopts
     for marker in ("not gui", "not linux", "not interactive", "not contract_live"):
         assert marker in addopts
-    from tests.test_full_suite_gate import collect_test_nodeids_in_process
-
-    # Act: in-process AST collection over tests/gui/ (no child process)
-    gui_nodeids = collect_test_nodeids_in_process("tests/gui/")
-    assert gui_nodeids, "expected gui tests collected in-process"
-    assert all("::test_" in nodeid for nodeid in gui_nodeids)
     # Assert: skip mechanism is the _require_desktop.py pytest.skip gate.
     helper_path = ROOT / "tests" / "gui" / "_require_desktop.py"
     helper_source = helper_path.read_text(encoding="utf-8")

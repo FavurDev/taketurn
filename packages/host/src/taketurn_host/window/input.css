@@ -1,0 +1,12 @@
+/* The input display. Flat square caps in the look of NohBoard, drawn by us. Colors are the tokens, never typed here. */
+* { box-sizing: border-box; margin: 0; }
+html, body { background: transparent; overflow: hidden; }
+#display { position: relative; width: 488px; height: 136px; transform-origin: 0 0; }
+.plate::before { content: ""; position: absolute; inset: -12px; border-radius: 20px; background: var(--ink); }
+body.plated #display { margin: 12px; }
+.cap { position: absolute; width: 64px; height: 64px; background: var(--edge); color: var(--ink); font: 700 45px/64px var(--mono); text-align: center; }
+.cap.wide { width: 132px; font-size: 34px; }
+.cap.button { font-size: 28px; }
+.cap.to-left { transform: rotate(-90deg); } .cap.to-right { transform: rotate(90deg); } .cap.to-down { transform: rotate(180deg); }
+.cap::after { content: attr(data-word); position: absolute; inset: 0; background: var(--signal); color: var(--on-signal); opacity: var(--lit, 0); }
+.person .cap::after { background: var(--text); color: var(--ink); }

@@ -27,7 +27,8 @@ from tests.contract.lifecycle_harness import (
 
 pytestmark = [pytest.mark.contract, pytest.mark.asyncio]
 
-_BOUND = 60.0
+# A row compiles its fixture first, which can take a while on a clean machine.
+_BOUND = 720.0
 _WORKSPACE_ROOT = Path(__file__).resolve().parents[2]
 
 

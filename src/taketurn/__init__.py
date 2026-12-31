@@ -21,7 +21,7 @@ import asyncio
 import threading
 import time
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, Self
 
@@ -67,6 +67,7 @@ from taketurn.sequence.model import (
 )
 from taketurn.sequence.catalog import RunSummary
 from taketurn.sequence.package import RunPackage
+from taketurn.sequence.recording import VideoBackend
 from taketurn.sequence.replay import ReplayComparison, StepDifference
 from taketurn.sequence.results import SequenceResult
 from taketurn.facades.instrument_facade import InstrumentFacade
@@ -94,6 +95,7 @@ from taketurn.regression import (
 from taketurn.regression.generator import RegressionGenerator
 from taketurn.session import SessionRegistry, SessionTarget
 from taketurn.timing import Clock, SystemClock
+from taketurn.window.launch import LaunchedApp, a11y_env
 
 
 def get_library_version() -> str:
@@ -296,6 +298,7 @@ class TakeTurn:
         coordinator: ConcurrencyCoordinator | None = None,
         capabilities: CapabilityGate | None = None,
         clock: Clock | None = None,
+        video_backend: VideoBackend | None = None,
     ) -> None:
         """Initialize the TakeTurn facade, validating storage root and creating layout.
 
@@ -306,6 +309,8 @@ class TakeTurn:
             coordinator: Optional ConcurrencyCoordinator; fresh instance when None.
             capabilities: Optional CapabilityGate; fresh instance when None.
             clock: Optional Clock; SystemClock when None.
+            video_backend: Optional video backend for sequences that ask for a video. Without
+                one a sequence reports its video as unavailable.
 
         Raises:
             ValueError: If config is not a RuntimeConfig or storage_root is not Path/str.
@@ -355,6 +360,7 @@ class TakeTurn:
             clock=self._clock,
             runtime=self._runtime,
             instrument=self._instrument._service,
+            video_backend=video_backend,
         )
         self._shutdown_report: ShutdownReport | None = None
 
@@ -512,7 +518,9 @@ class TakeTurn:
         return SessionHandle(self, session_id)
 
     def shutdown(self, timeout_s: float = 5.0) -> ShutdownReport:
-        """Close active sessions concurrently, then stop the runtime (ADR-707).
+        """Close active sessions, stop the runtime, and end the programs that launch() started.
+
+        A program that was only attached keeps running.
 
         Args:
             timeout_s: Total bounded teardown budget in seconds. Must be > 0.
@@ -528,6 +536,34 @@ class TakeTurn:
             raise ValueError("timeout_s must be strictly positive")
         if self._shutdown_report is not None:
             return self._shutdown_report
+        try:
+            report = self._close_sessions(timeout_s)
+        except RuntimeConflictError:  # nothing was closed, and the caller can try again
+            raise
+        except BaseException:
+            self._window.close_apps()
+            raise
+        left = [pid for app in self._window.close_apps() for pid in app.left]
+        if left:
+            report = replace(
+                report,
+                failures=(
+                    *report.failures,
+                    *(
+                        CleanupWarning(
+                            kind=ResourceKind.TASK,
+                            handle=str(pid),
+                            message="a process that a launched program had started did not end",
+                        )
+                        for pid in left
+                    ),
+                ),
+            )
+            self._shutdown_report = report
+        return report
+
+    def _close_sessions(self, timeout_s: float) -> ShutdownReport:
+        """Close active sessions concurrently, then stop the runtime (ADR-707)."""
         runtime = self._runtime
         thread = runtime._thread
         if thread is not None and threading.current_thread() is thread:
@@ -647,6 +683,7 @@ __all__: list[str] = [
     "ConnectionRegistry",
     "InstrumentFacade",
     "InstrumentTarget",
+    "LaunchedApp",
     "ObservationExpectation",
     "ObserveFacade",
     "OperationTiming",
@@ -681,6 +718,8 @@ __all__: list[str] = [
     "TticListenerHandle",
     "WindowFacade",
     "WindowTarget",
+    "VideoBackend",
+    "a11y_env",
     "failure_evidence",
     "generate_regression",
     "resolve_pointer",

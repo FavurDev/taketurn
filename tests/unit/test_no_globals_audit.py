@@ -14,6 +14,9 @@ _ALLOWED_SINGLETON_CALLS = frozenset({"compile", "frozenset"})
 # PHASE1_*_EVIDENCE_TABLE constants in taketurn/capabilities.py, which replaced
 # dynamic globals() publication (the audit still rejects genuinely mutable state).
 _IMMUTABLE_CONTAINER_CALLS = frozenset({"_EvidenceTable"})
+# A ContextVar is the stdlib's way of not having global state: each task and thread sees its own
+# value. window/adapters/selkies_seat.py keeps in one which lease the running task is under.
+_CONTEXT_LOCAL_CALLS = frozenset({"ContextVar"})
 # Frozen architectural integer constants (Phase 5 Sprint 1 Task 3): lowercase
 # names holding a single immutable int literal (e.g. fingerprint_version = 1
 # per ADR-507). Additive only; genuinely mutable state is still rejected.
@@ -23,6 +26,8 @@ _FROZEN_INT_CONSTANTS = frozenset({"fingerprint_version"})
 # assignment/index-store to these names outside their defining line). Additive only.
 _FROZEN_ALLOWLIST = frozenset(
     {
+        # A tuple of exception classes for `except`, in window/adapters/selkies_ipc.py.
+        "BROKEN_ANSWER",
         "_WINDOW_VERB_SCHEMAS",
         # Gauntlet 2431d1eb R6: canonical verb schema tables in
         # taketurn/sequence/verbs.py. Verified read-only by grep (no
@@ -121,6 +126,8 @@ def _check_assign(var_name: str, value: ast.AST, location: str) -> str | None:
         if isinstance(value, ast.Call) and _func_name(value.func) in _ALLOWED_SINGLETON_CALLS:
             return None
         if isinstance(value, ast.Call) and _func_name(value.func) in _IMMUTABLE_CONTAINER_CALLS:
+            return None
+        if isinstance(value, ast.Call) and _func_name(value.func) in _CONTEXT_LOCAL_CALLS:
             return None
         if not _is_safe_constant(value):
             return f"Non-constant value for constant '{var_name}' in {location}"

@@ -28,7 +28,7 @@ from typing import TextIO
 
 from harness.config import load_config
 from harness.errors import HarnessError
-from harness.secret_scan import DEFAULT_KNOWN_SECRET_ENV, detect_line, mask_value
+from harness.masking import DEFAULT_KNOWN_SECRET_ENV, detect_line, mask_value
 from harness.throwaway import PATCH_FILES
 from scripts._regression_scenarios import select_scenarios
 
@@ -49,8 +49,8 @@ PACKAGE_LISTING_MAX = 200
 EXCERPT_MAX_LINES = 20
 
 EVIDENCE_DIRS: Mapping[str, str] = {
-    "windows": "docs/evidence/phase-5-sprint-2/subsuite6",
-    "linux": "docs/evidence/phase-5-linux/subsuite6",
+    "windows": ".taketurn/subsuite6/windows",
+    "linux": ".taketurn/subsuite6/linux",
 }
 
 _LOGGER = logging.getLogger("harness.subsuite6")

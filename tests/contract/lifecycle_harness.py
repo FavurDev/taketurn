@@ -37,10 +37,11 @@ __all__ = [
 ]
 
 _CODE_RE = re.compile(r"\[(-?\d+)\]")
-_CONNECT_TIMEOUT_S = 10.0
-_LIST_TIMEOUT_S = 10.0
-_CLOSE_TIMEOUT_S = 5.0
-_BAD_TOKEN_WAIT_S = 10.0
+_BUILD_TIMEOUT_S = 180.0
+_CONNECT_TIMEOUT_S = 30.0
+_LIST_TIMEOUT_S = 30.0
+_CLOSE_TIMEOUT_S = 15.0
+_BAD_TOKEN_WAIT_S = 30.0
 
 
 def _extract_code(text: str) -> int | None:
@@ -98,6 +99,34 @@ def _reap_process(proc: Any, timeout: float = 3.0) -> None:
         proc.wait(timeout=1.0)
     except Exception:
         pass
+
+
+def _build_fixture(cmd: list[str], cwd: Path) -> None:
+    """Compile a fixture before it starts, so the connect timeout covers only the run.
+
+    Args:
+        cmd: Launch command, as it will be spawned.
+        cwd: Folder the launch command runs in.
+
+    Raises:
+        FixtureError: When the build fails.
+    """
+    if cmd[:2] == ["cargo", "run"]:
+        build = ["cargo", "build", *cmd[2:]]
+    elif cmd[:2] == ["go", "run"]:
+        build = ["go", "build", "-o", os.devnull, *cmd[2:]]
+    elif cmd[:3] == ["dotnet", "run", "--project"]:
+        build = ["dotnet", "build", *cmd[3:]]
+    elif cmd[-1].endswith("cpp/run.py"):
+        build = [*cmd, "--build-only"]
+    else:
+        return
+    done = subprocess.run(
+        build, cwd=cwd, capture_output=True, text=True, timeout=_BUILD_TIMEOUT_S, check=False
+    )
+    if done.returncode != 0:
+        detail = (done.stderr or done.stdout or "").strip()[:400]
+        raise FixtureError(-32000, f"{build[0]} build failed (rc={done.returncode}): {detail}")
 
 
 def adapt_spec_row(raw: Mapping[str, Any]) -> LifecycleRow:
@@ -318,21 +347,7 @@ class LifecycleHarnessLauncher:
         ):
             spawn_cwd = self._workspace_root / spawn_cmd[2]
             spawn_cmd[2] = "."
-        elif len(spawn_cmd) >= 2 and spawn_cmd[0] == "cargo" and spawn_cmd[1] == "run":
-            build_cmd = ["cargo", "build", *spawn_cmd[2:]]
-            build_proc = subprocess.run(
-                build_cmd,
-                cwd=spawn_cwd,
-                capture_output=True,
-                text=True,
-                timeout=180,
-                check=False,
-            )
-            if build_proc.returncode != 0:
-                detail = (build_proc.stderr or build_proc.stdout or "").strip()[:400]
-                raise FixtureError(
-                    -32000, f"cargo build failed (rc={build_proc.returncode}): {detail}"
-                )
+        _build_fixture(spawn_cmd, spawn_cwd)
         proc = subprocess.Popen(
             spawn_cmd,
             cwd=spawn_cwd,
@@ -349,7 +364,7 @@ class LifecycleHarnessLauncher:
             return HarnessFixtureSession(process=proc, client=None)
         try:
             self._submit(
-                self._service.await_ttic(session_id, timeout_ms=10000),
+                self._service.await_ttic(session_id, timeout_ms=30000),
                 _CONNECT_TIMEOUT_S,
             )
         except Exception as exc:

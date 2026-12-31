@@ -28,7 +28,6 @@ _EXPECTED_LINKS = (
     "../../../README.md",
     "../../../docs/index.md",
     "docs/integration-guide.md",
-    "docs/findings.md",
 )
 
 
@@ -55,14 +54,6 @@ def test_readme_documents_clips_11_and_12_with_seed_7() -> None:
     assert any(
         "--seed 7" in line for line in clip12_lines
     ), f"README.md must document scripts.clip_12_head_to_head with --seed 7; found: {clip12_lines}"
-
-
-def test_readme_documents_secret_scan_command() -> None:
-    # Arrange
-    text = _README_PATH.read_text(encoding="utf-8")
-    # Act / Assert
-    assert "harness.secret_scan" in text
-    assert "--phase4" in text
 
 
 def test_readme_setup_uses_requirements_instrumentation_and_env_override() -> None:

@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tarfile
 import time
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -143,7 +144,8 @@ def test_wheel_isolated_install_and_import(tmp_path: Path) -> None:
         text=True,
     )
     assert r2.returncode == 0, r2.stderr
-    assert "1.0.0" in r2.stdout
+    project = tomllib.loads((_REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+    assert r2.stdout.strip() == project["version"]
 
 
 def test_sdist_isolated_install_and_import(tmp_path: Path) -> None:

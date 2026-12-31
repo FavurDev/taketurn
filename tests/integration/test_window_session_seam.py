@@ -274,12 +274,20 @@ def test_source_inspection_no_phase_3_locks() -> None:
     forbidden_modules = frozenset({"threading", "multiprocessing"})
     assert test_file.is_file()
     assert window_dir.is_dir()
-    # selkies_wayland.py uses a process-local threading.Lock inside
-    # _HostLockRegistry strictly to guard Windows msvcrt.locking against
-    # same-process thread contention on the host input lockfile, not for
-    # Phase 3 session serialization.
+    # The Selkies windows all share one keyboard and one pointer, also between processes. Its lock
+    # for that (selkies_seat.py) and the guard of its connections (selkies_desktop.py, selkies_x11.py)
+    # come on top of the session lock and do not replace it.
+    # selkies_video.py watches from a thread whether it may still film. selkies_api.py collects copies
+    # of a window from a thread while a picture is taken. Both send no input.
+    shared_seat = {
+        "selkies_api.py",
+        "selkies_desktop.py",
+        "selkies_seat.py",
+        "selkies_video.py",
+        "selkies_x11.py",
+    }
     sources = [test_file] + [
-        p for p in sorted(window_dir.rglob("*.py")) if p.name != "selkies_wayland.py"
+        p for p in sorted(window_dir.rglob("*.py")) if p.name not in shared_seat
     ]
     assert len(sources) >= 2
     # Act

@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="92" height="22" viewBox="0 0 92 22" role="img" aria-label="License MIT">
+  <rect width="92" height="22" rx="4" fill="#151a22"/>
+  <path d="M56 0h32q4 0 4 4v14q0 4-4 4h-32z" fill="#d6dee8"/>
+  <g text-anchor="middle" font-family="Verdana,Arial,sans-serif" font-size="11.5">
+    <text x="28" y="15" fill="#f4f6f8">License</text>
+    <text x="74" y="15" fill="#0b0e13" font-weight="bold">MIT</text>
+  </g>
+</svg>

@@ -1,67 +1,105 @@
-# Runs and Replay (tt.runs)
+# Runs and replay (`tt.runs`)
 
-The `RunsFacade` (`tt.runs`) enumerates stored execution packages, loads
-validated packages, replays interactions against new sessions, and compares
-executions for equivalence.
+A run records one execution of a [sequence](sequence.md). Replay sends the
+saved operations to an active [session](sessions.md) and produces a new run
+linked to the original. Compare the pair to find changes in step results.
+
+## Record, reload and replay
+
+Use Python 3.13+ and the [base package](../README.md#installation). The script
+starts with empty temporary storage. Its in-memory target echoes the key name,
+so you can run it without a display. No desktop input is sent.
 
 ```python
-from collections.abc import Mapping
+from tempfile import TemporaryDirectory
 
 from taketurn import TakeTurn
 
 
-class DocTarget:
-    """Minimal in-snippet SessionTarget double."""
+class KeyEcho:
+    def target_key(self):
+        return "key-echo"
 
-    def target_key(self) -> str:
-        return "doc_target"
-
-    def required_capabilities(self) -> frozenset[str]:
+    def required_capabilities(self):
         return frozenset()
 
-    async def execute(self, op: str, payload: Mapping[str, object]) -> Mapping[str, object]:
-        return {"status": "ok", "op": op}
+    async def execute(self, op, payload):
+        if op != "key_press":
+            raise ValueError(op)
+        return {"key": payload["key"]}
 
-    async def release(self) -> None:
-        return None
+    async def release(self):
+        pass  # This target holds no resources.
 
 
-target = DocTarget()
-tt = TakeTurn(storage_root="./storage")
-try:
-    run_summaries = tt.runs.list()
-    print([summary.run_id for summary in run_summaries])
-    pkg = tt.runs.load(run_id="run_12345")
-    print(pkg.status, len(pkg.steps), pkg.run_id)
-    session_id = tt.sessions.create(target)
-    replay_result = tt.runs.replay(run_id=pkg.run_id, session_id=session_id)
-    comparison = tt.runs.compare(original_id=pkg.run_id, replay_id=replay_result.run_id)
-    print(comparison.equivalent)
-    for difference in comparison.differences:
-        print(difference)
-finally:
-    tt.shutdown()
+with TemporaryDirectory() as root:
+    tt = TakeTurn(storage_root=root)
+    try:
+        with tt.open(KeyEcho()) as first:
+            steps = first.interact()
+            steps.window.key("enter")
+            original = first.execute(steps.run())
+
+        saved = tt.runs.load(original.run_id)
+        print("Original", saved.status, saved.steps[0].value)
+        with tt.open(KeyEcho()) as second:
+            replay = tt.runs.replay(saved.run_id, session_id=second.session_id)
+
+        comparison = tt.runs.compare(saved.run_id, replay.run_id)
+        print("Replay", replay.status, replay.steps[0].value)
+        print("Equivalent", comparison.equivalent)
+        print("Differences", len(comparison.differences))
+    finally:
+        tt.shutdown()
 ```
+
+```text
+Original completed {'key': 'enter'}
+Replay completed {'key': 'enter'}
+Equivalent True
+Differences 0
+```
+
+The first session closes before the second opens. The saved package outlives
+the original session. To keep both runs after the script exits, use a
+persistent directory for `storage_root` and save the returned run IDs.
+A real replay can send input again. Reset the application to the intended
+starting state before replaying against a live target.
+
+## Read the comparison
+
+`tt.runs.compare` checks the replay's source ID, then compares the step count
+and each step's family, verb, status, value and error code. Equal results
+do not establish pixel equality or identical timing. For a visual assertion,
+compare the captured images in your test.
+
+For example, if the second target returns `{"key": "return"}`, both runs
+can still complete. The comparison then contains one difference with
+`index=0` and `field="value"`. Read `comparison.differences[0]` and
+inspect its `expected` and `actual` fields for the two values.
 
 ## API
 
-- `tt.runs.list()` — enumerate stored run summaries.
-- `tt.runs.load(run_id)` — load a validated run package by id.
-- `tt.runs.replay(run_id, session_id=...)` — replay a run against a session.
-- `tt.runs.compare(original_id, replay_id)` — compare two runs; check
-  `comparison.equivalent` and iterate `comparison.differences`.
+| Call | Result |
+|---|---|
+| `tt.runs.list()` | Summaries of committed runs in this storage root, sorted by start time and run ID. |
+| `tt.runs.load(run_id)` | A validated `RunPackage` with the recorded operations and step results. |
+| `tt.runs.replay(run_id, session_id=...)` | A `SequenceResult` with a new run ID. |
+| `tt.runs.compare(original_id, replay_id)` | A `ReplayComparison` with `equivalent` and `differences`. |
 
-## SessionTarget protocol and `tt.open`
+## Troubleshooting
 
-Session targets implement the `SessionTarget` protocol (`target_key`,
-`required_capabilities`, `execute`, `release`). `tt.open(target)` returns a
-`SessionHandle` for the fluent interact/execute/close lifecycle.
+- **`TT-145`** means the run ID is invalid or absent. Check `tt.runs.list()` in the storage root that recorded the interaction.
+- **`TT-081`** means the replay session is no longer active. Pass the ID of an open session.
+- **`TT-142`** indicates an instrumentation schema change. Check the provider's tool and resource definitions against the recorded versions before recording a new baseline.
+- **`ValueError` during comparison** can mean the runs are unrelated. Pass the original first and its own replay second.
 
 ## Wire stability policy
 
-Wire encodings are frozen once released: `SessionStatus` uses uppercase
-(`ACTIVE`, `CANCELLING`, `CLOSED`) while run results use lowercase
-(`completed`, `failed`); TTIC handshakes negotiate integer protocol
-versions while provider binding snapshots keep string-or-none descriptors.
-Future schema changes provide at least one release of dual-version
-acceptance.
+Session statuses use uppercase names such as `ACTIVE` and `CLOSED`. Run statuses
+use lowercase names such as `completed` and `failed`. TTIC handshakes negotiate
+integer protocol versions while provider binding snapshots store strings or
+`None`. Released encodings are frozen. Future schema changes provide at least
+one release that accepts both versions.
+
+[Generate a regression test](regression.md) · [Run catalog](../src/taketurn/sequence/catalog.py) · [Replay and comparison](../src/taketurn/sequence/replay.py) · [Round-trip test](../tests/integration/test_record_persist_replay_identity.py)

@@ -658,6 +658,17 @@ class SessionRegistry:
             raise SessionNotFoundError(str(session_id))
         return self._sessions[session_id]
 
+    def target_of(self, session_id: SessionId) -> SessionTarget:
+        """Return the live target of a session.
+
+        Raises:
+            SessionNotFoundError: If the session ID is unknown.
+        """
+        target = self._targets.get(session_id)
+        if target is None:
+            raise SessionNotFoundError(str(session_id))
+        return target
+
     def execute(
         self,
         session_id: SessionId,

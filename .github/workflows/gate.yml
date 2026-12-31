@@ -1,0 +1,68 @@
+name: Gate
+
+# The full run: everything, on Windows, Linux and macOS.
+#   checks              all that a pull request has to pass: ci.yml
+#   library-mac         the library's own tests on a Mac
+#   host-mac            the tests of the host and of the endpoint files on a Mac: suites.yml
+#   window              TakeTurn's own window for each system, both packages with it, and a game played in them: window.yml
+#
+# release.yml runs this first and then publishes the very files that passed, so nothing goes out that has not passed all of it.
+# updates.yml starts it every two weeks, full.yml for a pull request with the label "full run", and anybody who may write here by hand:
+#   gh workflow run gate.yml --ref <branch>
+# It builds and tests, and publishes nothing.
+
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    uses: ./.github/workflows/ci.yml
+
+  library-mac:
+    runs-on: macos-15-intel  # an Intel Mac of GitHub's with macOS 26 is slower, and keeps time worse
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v7
+        id: setup-python
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-java@v6
+        timeout-minutes: 5
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Name the image  # what was built with the libraries of one does not start on another
+        id: image
+        if: github.ref_type != 'tag'
+        run: echo "name=$ImageOS-$ImageVersion" >> "$GITHUB_OUTPUT"
+      - name: Keep what is built from source on an Intel Mac  # cryptography has no wheel for it, and takes minutes. A release builds it afresh
+        if: github.ref_type != 'tag'
+        uses: actions/cache@v6
+        with:
+          path: ~/Library/Caches/pypoetry/artifacts  # the packages, and not the environment that Poetry keeps beside them
+          key: poetry-${{ steps.image.outputs.name }}-${{ hashFiles('poetry.lock') }}
+      - name: Install Poetry
+        run: python "${{ github.workspace }}/tools/again.py" 120 pipx install poetry==2.1.2 --python "${{ steps.setup-python.outputs.python-path }}"
+      - name: Install dependencies
+        run: |
+          poetry env use "${{ steps.setup-python.outputs.python-path }}"
+          python "${{ github.workspace }}/tools/again.py" 600 poetry install --with dev --no-interaction
+      # Without ffmpeg, which would be built from its source for many minutes: the tests that want it are skipped. The contract tests start
+      # small programs in Go, C# and Java. ci.yml runs them on Linux, where it installs those
+      - name: Tests of the library (headless)
+        run: poetry run pytest tests/ -q -rs -m "not gui and not windows and not linux and not d3d and not contract and not interactive and not contract_live"
+
+  host-mac:
+    uses: ./.github/workflows/suites.yml
+    with:
+      runner: macos-15-intel
+
+  window:
+    uses: ./.github/workflows/window.yml

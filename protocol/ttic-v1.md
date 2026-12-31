@@ -13,8 +13,7 @@ TakeTurn assigns no universal semantics.
 
 ## 2. Transport & Lifecycle — PROVISIONAL
 
-> **PROVISIONAL:** This transport section is provisional pending the Phase 4 browser
-> spike (evaluating HTTPS/WSS, mixed-content, CSP connect-src). No browser
+> **PROVISIONAL:** This transport section is provisional. No browser
 > integration commitment is made here.
 
 TakeTurn hosts a loopback WebSocket listener on 127.0.0.1 (and ::1) on a random
@@ -92,6 +91,9 @@ tools/call response — returns content (required, minimum 1 entry) and structur
 ADR-506 structuredContent ruling: structuredContent is OPTIONAL; content is REQUIRED with a minimum of 1 entry. A text-only tools/call result without structuredContent is conformant. When structuredContent is present it carries machine-readable payload alongside content.
 
 ## 5. Resource Operations — resources/list and resources/read (optional)
+
+A game may offer `taketurn-host` a [package](game-package.md) as two of these. A read answers
+`result.contents`, a list with one entry, and the library takes the `text` of the first.
 
 resources/list request:
 

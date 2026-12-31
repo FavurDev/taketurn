@@ -7,7 +7,8 @@ Terminal leaf: imports stdlib, taketurn.capabilities, and taketurn.window.models
 # - Phase 3 Sprint 1 Task 3: Created WindowPlatformAdapter Protocol and support types.
 
 import enum
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
+from contextlib import AbstractAsyncContextManager, AbstractContextManager
 from dataclasses import dataclass, field
 from typing import ClassVar, Literal, Protocol, runtime_checkable
 
@@ -107,14 +108,16 @@ class AdapterCapabilityProfile:
         notes: Free-form notes.
     """
 
-    platform: Literal["windows", "linux"]
+    platform: Literal["windows", "linux", "macos"]
     backend: str
     records: Mapping[Capability, CapabilityRecord]
     notes: list[str] = field(default_factory=list)
 
     def __post_init__(self) -> None:
-        if self.platform not in ("windows", "linux"):
-            raise ValueError(f"platform must be 'windows' or 'linux', got {self.platform!r}")
+        if self.platform not in ("windows", "linux", "macos"):
+            raise ValueError(
+                f"platform must be 'windows', 'linux' or 'macos', got {self.platform!r}"
+            )
         if not isinstance(self.backend, str) or not self.backend:
             raise ValueError(f"backend must be a non-empty str, got {self.backend!r}")
         if not isinstance(self.records, Mapping):
@@ -188,6 +191,75 @@ class WindowPlatformAdapter(Protocol):
 
     def spawn_error_type(self, origin_type: type[Exception]) -> type[Exception]:
         """Spawn or return a derived error class combining WindowAdapterError and origin_type."""
+
+
+@dataclass(frozen=True)
+class DeliveryReceipt:
+    """What is known about input that was sent, from a backend that checks who received it.
+
+    Args:
+        status: ``"delivered"``; ``"released_elsewhere"`` when another window got the release of a
+            key or button; ``"nothing_held"`` when there was nothing to let go of.
+        evidence: ``"event_record"`` when the display server was seen handing the presses to the
+            window; ``"server_state"`` when no program had asked for the event, and the server
+            itself showed its effect while the window had the focus or the pointer. For a release
+            alone, it is about the release.
+        window: Handle of the window that the input was meant for.
+        recipient_pid: Process that owns the window, or None when the window received nothing.
+        steps: Number of confirmed presses, releases, moves and wheel steps.
+        released_to: Process that got a release instead, when that is known.
+    """
+
+    status: str
+    evidence: str
+    window: str
+    recipient_pid: int | None
+    steps: int = 1
+    released_to: int | None = None
+
+    def to_dict(self) -> dict[str, object]:
+        """Return the receipt as plain JSON types."""
+        return {
+            "status": self.status,
+            "evidence": self.evidence,
+            "window": self.window,
+            "recipient_pid": self.recipient_pid,
+            "steps": self.steps,
+            "released_to": self.released_to,
+        }
+
+
+@runtime_checkable
+class SharedSeatAdapter(Protocol):
+    """Extra seam of a backend whose windows all share one keyboard and one pointer.
+
+    A program that wraps such an adapter must forward these methods too. Without them TakeTurn
+    refuses every action that takes more than one step, because it could not keep the steps
+    together or say how many of them arrived.
+    """
+
+    def seat_sequence(self, timeout_s: float | None = None) -> AbstractAsyncContextManager[None]:
+        """Hold the shared seat for a whole sequence; raises SeatBusyError after the wait."""
+
+    def input_batch(
+        self, handle: str, operation: str, keys: Sequence[str] = ()
+    ) -> AbstractContextManager[None]:
+        """Keep the steps of one action together; refuses it whole when a key is unknown."""
+
+    def take_receipt(self) -> DeliveryReceipt | None:
+        """Return and forget the receipt of the last action."""
+
+    def verify_owner(self, handle: str, pid: int) -> str:
+        """Return the full handle of a window that ``pid`` owns; refuses any other window."""
+
+    def pointer_point(self, handle: str) -> ScreenPoint:
+        """Return where the pointer is, counted from the corner of the window."""
+
+    def let_go(self, handle: str) -> None:
+        """Let go of every key and button that is held for a window. Never raises."""
+
+    def capability_contract(self) -> dict[str, object]:
+        """Return what this backend guarantees, as plain JSON types."""
 
 
 class WindowAdapterError(TakeTurnError):

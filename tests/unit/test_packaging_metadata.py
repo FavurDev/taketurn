@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 import zipfile
 
@@ -85,8 +86,30 @@ def test_release_tag_aligned_with_project_version() -> None:
         data = tomllib.load(fh)
     version = data["project"]["version"]
     # Assert
-    assert version == "1.0.0", f"project version must be 1.0.0, got {version!r}"
     assert isinstance(version, str) and len(version.split(".")) == 3
+    assert tuple(map(int, version.split("."))) >= (1, 0, 0), f"1.0.0 is out, got {version!r}"
+    with (_REPO_ROOT / "packages" / "host" / "pyproject.toml").open("rb") as fh:
+        host = tomllib.load(fh)["project"]
+    assert host["version"] == version, "one tag releases both packages"
+    assert f"taketurn[ttic,mcp]=={version}" in host["dependencies"]
+
+
+def test_only_an_intel_mac_gets_the_older_cryptography() -> None:
+    # It has no ready file there from 49 on, and a player has no compiler
+    with (_REPO_ROOT / "packages" / "host" / "pyproject.toml").open("rb") as fh:
+        host = tomllib.load(fh)["project"]
+    (rule,) = [one for one in host["dependencies"] if one.startswith("cryptography")]
+    limit, _, system = rule.partition("; ")
+    assert limit == "cryptography>=48.0.1,<49"
+    assert system == "sys_platform == 'darwin' and platform_machine == 'x86_64'"
+    with (_REPO_ROOT / "packages" / "host" / "uv.lock").open("rb") as fh:
+        locked = [one for one in tomllib.load(fh)["package"] if one["name"] == "cryptography"]
+    old, new = sorted(locked, key=lambda one: int(one["version"].split(".")[0]))
+    assert old["version"] == "48.0.1"
+    assert old["resolution-markers"] == [
+        "platform_machine == 'x86_64' and sys_platform == 'darwin'"
+    ]
+    assert int(new["version"].split(".")[0]) >= 50
 
 
 def test_extras_groups_declared() -> None:
@@ -97,14 +120,15 @@ def test_extras_groups_declared() -> None:
         data = tomllib.load(fh)
     extras = data["project"]["optional-dependencies"]
     # Assert
-    assert extras["mcp"] == ["mcp==2.2.0"]
+    (mcp,) = extras["mcp"]
+    assert re.fullmatch(r"mcp>=2\.\d+\.\d+,<3\.0", mcp), "tools/newest.py raises the lowest one"
     assert extras["ttic"] == ["websockets>=13.0,<14.0", "jsonschema>=4.23,<5.0"]
-    assert extras["media"] == ["pillow>=12,<13"]
+    assert extras["media"] == ["pillow>=13.0.0,<14"]
     assert extras["all"] == [
-        "mcp==2.2.0",
+        mcp,
         "websockets>=13.0,<14.0",
         "jsonschema>=4.23,<5.0",
-        "pillow>=12,<13",
+        "pillow>=13.0.0,<14",
     ]
 
 
@@ -156,8 +180,8 @@ def test_metadata_matches_packaging_constants() -> None:
     extras = proj["optional-dependencies"]
     # Assert
     assert proj["name"] == packaging.PACKAGE_NAME == "taketurn"
-    assert proj["version"] == packaging.PACKAGE_VERSION == "1.0.0"
-    assert packaging.MCP_PIN in extras["mcp"]
+    assert proj["version"] == packaging.PACKAGE_VERSION
+    assert packaging.MCP_DEP in extras["mcp"]
     assert packaging.TTIC_DEP_WEBSOCKETS in extras["ttic"]
     assert packaging.TTIC_DEP_JSONSCHEMA in extras["ttic"]
     assert packaging.BASE_DEP_LOGURU in proj["dependencies"]
@@ -191,7 +215,7 @@ def test_packaging_version_single_sourced() -> None:
     # Act
     expected = packaging.taketurn_version()
     # Assert
-    assert packaging.PACKAGE_VERSION == expected == "1.0.0"
+    assert packaging.PACKAGE_VERSION == expected
     src = (_REPO_ROOT / "src" / "taketurn" / "packaging.py").read_text(encoding="utf-8")
     assert 'PACKAGE_VERSION: str = "0.0.1"' not in src
     assert 'PACKAGE_VERSION: str = "1.0.0"' not in src

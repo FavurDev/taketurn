@@ -9,7 +9,6 @@ for the mapping check only).
 
 from __future__ import annotations
 
-import ast
 from collections.abc import Mapping
 from pathlib import Path
 
@@ -23,51 +22,6 @@ from tests.fixtures.manual_clock import ManualClock
 ROOT = Path(__file__).resolve().parents[2]
 
 # VC id -> covering test node IDs (the single source of truth for M1 coverage).
-VC_MAP: dict[str, list[str]] = {
-    "VC-1.1": [
-        "tests/integration/test_sessions_facade.py::test_sessions_surface_exact_attribute_set",
-        "tests/integration/test_sessions_facade.py::test_sessions_delegation_spies_single_identical_calls",
-    ],
-    "VC-1.2": [
-        "tests/integration/test_sessions_facade.py::test_sessions_lifecycle_create_list_get_close",
-        "tests/integration/test_sessions_facade.py::test_sessions_close_leaves_target_alive",
-    ],
-    "VC-1.3": [
-        "tests/integration/test_sessions_facade.py::test_attach_mcp_endpoint_only_loopback_no_tt132",
-    ],
-    "VC-1.4": [
-        "tests/integration/test_sessions_facade.py::test_start_ttic_listener_twice_returns_same_handle",
-        "tests/integration/test_sessions_facade.py::test_ttic_listener_stop_bounded_and_idempotent",
-        "tests/unit/test_examples_private_access.py::test_examples_have_no_private_attribute_access",
-    ],
-    "VC-1.5": [
-        "tests/unit/test_sequence_builder.py",
-        "tests/unit/test_sequence_capture_guard.py",
-        "tests/unit/test_sequence_executor.py::TestPreflightLimits::test_step_limit_exceeded_raises_tt121",
-    ],
-    "VC-1.6": [
-        "tests/unit/test_sequence_executor.py::TestTimingBarrier::test_timing_determinism_under_manual_clock",
-        "tests/unit/test_sequence_executor.py::TestTimingBarrier::test_instrumentation_barrier",
-        "tests/unit/test_sequence_executor.py::test_instrumentation_timeout_halts_successor",
-    ],
-    "VC-1.7": [
-        "tests/unit/test_sequence_executor.py::TestStopOnError::test_step_failure_stops_and_compensates",
-        "tests/unit/test_sequence_executor.py::TestStopOnError::test_compensating_release_failure_is_isolated",
-    ],
-    "VC-1.8": [
-        "tests/unit/test_td_register_lint.py",
-    ],
-    "VC-1.9": [
-        "tests/contract/test_ttic_matrix.py",
-    ],
-    "VC-1.10": [
-        "tests/unit/test_sequence_scope_guards.py",
-        "tests/unit/test_errors.py",
-    ],
-    "SPRINT-DEMO": [
-        "tests/unit/test_demo_carrier_phase6.py::test_workflow6_main_runs_bounded_and_cleans_up",
-    ],
-}
 
 
 class _RecordingTarget:
@@ -115,36 +69,6 @@ def _client(tmp_path: Path, clock: ManualClock | None = None) -> TakeTurn:
         Configured TakeTurn client for the test.
     """
     return TakeTurn(storage_root=tmp_path / "storage", clock=clock)
-
-
-class TestVCMapping:
-    """Every VC id maps to at least one existing covering test node."""
-
-    def test_vc_map_covers_all_vcs(self) -> None:
-        # Arrange
-        expected = [f"VC-1.{i}" for i in range(1, 11)] + ["SPRINT-DEMO"]
-        # Act / Assert
-        for vc in expected:
-            assert vc in VC_MAP, f"{vc} missing from VC_MAP"
-            assert VC_MAP[vc], f"{vc} has no covering node IDs"
-
-    def test_every_mapped_node_exists(self) -> None:
-        # Arrange / Act / Assert (stdlib ast only; no subprocess, no pytest run)
-        for vc, nodes in VC_MAP.items():
-            for node in nodes:
-                file_part, _, name_part = node.partition("::")
-                path = ROOT / file_part
-                assert path.is_file(), f"{vc}: mapped file missing: {file_part}"
-                if not name_part:
-                    continue
-                tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
-                names = {
-                    n.name
-                    for n in ast.walk(tree)
-                    if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
-                }
-                for part in name_part.split("::"):
-                    assert part in names, f"{vc}: node {node} not found in {file_part}"
 
 
 class TestVC12Lifecycle:

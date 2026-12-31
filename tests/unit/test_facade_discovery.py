@@ -149,7 +149,7 @@ def test_non_enumerable_host_raises_tt090(tmp_path: Path, monkeypatch: Any) -> N
                 False,
                 "BLOCKED",
                 "Wayland enumeration unsupported; X11 only",
-                "probes/linux/enumerate_windows.py",
+                "docs/platform.md",
             )
         },
     )
@@ -184,7 +184,7 @@ def test_explicit_adapter_injection_overrides_host_selection(
 
 def test_routing_through_session_registry_execute(tmp_path: Path, monkeypatch: Any) -> None:
     # Arrange
-    adapter = FakeWindowAdapter(initial_windows=[_make_info("win-1", 1001, "Routed App")])
+    adapter = FakeWindowAdapter(initial_windows=[_make_info("win-1", os.getpid(), "Routed App")])
     _patch_select_adapter(monkeypatch, adapter)
     tt = TakeTurn(storage_root=tmp_path)
     session_id = tt.window.attach_window(title_contains="Routed App")

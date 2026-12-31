@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import sys
 import zipfile
@@ -16,6 +17,7 @@ except ModuleNotFoundError:
 
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
+_MCP = r"mcp>=2\.\d+\.\d+,<3\.0"  # tools/newest.py raises the lowest one
 
 
 def _load_pyproject() -> dict:
@@ -75,7 +77,7 @@ def test_pyproject_toml_syntax_and_pep621_requires_python() -> None:
     assert "loguru>=0.7,<0.8" in data["project"]["dependencies"]
     assert "mcp" not in "".join(data["project"]["dependencies"])
     assert "mcp" in data["project"]["optional-dependencies"]
-    assert "mcp==2.2.0" in data["project"]["optional-dependencies"]["mcp"]
+    assert re.fullmatch(_MCP, *data["project"]["optional-dependencies"]["mcp"])
     assert data["tool"]["poetry"]["dependencies"]["loguru"] == "^0.7"
 
 
@@ -98,7 +100,7 @@ def test_td003_dependency_declarations() -> None:
     assert "mcp" not in poetry_runtime
     assert any("websockets" in d for d in ttic)
     assert any("jsonschema" in d for d in ttic)
-    assert any("mcp==2.2.0" in d for d in mcp)
+    assert any(re.fullmatch(_MCP, d) for d in mcp)
     assert "websockets" in dev
     assert "jsonschema" in dev
 
@@ -120,7 +122,9 @@ def test_wheel_build_contains_py_typed_and_metadata(tmp_path: Path) -> None:
     assert "taketurn/__init__.py" in namelist
     assert "Requires-Python: >=3.13" in content
     assert "Requires-Dist: loguru" in content
-    assert ("Requires-Dist: mcp (==2.2.0)" in content) or ("Requires-Dist: mcp == 2.2.0" in content)
+    (mcp,) = _load_pyproject()["project"]["optional-dependencies"]["mcp"]
+    limits = mcp.removeprefix("mcp")
+    assert f"Requires-Dist: mcp ({limits})" in content
     for line in content.splitlines():
         if line.startswith("Requires-Dist:") and ("websockets" in line or "jsonschema" in line):
             assert (
@@ -184,23 +188,6 @@ def test_clean_venv_fixtures_not_importable(tmp_path: Path) -> None:
     )
     # Assert
     assert r.returncode == 0, r.stderr + r.stdout
-
-
-def test_clean_venv_transcript_artifact_structure() -> None:
-    # Arrange
-    path = _REPO_ROOT / "docs" / "discovery" / "phase-2-sprint-1-clean-venv-transcript.md"
-    # Act
-    content = path.read_text(encoding="utf-8")
-    # Assert
-    assert "## Wheel Build" in content
-    assert "## Clean Venv Creation" in content
-    assert "## Package Installation" in content
-    assert "## Facade Execution & Storage Layout Verification" in content
-    assert "connections/" in content
-    assert "sessions/" in content
-    assert "runs/" in content
-    assert "layout.json" in content
-    assert '{"layout_version": 1}' in content
 
 
 def test_clean_venv_wheel_installation_installs_runtime_deps(tmp_path: Path) -> None:

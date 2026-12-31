@@ -25,7 +25,6 @@ from autoplayer.replay import assemble_replay
 pytestmark = [pytest.mark.gui]
 
 DEMO_ROOT = Path(__file__).resolve().parents[2]
-EVIDENCE_DIR = DEMO_ROOT / "docs" / "evidence" / "phase-6-sprint-3"
 REPLAYS_DIR = DEMO_ROOT / "autoplayer" / "replays"
 _SOCIAL_MAX_BYTES = 15_728_640
 _SUBPROCESS_TIMEOUT_S = 900

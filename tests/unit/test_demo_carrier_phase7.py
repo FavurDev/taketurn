@@ -131,26 +131,6 @@ def test_workflow7_responsiveness_and_lifecycle_discipline(
     assert leaked == [], f"leaked non-daemon threads: {[t.name for t in leaked]}"
 
 
-def test_new_phase7_test_files_have_zero_nested_pytest_violations() -> None:
-    # Arrange
-    from tests.gate.nested_pytest_guard import scan_source_for_nested_pytest
-
-    target_paths = [
-        ROOT / "tests" / "unit" / "test_demo_carrier_phase7.py",
-        ROOT / "tests" / "integration" / "test_replay_it741_cross_process.py",
-        ROOT / "tests" / "integration" / "test_replay_it742_drift.py",
-        ROOT / "examples" / "workflow_7_replay.py",
-    ]
-    # Act
-    all_violations: list[str] = []
-    for target_path in target_paths:
-        source_text = target_path.read_text(encoding="utf-8")
-        for violation in scan_source_for_nested_pytest(source_text):
-            all_violations.append(str(target_path) + ": " + violation)
-    # Assert
-    assert all_violations == [], "Nested pytest violations:\n" + "\n".join(all_violations)
-
-
 def test_workflow_7_replay_execution(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     # Arrange
     _ = tmp_path

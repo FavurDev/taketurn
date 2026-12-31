@@ -27,6 +27,7 @@ from typing import Any
 
 from taketurn.errors import EndpointPolicyError, ObservationError
 from taketurn.window.adapters.base import WindowAdapterError
+from taketurn.window.adapters.selkies_ipc import CU_TOKEN, desktop_settings
 
 DEFAULT_CU_BASE_URL: str = "http://127.0.0.1:5000/"
 
@@ -87,13 +88,26 @@ def _validate_loopback_url(base_url: str) -> str:
     return base_url.strip()
 
 
-def _default_transport(url: str, payload: dict[str, Any], timeout: float) -> dict[str, Any]:
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *_args: object, **_kwargs: object) -> None:
+        return None
+
+
+def direct_opener() -> urllib.request.OpenerDirector:
+    """Return what opens a URL on this computer: with no proxy, and no redirect to elsewhere."""
+    return urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect())
+
+
+def _default_transport(
+    url: str, payload: dict[str, Any], timeout: float, token: str = ""
+) -> dict[str, Any]:
     """Send a JSON POST request using stdlib urllib and decode the JSON body.
 
     Args:
         url: Loopback endpoint URL.
         payload: JSON-serializable request dictionary.
         timeout: Socket timeout in seconds.
+        token: Token of the API, on a desktop that asks for one.
 
     Returns:
         Parsed JSON response dictionary.
@@ -104,13 +118,11 @@ def _default_transport(url: str, payload: dict[str, Any], timeout: float) -> dic
         ValueError: If the response body is not a JSON object.
     """
     body = json.dumps(payload).encode("utf-8")
-    req = urllib.request.Request(
-        url,
-        data=body,
-        headers={"Content-Type": "application/json", "Accept": "application/json"},
-        method="POST",
-    )
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
+    headers = {"Content-Type": "application/json", "Accept": "application/json"}
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    req = urllib.request.Request(url, data=body, headers=headers, method="POST")
+    with direct_opener().open(req, timeout=timeout) as resp:
         raw = resp.read().decode("utf-8")
     parsed = json.loads(raw)
     if not isinstance(parsed, dict):
@@ -126,6 +138,8 @@ class CuClient:
         timeout: Per-request timeout in seconds (must be > 0).
         transport: Optional injectable ``(url, payload, timeout) -> dict`` callable
             for testing or custom loopback transport wiring.
+        token: Token of the API. Selkies 2.3 asks for one, and older desktops ignore it. When it is
+            omitted, the client looks for it in the settings of the desktop.
 
     Raises:
         EndpointPolicyError: If ``base_url`` is not a loopback http/https URL.
@@ -138,12 +152,23 @@ class CuClient:
         *,
         timeout: float = 10.0,
         transport: CuTransport | None = None,
+        token: str | None = None,
     ) -> None:
         self._base_url: str = _validate_loopback_url(base_url)
         if timeout <= 0:
             raise ValueError(f"timeout must be positive, got {timeout}")
         self._timeout: float = float(timeout)
-        self._transport: CuTransport = transport if transport is not None else _default_transport
+        self._transport: CuTransport = transport if transport is not None else self._send
+        self._token = token
+
+    def _send(self, url: str, payload: dict[str, Any], timeout: float) -> dict[str, Any]:
+        if self._token is None:
+            self._token = desktop_settings().get(CU_TOKEN, "").strip()
+        if not (self._token.isascii() and self._token.isprintable()):
+            raise ValueError(f"{CU_TOKEN} has characters that a token cannot have")
+        if self._token and url == self._base_url:  # where newer desktops take actions
+            url = urllib.parse.urljoin(url, "computer-use")
+        return _default_transport(url, payload, timeout, self._token)
 
     @property
     def base_url(self) -> str:
@@ -216,6 +241,33 @@ class CuClient:
         """
         response = self.post("zoom", region=list(region))
         return _decode_png_field(response, "zoom")
+
+    def record_status(self) -> dict[str, Any]:
+        """Return what the desktop's own video recorder is doing."""
+        return self._recorder("record_status", {})
+
+    def record_start(self, path: str) -> dict[str, Any]:
+        """Start recording the whole desktop as H.264 into an MP4 file. Needs no viewer."""
+        return self._recorder("record_start", {"path": path})
+
+    def record_stop(self) -> dict[str, Any]:
+        """Finish the recording and close its file."""
+        return self._recorder("record_stop", {})
+
+    def _recorder(self, verb: str, payload: dict[str, Any]) -> dict[str, Any]:
+        url = urllib.parse.urljoin(self._base_url, verb)
+        try:
+            response = self._transport(url, payload, self._timeout)
+        except (OSError, ValueError, TypeError) as exc:
+            raise WindowAdapterError(exc, f"The desktop's recorder did not answer: {exc}") from exc
+        if not isinstance(response, dict):
+            err = ValueError(f"unexpected answer of type {type(response).__name__}")
+            raise WindowAdapterError(err, f"The desktop's recorder did not answer: {err}") from err
+        # The status keeps the error of the last recording. Only the other two report their own.
+        if response.get("error") and verb != "record_status":
+            err = ValueError(str(response["error"]))
+            raise WindowAdapterError(err, f"The desktop's recorder refused: {err}") from err
+        return response
 
     def cursor_position(self) -> tuple[int, int]:
         """Query the current pointer position on the desktop.

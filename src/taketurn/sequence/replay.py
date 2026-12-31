@@ -12,7 +12,7 @@ dispatches through SequenceExecutor.run_async with source_run_id linkage.
 
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from typing import Any, Literal
 
@@ -21,6 +21,8 @@ from taketurn.sequence.ids import IdAllocator
 from taketurn.sequence.model import Interaction
 from taketurn.sequence.package import RunPackage
 from taketurn.sequence.results import SequenceResult
+
+_PROTOCOL_STAMP = "io.modelcontextprotocol/"
 
 DifferenceField = Literal["count", "family", "verb", "status", "value", "error_code"]
 
@@ -43,6 +45,19 @@ class ReplayComparison:
     original_run_id: str
     replay_run_id: str
     differences: tuple[StepDifference, ...]
+
+
+def _answer_of(value: Any) -> Any:
+    """Return a step's value without the stamps of the MCP protocol itself.
+
+    A server on 2026-07-28 puts its own name and version on each answer, and one on
+    2025-11-25 does not. That says nothing about what the app answered.
+    """
+    if not isinstance(value, Mapping) or not isinstance(value.get("_meta"), Mapping):
+        return value
+    kept = {k: v for k, v in value["_meta"].items() if not str(k).startswith(_PROTOCOL_STAMP)}
+    rest = {k: v for k, v in value.items() if k != "_meta"}
+    return {**rest, "_meta": kept} if kept else rest
 
 
 def compare_runs(
@@ -97,13 +112,14 @@ def compare_runs(
                     actual=str(rep_step.status),
                 )
             )
-        if orig_step.value != rep_step.value:
+        orig_value, rep_value = _answer_of(orig_step.value), _answer_of(rep_step.value)
+        if orig_value != rep_value:
             differences.append(
                 StepDifference(
                     index=step_index,
                     field="value",
-                    expected=repr(orig_step.value),
-                    actual=repr(rep_step.value),
+                    expected=repr(orig_value),
+                    actual=repr(rep_value),
                 )
             )
         orig_err = getattr(orig_step, "error_code", None)

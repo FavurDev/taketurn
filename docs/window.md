@@ -42,6 +42,31 @@ All 13 public methods of `WindowFacade` (`src/taketurn/facades/window_facade.py`
 - `scroll(session_id, delta, at, timing) -> Mapping[str, object]` — scroll by `delta` lines at an optional point.
 - `close(session_id) -> CloseReport` — close the session, releasing holds without touching the process.
 
+Three more are experimental, for a program that TakeTurn starts itself:
+
+- `launch(argv, *, env, cwd, accessibility, title_contains, window_timeout_s, adapter, timing) -> LaunchedApp` — start a program, wait for its one window and attach a session to it. Linux only; elsewhere it raises `CapabilityUnavailableError` (TT-090) and starts nothing.
+- `close_apps(timeout_s) -> list[AppCloseReport]` — end every program that `launch` started. `tt.shutdown()` does this too.
+- `capability_contract(adapter) -> dict | None` — what the backend promises, as plain JSON types. See [the contract](platform.md#the-contract).
+
+## Start a program with `launch`
+
+```python
+app = tt.window.launch(["mygame", "--windowed"], accessibility=True)
+try:
+    tt.window.type(app.session_id, "hello")
+finally:
+    report = app.close()
+    print(report.complete, report.killed)
+```
+
+`app.close()` closes the session, asks the program and everything it started to end, and kills what has not ended after five seconds. `report.left` names what is still there; after a complete close it is empty. [One kind of helper](platform.md#limits-of-the-selkies-backend) cannot be found. A program that you only attached to is never ended.
+
+### Accessibility settings
+
+`accessibility=True` gives the program the settings of `taketurn.a11y_env()`: `QT_ACCESSIBILITY`, `QT_LINUX_ACCESSIBILITY_ALWAYS_ON` and `GTK_MODULES`. A program reads them once, while it starts. There is no way to turn them on later: close the program and launch it again. If you start the program yourself, add `taketurn.a11y_env()` to its environment.
+
+TakeTurn does not read the accessibility tree. The settings are for a tool next to it that does.
+
 ## `assume_ownership`
 
 `tt.window.attach_window` accepts an `assume_ownership` keyword:

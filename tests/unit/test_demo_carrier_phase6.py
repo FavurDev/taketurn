@@ -57,7 +57,9 @@ def _run_and_record(monkeypatch) -> tuple[int, list[str], float]:
 
 def test_workflow6_main_runs_bounded_and_cleans_up(tmp_path: Path, monkeypatch) -> None:
     # Arrange
-    monkeypatch.chdir(ROOT)  # example resolves probes/mcp/fixture_server.py relative to repo
+    monkeypatch.chdir(
+        ROOT
+    )  # example resolves tests/fixtures/mcp_fixture_server.py relative to repo
     # Act
     exit_code, lines, elapsed = _run_and_record(monkeypatch)
     out = "\n".join(lines)

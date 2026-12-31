@@ -109,7 +109,12 @@ def test_it_10_2_1_keyboard_interrupt_propagates_with_partial_run_persisted(tmp_
         # KeyboardInterrupt is a BaseException: it unwinds the runtime loop
         # thread itself, so closing over the dead loop raises RuntimeError.
         # The persistence assertions above already passed; teardown is
-        # best-effort here and must not mask the test outcome.
+        # best-effort here and must not mask the test outcome. Wait for the
+        # thread first: work handed to a loop that is just closing is never
+        # run, and close() would wait for it without end.
+        loop_thread = tt._sessions._runtime._thread
+        assert loop_thread is not None
+        loop_thread.join(timeout=10)
         try:
             handle.close()
             tt.shutdown()

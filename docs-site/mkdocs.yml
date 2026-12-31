@@ -1,0 +1,94 @@
+site_name: TakeTurn
+site_url: https://favurdev.github.io/taketurn/
+site_description: TakeTurn is a free Python library that lets a coding agent, such as Claude Code or Codex, play and test the game you are building.
+site_author: Favur
+copyright: Made by Favur, under the MIT license.
+repo_url: https://github.com/FavurDev/taketurn
+repo_name: FavurDev/taketurn
+edit_uri: ""
+strict: true
+
+theme:
+  name: material
+  custom_dir: theme
+  logo: assets/mark.svg
+  favicon: assets/favicon.svg
+  font: false
+  palette:
+    scheme: slate
+  icon:
+    repo: fontawesome/brands/github
+  features:
+    - content.code.copy
+    - content.tabs.link
+    - navigation.footer
+    - navigation.top
+    - toc.follow
+    - search.highlight
+
+extra_css:
+  - assets/tokens.css
+  - assets/extra.css
+
+extra:
+  generator: false
+
+hooks:
+  - hooks.py
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - md_in_html
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.highlight
+  - pymdownx.superfences
+  - pymdownx.tabbed:
+      alternate_style: true
+
+plugins:
+  - search
+
+validation:
+  nav:
+    omitted_files: warn
+    not_found: warn
+    absolute_links: warn
+  links:
+    not_found: warn
+    anchors: warn
+    absolute_links: warn
+    unrecognized_links: warn
+
+nav:
+  - Start: index.md
+  - How it works: how.md
+  - Put it in your game: game.md
+  - Put it in a desktop game: engines.md
+  - Write a script: scripts.md
+  - Two ways to press a button: acts.md
+  - Attempts and tests: attempts.md
+  - Make TakeTurn fit your game: packages.md
+  - Games on Spawn: spawn.md
+  - Let your agent decide each turn: live.md
+  - Put a fast model on the clock: live-model.md
+  - Commands: commands.md
+  - How-tos: howto.md
+  - Connect your agent: agents.md
+  - When it doesn't work: trouble.md
+  - The Python library:
+      - Desktop games from Python: native.md
+      - Windows, keys and clicks: library/window.md
+      - Pictures of the window: library/observe.md
+      - Your game's values and actions: library/instrument.md
+      - MCP and TTIC, step by step: library/instrumentation.md
+      - Sequences: library/sequence.md
+      - Sessions: library/sessions.md
+      - Runs and replay: library/runs.md
+      - Regression tests: library/regression.md
+      - Animated pictures: library/media.md
+      - Every public name: library/api.md
+      - Platforms: library/platform.md
+      - Error codes: library/troubleshooting.md

@@ -109,6 +109,20 @@ async def test_exception_cause_preservation() -> None:
     await provider.close()
 
 
+@pytest.mark.asyncio
+async def test_an_error_without_words_still_names_a_reason() -> None:
+    # Arrange: a connection that breaks on Windows gives such an error
+    def raising(ep: McpEndpointUnion) -> AbstractAsyncContextManager[tuple[Any, Any]]:
+        raise MockSDKNetworkError()
+
+    provider = McpProvider(endpoint=ENDPOINT, session_factory=raising)
+    # Act
+    with pytest.raises(InstrumentUnavailableError) as exc_info:
+        await provider.connect(timeout_ms=1000)
+    # Assert
+    assert "Failed to connect: MockSDKNetworkError" in str(exc_info.value)
+
+
 class _SlowContext(AbstractAsyncContextManager[tuple[Any, Any]]):
     async def __aenter__(self) -> tuple[Any, Any]:
         await asyncio.sleep(5.0)
@@ -924,3 +938,52 @@ async def test_connect_stdio_endpoint_without_mcp_names_taketurn_mcp_extra(
     assert (
         "Failed to connect: No module named" not in message
     ), f"Expected typed missing-extra guidance instead of wrapped ImportError, got: {message!r}"
+
+
+@pytest.mark.asyncio
+async def test_a_new_server_that_started_slowly_is_asked_again() -> None:
+    """It refuses the older handshake by naming its version, and then answers the question."""
+
+    class _SlowStart(_FrameSession):
+        async def discover(self) -> _DiscoverResult:
+            self.call_log.append("discover")
+            if self.call_log.count("discover") == 1:
+                raise McpError(code=-32601, message="Not ready")
+            return _DiscoverResult(["2026-07-28"])
+
+        async def initialize(self) -> None:
+            self.call_log.append("initialize")
+            raise McpError(code=-32022, message="no", data={"supported": ["2026-07-28"]})
+
+    session = _SlowStart()
+    provider = McpProvider(endpoint=ENDPOINT, session_factory=_connect_factory(session))
+    assert (await provider.connect(timeout_ms=1000)).protocol_version == "2026-07-28"
+    assert session.call_log == ["discover", "initialize", "discover"]
+    await provider.close()
+
+
+@pytest.mark.asyncio
+async def test_a_silent_new_server_that_refuses_the_handshake_is_asked_again() -> None:
+    """Over stdio, silence can be a slow start. This server has no older handshake at all."""
+
+    class _Silent(_FrameSession):
+        async def discover(self) -> _DiscoverResult:
+            self.call_log.append("discover")
+            if self.call_log.count("discover") == 1:
+                raise TimeoutError
+            return _DiscoverResult(["2026-07-28"])
+
+        async def initialize(self) -> None:
+            self.call_log.append("initialize")
+            raise McpError(code=-32601, message="Method not found")
+
+    session = _Silent()
+
+    class _StdioProvider(McpProvider):
+        async def _open(self, exit_stack: Any) -> tuple[Any, None]:
+            return session, None
+
+    provider = _StdioProvider(endpoint=ENDPOINT)
+    assert (await provider.connect(timeout_ms=5000)).protocol_version == "2026-07-28"
+    assert session.call_log == ["discover", "initialize", "discover"]
+    await provider.close()

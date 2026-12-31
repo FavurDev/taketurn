@@ -32,7 +32,6 @@ from tests.fixtures.manual_clock import ManualClock
 import json
 
 import pytest
-from probes.spikes._contract import get_evidence_timestamp
 
 _STARTED_UTC = "2026-10-05T12:00:00+00:00"
 _ENDED_UTC = "2026-10-05T12:00:05+00:00"
@@ -241,8 +240,8 @@ def test_run_package_persisted_bytes_identical_under_timestamp_seam(
     fixed_ts = "2026-10-05T12:00:00+00:00"
     run_id = "run_de7e000100aa"
     monkeypatch.setenv("TAKETURN_EVIDENCE_TIMESTAMP", fixed_ts)
-    seam_started_utc = get_evidence_timestamp()
-    seam_ended_utc = get_evidence_timestamp()
+    seam_started_utc = fixed_ts
+    seam_ended_utc = fixed_ts
     assert seam_started_utc == fixed_ts
     assert seam_ended_utc == fixed_ts
     clock_a = ManualClock(current_ms=1000)
@@ -281,7 +280,7 @@ def test_run_package_manifest_seam_timestamp_alignment(
     # Arrange: distinct seam timestamp, single package build.
     fixed_ts = "2026-10-05T15:30:45+00:00"
     monkeypatch.setenv("TAKETURN_EVIDENCE_TIMESTAMP", fixed_ts)
-    ts = get_evidence_timestamp()
+    ts = fixed_ts
     assert ts == fixed_ts
     clock = ManualClock(current_ms=5000)
     pkg = _build_package_with_seam(clock, "run_de7e000100aa", ts, ts)

@@ -1,0 +1,87 @@
+name: Suites
+
+# The tests of taketurn-host and of the endpoint files on one system, dealt out to four runners so that they take minutes.
+# ci.yml calls this for Windows and Linux, on every pull request that may change them. gate.yml calls it for a Mac.
+# The tests of TakeTurn's own window need it built. That takes seconds on Windows, so they are here. For Linux and macOS window.yml has them.
+# A test that hangs says after 240 s where each thread stands.
+
+on:
+  workflow_call:
+    inputs:
+      runner:
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  suites:
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1/3, 2/3, 3/3, timing]  # packages/host/tests/parts.py deals the files out
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 30  # now and then a Mac of GitHub's stands still, even before the first test
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        id: setup-python
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@v7
+        timeout-minutes: 5
+        with:
+          node-version: "24"
+      - name: Install uv
+        run: python "${{ github.workspace }}/tools/again.py" 120 pipx install uv==0.11.14 --python "${{ steps.setup-python.outputs.python-path }}"
+      - name: Install node packages (endpoint tests)
+        working-directory: packages
+        run: python "${{ github.workspace }}/tools/again.py" 300 npm ci --no-audit --no-fund
+      - name: Install taketurn-host with the library from this checkout
+        working-directory: packages/host
+        run: python "${{ github.workspace }}/tools/again.py" 600 uv sync --frozen --python "${{ steps.setup-python.outputs.python-path }}"
+      - name: Build the program of TakeTurn's own window, and the one for its tests
+        if: runner.os == 'Windows'
+        working-directory: packages/host/native/windows
+        run: |
+          python "${{ github.workspace }}/tools/again.py" 300 dotnet restore --locked-mode
+          dotnet build -c Release --no-restore
+          python "${{ github.workspace }}/tools/again.py" 300 dotnet restore --locked-mode -p:Trial=true
+          dotnet build -c Release --no-restore -p:Trial=true
+
+      - name: Endpoint tests (vitest)
+        if: matrix.part == 'timing'
+        working-directory: packages
+        run: npm test
+      - name: Tests of the script engine (they measure time, so they run alone)
+        if: matrix.part == 'timing'
+        working-directory: packages/host
+        run: uv run --frozen pytest -q -rsR -o faulthandler_timeout=240 --durations=8 tests/test_engine.py
+      - name: Build both taketurn-host wheels and check what they hold
+        if: matrix.part == 'timing' && runner.os == 'Windows'
+        working-directory: packages/host
+        run: |
+          uv build --wheel --out-dir dist
+          $env:TAKETURN_WINDOW = "$PWD/native/windows/out/release"
+          uv build --wheel --out-dir dist
+          uv run --frozen python tools/check_wheel.py dist --windows
+
+      - uses: actions/setup-dotnet@v6
+        timeout-minutes: 5
+        if: matrix.part != 'timing' && runner.os != 'Windows'
+        with:
+          dotnet-version: "8.0.x"  # what the small game in C# is built for
+      - uses: actions/setup-go@v7
+        timeout-minutes: 5
+        if: matrix.part != 'timing' && runner.os != 'Windows'
+        with:
+          go-version: stable
+          cache: false
+      - name: Get ffmpeg
+        if: matrix.part != 'timing' && runner.os == 'Linux'  # on an Intel Mac it would be built from its source. The three tests that want it are skipped there
+        run: python tools/again.py 120 sudo apt-get update -q && python tools/again.py 240 sudo apt-get install -yq --no-install-recommends ffmpeg
+      - name: Tests of taketurn-host
+        if: matrix.part != 'timing'
+        working-directory: packages/host
+        run: uv run --frozen pytest -q -rsR -o faulthandler_timeout=240 --durations=8 --part ${{ matrix.part }} --ignore tests/test_engine.py ${{ runner.os != 'Windows' && '--ignore tests/test_webview.py --ignore tests/test_field.py' || '' }}

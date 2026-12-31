@@ -1,4 +1,0 @@
-# Command: git status --porcelain -- demos/2048game/src/game
-# Process ID: git-107d37
-# Exit code: 0
-# Output: (empty)

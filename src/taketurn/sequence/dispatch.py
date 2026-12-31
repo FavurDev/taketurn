@@ -195,9 +195,10 @@ class OperationDispatcher:
         needs_shift = isinstance(text, str) and any(
             len(c) == 1 and c.isalpha() and c.isupper() and c.isascii() for c in text
         )
-        if not needs_shift:
+        if not needs_shift or self._types_any_case(ctx.session_id):
             # Fast path: no shift-dependent chars, so the frozen per-char
             # path is case-faithful; forward verbatim (op-stream contract).
+            # An adapter that finds Shift by itself also gets the text whole.
             result = await self._sessions.execute_async(
                 ctx.session_id, "type_text", dict(op.args), None
             )
@@ -241,6 +242,14 @@ class OperationDispatcher:
                 length += 1
                 index += 1
         return DispatchOutcome(value={"dispatched": "type_text", "length": length})
+
+    def _types_any_case(self, session_id: SessionId) -> bool:
+        """Return True when the session's target types capital letters by itself."""
+        target_of = getattr(type(self._sessions), "target_of", None)
+        if target_of is None:
+            return False
+        target = target_of(self._sessions, session_id)
+        return getattr(target, "types_any_case", False) is True
 
     async def _dispatch_observe(self, op: Operation, ctx: RunContext, verb: str) -> DispatchOutcome:
         """Dispatch observe.screenshot / observe.crop with zero timing."""

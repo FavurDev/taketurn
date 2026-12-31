@@ -18,7 +18,6 @@ from pathlib import Path
 from taketurn import TakeTurn
 from taketurn.sequence.model import EvidencePolicy
 from tests.fixtures.fake_target import FakeTarget
-from tests.gate.nested_pytest_guard import scan_source_for_nested_pytest
 
 
 def _launch_helper(
@@ -84,7 +83,6 @@ def test_helper_script_contains_no_pytest_import() -> None:
     helper_path = Path("tests/helpers/list_load_run.py")
     source_text = helper_path.read_text(encoding="utf-8")
     # Act
-    violations = scan_source_for_nested_pytest(source_text)
     ast_tree = ast.parse(source_text)
     imported_modules: list[str] = []
     for node in ast.walk(ast_tree):
@@ -94,7 +92,6 @@ def test_helper_script_contains_no_pytest_import() -> None:
         if isinstance(node, ast.ImportFrom) and node.module is not None:
             imported_modules.append(node.module)
     # Assert
-    assert violations == []
     for mod in imported_modules:
         assert mod != "pytest"
         assert not mod.startswith("pytest.")

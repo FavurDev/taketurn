@@ -54,6 +54,8 @@ def main() -> int:
         if exe is None:
             print("executable not found after build", file=sys.stderr)
             return 1
+    if "--build-only" in sys.argv[1:]:
+        return 0
     proc = subprocess.run([str(exe), *sys.argv[1:]], env=dict(os.environ))
     return proc.returncode
 

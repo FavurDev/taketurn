@@ -1,0 +1,15 @@
+/* The one source for brand values. See ../06-brand.md */
+:root {
+  --ink: #0b0e13; --panel: #151a22; --line: #2a323e; --edge: #696f79;
+  --text: #f4f6f8; --muted: #a7b0bd;
+  --signal: #7df9a3; --play: #ff7a45; --on-signal: #07130b; --best: #ffc93c;
+  --signal-wash: rgb(125 249 163 / .10); --play-wash: rgb(255 122 69 / .12);
+  --font: "Archivo", system-ui, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
+  --hero: clamp(2.75rem, 7.2vw, 5.5rem); --h2: clamp(2rem, 4.4vw, 3rem); --h3: clamp(1.25rem, 2vw, 1.5rem);
+  --body: clamp(1.0625rem, 1.5vw, 1.125rem); --code: clamp(.875rem, 1.3vw, 1rem); --small: .875rem;
+  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 32px; --s7: 48px; --s8: 64px; --s9: 96px; --s10: 128px;
+  --r-control: 4px; --r-panel: 10px; --page: 1200px; --tap: 44px;
+  --t-press: 120ms; --t-in: 40ms; --t-hold: 180ms; --t-out: 300ms; --t-pulse: 100ms; --t-plug: 450ms;
+  --ease: cubic-bezier(.2, 0, 0, 1); --ease-plug: cubic-bezier(.3, 1.5, .6, 1);
+}

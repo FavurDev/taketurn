@@ -24,7 +24,7 @@ from tests.contract.suite import MatrixRow, StepOutcome
 
 pytestmark = [pytest.mark.contract, pytest.mark.asyncio]
 
-_BOUND = 10.0
+_BOUND = 30.0
 _FIXTURE_DIR = Path("fixtures/ttic/java")
 _VECTOR_PATH = Path(__file__).parent / "ttic-vector-v1.json"
 _VECTOR_SHA1 = "e9afce6151964bce028916d1af94e7262d570ed5"
@@ -89,7 +89,7 @@ async def test_ttic_matrix_java_row() -> None:
     try:
         # Act
         handshake = await asyncio.wait_for(
-            service.await_ttic(session_id, timeout_ms=10000),
+            service.await_ttic(session_id, timeout_ms=30000),
             timeout=_BOUND,
         )
         tools = await asyncio.wait_for(service.list_tools(session_id), timeout=_BOUND)

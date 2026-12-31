@@ -1,7 +1,0 @@
-connections
-connections/con_fad8811aea594fb4ab2e8655fb1ae4bf.json
-layout.json
-runs
-sessions
-sessions/ses_05c36d1539674229bd3b806ed48e49b9.json
-sessions/ses_6c6ef8f9fd7341de8014f218135caf77.json

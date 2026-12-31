@@ -26,7 +26,7 @@ from taketurn.instrument.service import InstrumentService
 from taketurn.instrument.ttic.listener import TticListener
 from taketurn.models import SessionId
 
-_BOUND = 10.0
+_BOUND = 30.0
 
 ListenerContext = tuple[TticListener, str, int, InstrumentService, str, str]
 

@@ -1,0 +1,57 @@
+name: Build and check taketurn-host
+description: Build the taketurn-host sdist and wheel, check what they hold, and run them in a clean venv. Runs after build-check, which leaves the library's wheel in dist/.
+
+inputs:
+  window:
+    description: The folder with the program of TakeTurn's own window. With it, the wheel for Windows is built and checked too.
+    default: ""
+  downloads:
+    description: The list of the windows for Linux and macOS (tools/pack_window.py list). With it, every wheel knows where to get them.
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - name: Build sdist, and the wheel from that sdist
+      shell: bash
+      working-directory: packages/host
+      env:
+        LIST: ${{ inputs.downloads }}
+      run: |
+        rm -rf dist
+        if [ -n "$LIST" ]; then export TAKETURN_DOWNLOADS="$GITHUB_WORKSPACE/$LIST"; fi
+        uv build --out-dir dist
+
+    - name: Build the wheel for Windows, from the same sdist
+      if: inputs.window != ''
+      shell: bash
+      env:
+        TAKETURN_WINDOW: ${{ github.workspace }}/${{ inputs.window }}
+        LIST: ${{ inputs.downloads }}
+      run: |
+        if [ -n "$LIST" ]; then export TAKETURN_DOWNLOADS="$GITHUB_WORKSPACE/$LIST"; fi
+        uv build --wheel --out-dir packages/host/dist packages/host/dist/taketurn_host-*.tar.gz
+
+    - name: Check distributions (twine --strict)
+      shell: bash
+      run: poetry run twine check --strict packages/host/dist/*.whl packages/host/dist/*.tar.gz
+
+    - name: Check the bundled files, the version and the library it depends on
+      shell: bash
+      run: python packages/host/tools/check_wheel.py packages/host/dist ${{ inputs.window != '' && '--windows' || '' }} ${{ inputs.downloads != '' && '--downloads' || '' }}
+
+    - name: Clean-venv smoke (both wheels from this commit)
+      shell: bash
+      run: |
+        rm -rf /tmp/venv-host
+        python -m venv /tmp/venv-host
+        /tmp/venv-host/bin/pip install dist/taketurn-*.whl packages/host/dist/taketurn_host-*-none-any.whl
+        VERSION=$(python -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')
+        for tool in taketurn taketurn-host; do
+          ACTUAL=$("/tmp/venv-host/bin/${tool}" --version)
+          if [ "$ACTUAL" != "${tool} ${VERSION}" ]; then
+            echo "Version mismatch: expected '${tool} ${VERSION}', got '${ACTUAL}'"
+            exit 1
+          fi
+        done
+        /tmp/venv-host/bin/taketurn-host help rules > /dev/null

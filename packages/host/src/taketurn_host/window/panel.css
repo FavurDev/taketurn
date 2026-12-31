@@ -1,0 +1,118 @@
+/* A game's own panel. The colors are the tokens, which panel.js sets from the game's checked look. */
+#back { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+#host > :not(#back) { position: relative; }
+.show { flex: 0 1 auto; min-height: 0; overflow: hidden auto; padding: 12px var(--s4) 4px; display: flex; flex-direction: column; gap: 10px; scrollbar-width: thin; scrollbar-color: var(--edge) transparent; }
+.paneled .rules { flex: 1 0 124px; }
+.live .show { flex: 1; gap: 14px; padding-top: 16px; }
+#show-title { font-size: 30px; font-weight: 800; line-height: 1.05; color: var(--signal); text-wrap: balance; }
+#show-title:empty { display: none; }
+.widgets { display: grid; grid-template-columns: 1fr 1fr; grid-auto-flow: dense; gap: 10px; }
+.widgets > * { align-content: start; }
+.w-map:not(.wide) { grid-row: span 2; }
+.widget { min-width: 0; background: color-mix(in srgb, var(--panel) 88%, transparent); border: 1px solid var(--line); border-radius: var(--r-panel); padding: 10px 14px 12px; position: relative; }
+.widget.wide { grid-column: 1 / -1; }
+.widget h4, .mine h4 { font: 600 13px/18px var(--mono); color: var(--muted); display: flex; justify-content: space-between; gap: 8px; }
+.widget b { font-variant-numeric: tabular-nums; }
+.huge { display: inline-block; font-size: 42px; font-weight: 800; line-height: 1.1; letter-spacing: -.02em; }
+.huge.word { display: block; font-size: 34px; overflow-wrap: anywhere; }
+.huge.word.new { transform-origin: left; animation: land 320ms var(--ease); }
+@keyframes land { from { transform: scale(1.14); color: var(--signal); } }
+.unit { margin-left: 5px; font-size: 16px; color: var(--muted); }
+.widget.low { border-color: var(--play); }
+.widget.low b { color: var(--play); }
+.bar-of { height: 10px; margin-top: 7px; background: var(--line); border-radius: 5px; overflow: hidden; }
+.bar-of i { display: block; height: 100%; width: 0; background: var(--signal); border-radius: inherit; transition: width 200ms linear; }
+.low .bar-of i { background: var(--play); }
+.beside { position: absolute; right: 14px; top: 8px; font-size: 20px; line-height: 24px; }
+.pips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.pips i { width: 22px; height: 22px; border-radius: min(50%, var(--r-panel)); border: 2px solid var(--edge); }
+.pips i.on { background: var(--signal); border-color: var(--signal); }
+.low .pips i.on { background: var(--play); border-color: var(--play); }
+.w-dial { text-align: center; overflow: clip; } /* the empty corner of the turned dial reaches below, and would add a scroll bar */
+.dial { display: block; width: 116px; margin: 2px auto -18px; transform: rotate(135deg); }
+.dial circle { fill: none; stroke: var(--line); stroke-width: 10; stroke-linecap: round; stroke-dasharray: 75 100; }
+.dial .on { stroke: var(--signal); transition: stroke-dasharray 200ms linear; }
+.low .dial .on { stroke: var(--play); }
+.in-dial { position: absolute; left: 0; right: 0; bottom: 46px; font-size: 25px; line-height: 1; }
+.standings { list-style: none; padding: 0; margin-top: 6px; display: grid; gap: 3px; }
+.standings li { position: relative; display: flex; align-items: center; gap: 9px; height: 28px; padding: 0 9px; font-size: 16px; color: var(--muted); overflow: hidden; border-radius: 4px; }
+.standings li i { position: absolute; inset: 0 auto 0 0; background: var(--line); opacity: .75; }
+.standings li > :not(i) { position: relative; }
+.standings .place { width: 16px; font: 400 13px var(--mono); }
+.standings .owner { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.standings em { font: 700 11px/16px var(--mono); padding: 0 5px; border-radius: 3px; border: 1px solid; }
+.standings .me { color: var(--text); font-weight: 700; }
+.standings .me i { background: var(--signal); opacity: .38; }
+.standings .rival { color: var(--text); box-shadow: inset 3px 0 var(--play); }
+.standings .rival em { color: var(--play); }
+.standings .me em { color: var(--signal); }
+.bars { display: grid; gap: 5px; margin-top: 6px; }
+.bars > div { display: grid; grid-template-columns: 84px 1fr 44px; align-items: center; gap: 9px; font-size: 14px; color: var(--muted); }
+.bars .bar-of { margin: 0; }
+.bars b { text-align: right; color: var(--text); }
+.track { height: 40px; margin: 8px 10px 0; position: relative; }
+.track::before { content: ""; position: absolute; left: 0; right: 0; top: 10px; height: 4px; border-radius: 2px; background: var(--edge); }
+.track span { position: absolute; top: 22px; transform: translateX(-50%); font: 400 12px/16px var(--mono); color: var(--muted); white-space: nowrap; }
+.track span::before { content: ""; position: absolute; left: 50%; top: -14px; width: 2px; height: 8px; background: var(--muted); }
+.track > i { position: absolute; top: 2px; width: 20px; height: 20px; margin-left: -10px; border-radius: min(50%, var(--r-panel)); background: var(--signal); box-shadow: 0 0 0 4px var(--signal-wash); transition: left 180ms linear; }
+.map { display: block; width: 100%; max-width: 250px; margin: 4px auto 0; }
+.map .ring { fill: none; stroke: var(--line); stroke-width: .012; }
+.map .ring:first-child { fill: color-mix(in srgb, var(--ink) 60%, transparent); }
+.map .us { fill: var(--text); }
+.map .dot { fill: var(--muted); }
+.map .foe, .map .big { fill: var(--play); }
+.map .gift { fill: var(--signal); }
+.map g .ring { fill: none; stroke: var(--play); stroke-width: .03; }
+.trail { display: block; width: 100%; height: 48px; margin-top: 6px; }
+.trail .over { fill: none; stroke: var(--signal); stroke-width: 2.5; vector-effect: non-scaling-stroke; }
+.trail .under { fill: var(--signal-wash); }
+
+.news { font-size: 17px; font-weight: 700; line-height: 1.25; padding: 7px 12px; border-left: 4px solid var(--muted); background: color-mix(in srgb, var(--panel) 80%, transparent); overflow-wrap: anywhere; }
+.news.old { opacity: .55; transition: opacity 600ms; }
+.news.good { border-color: var(--signal); color: var(--signal); }
+.news.bad { border-color: var(--play); color: var(--play); }
+.mine { padding: 10px 14px 12px; border: 2px dashed var(--signal); border-radius: var(--r-panel); background: color-mix(in srgb, var(--panel) 90%, transparent); }
+.mine h4 { color: var(--signal); }
+.mine h4 span { color: var(--muted); font-weight: 400; }
+.mine p { font-size: 19px; font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; }
+.mine small { display: block; margin-top: 3px; font: 400 14px/20px var(--mono); color: var(--muted); overflow-wrap: anywhere; }
+.mine.right { border-style: solid; background: linear-gradient(var(--signal-wash), var(--signal-wash)), var(--panel); }
+.mine.wrong { border-style: solid; border-color: var(--play); }
+.mine.wrong h4 { color: var(--play); }
+.asks { padding: 12px 14px; border: 2px solid var(--play); border-radius: var(--r-panel); background: var(--panel); }
+.asks h4 { font-size: 17px; line-height: 1.25; }
+.asks p { margin: 4px 0; font-size: 15px; }
+.asks small { display: block; font: 400 13px/18px var(--mono); color: var(--muted); }
+.asks .row { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }
+.last { font-size: 21px; line-height: 1.32; padding: 4px 4px 8px; text-wrap: pretty; overflow-wrap: anywhere; }
+.last::before { content: "\201C"; color: var(--signal); font-weight: 800; margin-right: 2px; }
+.last::after { content: "\201D"; color: var(--signal); font-weight: 800; }
+.live .last { font-size: 25px; }
+[data-telling="quiet"] .news { display: none; }
+
+.telling { flex: none; padding: 8px var(--s4); display: flex; align-items: center; gap: var(--s2); border-top: 1px solid var(--line); }
+.telling .switch { margin-left: 0; }
+.telling select { margin-left: auto; min-width: 0; font: 600 15px inherit; font-family: inherit; height: 44px; padding: 0 10px; color: var(--text); background: var(--panel); border: 1px solid var(--edge); border-radius: var(--r-control); }
+body:not(.paneled):not(.live) .telling { display: none; }
+
+/* What a panel stands in for */
+.paneled .speed, .paneled .values, .paneled .log:not(.wrong), .live .speed, .live .values, .live .rules, .live .attempt, .live .log, .live .controls { display: none; }
+.live #host.loose .rules { display: flex; }
+.themed .bar, .themed .attempt, .themed .telling, .themed .controls, .themed .log { background-color: color-mix(in srgb, var(--ink) 72%, transparent); }
+
+.bright .bar img { filter: invert(1) hue-rotate(180deg); } /* TakeTurn's name is white, and turns dark on a bright look */
+
+[data-face="machine"] { font-family: var(--mono); }
+[data-face="storybook"] { font-family: "Palatino Linotype", Palatino, Georgia, serif; }
+[data-face="poster"] :is(#show-title, .huge, .last, .mine p, .news, .rule h3) { font-family: Impact, Haettenschweiler, "Archivo", sans-serif; font-weight: 400; letter-spacing: .01em; font-variation-settings: "wght" 900, "wdth" 62; } /* the settings make a poster of Archivo, where a system has no Impact */
+[data-face="hand"] { font-family: "Segoe Print", "Ink Free", "Comic Sans MS", "Archivo", cursive; }
+[data-face="wide"] { font-family: Bahnschrift, "Archivo", "Segoe UI", sans-serif; }
+[data-face="wide"] :is(#show-title, .huge) { text-transform: uppercase; letter-spacing: .04em; }
+/* The game's own fonts, for the game's own words. Never for .asks, the bar or a button: a font can draw one word as another */
+[data-own] :is(#show-title, .mine p, .last, .news, .widget, .rule h3) { overflow: clip; overflow-clip-margin: 3px; } /* its letters may be drawn far larger than their line, and would lie over .asks */
+[data-own~="text"] :is(#show-title, .mine p, .last, .news, .widget, .widget .huge, .rule h3) { font-family: "game text", "Archivo", sans-serif; font-variation-settings: normal; letter-spacing: normal; }
+[data-own~="title"] :is(#show-title, .widget .huge) { font-family: "game title", "game text", "Archivo", sans-serif; font-variation-settings: normal; letter-spacing: normal; }
+[data-corner="square"] { --r-panel: 0px; --r-control: 0px; }
+[data-corner="leaf"] :is(.widget, .mine, .rule) { border-radius: 20px 4px; }
+[data-corner="cut"] :is(.widget, .mine, .rule) { border-radius: 0; clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 14px 100%, 0 calc(100% - 14px)); }
+[data-corner="brick"] :is(.widget, .mine) { border-radius: 3px; border-width: 1px 1px 5px; }

@@ -1,27 +1,22 @@
 # taketurn-demo — 2048 harness and clip scripts
 
-Status: Phase 6 in progress (Phases 1–4 complete; Phase 5 complete).
-
 This package holds the TakeTurn harness for the 2048 demo game: the `harness/`
 package (game lifecycle, port-line parsing, attach, instrument binding, bounded
-teardown, process containment, secret scanner, throwaway builds, regression
+teardown, process containment, throwaway builds, regression
 re-pointing, payload comparison, and the shared script scaffold), the Sub-suite
 4, Sub-suite 5, and Sub-suite 6 tests, and the 12 clip scripts under `scripts/`.
 The game-side interpreter is separate and must not contain `taketurn`.
 
 ## Related documentation
 
-- [Autoplayer replays](autoplayer/replays/README.md) — committed autoplayer replay artifacts and playback notes.
+- [Autoplayer replays](autoplayer/replays/README.md) — how replays are named and made.
 - [Integration guide](docs/integration-guide.md) — full reference for enablement
   env vars, MCP tool JSON schemas, frozen error codes, public harness API, and
   per-clip commands
-- [Findings](docs/findings.md) — observed platform and instrumentation findings
 - [Regression patches](regressions/README.md) — throwaway patches (`patch-1`,
   `patch-2`, `patch-3`) for Sub-suite 6 and clips 08–09
 - [Generated regression edits log](tests/generated/EDITS.md) — re-pointing audit
   log and E1–E4 edit definitions
-- [Linux X11 route probe record](docs/evidence/phase-5-linux/linux-route-record.md) —
-  ordered Linux X11 route probe verdict
 - [2048 game README](../README.md) — game rules, build, and runtime overview
 - [TakeTurn repository README](../../../README.md) — top-level project overview
 - [TakeTurn docs index](../../../docs/index.md) — library architecture and guides
@@ -115,7 +110,6 @@ poetry run python -m scripts.subsuite6 --platform windows
 - **Reproduce a showcase clip (01–12)**: jump to [Reproduce a clip](docs/integration-guide.md#reproduce-a-clip) or pick a clip from the table below.
 - **Instrument your own application over MCP or TTIC**: follow [Integrate your own app](docs/integration-guide.md#integrate-your-own-app).
 - **Check which doc commands are not executed live**: see [Commands not executed live](docs/integration-guide.md#commands-not-executed-live) (`# EXPECTED_EXIT:` and `# NOT_EXECUTED:` markers apply to PowerShell command blocks; executable clip blocks live in the integration guide).
-- **Inspect committed clip cuts and run metadata**: see the [Clip manifest](clips/MANIFEST.md) and [Findings](docs/findings.md).
 
 ## Reproduce every clip
 
@@ -140,31 +134,3 @@ on Linux X11, or omit `--platform` for host auto-detection):
 
 See the [integration guide](docs/integration-guide.md) for the POSIX and
 PowerShell forms of every command, `--force-failure`, and the harness idiom.
-
-## Secret scan
-
-Run the Phase 4 secret scanner from `demos/2048game/taketurn-demo`:
-
-```bash
-poetry run python -m harness.secret_scan --phase4
-```
-
-Windows (PowerShell):
-
-```powershell
-poetry run python -m harness.secret_scan --phase4
-# EXPECTED_EXIT: 0
-```
-
-`--phase4` scans the five `DEFAULT_ROOTS` defined in `harness/secret_scan.py`
-(relative to `demos/2048game/taketurn-demo`), alongside any explicit `--root`
-paths passed on the command line:
-
-- `.taketurn/runs`
-- `.taketurn/harness-records`
-- `.taketurn/clip10-*`
-- `docs/evidence/phase-4-*`
-- `docs/img`
-
-The scanner exits `0` only when its in-run positive control is detected
-(`control_detected: true`) and zero real secret hits are found.

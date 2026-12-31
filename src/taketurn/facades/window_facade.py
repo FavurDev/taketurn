@@ -9,8 +9,13 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any, cast
 
-from collections.abc import Mapping
+import asyncio
+import contextlib
 import os
+import threading
+import time
+from collections.abc import Mapping, Sequence
+from pathlib import Path
 from taketurn.facades.bounds import parse_bounds
 from taketurn.models import CloseReport, OperationTiming, SessionId
 from taketurn.window.models import WindowInfo
@@ -24,7 +29,7 @@ def _as_int(value: object, field: str) -> int:
 
 
 if TYPE_CHECKING:
-    pass
+    from taketurn.window.launch import AppCloseReport, LaunchedApp, ManagedApp
 
 
 class WindowFacade:
@@ -38,6 +43,7 @@ class WindowFacade:
         """
         self._tt = taketurn
         self._attached_handles: dict[SessionId, str] = {}
+        self._apps: list[ManagedApp] = []
 
     def attach(
         self,
@@ -91,6 +97,7 @@ class WindowFacade:
             )
         from taketurn.capabilities import Capability
         from taketurn.errors import CapabilityUnavailableError, WindowNotFoundError
+        from taketurn.window.delivery import shared_seat
         from taketurn.window.models import WindowSelector
         from taketurn.window.registry import WindowRegistry
         from taketurn.window import WindowSessionTarget
@@ -131,6 +138,10 @@ class WindowFacade:
             raise ValueError("pid must be a positive integer")
         if handle is None:
             raise ValueError("handle must be a non-empty string")
+        seat = shared_seat(adapter)
+        if seat is not None:
+            # The session gets the window together with its process, or it gets nothing.
+            handle = seat.verify_owner(handle, pid)
         registry = WindowRegistry(adapter)
         target = WindowSessionTarget(
             SessionId("sess_pending"),
@@ -358,6 +369,158 @@ class WindowFacade:
             required_caps=derived_caps,
             timing=timing,
         )
+
+    def launch(
+        self,
+        argv: Sequence[str],
+        *,
+        env: Mapping[str, str] | None = None,
+        cwd: Path | str | None = None,
+        accessibility: bool = False,
+        title_contains: str | None = None,
+        window_timeout_s: float = 30.0,
+        adapter: Any = None,
+        timing: OperationTiming | None = None,
+    ) -> LaunchedApp:
+        """Start a program, wait for its window, and attach a session to it.
+
+        On a desktop with one shared keyboard the start waits for its turn. A new window takes the
+        focus, and it must not do so in the middle of another session's sequence.
+
+        Args:
+            argv: Program and arguments. No shell is involved.
+            env: Settings added to a copy of this process's environment.
+            cwd: Working directory of the program.
+            accessibility: Give the program the settings of :func:`taketurn.a11y_env`. They
+                cannot be changed once it runs.
+            title_contains: Part of the title, when the program opens more than one window.
+            window_timeout_s: Longest wait for the turn and for the window, each.
+            adapter: Optional platform adapter; if None, calls select_adapter().
+            timing: Optional operation timing contract.
+
+        Returns:
+            The session together with the program. Its ``close()`` ends both.
+
+        Raises:
+            CapabilityUnavailableError: If the platform cannot do this (TT-090).
+            WindowNotFoundError: If no window, or more than one, belongs to the program. The
+                program and everything it started has been ended then (TT-010).
+            SeatBusyError: If the keyboard did not come free. Nothing was started (TT-018).
+        """
+        from taketurn.window.delivery import shared_seat
+        from taketurn.window.launch import LaunchedApp, ManagedApp, a11y_env
+
+        resolved: Any = self._resolve_adapter(adapter=adapter, operation="launch")
+        settings = dict(os.environ)
+        desktop_settings = getattr(type(resolved), "launch_settings", None)
+        if desktop_settings is not None:
+            settings.update(desktop_settings(resolved))
+        if accessibility:
+            settings.update(a11y_env())
+        settings.update(env or {})
+        started: list[ManagedApp] = []
+        guard, given_up = threading.Lock(), threading.Event()
+
+        async def start() -> WindowInfo:
+            seat = shared_seat(resolved)
+            hold: Any = (
+                contextlib.nullcontext() if seat is None else seat.seat_sequence(window_timeout_s)
+            )
+            async with hold:
+                refuse = getattr(type(resolved), "refuse_while_held", None)
+                if refuse is not None:
+                    refuse(resolved)
+                with guard:
+                    if given_up.is_set():  # the caller was interrupted while this waited
+                        raise asyncio.CancelledError
+                    app = ManagedApp(argv, settings, cwd)
+                    started.append(app)
+                    self._apps.append(app)
+                return await self._await_window(resolved, app, title_contains, window_timeout_s)
+
+        try:
+            opened = self._tt._runtime.run(start())
+            session_id = self.attach(
+                platform=resolved.capability_profile().platform,
+                pid=opened.process_id,
+                handle=opened.handle,
+                adapter=resolved,
+                required_caps=frozenset(),
+                timing=timing,
+            )
+        except BaseException:
+            with guard:
+                given_up.set()
+            for app in started:
+                app.close()
+                self._apps.remove(app)
+            raise
+        return LaunchedApp(
+            session_id=session_id,
+            app=started[0],
+            window_process_id=opened.process_id,
+            _end_session=lambda: self._end_session(session_id),
+        )
+
+    @staticmethod
+    async def _await_window(
+        adapter: Any, app: ManagedApp, title_contains: str | None, timeout_s: float
+    ) -> WindowInfo:
+        """Return the one window of a program, once it is shown."""
+        from taketurn.errors import WindowNotFoundError
+        from taketurn.window.models import WindowSelector
+
+        deadline = time.monotonic() + timeout_s
+        selector = WindowSelector(process_id=app.process_id, title_contains=title_contains)
+        while True:
+            members = app.members()
+            windows = [
+                one
+                for one in adapter.enumerate_windows(None)
+                if one.process_id in members
+                and one.is_visible
+                and (title_contains is None or title_contains.lower() in (one.title or "").lower())
+            ]
+            if len(windows) == 1:
+                return cast(WindowInfo, windows[0])
+            if not members or time.monotonic() >= deadline:
+                error = WindowNotFoundError(
+                    selector=selector, candidate_count=len(windows), pid=app.process_id
+                )
+                error.recovery_hint = (
+                    f"The program ended with exit code {app.exit_code} before it showed a window."
+                    if not members
+                    else "Give title_contains when the program opens several windows, or a longer "
+                    "window_timeout_s when it starts slowly."
+                )
+                raise error
+            await asyncio.sleep(0.05)
+
+    def _end_session(self, session_id: SessionId) -> None:
+        """Close a session that may be closed already."""
+        from taketurn.errors import SessionClosedError, SessionNotFoundError
+
+        with contextlib.suppress(SessionClosedError, SessionNotFoundError):
+            self._tt._sessions.close(session_id)
+
+    def close_apps(self, timeout_s: float = 5.0) -> list[AppCloseReport]:
+        """End every program that launch() started. Programs that were only attached stay."""
+        apps, self._apps = self._apps, []
+        return [app.close(timeout_s) for app in apps]
+
+    def capability_contract(self, adapter: Any = None) -> dict[str, object] | None:
+        """Return what the backend promises, as plain JSON types.
+
+        Args:
+            adapter: Optional platform adapter; if None, calls select_adapter().
+
+        Returns:
+            The contract, or None for a backend that has not written one down.
+        """
+        from taketurn.window.delivery import shared_seat
+
+        seat = shared_seat(self._resolve_adapter(adapter, "capability_contract"))
+        return None if seat is None else seat.capability_contract()
 
     def bind(self, session_id: SessionId, selector: Mapping[str, object]) -> Any:
         """Bind a unique window matching the selector to the session.

@@ -1,4 +1,0 @@
-Started server process [10380]
-Waiting for application startup.
-StreamableHTTP session manager started
-Application startup complete.

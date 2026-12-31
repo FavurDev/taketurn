@@ -1,2 +1,0 @@
-Started server process [22628]
-Waiting for application startup.

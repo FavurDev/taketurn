@@ -1,0 +1,503 @@
+{
+ "date": "2026-12-22",
+ "chrome": "Chrome/159.0.8154.113",
+ "public_page_no_host": {
+  "origin": "https://example.com",
+  "permissions_before": {
+   "loopback-network": "prompt",
+   "local-network": "prompt",
+   "local-network-access": "prompt"
+  },
+  "windows_before_any_ask": [
+   {
+    "title": "Example Domain - Google Chrome",
+    "size": [
+     900,
+     700
+    ]
+   }
+  ],
+  "1_no_host_running": {
+   "asked_with": "fetch /connect",
+   "after_s": 5,
+   "page_saw": {
+    "result": "failed: Failed to fetch",
+    "ms": 2
+   },
+   "permissions": {
+    "loopback-network": "prompt",
+    "local-network": "prompt",
+    "local-network-access": "prompt"
+   },
+   "requests_that_arrived": [],
+   "chrome_windows": [
+    {
+     "title": "example.com wants to",
+     "size": [
+      334,
+      190
+     ]
+    },
+    {
+     "title": "Example Domain - Google Chrome",
+     "size": [
+      900,
+      700
+     ]
+    }
+   ]
+  },
+  "2_no_host_ask_again": {
+   "asked_with": "fetch /connect",
+   "after_s": 3,
+   "page_saw": {
+    "result": "failed: Failed to fetch",
+    "ms": 1
+   },
+   "permissions": {
+    "loopback-network": "prompt",
+    "local-network": "prompt",
+    "local-network-access": "prompt"
+   },
+   "requests_that_arrived": [],
+   "chrome_windows": [
+    {
+     "title": "example.com wants to",
+     "size": [
+      334,
+      190
+     ]
+    },
+    {
+     "title": "Example Domain - Google Chrome",
+     "size": [
+      900,
+      700
+     ]
+    }
+   ]
+  },
+  "3_host_starts_ask_again": {
+   "asked_with": "fetch /connect",
+   "after_s": 4,
+   "page_saw": "pending",
+   "permissions": {
+    "loopback-network": "prompt",
+    "local-network": "prompt",
+    "local-network-access": "prompt"
+   },
+   "requests_that_arrived": [],
+   "chrome_windows": [
+    {
+     "title": "example.com wants to",
+     "size": [
+      334,
+      190
+     ]
+    },
+    {
+     "title": "Example Domain - Google Chrome",
+     "size": [
+      900,
+      700
+     ]
+    }
+   ]
+  },
+  "4_allowed_new_ask_no_reload": {
+   "asked_with": "fetch /connect",
+   "after_s": 2,
+   "page_saw": {
+    "result": "answered {\"ok\":true}",
+    "ms": 2
+   },
+   "permissions": {
+    "loopback-network": "granted",
+    "local-network": "denied",
+    "local-network-access": "denied"
+   },
+   "requests_that_arrived": [
+    {
+     "t": 13.8,
+     "method": "GET",
+     "path": "/connect"
+    }
+   ],
+   "chrome_windows": [
+    {
+     "title": "example.com wants to",
+     "size": [
+      334,
+      190
+     ]
+    },
+    {
+     "title": "Example Domain - Google Chrome",
+     "size": [
+      900,
+      700
+     ]
+    }
+   ]
+  }
+ },
+ "public_page_fetch_first": {
+  "origin": "https://example.com",
+  "permissions_before": {
+   "loopback-network": "prompt",
+   "local-network": "prompt",
+   "local-network-access": "prompt"
+  },
+  "1_first_ask": {
+   "asked_with": "fetch /connect",
+   "after_s": 6,
+   "page_saw": "pending",
+   "permissions": {
+    "loopback-network": "prompt",
+    "local-network": "prompt",
+    "local-network-access": "prompt"
+   },
+   "requests_that_arrived": [],
+   "chrome_windows": [
+    {
+     "title": "example.com wants to",
+     "size": [
+      334,
+      190
+     ]
+    },
+    {
+     "title": "Example Domain - Google Chrome",
+     "size": [
+      900,
+      700
+     ]
+    }
+   ]
+  },
+  "words_on_the_prompt": [
+   "ControlType.Pane: example.com wants to",
+   "ControlType.Window: example.com wants to: Access other apps and services on this device",
+   "ControlType.Text: example.com wants to",
+   "ControlType.Text: Access other apps and services on this device",
+   "ControlType.Button: Allow",
+   "ControlType.Button: Block"
+  ],
+  "2_same_ask_after_20_s": "pending",
+  "3_the_waiting_ask_2_s_after_allow": "pending",
+  "4_permissions_after_allow": {
+   "loopback-network": "granted",
+   "local-network": "denied",
+   "local-network-access": "denied"
+  },
+  "5_new_ask_no_reload": {
+   "asked_with": "fetch /connect",
+   "after_s": 2,
+   "page_saw": {
+    "result": "answered {\"ok\":true}",
+    "ms": 2
+   },
+   "permissions": {
+    "loopback-network": "granted",
+    "local-network": "denied",
+    "local-network-access": "denied"
+   },
+   "requests_that_arrived": [
+    {
+     "t": 39.6,
+     "method": "GET",
+     "path": "/connect"
+    }
+   ],
+   "chrome_windows": [
+    {
+     "title": "example.com wants to",
+     "size": [
+      334,
+      190
+     ]
+    },
+    {
+     "title": "Example Domain - Google Chrome",
+     "size": [
+      900,
+      700
+     ]
+    }
+   ]
+  },
+  "6_the_other_kind_no_reload": {
+   "asked_with": "WebSocket",
+   "after_s": 2,
+   "page_saw": {
+    "result": "open",
+    "ms": 2
+   },
+   "permissions": {
+    "loopback-network": "granted",
+    "local-network": "denied",
+    "local-network-access": "denied"
+   },
+   "requests_that_arrived": [
+    {
+     "t": 41.6,
+     "method": "WS",
+     "path": "/ttic/v1"
+    }
+   ],
+   "chrome_windows": [
+    {
+     "title": "example.com wants to",
+     "size": [
+      334,
+      190
+     ]
+    },
+    {
+     "title": "Example Domain - Google Chrome",
+     "size": [
+      900,
+      700
+     ]
+    }
+   ]
+  },
+  "7_after_reload": {
+   "asked_with": "fetch /connect",
+   "after_s": 2,
+   "page_saw": {
+    "result": "answered {\"ok\":true}",
+    "ms": 1
+   },
+   "permissions": {
+    "loopback-network": "granted",
+    "local-network": "denied",
+    "local-network-access": "denied"
+   },
+   "requests_that_arrived": [
+    {
+     "t": 45.6,
+     "method": "GET",
+     "path": "/connect"
+    }
+   ],
+   "chrome_windows": [
+    {
+     "title": "Example Domain - Google Chrome",
+     "size": [
+      900,
+      700
+     ]
+    }
+   ]
+  }
+ },
+ "public_page_socket_first": {
+  "origin": "https://example.com",
+  "permissions_before": {
+   "loopback-network": "prompt",
+   "local-network": "prompt",
+   "local-network-access": "prompt"
+  },
+  "1_first_ask": {
+   "asked_with": "WebSocket",
+   "after_s": 6,
+   "page_saw": "pending",
+   "permissions": {
+    "loopback-network": "prompt",
+    "local-network": "prompt",
+    "local-network-access": "prompt"
+   },
+   "requests_that_arrived": [],
+   "chrome_windows": [
+    {
+     "title": "example.com wants to",
+     "size": [
+      334,
+      190
+     ]
+    },
+    {
+     "title": "Example Domain - Google Chrome",
+     "size": [
+      900,
+      700
+     ]
+    }
+   ]
+  },
+  "words_on_the_prompt": [
+   "ControlType.Pane: example.com wants to",
+   "ControlType.Window: example.com wants to: Access other apps and services on this device",
+   "ControlType.Text: example.com wants to",
+   "ControlType.Text: Access other apps and services on this device",
+   "ControlType.Button: Allow",
+   "ControlType.Button: Block"
+  ],
+  "2_same_ask_after_20_s": "pending",
+  "3_the_waiting_ask_2_s_after_allow": "pending",
+  "4_permissions_after_allow": {
+   "loopback-network": "granted",
+   "local-network": "denied",
+   "local-network-access": "denied"
+  },
+  "5_new_ask_no_reload": {
+   "asked_with": "WebSocket",
+   "after_s": 2,
+   "page_saw": "pending",
+   "permissions": {
+    "loopback-network": "granted",
+    "local-network": "denied",
+    "local-network-access": "denied"
+   },
+   "requests_that_arrived": [],
+   "chrome_windows": [
+    {
+     "title": "example.com wants to",
+     "size": [
+      334,
+      190
+     ]
+    },
+    {
+     "title": "Example Domain - Google Chrome",
+     "size": [
+      900,
+      700
+     ]
+    }
+   ]
+  },
+  "6_the_other_kind_no_reload": {
+   "asked_with": "fetch /connect",
+   "after_s": 2,
+   "page_saw": {
+    "result": "answered {\"ok\":true}",
+    "ms": 2
+   },
+   "permissions": {
+    "loopback-network": "granted",
+    "local-network": "denied",
+    "local-network-access": "denied"
+   },
+   "requests_that_arrived": [
+    {
+     "t": 73.4,
+     "method": "GET",
+     "path": "/connect"
+    }
+   ],
+   "chrome_windows": [
+    {
+     "title": "example.com wants to",
+     "size": [
+      334,
+      190
+     ]
+    },
+    {
+     "title": "Example Domain - Google Chrome",
+     "size": [
+      900,
+      700
+     ]
+    }
+   ]
+  },
+  "7_after_reload": {
+   "asked_with": "WebSocket",
+   "after_s": 2,
+   "page_saw": {
+    "result": "open",
+    "ms": 2
+   },
+   "permissions": {
+    "loopback-network": "granted",
+    "local-network": "denied",
+    "local-network-access": "denied"
+   },
+   "requests_that_arrived": [
+    {
+     "t": 77.4,
+     "method": "WS",
+     "path": "/ttic/v1"
+    }
+   ],
+   "chrome_windows": [
+    {
+     "title": "Example Domain - Google Chrome",
+     "size": [
+      900,
+      700
+     ]
+    }
+   ]
+  }
+ },
+ "page_on_this_computer": {
+  "origin": "http://127.0.0.1:47800",
+  "permissions_before": {
+   "loopback-network": "prompt",
+   "local-network": "prompt",
+   "local-network-access": "prompt"
+  },
+  "fetch": {
+   "asked_with": "fetch /connect",
+   "after_s": 2,
+   "page_saw": {
+    "result": "answered {\"ok\":true}",
+    "ms": 1
+   },
+   "permissions": {
+    "loopback-network": "prompt",
+    "local-network": "prompt",
+    "local-network-access": "prompt"
+   },
+   "requests_that_arrived": [
+    {
+     "t": 82.5,
+     "method": "GET",
+     "path": "/connect"
+    }
+   ],
+   "chrome_windows": [
+    {
+     "title": "127.0.0.1:47800/page - Google Chrome",
+     "size": [
+      900,
+      700
+     ]
+    }
+   ]
+  },
+  "socket": {
+   "asked_with": "WebSocket",
+   "after_s": 2,
+   "page_saw": {
+    "result": "open",
+    "ms": 2
+   },
+   "permissions": {
+    "loopback-network": "prompt",
+    "local-network": "prompt",
+    "local-network-access": "prompt"
+   },
+   "requests_that_arrived": [
+    {
+     "t": 84.5,
+     "method": "WS",
+     "path": "/ttic/v1"
+    }
+   ],
+   "chrome_windows": [
+    {
+     "title": "127.0.0.1:47800/page - Google Chrome",
+     "size": [
+      900,
+      700
+     ]
+    }
+   ]
+  }
+ }
+}

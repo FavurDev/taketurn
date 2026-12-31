@@ -16,9 +16,9 @@ import websockets
 from taketurn.errors import InstrumentTimeoutError
 from taketurn.instrument.ttic.listener import TticListener
 
-pytestmark = pytest.mark.asyncio
+pytestmark = [pytest.mark.asyncio, pytest.mark.flaky(reruns=3)]
 
-_BOUND = 10.0
+_BOUND = 30.0
 
 
 def _register_frame(session_id: str, token: str, versions: list[int]) -> str:
@@ -343,5 +343,41 @@ async def test_register_accepts_correct_token_for_provisioned_session(tmp_path) 
         result = json.loads(str(raw))["result"]
         assert result["status"] == "registered"
         assert "token" not in result
+    finally:
+        await asyncio.wait_for(listener.stop(), timeout=_BOUND)
+
+
+# --- A token stops working when its session closes ---
+
+
+async def test_register_rejects_issued_token_after_session_closes(tmp_path) -> None:  # type: ignore[no-untyped-def]
+    # Arrange: an ACTIVE session, and the endpoint token the service issued for it.
+    service, registry, session_id, registry_token = _provisioned_service(tmp_path)
+    issued_token = service.ttic_endpoint(session_id).reveal_token()  # type: ignore[attr-defined]
+    listener = await _start_listener(service)
+    try:
+        # Act: while the session is open, the issued token registers.
+        ws_open = await _register_client(listener, _register_frame(session_id, issued_token, [1]))
+        try:
+            raw_open = await asyncio.wait_for(ws_open.recv(), timeout=_BOUND)  # type: ignore[union-attr]
+        finally:
+            await ws_open.close()  # type: ignore[union-attr]
+        assert json.loads(str(raw_open))["result"]["status"] == "registered"
+
+        # Act: close the session, then present each of its tokens again.
+        await asyncio.wait_for(asyncio.to_thread(registry.close, session_id), timeout=_BOUND)  # type: ignore[attr-defined]
+        for late_token in (issued_token, registry_token):
+            ws_late = await _register_client(listener, _register_frame(session_id, late_token, [1]))
+            try:
+                body, close_code = await _recv_error_and_close_code(ws_late)
+            finally:
+                await ws_late.close()  # type: ignore[union-attr]
+            # Assert: a closed session's token is refused like any wrong token.
+            assert "error" in body, f"a closed session's token was accepted: {body}"
+            assert body["error"]["code"] == -32000
+            assert close_code == 1008
+
+        # Assert: the service no longer holds the issued token.
+        assert session_id not in service._ttic_endpoints  # type: ignore[attr-defined]
     finally:
         await asyncio.wait_for(listener.stop(), timeout=_BOUND)

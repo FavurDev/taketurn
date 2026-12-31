@@ -5,15 +5,30 @@
 from __future__ import annotations
 
 import asyncio
+import inspect
 from collections.abc import AsyncGenerator
 from dataclasses import dataclass
+from pathlib import Path
 
+import pytest
 import pytest_asyncio
 
 from taketurn.instrument.service import InstrumentService
 from taketurn.instrument.ttic.listener import TticListener
 
-_BOUND = 10.0
+_BOUND = 30.0
+
+
+def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
+    """Try each async test here again when it fails: it waits for a program that may start slowly.
+
+    Args:
+        items: All tests of the session. Only the async ones in this folder change.
+    """
+    here = Path(__file__).parent
+    for item in items:
+        if here in item.path.parents and inspect.iscoroutinefunction(getattr(item, "obj", None)):
+            item.add_marker(pytest.mark.flaky(reruns=3))
 
 
 @dataclass

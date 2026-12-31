@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>TakeTurn</title>
+<link rel="icon" href="/window/favicon.svg">
+<link rel="stylesheet" href="/window/tokens.css">
+<link rel="stylesheet" href="/window/fonts.css">
+<link rel="stylesheet" href="/window/window.css">
+<link rel="stylesheet" href="/window/panel.css">
+<script type="module" src="/window/window.js"></script>
+</head>
+<body>
+<main id="host" class="loose">
+  <canvas id="back" aria-hidden="true" hidden></canvas>
+  <header class="bar">
+    <img src="/window/wordmark.svg" alt="TakeTurn" height="24">
+    <span id="game"></span>
+    <span class="cable" aria-hidden="true"><i></i></span>
+    <b id="demo" hidden>DEMO</b>
+  </header>
+  <section class="attempt" aria-label="Attempt"><b id="left"></b><b id="clock"></b><span id="right"></span></section>
+  <section id="show" class="show" aria-label="The game's panel" hidden>
+    <h2 id="show-title"></h2>
+    <div id="asks" class="asks" hidden></div>
+    <div id="mine" class="mine" hidden></div>
+    <p id="last" class="last" hidden></p>
+    <p id="news" class="news" hidden></p>
+    <div id="widgets" class="widgets"></div>
+  </section>
+  <section class="speed" aria-label="Speed"><div><b id="wrote"></b><b id="acted"></b></div><small id="read"></small></section>
+  <h2 class="whose">Your agent's script</h2>
+  <section id="rules" class="rules" aria-label="Rules"></section>
+  <section id="big" class="big" hidden></section>
+  <section id="values" class="values" aria-label="Values"></section>
+  <section id="log" class="log" aria-label="Log"></section>
+  <section id="telling" class="telling" aria-label="How the agent tells it">
+    <div class="switch" role="radiogroup" aria-label="Style">
+      <button role="radio" data-style="quiet">Quiet</button><button role="radio" data-style="coach">Coach</button><button role="radio" data-style="streamer">Streamer</button>
+    </div>
+    <select id="language" aria-label="Language of the commentary"></select>
+  </section>
+  <footer class="controls">
+    <button id="run" class="main">Run</button>
+    <button id="reset">Reset</button>
+    <button id="keep" aria-pressed="false">Keep trying</button>
+    <div id="acts" class="switch" role="radiogroup" aria-label="How actions are sent">
+      <button role="radio" data-acts="driver">driver</button><button role="radio" data-acts="keys">keys</button><button role="radio" data-acts="both">both</button>
+    </div>
+  </footer>
+  <p id="say" class="unseen" aria-live="polite"></p>
+</main>
+</body>
+</html>

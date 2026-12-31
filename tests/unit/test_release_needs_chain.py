@@ -1,42 +1,69 @@
-"""Phase 9 Sprint 3 Task 1: release needs-chain ordering and ADR-954 workflow tests.
+"""Order and guards of the release workflow.
 
-Validates the canonical ADR-954 release pipeline
-build -> verify-tag -> publish-testpypi -> smoke-testpypi -> publish-pypi
+Checks the release pipeline, which publishes taketurn and then taketurn-host,
+gate -> verify-tag -> publish-window-files -> publish-testpypi -> publish-testpypi-host
+-> smoke-testpypi -> publish-pypi -> wait-pypi -> publish-pypi-host
 as YAML ``needs`` edges, triggers, permissions, environments, and step guards
-in .github/workflows/release.yml, alongside the seam verdicts of
-``ReleaseIntegrityCheck.check_needs_chain``.
+in .github/workflows/release.yml. The gate is .github/workflows/gate.yml, the full run: it tests on
+Windows, Linux and macOS, and its window.yml builds and leaves the files that go out.
 """
 
 from __future__ import annotations
 
 from pathlib import Path
 
-from tools.release_integrity import CheckStatus, ReleaseIntegrityCheck
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 _RELEASE_WORKFLOW = _REPO_ROOT / ".github" / "workflows" / "release.yml"
+_GATE_WORKFLOW = _REPO_ROOT / ".github" / "workflows" / "gate.yml"
+_WINDOW_WORKFLOW = _REPO_ROOT / ".github" / "workflows" / "window.yml"
+_CI_WORKFLOW = _REPO_ROOT / ".github" / "workflows" / "ci.yml"
+_SUITES_WORKFLOW = _REPO_ROOT / ".github" / "workflows" / "suites.yml"
 _BUILD_CHECK_ACTION = _REPO_ROOT / ".github" / "actions" / "build-check" / "action.yml"
+_HOST_CHECK_ACTION = _REPO_ROOT / ".github" / "actions" / "build-check-host" / "action.yml"
 _CANONICAL = [
-    "build",
+    "gate",
     "verify-tag",
+    "publish-window-files",
     "publish-testpypi",
+    "publish-testpypi-host",
     "smoke-testpypi",
     "publish-pypi",
+    "wait-pypi",
+    "publish-pypi-host",
 ]
-_TOOL_CANONICAL = ["build", "integrity-check", "tag", "dry-run-publish"]
+# Each job that uploads, with the artifact it uploads. One upload a job.
+_PUBLISH = {
+    "publish-testpypi": "taketurn-dist",
+    "publish-testpypi-host": "taketurn-host-dist",
+    "publish-pypi": "taketurn-dist",
+    "publish-pypi-host": "taketurn-host-dist",
+}
 _TAG_PUSH_IF = "github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')"
 
 
-def _load_release_data() -> dict:
+def _load(workflow: Path) -> dict:
     import yaml  # type: ignore[import-untyped]
 
-    data = yaml.safe_load(_RELEASE_WORKFLOW.read_text(encoding="utf-8"))
+    data = yaml.safe_load(workflow.read_text(encoding="utf-8"))
     assert isinstance(data, dict) and isinstance(data.get("jobs"), dict)
     return data
 
 
+def _load_release_data() -> dict:
+    return _load(_RELEASE_WORKFLOW)
+
+
 def _load_release_jobs() -> dict:
     return _load_release_data()["jobs"]
+
+
+def _load_gate_jobs() -> dict:
+    return _load(_GATE_WORKFLOW)["jobs"]
+
+
+def _load_window_jobs() -> dict:
+    return _load(_WINDOW_WORKFLOW)["jobs"]
 
 
 def _normalize_needs(raw: object) -> list[str]:
@@ -53,7 +80,7 @@ def test_release_needs_chain_job_set() -> None:
     jobs = _load_release_jobs()
     assert set(jobs) == set(
         _CANONICAL
-    ), f"release.yml must have exact 5-job set {_CANONICAL!r}, got {sorted(jobs)!r}"
+    ), f"release.yml must have exact job set {_CANONICAL!r}, got {sorted(jobs)!r}"
 
 
 def test_release_needs_chain_ordering() -> None:
@@ -65,19 +92,10 @@ def test_release_needs_chain_ordering() -> None:
         for dep in needs:
             assert dep in position, f"{name} needs unknown job {dep!r}"
             assert position[dep] < position[name], f"{name} must run after {dep}"
-    assert _normalize_needs(jobs["build"].get("needs")) == []
-    assert _normalize_needs(jobs["verify-tag"].get("needs")) == ["build"]
-    assert _normalize_needs(jobs["publish-testpypi"].get("needs")) == ["verify-tag"]
-    assert _normalize_needs(jobs["smoke-testpypi"].get("needs")) == ["publish-testpypi"]
-    assert _normalize_needs(jobs["publish-pypi"].get("needs")) == ["smoke-testpypi"]
-
-
-def test_release_integrity_step_invokes_checker_seam() -> None:
-    content = _RELEASE_WORKFLOW.read_text(encoding="utf-8")
-    assert "tools/check_release_integrity.py" not in content, (
-        "integrity-check job was removed by ADR-954; release.yml must not reference "
-        "tools/check_release_integrity.py"
-    )
+    assert _normalize_needs(jobs["gate"].get("needs")) == []
+    # One straight line, so taketurn-host never goes out before the library it depends on
+    for before, name in zip(order, order[1:], strict=False):
+        assert _normalize_needs(jobs[name].get("needs")) == [before], f"{name} must need {before}"
 
 
 def test_release_chain_tag_trigger_present() -> None:
@@ -94,46 +112,20 @@ def test_release_chain_tag_trigger_present() -> None:
     ), f"workflow_dispatch must have no inputs, got {dispatch_cfg!r}"
 
 
-def test_needs_chain_canonical_pass() -> None:
-    checker = ReleaseIntegrityCheck(repo_root=_REPO_ROOT)
-    verdict = checker.check_needs_chain(chain=list(_TOOL_CANONICAL))
-    assert verdict.status == CheckStatus.PASS
-
-
-def test_needs_chain_missing_stage_refused() -> None:
-    checker = ReleaseIntegrityCheck(repo_root=_REPO_ROOT)
-    verdict = checker.check_needs_chain(chain=["build", "tag", "dry-run-publish"])
-    assert verdict.status == CheckStatus.FAIL
-    assert "integrity-check" in verdict.detail
-
-
-def test_needs_chain_misordered_refused() -> None:
-    checker = ReleaseIntegrityCheck(repo_root=_REPO_ROOT)
-    verdict = checker.check_needs_chain(
-        chain=["build", "tag", "integrity-check", "dry-run-publish"]
-    )
-    assert verdict.status == CheckStatus.FAIL
-    assert "must precede" in verdict.detail
-
-
-def test_needs_chain_absent_is_environment_limited() -> None:
-    checker = ReleaseIntegrityCheck(repo_root=_REPO_ROOT)
-    verdict = checker.check_needs_chain(chain=None)
-    assert verdict.status == CheckStatus.ENVIRONMENT_LIMITED
-
-
 def test_release_single_needs_gated_chain_py313() -> None:
     # Arrange
     jobs = _load_release_jobs()
-    content = _RELEASE_WORKFLOW.read_text(encoding="utf-8")
-    # Act & Assert: 5-job ADR-954 chain on Python 3.13
+    content = _WINDOW_WORKFLOW.read_text(encoding="utf-8")
+    # Act & Assert: ADR-954 chain on Python 3.13
     assert set(jobs) == set(_CANONICAL)
     assert '"3.13"' in content or "'3.13'" in content, "release chain must run Python 3.13"
 
 
 def test_release_chain_has_sha256_and_attestations() -> None:
     # Arrange
-    content = _RELEASE_WORKFLOW.read_text(encoding="utf-8")
+    content = "\n".join(
+        one.read_text(encoding="utf-8") for one in (_RELEASE_WORKFLOW, _WINDOW_WORKFLOW)
+    )
     action_content = (
         _BUILD_CHECK_ACTION.read_text(encoding="utf-8") if _BUILD_CHECK_ACTION.exists() else ""
     )
@@ -147,23 +139,168 @@ def test_release_chain_has_sha256_and_attestations() -> None:
     assert "check-wheel-contents" in combined, "chain must run check-wheel-contents"
 
 
-def test_release_testpypi_skip_existing_false() -> None:
+def test_release_each_upload_is_one_job_with_one_package() -> None:
+    # Arrange: the PyPI action supports one upload a job, and uploads every file in packages-dir.
+    jobs = _load_release_jobs()
+    # Act & Assert
+    for name, artifact in _PUBLISH.items():
+        steps = jobs[name].get("steps", [])
+        uploads = [s for s in steps if s.get("uses") == "pypa/gh-action-pypi-publish@release/v1"]
+        downloads = [s["with"] for s in steps if "download-artifact" in s.get("uses", "")]
+        assert len(uploads) == 1, f"{name} must upload once"
+        assert downloads == [{"name": artifact, "path": artifact}]
+        step_with = uploads[0]["with"]
+        assert step_with["packages-dir"] == f"{artifact}/"
+        assert step_with["skip-existing"] is False, "a changed file under a used name must fail"
+        index = "https://test.pypi.org/legacy/" if "testpypi" in name else None
+        assert step_with.get("repository-url") == index
+
+
+def test_release_checksums_stay_out_of_the_uploaded_folders() -> None:
+    # Arrange
+    jobs = _load_window_jobs()
+    actions = _BUILD_CHECK_ACTION.read_text(encoding="utf-8") + _HOST_CHECK_ACTION.read_text(
+        encoding="utf-8"
+    )
+    # Act
+    uploads = {
+        s["with"]["name"]: s["with"]["path"]
+        for s in jobs["build"]["steps"]
+        if "upload-artifact" in s.get("uses", "")
+    }
+    # Assert
+    assert uploads == {
+        "taketurn-dist": "dist/*",
+        "taketurn-host-dist": "packages/host/dist/*",
+        "SHA256SUMS": "SHA256SUMS",
+    }
+    assert "SHA256SUMS" not in actions, "a checksum file in dist/ makes the upload fail"
+
+
+def test_release_has_the_wheel_for_windows_with_the_window_in_it() -> None:
+    # Arrange
+    jobs = _load_window_jobs()
+    action = _HOST_CHECK_ACTION.read_text(encoding="utf-8")
+    # Act
+    uploads = [s["with"] for s in jobs["window"]["steps"] if "upload-artifact" in s.get("uses", "")]
+    downloads = [
+        s["with"] for s in jobs["build"]["steps"] if "download-artifact" in s.get("uses", "")
+    ]
+    checks = [s for s in jobs["build"]["steps"] if s.get("uses", "").endswith("build-check-host")]
+    names = [str(s.get("name", "")) for s in jobs["window"]["steps"]]
+    first = jobs["window"]["steps"][: names.index("Upload the program")]
+    built = "\n".join(str(s.get("run", "")) for s in first)
+    smoke = "\n".join(
+        str(s.get("run", "")) for s in _load_release_jobs()["smoke-testpypi"]["steps"]
+    )
+    # Assert
+    assert "windows" in jobs["window"]["runs-on"], "the program needs Windows to build"
+    assert [one["name"] for one in uploads] == ["taketurn-window"]
+    assert downloads[0] == {"name": "taketurn-window", "path": "taketurn-window"}
+    assert checks[0]["with"] == {
+        "window": "taketurn-window",
+        "downloads": "packed/downloads.json",
+    }
+    assert "Trial" not in built, "the build for tests must never go out"
+    assert "--locked-mode" in built, "what we ship is built from pinned packages"
+    assert "TAKETURN_WINDOW" in action and "--windows" in action
+    assert "WebView.program()" in smoke, "pip on Windows must take the wheel with the window"
+
+
+def _runs(job: dict) -> str:
+    return "\n".join(str(s.get("run", "")) for s in job.get("steps", []))
+
+
+def test_release_gate_is_the_whole_full_run() -> None:
+    # Arrange
+    gate = _load_gate_jobs()
+    ci = _load(_CI_WORKFLOW)["jobs"]
+    # Act & Assert: release.yml runs it, and it leaves no job out and lets none fail
+    assert _load_release_jobs()["gate"] == {"uses": "./.github/workflows/gate.yml"}
+    assert set(gate) == {"checks", "library-mac", "host-mac", "window"}
+    assert gate["checks"] == {"uses": "./.github/workflows/ci.yml"}
+    assert gate["window"] == {"uses": "./.github/workflows/window.yml"}
+    assert all("if" not in job for job in gate.values()), "a job that is skipped counts as passed"
+    for workflow in (_GATE_WORKFLOW, _WINDOW_WORKFLOW, _CI_WORKFLOW, _SUITES_WORKFLOW):
+        assert "continue-on-error" not in workflow.read_text(encoding="utf-8")
+    # In ci.yml two jobs wait for what a pull request touched. Outside of one the host always runs, and gate.yml has the window
+    assert {name for name, job in ci.items() if "if" in job} == {"host", "window", "green"}
+    assert "touched.py --all" in _runs(ci["touched"])
+
+
+def test_release_gate_tests_and_accepts_on_each_system() -> None:
+    # Arrange
+    gate, window = _load_gate_jobs(), _load_window_jobs()
+    ci = _load(_CI_WORKFLOW)["jobs"]
+    runners = {
+        name: {one["runner"] for one in window[name]["strategy"]["matrix"]["include"]}
+        for name in ("windows", "accept")
+    }
+    # Act & Assert
+    assert gate["library-mac"]["runs-on"] == "macos-15-intel"
+    for job in (gate["library-mac"], ci["test-windows-headless"], ci["test-linux-headless"]):
+        assert "pytest tests/" in _runs(job)
+    assert runners["windows"] == {"ubuntu-24.04", "macos-15-intel", "macos-26"}
+    assert runners["accept"] == {
+        "windows-2025",
+        "ubuntu-24.04",
+        "ubuntu-26.04",
+        "macos-26-intel",
+        "macos-26",
+    }
+    assert _normalize_needs(window["build"]["needs"]) == ["window", "windows"]
+    assert _normalize_needs(window["accept"]["needs"]) == ["build"]
+    assert "accept.py given" in _runs(window["accept"])
+    for name in ("window", "windows"):
+        assert "tests/test_webview.py" in _runs(window[name])
+    assert "out/release" in _runs(window["windows"]), "the build for tests must never go out"
+    assert not any("if" in job for job in window.values())
+
+
+def test_release_gate_runs_the_host_suites_on_every_system() -> None:
+    # Arrange
+    suites = _load(_SUITES_WORKFLOW)
+    job = suites["jobs"]["suites"]
+    host = _load(_CI_WORKFLOW)["jobs"]["host"]
+    ran = _runs(job)
+    # Act & Assert
+    assert host["strategy"]["matrix"]["runner"] == ["windows-2025", "ubuntu-26.04"]
+    assert _load_gate_jobs()["host-mac"] == {
+        "uses": "./.github/workflows/suites.yml",
+        "with": {"runner": "macos-15-intel"},
+    }
+    assert "npm test" in ran and "tests/test_engine.py" in ran
+    # What this leaves out, window.yml runs in the windows it builds
+    left_out = {word.strip("'") for word in ran.split() if word.strip("'").startswith("tests/")} - {
+        "tests/test_engine.py"
+    }
+    windows = _runs(_load_window_jobs()["windows"])
+    assert left_out == {"tests/test_webview.py", "tests/test_field.py"}
+    assert all(file in windows for file in left_out)
+
+
+def test_release_windows_go_out_before_the_host_that_asks_for_them() -> None:
     # Arrange
     jobs = _load_release_jobs()
-    content = _RELEASE_WORKFLOW.read_text(encoding="utf-8")
-    # Act & Assert
-    assert "skip-existing: false" in content, "TestPyPI must use skip-existing: false"
-    assert "publish-testpypi" in jobs, "publish-testpypi job must exist"
-    steps = jobs["publish-testpypi"].get("steps", [])
-    publish_steps = [
-        s
-        for s in steps
-        if isinstance(s, dict) and s.get("uses") == "pypa/gh-action-pypi-publish@release/v1"
-    ]
-    assert publish_steps, "publish-testpypi must use pypa/gh-action-pypi-publish@release/v1"
-    step_with = publish_steps[0].get("with", {})
-    assert step_with.get("repository-url") == "https://test.pypi.org/legacy/"
-    assert step_with.get("skip-existing") is False
+    # Act
+    run = "\n".join(str(s.get("run", "")) for s in jobs["publish-window-files"]["steps"])
+    # Assert
+    assert "gh release upload" in run and "--verify-tag" in run
+    assert "--clobber" not in run and "cmp " in run, "a file that is out is never replaced"
+
+
+def test_release_smoke_installs_the_host_by_name() -> None:
+    # Arrange
+    jobs = _load_release_jobs()
+    # Act
+    smoke = "\n".join(str(s.get("run", "")) for s in jobs["smoke-testpypi"]["steps"])
+    wait = "\n".join(str(s.get("run", "")) for s in jobs["wait-pypi"]["steps"])
+    # Assert
+    assert '"taketurn-host==${VERSION}"' in smoke
+    assert "--index-url https://test.pypi.org/simple/" in smoke
+    assert "for tool in taketurn-host taketurn" in smoke
+    assert '"taketurn==${VERSION}"' in wait and "--index-url https://pypi.org/simple/" in wait
+    assert "windows" in jobs["smoke-testpypi"]["runs-on"], "it checks the wheel with the window"
 
 
 def test_build_system_pins_poetry_core_exact() -> None:
@@ -199,7 +336,7 @@ def test_release_publish_jobs_require_tag_push_if() -> None:
     # Arrange
     jobs = _load_release_jobs()
     # Act & Assert
-    for name in ("publish-testpypi", "smoke-testpypi", "publish-pypi"):
+    for name in _CANONICAL[1:]:
         assert name in jobs, f"{name} job must exist"
         assert (
             jobs[name].get("if") == _TAG_PUSH_IF
@@ -212,30 +349,36 @@ def test_release_environments_and_permissions_hygiene() -> None:
     jobs = data["jobs"]
     content = _RELEASE_WORKFLOW.read_text(encoding="utf-8")
     # Act & Assert: environments
-    assert jobs["publish-testpypi"].get("environment") == "testpypi"
-    assert jobs["publish-pypi"].get("environment") == "pypi"
-    # Act & Assert: id-token: write only on publish-testpypi and publish-pypi
+    for name in _PUBLISH:
+        environment = "testpypi" if "testpypi" in name else "pypi"
+        assert jobs[name].get("environment") == environment
+    # Act & Assert: id-token: write only on the jobs that upload
     workflow_perms = data.get("permissions") or {}
     assert workflow_perms.get("contents") != "write", "workflow must not grant contents: write"
     assert "id-token" not in workflow_perms, "workflow-level permissions must not grant id-token"
     for name, job in jobs.items():
         perms = job.get("permissions") or {}
-        assert perms.get("contents") != "write", f"{name} must not grant contents: write"
-        if name in ("publish-testpypi", "publish-pypi"):
+        # The windows for Linux and macOS go into the GitHub release, and nothing else may write
+        writes = perms.get("contents") == "write"
+        assert writes == (name == "publish-window-files"), f"{name} and contents: write"
+        if name in _PUBLISH:
             assert (
                 perms.get("id-token") == "write"
             ), f"{name} must grant permissions.id-token: write"
         else:
             assert "id-token" not in perms, f"{name} must not grant permissions.id-token"
-    # Act & Assert: no secrets.*, no gh release create, no contents: write text
+    for name, job in {**_load_gate_jobs(), **_load_window_jobs()}.items():
+        assert "permissions" not in job, f"{name} builds and tests, and publishes nothing"
+    # Act & Assert: no secrets.*, and one job that writes
     assert "secrets." not in content, "release.yml must not reference secrets.*"
-    assert "gh release create" not in content, "release.yml must not run gh release create"
-    assert "contents: write" not in content, "release.yml must not contain contents: write"
+    assert content.count("contents: write") == 1
+    for workflow in (_GATE_WORKFLOW, _WINDOW_WORKFLOW, _CI_WORKFLOW, _SUITES_WORKFLOW):
+        assert "secrets" not in workflow.read_text(encoding="utf-8")
 
 
 def test_release_build_job_uses_composite_action_and_uploads_artifact() -> None:
     # Arrange
-    jobs = _load_release_jobs()
+    jobs = _load_window_jobs()
     steps = jobs["build"].get("steps", [])
     uses_list = [str(s.get("uses", "")) for s in steps if isinstance(s, dict)]
     # Act & Assert
@@ -243,15 +386,18 @@ def test_release_build_job_uses_composite_action_and_uploads_artifact() -> None:
         "./.github/actions/build-check" in uses_list
     ), "release.yml build job must use ./.github/actions/build-check"
     assert (
-        "actions/upload-artifact@v4" in uses_list
-    ), "release.yml build job must upload dist via actions/upload-artifact@v4"
+        "./.github/actions/build-check-host" in uses_list
+    ), "release.yml build job must use ./.github/actions/build-check-host"
+    assert any(
+        one.startswith("actions/upload-artifact@") for one in uses_list
+    ), "release.yml build job must upload dist via actions/upload-artifact"
 
 
 def test_release_verify_tag_compares_version_and_head() -> None:
     # Arrange
     jobs = _load_release_jobs()
     assert "verify-tag" in jobs, "verify-tag job must exist"
-    assert _normalize_needs(jobs["verify-tag"].get("needs")) == ["build"]
+    assert _normalize_needs(jobs["verify-tag"].get("needs")) == ["gate"]
     steps = jobs["verify-tag"].get("steps", [])
     run_blob = "\n".join(str(s.get("run", "")) for s in steps if isinstance(s, dict))
     # Act & Assert
@@ -259,6 +405,8 @@ def test_release_verify_tag_compares_version_and_head() -> None:
     assert (
         "tomllib" in run_blob or "pyproject" in run_blob
     ), "verify-tag must compare against pyproject [project].version"
+    assert "packages/host/pyproject.toml" in run_blob, "verify-tag must check the host's version"
+    assert "taketurn[ttic,mcp]=={version}" in run_blob, "verify-tag must check the host's pin"
     assert "HEAD" in run_blob, "verify-tag must compare the tag commit with HEAD"
     assert any(
         tok in run_blob for tok in ("exit 1", "SystemExit", "raise")

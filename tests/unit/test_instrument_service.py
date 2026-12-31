@@ -65,15 +65,15 @@ def test_attach_mcp_unsupported_revision_raises_tt132(tmp_path: Path) -> None:
     tt = TakeTurn(storage_root=tmp_path)
     sid = _make_session_id(tt)
     svc = InstrumentService(sessions=tt._sessions, coordinator=tt._coordinator, runtime=tt._runtime)
-    fake = _legacy_fake(protocol_version="2025-11-25")
+    fake = _legacy_fake(protocol_version="2025-06-18")
     # Act & Assert
     with pytest.raises(ProtocolVersionUnsupportedError) as exc_info:
         tt._runtime.run(svc.attach_mcp(sid, provider=fake))
     err = exc_info.value
     assert err.code == "TT-132"
     assert err.provider == "mcp"
-    assert err.offered == "2025-11-25"
-    assert err.required == "2026-07-28"
+    assert err.offered == "2025-06-18"
+    assert err.required == "2026-07-28 or 2025-11-25"
 
 
 def test_attach_mcp_refusal_leaves_no_binding_subsequent_tools_raises_tt130(
@@ -86,7 +86,7 @@ def test_attach_mcp_refusal_leaves_no_binding_subsequent_tools_raises_tt130(
     tt = TakeTurn(storage_root=tmp_path)
     sid = _make_session_id(tt)
     svc = InstrumentService(sessions=tt._sessions, coordinator=tt._coordinator, runtime=tt._runtime)
-    fake = _legacy_fake(protocol_version="2025-11-25")
+    fake = _legacy_fake(protocol_version="2025-06-18")
     # Act
     with pytest.raises(ProtocolVersionUnsupportedError):
         tt._runtime.run(svc.attach_mcp(sid, provider=fake))
@@ -110,7 +110,7 @@ def test_attach_mcp_default_path_refusal_raises_tt132(tmp_path: Path) -> None:
         tt._runtime.run(svc.attach_mcp(sid))
     assert exc_info.value.code == "TT-132"
     assert exc_info.value.provider == "mcp"
-    assert exc_info.value.required == "2026-07-28"
+    assert exc_info.value.required == "2026-07-28 or 2025-11-25"
 
 
 def test_attach_mcp_unknown_session_propagates_tt080(tmp_path: Path) -> None:

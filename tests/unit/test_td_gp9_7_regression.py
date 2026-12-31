@@ -21,9 +21,13 @@ Interface:
 
 from __future__ import annotations
 
+import tomllib
 from pathlib import Path
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
+_VERSION = tomllib.loads((_REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"][
+    "version"
+]
 
 
 def test_changelog_footer_urls_resolve_against_v0_0_1() -> None:
@@ -31,9 +35,10 @@ def test_changelog_footer_urls_resolve_against_v0_0_1() -> None:
     changelog_path = _REPO_ROOT / "CHANGELOG.md"
     # Act
     changelog_text = changelog_path.read_text(encoding="utf-8")
-    # Assert — updated for 1.0.0 CHANGELOG rewrite (commit ea37cb3): Unreleased now compares against v1.0.0.
+    # Assert — Unreleased compares against the newest version.
     assert (
-        "[Unreleased]: https://github.com/FavurDev/taketurn/compare/v1.0.0...HEAD" in changelog_text
+        f"[Unreleased]: https://github.com/FavurDev/taketurn/compare/v{_VERSION}...HEAD"
+        in changelog_text
     )
     assert "[0.0.1]: https://github.com/FavurDev/taketurn/releases/tag/v0.0.1" in changelog_text
 
@@ -48,7 +53,7 @@ def test_changelog_footer_urls_syntax_and_targets() -> None:
     ]
     # Assert
     assert len(footer_lines) == 3
-    assert "https://github.com/FavurDev/taketurn/compare/v1.0.0...HEAD" in footer_lines[0]
+    assert f"https://github.com/FavurDev/taketurn/compare/v{_VERSION}...HEAD" in footer_lines[0]
     assert "https://github.com/FavurDev/taketurn/compare/v0.0.1...v1.0.0" in footer_lines[1]
     assert "https://github.com/FavurDev/taketurn/releases/tag/v0.0.1" in footer_lines[2]
 
@@ -110,14 +115,3 @@ def test_release_conventions_policy_documented() -> None:
     assert "Tag Placement Policy" in text
     assert "AFTER the final commit" in text or "after the final commit" in text
     assert "gh release create" in text
-
-
-def test_release_conventions_adjudication_documented() -> None:
-    # Arrange
-    conventions_path = _REPO_ROOT / "docs" / "release-conventions.md"
-    # Act
-    text = conventions_path.read_text(encoding="utf-8")
-    # Assert
-    assert "v0.0.1" in text
-    assert "Sprint 3" in text or "sprint 3" in text
-    assert "not retroactively re-cut" in text or "NOT retroactively re-cut" in text

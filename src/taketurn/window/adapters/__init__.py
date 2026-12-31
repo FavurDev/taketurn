@@ -17,7 +17,7 @@ import sys
 from collections.abc import Mapping
 from typing import cast
 
-from taketurn.errors import TakeTurnError
+from taketurn.errors import CapabilityUnavailableError, TakeTurnError
 from taketurn.window.adapters.base import (
     AdapterCapabilityProfile,
     BoundsPair,
@@ -59,6 +59,7 @@ def select_adapter(
 
     Raises:
         TakeTurnError: If the platform is unknown.
+        CapabilityUnavailableError: If this is a Selkies Wayland desktop that cannot be reached.
     """
     host = platform_override if platform_override is not None else sys.platform
     if host == "win32":
@@ -71,12 +72,28 @@ def select_adapter(
         return cast("type[WindowPlatformAdapter]", SelkiesWaylandAdapter)
     if host.startswith("linux"):
         if platform_override is None:
-            from taketurn.window.detect import detect_backend
+            from taketurn.window.detect import detect_backend, selkies_refusal
 
-            if detect_backend(env=env_override, platform=host) == "selkies-wayland":
+            detected = detect_backend(env=env_override, platform=host)
+            if detected == "selkies-wayland":
                 from taketurn.window.adapters.selkies_wayland import SelkiesWaylandAdapter
 
                 return cast("type[WindowPlatformAdapter]", SelkiesWaylandAdapter)
+            refusal = selkies_refusal(env_override) if detected == "unknown" else None
+            if refusal is not None:
+                error = CapabilityUnavailableError(
+                    "window_backend",
+                    "linux",
+                    "selkies-wayland",
+                    "select_adapter",
+                    "UNAVAILABLE",
+                    f"{refusal}, but it cannot be reached. The X11 backend is not used instead, "
+                    "because it does not check who receives the input",
+                )
+                error.recovery_hint = (
+                    "Run 'taketurn doctor --json' as the desktop's own user to see what is missing."
+                )
+                raise error
         from taketurn.window.adapters.linux_x11 import LinuxX11Adapter
 
         return cast("type[WindowPlatformAdapter]", LinuxX11Adapter)

@@ -23,7 +23,7 @@ from tests.contract.suite import MatrixRow, StepOutcome
 
 pytestmark = [pytest.mark.contract, pytest.mark.asyncio]
 
-_BOUND = 10.0
+_BOUND = 30.0
 _CSHARP_FIXTURE_DIR = Path("fixtures/ttic/csharp")
 _VECTOR_PATH = Path(__file__).parent / "ttic-vector-v1.json"
 _VECTOR_SHA1 = "e9afce6151964bce028916d1af94e7262d570ed5"
@@ -134,7 +134,7 @@ async def test_ttic_matrix_csharp_row_pass() -> None:
     try:
         # Act
         handshake = await asyncio.wait_for(
-            service.await_ttic(session_id, timeout_ms=10000), timeout=_BOUND
+            service.await_ttic(session_id, timeout_ms=30000), timeout=_BOUND
         )
         tools = await asyncio.wait_for(service.list_tools(session_id), timeout=_BOUND)
         echo_res = await asyncio.wait_for(
@@ -182,7 +182,7 @@ async def test_ttic_matrix_csharp_echo_text_only() -> None:
     )
     try:
         # Act
-        await asyncio.wait_for(service.await_ttic(session_id, timeout_ms=10000), timeout=_BOUND)
+        await asyncio.wait_for(service.await_ttic(session_id, timeout_ms=30000), timeout=_BOUND)
         res = await asyncio.wait_for(
             service.call(session_id, "echo", {"text": "conformance-check"}), timeout=_BOUND
         )
@@ -218,7 +218,7 @@ async def test_ttic_matrix_csharp_add_structured() -> None:
     )
     try:
         # Act
-        await asyncio.wait_for(service.await_ttic(session_id, timeout_ms=10000), timeout=_BOUND)
+        await asyncio.wait_for(service.await_ttic(session_id, timeout_ms=30000), timeout=_BOUND)
         res = await asyncio.wait_for(
             service.call(session_id, "add", {"a": 27, "b": 15}), timeout=_BOUND
         )
@@ -254,7 +254,7 @@ async def test_csharp_tool_call_unknown_tool() -> None:
     )
     try:
         # Act
-        await asyncio.wait_for(service.await_ttic(session_id, timeout_ms=10000), timeout=_BOUND)
+        await asyncio.wait_for(service.await_ttic(session_id, timeout_ms=30000), timeout=_BOUND)
         with pytest.raises(ToolCallFailedError) as exc_info:
             await asyncio.wait_for(
                 service.call(session_id, "unknown_tool_xyz", {}, raise_on_error=True),

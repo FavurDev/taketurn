@@ -159,7 +159,7 @@ def test_gate_with_custom_injected_provider() -> None:
                 False,
                 "BLOCKED",
                 "X11 GDI unavailable",
-                "probes/linux",
+                "docs/platform.md",
             )
         },
     )

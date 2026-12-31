@@ -1172,25 +1172,6 @@ def test_guard_shipped_tree_raises_harness_error_git_failed_on_non_zero_exit(
 # ---------------------------------------------------------------------------
 
 
-def test_findings_contains_fp503_with_run_id_platform_and_steps() -> None:
-    """docs/findings.md records F-P5-03 with platform, run id, steps, and structural/equivalent details."""
-    # Arrange
-    findings_path = DEMO_ROOT / "docs" / "findings.md"
-    text = findings_path.read_text(encoding="utf-8")
-
-    # Act
-    match = re.search(r"(?ms)^## F-P5-03\b.*?(?=^## |\Z)", text)
-
-    # Assert
-    assert match is not None, "Expected heading '## F-P5-03' in docs/findings.md"
-    block = match.group(0)
-    assert "- **Platform**: windows" in block
-    assert "- **Run ID**: run_" in block
-    assert "- **Steps**:" in block
-    assert "equivalent" in block.lower()
-    assert "structural" in block.lower()
-
-
 # ---------------------------------------------------------------------------
 # Review-pass regression pins — source load refusal & real library version
 # ---------------------------------------------------------------------------

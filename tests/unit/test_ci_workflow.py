@@ -2,14 +2,22 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 _CI_WORKFLOW = _REPO_ROOT / ".github" / "workflows" / "ci.yml"
 _RELEASE_WORKFLOW = _REPO_ROOT / ".github" / "workflows" / "release.yml"
+_GATE_WORKFLOW = _REPO_ROOT / ".github" / "workflows" / "gate.yml"  # release.yml runs it first
+_WINDOW_WORKFLOW = _REPO_ROOT / ".github" / "workflows" / "window.yml"  # and gate.yml runs this
+_SUITES_WORKFLOW = _REPO_ROOT / ".github" / "workflows" / "suites.yml"  # and ci.yml this
+_ALL_WORKFLOWS = sorted((_REPO_ROOT / ".github" / "workflows").glob("*.yml"))
 _BUILD_CHECK_ACTION = _REPO_ROOT / ".github" / "actions" / "build-check" / "action.yml"
-_LINUX_RUNNERS = {"ubuntu-22.04", "ubuntu-4core"}
-_WINDOWS_RUNNERS = {"windows-2022", "windows-4core"}
+# GitHub's standard runners. They are free for a public repository. A larger one costs money there too, and the
+# runner groups of the organization have none for a public repository, so a job on it would wait for ever.
+_LINUX_RUNNERS = {"ubuntu-26.04", "ubuntu-24.04", "ubuntu-latest"}
+_WINDOWS_RUNNERS = {"windows-2025"}
+_MAC_RUNNERS = {"macos-15-intel", "macos-26-intel", "macos-26"}
 _TAG_PUSH_IF = "github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')"
 
 
@@ -18,10 +26,16 @@ def _read_action_text() -> str:
     return _BUILD_CHECK_ACTION.read_text(encoding="utf-8")
 
 
+def _release_text() -> str:
+    """The release, and what the gate that it runs first builds."""
+    files = (_RELEASE_WORKFLOW, _GATE_WORKFLOW, _WINDOW_WORKFLOW)
+    return "\n".join(one.read_text(encoding="utf-8") for one in files)
+
+
 def test_ci_workflow_poetry_pin_and_release_job() -> None:
     # Arrange: AC-1 single release pipeline lives in release.yml; CI keeps the poetry pin.
     ci_content = _CI_WORKFLOW.read_text(encoding="utf-8")
-    content = _RELEASE_WORKFLOW.read_text(encoding="utf-8")
+    content = _release_text()
     action_content = (
         _BUILD_CHECK_ACTION.read_text(encoding="utf-8") if _BUILD_CHECK_ACTION.exists() else ""
     )
@@ -37,14 +51,13 @@ def test_ci_workflow_poetry_pin_and_release_job() -> None:
 
 def test_ci_workflow_hardened_release_job() -> None:
     # Arrange: AC-1 hardened release job lives in release.yml (ADR-954 trusted publishing).
-    content = _RELEASE_WORKFLOW.read_text(encoding="utf-8")
+    content = _release_text()
     action_content = (
         _BUILD_CHECK_ACTION.read_text(encoding="utf-8") if _BUILD_CHECK_ACTION.exists() else ""
     )
     combined = content + "\n" + action_content
-    # Act & Assert: removed legacy release-write/GH-release/attestation steps must be absent
-    assert "contents: write" not in content
-    assert "gh release create" not in content
+    # Act & Assert: only the job that puts the windows into the GitHub release may write
+    assert content.count("contents: write") == 1
     assert "actions/attest-build-provenance" not in content
     # Act & Assert: retained trusted-publishing and distribution checks
     assert "environment: pypi" in content
@@ -55,17 +68,17 @@ def test_ci_workflow_hardened_release_job() -> None:
     assert "repository-url: https://test.pypi.org/legacy/" in content
 
 
-def test_ci_release_testpypi_precedes_github_release() -> None:
-    # Arrange: ADR-954 replaces GitHub Release with publish-testpypi -> publish-pypi.
+def test_ci_release_windows_precede_testpypi_and_pypi() -> None:
+    # Arrange: ADR-954 publishes by publish-testpypi -> publish-pypi, after the windows are out.
     content = _RELEASE_WORKFLOW.read_text(encoding="utf-8")
     # Act
+    windows_idx = content.find("  publish-window-files:")
     testpypi_idx = content.find("publish-testpypi:")
     pypi_idx = content.find("publish-pypi:")
     # Assert
     assert testpypi_idx != -1, "publish-testpypi job must exist"
     assert pypi_idx != -1, "publish-pypi job must exist"
-    assert testpypi_idx < pypi_idx, "publish-testpypi must precede publish-pypi"
-    assert "gh release create" not in content, "gh release create must be absent"
+    assert -1 < windows_idx < testpypi_idx < pypi_idx, "windows, then TestPyPI, then PyPI"
 
 
 def test_ci_release_version_tag_guard() -> None:
@@ -121,10 +134,11 @@ def test_ci_six_job_matrix_present() -> None:
 
 
 def test_ci_job_runners_and_markers() -> None:
-    # Arrange: allowed runner sets permit either standard or 4-core org runners per A4 read.
+    # Arrange
     jobs = _load_ci_jobs()
     linux_jobs = (
-        "ci",
+        "touched",
+        "green",
         "lint-type",
         "test-linux-headless",
         "test-linux-gui",
@@ -162,12 +176,98 @@ def test_ci_job_runners_and_markers() -> None:
         assert jobs[name].get("timeout-minutes") == 30, f"{name} must set timeout-minutes: 30"
 
 
-def test_ci_no_mac_4core_runner() -> None:
+def _runners(workflow: Path) -> set[str]:
+    """Every label that a job of this workflow may run on, or give to a workflow that it calls."""
+    import yaml  # type: ignore[import-untyped]
+
+    found: set[str] = set()
+    for job in yaml.safe_load(workflow.read_text(encoding="utf-8"))["jobs"].values():
+        matrix = job.get("strategy", {}).get("matrix", {})
+        found |= {one["runner"] for one in matrix.get("include", [])} | set(
+            matrix.get("runner", [])
+        )
+        found |= {job.get("runs-on", ""), job.get("with", {}).get("runner", "")}
+    return {one for one in found if one and "${{" not in one}
+
+
+def test_every_job_runs_on_a_free_runner() -> None:
+    # Act & Assert
+    for workflow in _ALL_WORKFLOWS:
+        paid = _runners(workflow) - _LINUX_RUNNERS - _WINDOWS_RUNNERS - _MAC_RUNNERS
+        assert not paid, f"{workflow.name} names runners that are not GitHub's free ones: {paid}"
+
+
+def test_ci_has_no_mac_of_its_own() -> None:
+    # Arrange: a Mac belongs to the full run. window.yml has some, for a pull request that touches the window
+    # Act & Assert
+    assert not _runners(_CI_WORKFLOW) & _MAC_RUNNERS
+
+
+def test_a_pull_request_gets_no_secret_and_no_right_to_write() -> None:
+    # Arrange
+    import yaml  # type: ignore[import-untyped]
+
+    # Act & Assert
+    for workflow in _ALL_WORKFLOWS:
+        text = workflow.read_text(encoding="utf-8")
+        assert (
+            "pull_request_target" not in text
+        ), f"{workflow.name} would run a fork with our rights"
+        assert "secrets." not in text and "secrets:" not in text, f"{workflow.name} names a secret"
+        data = yaml.safe_load(text)
+        assert data["permissions"] == {"contents": "read"}, f"{workflow.name} starts with more"
+        triggers = data.get("on", data.get(True))
+        writes = {
+            name for name, job in data["jobs"].items() if "write" in str(job.get("permissions"))
+        }
+        if "pull_request" in triggers and writes:
+            assert (workflow.name, writes) == ("docs.yml", {"publish"})
+            assert data["jobs"]["publish"]["if"] == "github.ref == 'refs/heads/main'"
+
+
+def test_ci_a_new_push_ends_the_old_run_of_a_pull_request_alone() -> None:
+    # Arrange
+    import yaml  # type: ignore[import-untyped]
+
+    # Act
+    rule = yaml.safe_load(_CI_WORKFLOW.read_text(encoding="utf-8"))["concurrency"]
+    # Assert: any other event is in a group of its own, by the number of its run
+    assert "github.event_name == 'pull_request' && github.ref || github.run_id" in rule["group"]
+    assert "github.workflow" in rule["group"], "else a full run and the CI beside it end each other"
+    assert rule["cancel-in-progress"] is True
+
+
+def test_ci_green_waits_for_every_job() -> None:
     # Arrange
     jobs = _load_ci_jobs()
+    # Act
+    green = jobs["green"]
+    # Assert
+    assert set(green["needs"]) == set(jobs) - {"green"}, "a job that green forgets can fail unseen"
+    assert green["if"] == "always()"
+    assert "'failure'" in green["steps"][0]["if"] and "'cancelled'" in green["steps"][0]["if"]
+    assert green["steps"][0]["run"] == "exit 1"
+
+
+def test_ci_runs_the_host_on_windows_and_linux_in_parts() -> None:
+    # Arrange
+    import yaml  # type: ignore[import-untyped]
+
+    jobs = _load_ci_jobs()
+    suites = yaml.safe_load(_SUITES_WORKFLOW.read_text(encoding="utf-8"))["jobs"]["suites"]
+    ran = "\n".join(str(step.get("run", "")) for step in suites["steps"])
+    parts = suites["strategy"]["matrix"]["part"]
     # Act & Assert
-    for name, job in jobs.items():
-        assert job.get("runs-on") != "mac-4core", f"{name} must not use mac-4core"
+    assert jobs["host"]["uses"] == "./.github/workflows/suites.yml"
+    assert jobs["host"]["strategy"]["matrix"]["runner"] == ["windows-2025", "ubuntu-26.04"]
+    dealt = [part for part in parts if part != "timing"]
+    assert dealt == [f"{at}/{len(dealt)}" for at in range(1, len(dealt) + 1)], "no part is left out"
+    assert "--part ${{ matrix.part }} --ignore tests/test_engine.py" in ran
+    assert (
+        "tests/test_engine.py" in ran
+        and "npm test" in ran
+        and "check_wheel.py dist --windows" in ran
+    )
 
 
 def test_ci_no_continue_on_error_on_test_jobs() -> None:
@@ -223,8 +323,10 @@ def test_build_check_action_exists_with_ordered_steps() -> None:
 
 def test_ci_and_release_build_jobs_use_build_check_action() -> None:
     # Arrange
+    import yaml  # type: ignore[import-untyped]
+
     ci_jobs = _load_ci_jobs()
-    release_jobs = _load_release_jobs()
+    release_jobs = yaml.safe_load(_WINDOW_WORKFLOW.read_text(encoding="utf-8"))["jobs"]
     # Act
     ci_uses = [
         str(s.get("uses", "")) for s in ci_jobs["build"].get("steps", []) if isinstance(s, dict)
@@ -241,6 +343,8 @@ def test_ci_and_release_build_jobs_use_build_check_action() -> None:
     assert (
         "./.github/actions/build-check" in rel_uses
     ), "release.yml build job must use ./.github/actions/build-check"
+    for uses in (ci_uses, rel_uses):
+        assert "./.github/actions/build-check-host" in uses, "both must check taketurn-host too"
 
 
 def test_release_publish_jobs_have_tag_push_if() -> None:
@@ -252,24 +356,6 @@ def test_release_publish_jobs_have_tag_push_if() -> None:
         assert (
             release_jobs[name].get("if") == _TAG_PUSH_IF
         ), f"{name} must guard with {_TAG_PUSH_IF!r}, got {release_jobs[name].get('if')!r}"
-
-
-def test_ci_verdicts_ci_job_crosscheck() -> None:
-    import re
-
-    jobs = _load_ci_jobs()
-    text = (_REPO_ROOT / "docs" / "platform" / "phase-10-linux-verdicts.md").read_text(
-        encoding="utf-8"
-    )
-    refs = set(
-        re.findall(
-            r"\|\s*(test-linux-[a-z]+|ttic-contract|build|lint-type|test-windows-headless)\s*\|",
-            text,
-        )
-    )
-    assert refs, "verdicts doc must reference ci_job names"
-    unknown = refs - set(jobs)
-    assert not unknown, f"verdicts doc references unknown ci jobs: {unknown}"
 
 
 def test_ci_linux_headless_includes_linux_marked() -> None:
@@ -294,3 +380,36 @@ def test_ci_pytest_includes_rs_summary() -> None:
     # Assert
     assert lines, "CI must contain pytest invocations"
     assert all("-rs" in ln for ln in lines), f"every pytest line must include -rs: {lines!r}"
+
+
+def test_a_pipe_fails_when_its_first_part_does() -> None:
+    """GitHub runs a step with `bash -e` alone, and with `pipefail` only when the step or the workflow names bash."""
+    import yaml
+
+    for file in _ALL_WORKFLOWS:
+        data = yaml.safe_load(file.read_text(encoding="utf-8"))
+        usual = data.get("defaults", {}).get("run", {}).get("shell")
+        for name, job in data["jobs"].items():
+            for step in job.get("steps", ()):
+                if re.search(r"[^|]\|[^|]", step.get("run", "").replace("run: |", "")):
+                    assert step.get("shell", usual) in ("bash", "pwsh"), (file.name, name, step)
+
+
+def test_what_downloads_has_a_limit_and_a_second_try() -> None:
+    """Now and then a download stands still on a runner, for as long as its job may last: tools/again.py."""
+    import yaml
+
+    downloads = re.compile(
+        r"(?:sudo apt-get|choco install|pipx install|poetry install|uv sync|npm ci|dotnet restore)\b"
+    )
+    needs_linux = _REPO_ROOT / "packages" / "host" / "tools" / "needs_linux.sh"
+    for file in _ALL_WORKFLOWS:
+        jobs = yaml.safe_load(file.read_text(encoding="utf-8"))["jobs"]
+        for step in (step for job in jobs.values() for step in job.get("steps", ())):
+            for command in re.split(r"\n|&&", step.get("run", "")):
+                if downloads.search(command):
+                    assert re.search(r"again\.py\"? \d+ ", command), (file.name, command)
+            if re.match(r"actions/setup-(java|dotnet|go|node)@", step.get("uses", "")):
+                assert step["timeout-minutes"] == 5, (file.name, step)
+    for line in needs_linux.read_text(encoding="utf-8").splitlines():
+        assert "sudo apt-get" not in line or re.search(r"\$again \d+ sudo apt-get", line), line

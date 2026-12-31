@@ -2,9 +2,15 @@
 
 from __future__ import annotations
 
+import re
+import tomllib
 from pathlib import Path
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
+# tools/next_release.py raises it in every place at once
+_VERSION = tomllib.loads((_REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"][
+    "version"
+]
 
 
 def test_changelog_adheres_to_keep_a_changelog() -> None:
@@ -22,19 +28,17 @@ def test_changelog_adheres_to_keep_a_changelog() -> None:
 
 def test_readme_references_version_and_changelog() -> None:
     # Arrange
-    # Updated for 1.0.0 release (Phase 9 Sprint 2 Task 5): README cites version 1.0.0.
     path = _REPO_ROOT / "README.md"
     # Act
     content = path.read_text(encoding="utf-8")
     # Assert
-    assert "1.0.0" in content, "README must cite version 1.0.0"
+    assert f"Version `{_VERSION}`" in content, f"README must cite version {_VERSION}"
     assert "CHANGELOG" in content, "README must link CHANGELOG.md"
     assert "Semantic Versioning" in content or "SemVer" in content
 
 
 def test_changelog_has_unreleased_and_compare_links() -> None:
     # Arrange
-    # Updated for 1.0.0 release (Phase 9 Sprint 2 Task 5): compare links now target v1.0.0.
     path = _REPO_ROOT / "CHANGELOG.md"
     # Act
     content = path.read_text(encoding="utf-8")
@@ -44,7 +48,9 @@ def test_changelog_has_unreleased_and_compare_links() -> None:
     assert "### Migration Guidance" in content
     assert "## [1.0.0]" in content
     assert "## [0.0.1]" in content
-    assert "[Unreleased]: https://github.com/FavurDev/taketurn/compare/v1.0.0...HEAD" in content
+    assert f"## [{_VERSION}]" in content
+    compare = "https://github.com/FavurDev/taketurn/compare"
+    assert f"[Unreleased]: {compare}/v{_VERSION}...HEAD" in content
     assert "[1.0.0]: https://github.com/FavurDev/taketurn/compare/v0.0.1...v1.0.0" in content
     assert "[0.0.1]: https://github.com/FavurDev/taketurn/releases/tag/v0.0.1" in content
 
@@ -95,7 +101,7 @@ def test_changelog_unreleased_has_no_duplicates() -> None:
     # Arrange
     content = (_REPO_ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
     # Act
-    unrel = content.split("## [Unreleased]")[1].split("## [1.0.0]")[0]
+    unrel = re.split(r"\n## \[", content.split("## [Unreleased]")[1])[0]
     added = unrel.split("### Added")[1].split("###")[0] if "### Added" in unrel else ""
     # Assert: Unreleased must not duplicate 0.0.1 items. (Sprint 4 added
     # legitimate Unreleased/Added entries, so the old "- None." expectation

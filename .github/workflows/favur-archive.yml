@@ -1,0 +1,104 @@
+name: Favur archive
+
+# Keeps a chosen export of selkies.yml for Favur on the branch favur-qualified, says which one new work should use, or withdraws one.
+# ci/selkies/archive/README.md says when to do what, and how the branch is set up.
+#
+# By hand only, and never by itself after a push: a new entry is a decision. A run of selkies.yml has no part in this, so nothing loops.
+#
+#   check   may only read. It downloads the export, checks it against the run on GitHub, and says what would change
+#   write   waits for a yes in the environment favur-archive. Then it checks all of it again, and pushes one commit with GitHub's own token.
+#           That token is allowed to write in this job alone, and ends with it
+#
+# Neither job checks the repository out, and no wheel is installed or run. They get two programs by their checksums. Whoever changes
+# selkies.yml, qualify.py or publish.py has to put its new checksum here, so that this file is part of the review. A test looks after that.
+
+on:
+  workflow_dispatch:
+    inputs:
+      add:
+        description: "A new entry: <run>-<attempt>"
+        type: string
+      prefer:
+        description: "The entry for new work: <run>-<attempt>"
+        type: string
+      withdraw:
+        description: "Entries to withdraw for good, with spaces between them"
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:  # one change after the other, and none is broken off
+  group: favur-archive
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  ADD: ${{ inputs.add }}
+  PREFER: ${{ inputs.prefer }}
+  WITHDRAW: ${{ inputs.withdraw }}
+  PUBLISHER_SHA256: "0b7e22c78766784f412d5ae8fcbcf527528b53ee2110d96e1db19babebc756a2"
+  QUALIFIER_SHA256: "97108a98ce42bcd6b29f787e1abf0744990ce9836636d8fa172bc28967cbac7c"
+  WORKFLOW_SHA256: "c06169fce881af6374caf173ea9e8774e18c055041258087af8b61eeab67bba5"
+
+jobs:
+  check:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Get the two reviewed programs, and nothing else
+        run: |
+          get() {
+            mkdir -p "$(dirname "$1")"
+            gh api -H "Accept: application/vnd.github.raw+json" "repos/$GITHUB_REPOSITORY/contents/$1?ref=$GITHUB_WORKFLOW_SHA" > "$1"
+            echo "$2  $1" | sha256sum --check --strict
+          }
+          get ci/selkies/archive/publish.py "$PUBLISHER_SHA256"
+          get ci/selkies/qualification/qualify.py "$QUALIFIER_SHA256"
+      - name: Check the change
+        env:
+          ARCHIVE_REMOTE: https://github.com/${{ github.repository }}.git
+          GIT_CONFIG_COUNT: "1"
+          GIT_CONFIG_KEY_0: credential.https://github.com.helper
+          GIT_CONFIG_VALUE_0: "!gh auth git-credential"
+        run: python3 -I ci/selkies/archive/publish.py check
+
+  write:
+    needs: [check]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    environment: favur-archive
+    permissions:
+      contents: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Get the two reviewed programs, and nothing else
+        run: |
+          get() {
+            mkdir -p "$(dirname "$1")"
+            gh api -H "Accept: application/vnd.github.raw+json" "repos/$GITHUB_REPOSITORY/contents/$1?ref=$GITHUB_WORKFLOW_SHA" > "$1"
+            echo "$2  $1" | sha256sum --check --strict
+          }
+          get ci/selkies/archive/publish.py "$PUBLISHER_SHA256"
+          get ci/selkies/qualification/qualify.py "$QUALIFIER_SHA256"
+      - name: Check it again, and push one commit
+        env:
+          ARCHIVE_REMOTE: https://github.com/${{ github.repository }}.git
+          GIT_CONFIG_COUNT: "1"
+          GIT_CONFIG_KEY_0: credential.https://github.com.helper
+          GIT_CONFIG_VALUE_0: "!gh auth git-credential"
+          GIT_AUTHOR_NAME: github-actions[bot]
+          GIT_AUTHOR_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+          GIT_COMMITTER_NAME: github-actions[bot]
+          GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+        run: python3 -I ci/selkies/archive/publish.py write

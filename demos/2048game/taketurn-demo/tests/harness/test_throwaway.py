@@ -42,11 +42,6 @@ _SYNTHETIC_PATCH = (
 
 _FROZEN_EXPORTS = frozenset(
     {
-        "DEFAULT_KNOWN_SECRET_ENV",
-        "DEFAULT_ROOTS",
-        "EXIT_CLEAN",
-        "EXIT_CONTROL_MISSED",
-        "EXIT_HIT",
         "LABEL_ACHIEVEMENT",
         "LABEL_FINAL",
         "LABEL_GAME_OVER",
@@ -67,8 +62,6 @@ _FROZEN_EXPORTS = frozenset(
         "LaunchMode",
         "PortLineError",
         "RunRecord",
-        "ScanHit",
-        "ScanReport",
         "ScriptContext",
         "TeardownReport",
         "TticPrep",
@@ -88,7 +81,6 @@ _FROZEN_EXPORTS = frozenset(
         "print_run_lines",
         "require_interactive_desktop",
         "run_script",
-        "scan_outputs",
         "ttic_prepare",
         "write_run_record",
     }

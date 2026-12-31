@@ -3,10 +3,14 @@
 from __future__ import annotations
 
 import importlib
+import sys
+
 import pytest
 
 
 def _require_display():
+    if sys.platform == "darwin":
+        pytest.skip("macOS allows Tk in the main thread alone, and the fixture has one of its own")
     try:
         tkinter = importlib.import_module("tkinter")
     except Exception as exc:

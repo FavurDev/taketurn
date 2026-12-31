@@ -5,9 +5,7 @@
 > covers the MCP server adapter, the TTIC bridge, the frozen enablement
 > configuration, the registered tools and resources, the frozen error codes, the
 > size limits and timeouts, the Sub-suite 2–6 commands, and the harness/scripts
-> idiom. The Phase 1 spike modules under `demos/2048game/taketurn-demo/spikes/`
-> are throwaway and are removed in the Phase 9 cleanup; they are not documented
-> here (historical spike evidence stays in `docs/discovery.md`).
+> idiom.
 
 ## Table of contents
 
@@ -48,10 +46,8 @@
 - [Regression generation and re-pointing](#regression-generation-and-re-pointing)
 - [Regression patches](#regression-patches)
 - [Sub-suite 6 — shipped-vs-patch regression matrix](#sub-suite-6--shipped-vs-patch-regression-matrix)
-- [Linux route probe](#linux-route-probe)
 - [Game interpreter discovery](#game-interpreter-discovery)
 - [MCP tool JSON schemas](#mcp-tool-json-schemas)
-- [Secret scanning](#secret-scanning)
 - [TAKETURN_RUN_SEED](#taketurn_run_seed)
 - [Troubleshooting](#troubleshooting)
 
@@ -475,9 +471,7 @@ sets `addopts = "--strict-markers -m \"not linux and not gui and not contract_li
 an explicit marker selector (`-m gui`, `-m contract_live`) to include them.
 
 **Platform scope (Linux X11 UNVERIFIED).** All `--platform linux` clip invocations and POSIX
-guide commands remain **UNVERIFIED** on Linux X11: per
-`docs/evidence/phase-4-sprint-3/linux-x11-runs.md`, the `tt-x11` container was unavailable on
-the verification host, so no Linux X11 run was executed.
+guide commands remain **UNVERIFIED** on Linux X11: they were run on Windows only.
 
 ## Harness API
 
@@ -489,12 +483,9 @@ facade — never a private `taketurn` module.
 
 ### Harness idiom
 
-The SOW names `turn.mcp.connect` and `turn.sessions.bind_instrument` are
-realised as `mcp_connect` and `bind_instrument` over the public facade
-(ADR-407): `mcp_connect` wraps `turn.instrument.*` and `bind_instrument` binds
-an instrument with an explicit `session_id` and instrument id. Any difference in
-the installed public API becomes a class (f) finding in `docs/findings.md`; the
-nearest public alternative is used and no private import is introduced.
+`mcp_connect` and `bind_instrument` work over the public facade: `mcp_connect` wraps `turn.instrument.*` and `bind_instrument` binds
+an instrument with an explicit `session_id` and instrument id. The harness uses
+the public API only and imports nothing private.
 
 ### Script scaffold
 
@@ -514,8 +505,7 @@ id, printing `RUN_ID=none`).
 
 ### Public harness API and pytest fixtures
 
-Key public symbols exported by `harness` (with lazy PEP 562 access for
-`secret_scan` symbols):
+Key public symbols exported by `harness`:
 
 - `load_config(*, platform=None, storage_root=None)` — keyword-only; resolves
   host platform, game interpreter, and storage root.
@@ -558,7 +548,7 @@ Generated-suite fixtures and options (`tests/generated/conftest.py`):
 | `regression_build` | session | Yields `BuildContext` over `prepare_build`. |
 | `regression_target` | function | Yields `RegressionTarget(turn, session_id, build_id, pid)`; teardown via `bounded_teardown`. |
 
-Phase 5 script CLI flags:
+Script CLI flags:
 
 | Script | Flags |
 | --- | --- |
@@ -567,7 +557,6 @@ Phase 5 script CLI flags:
 | `scripts.subsuite6` | `--platform`, `--builds` |
 | `scripts.clip_08_regression` | `--platform`, `--seed`, `--force-failure`, `--debug` |
 | `scripts.clip_09_replay_drift` | `--platform`, `--source-run`, `--force-failure`, `--debug` |
-| `scripts.linux_route_probe` | `--route`, `--dry-run` |
 
 ### Worked Python example
 
@@ -748,10 +737,7 @@ verdict `red`); it exits 0 only for green-then-red and prints one `STAGE=` line
 per stage plus the three `RUN_*` lines. Clip 09 replays the recorded
 double-merge source run on the shipped build (stage `shipped`, verdict `pass`)
 and on the patch-1 throwaway build (stage `patch-1`, verdict `drift`); it exits
-0 only for pass-then-drift. Both POSIX blocks are UNVERIFIED on this host: the
-Linux route verdict is (b) in
-`docs/evidence/phase-5-linux/linux-route-record.json`, so no Linux X11 run was
-executed and no Windows result is presented as Linux.
+0 only for pass-then-drift. Both POSIX blocks are UNVERIFIED on Linux X11.
 
 Clip 10 — concurrency and safe cleanup (`clip_10_concurrency`):
 
@@ -806,7 +792,7 @@ poetry run python -m scripts.clip_10_concurrency --platform windows
   proving the failure-class (e) path (exit `1`, run retained as failed, run
   lines printed).
 - **`--source-run`** (clip 09): Overrides the source run ID read from
-  `docs/evidence/phase-5-sprint-2/regression-sources.json`.
+  `.taketurn/regression-sources.json`.
 - **`--seed`** (clip 08): Integer RNG seed for deterministic board setup.
   **`--platform`**: Target host platform (`windows` or `linux`; omit to
   auto-detect). **`--debug`**: Print full tracebacks on error (default off).
@@ -862,9 +848,8 @@ poetry run python -m scripts.clip_12_head_to_head --platform windows
 ## Reproduce a clip
 
 Each subsection below gives the verbatim PowerShell command to reproduce one showcase
-clip from `demos/2048game/taketurn-demo`, its expected exit code, where the run
-package and cut land, and the matching `clips/MANIFEST.md` entry (or current sourcing
-status for Clips 10–12).
+clip from `demos/2048game/taketurn-demo`, its expected exit code, and where the run
+package lands.
 
 ### Clip 01
 
@@ -877,13 +862,11 @@ poetry run python -m scripts.clip_01_blackbox --platform windows
 ```
 
 - **Expected exit**: `0`
-- **Run package**: `.taketurn/runs/<run_id>/` (raw export: `clips/raw/clip-01`)
-- **Cut**: `clips/cuts/clip-01.webp` (`social` preset, 60.0 s, 12510 bytes)
-- **Manifest entry**: `clips/MANIFEST.md` — `run_0e3485d33fa5fdf3` (`passed`)
+- **Run package**: `.taketurn/runs/<run_id>/`
 
 ### Clip 02
 
-TTIC seeded setup (`scripts.clip_02_ttic_setup`). Known limitation: `F-P6-01`.
+TTIC seeded setup (`scripts.clip_02_ttic_setup`).
 
 ```powershell
 cd demos/2048game/taketurn-demo
@@ -892,9 +875,7 @@ poetry run python -m scripts.clip_02_ttic_setup --platform windows
 ```
 
 - **Expected exit**: `0`
-- **Run package**: `.taketurn/runs/<run_id>/` (raw export: `clips/raw/clip-02`)
-- **Cut**: `clips/cuts/clip-02.webp` (`social` preset, 60.0 s, 15420 bytes)
-- **Manifest entry**: `clips/MANIFEST.md` — `run_d021cefac90d5157` (`passed`)
+- **Run package**: `.taketurn/runs/<run_id>/`
 
 ### Clip 03
 
@@ -907,9 +888,7 @@ poetry run python -m scripts.clip_03_mcp_setup --platform windows
 ```
 
 - **Expected exit**: `0`
-- **Run package**: `.taketurn/runs/<run_id>/` (raw export: `clips/raw/clip-03`)
-- **Cut**: `clips/cuts/clip-03.webp` (`social` preset, 60.0 s, 12794 bytes)
-- **Manifest entry**: `clips/MANIFEST.md` — `run_2b1fc2532d95841e` (`passed`)
+- **Run package**: `.taketurn/runs/<run_id>/`
 
 ### Clip 04
 
@@ -922,13 +901,11 @@ poetry run python -m scripts.clip_04_achievement --platform windows
 ```
 
 - **Expected exit**: `0`
-- **Run package**: `.taketurn/runs/<run_id>/` (raw export: `clips/raw/clip-04`)
-- **Cut**: `clips/cuts/clip-04.webp` (`social` preset, 60.0 s, 16952 bytes)
-- **Manifest entry**: `clips/MANIFEST.md` — `run_e5379a862ee4f1f4` (`passed`)
+- **Run package**: `.taketurn/runs/<run_id>/`
 
 ### Clip 05
 
-Twist in action (`scripts.clip_05_twist`). Known limitation: `F-P6-01`.
+Twist in action (`scripts.clip_05_twist`).
 
 ```powershell
 cd demos/2048game/taketurn-demo
@@ -937,9 +914,7 @@ poetry run python -m scripts.clip_05_twist --platform windows
 ```
 
 - **Expected exit**: `0`
-- **Run package**: `.taketurn/runs/<run_id>/` (raw export: `clips/raw/clip-05`)
-- **Cut**: `clips/cuts/clip-05.webp` (`social` preset, 60.0 s, 11964 bytes)
-- **Manifest entry**: `clips/MANIFEST.md` — `run_1fc48652d9642641` (`passed`)
+- **Run package**: `.taketurn/runs/<run_id>/`
 
 ### Clip 06
 
@@ -952,9 +927,7 @@ poetry run python -m scripts.clip_06_undo_gameover --platform windows
 ```
 
 - **Expected exit**: `0`
-- **Run package**: `.taketurn/runs/<run_id>/` (raw export: `clips/raw/clip-06`)
-- **Cut**: `clips/cuts/clip-06.webp` (`social` preset, 60.0 s, 17850 bytes)
-- **Manifest entry**: `clips/MANIFEST.md` — `run_78e47cf68ad6da46` (`passed`)
+- **Run package**: `.taketurn/runs/<run_id>/`
 
 ### Clip 07
 
@@ -967,9 +940,7 @@ poetry run python -m scripts.clip_07_package_tour --platform windows
 ```
 
 - **Expected exit**: `0`
-- **Run package**: `.taketurn/runs/<run_id>/` (raw export: `clips/raw/clip-07`)
-- **Cut**: `clips/cuts/clip-07.webp` (`social` preset, 60.0 s, 13622 bytes)
-- **Manifest entry**: `clips/MANIFEST.md` — `run_d9a534650e3f3dd7` (`passed`)
+- **Run package**: `.taketurn/runs/<run_id>/`
 
 ### Clip 08
 
@@ -983,9 +954,7 @@ poetry run python -m scripts.clip_08_regression --platform windows
 ```
 
 - **Expected exit**: `0`
-- **Run package**: `.taketurn/runs/<run_id>/` (2 runs; raw export: `clips/raw/clip-08`)
-- **Cut**: `clips/cuts/clip-08.webp` (`social` preset, 60.0 s, 12216 bytes)
-- **Manifest entry**: `clips/MANIFEST.md` — `run_fc1f834ccfae19df`, `run_4bb836c29498af62` (`passed`)
+- **Run package**: `.taketurn/runs/<run_id>/` (2 runs)
 
 ### Clip 09
 
@@ -998,9 +967,7 @@ poetry run python -m scripts.clip_09_replay_drift --platform windows
 ```
 
 - **Expected exit**: `0`
-- **Run package**: `.taketurn/runs/<run_id>/` (2 runs; raw export: `clips/raw/clip-09`)
-- **Cut**: `clips/cuts/clip-09.webp` (`social` preset, 60.0 s, 12212 bytes)
-- **Manifest entry**: `clips/MANIFEST.md` — `run_1cc1cb014f0a4a71`, `run_050beeb8efab71d4` (`passed`)
+- **Run package**: `.taketurn/runs/<run_id>/` (2 runs)
 
 ### Clip 10
 
@@ -1013,13 +980,11 @@ poetry run python -m scripts.clip_10_concurrency --platform windows
 ```
 
 - **Expected exit**: `0`
-- **Run package**: `.taketurn/clip10-a/runs/run_e2704524efe4ee55` and `.taketurn/clip10-b/runs/run_8289f2a5860720f4` (2 concurrent plain game instances; raw export: `clips/raw/clip-10` via `build_clip_catalogue raw --clip 10 --run-id run_e2704524efe4ee55 --storage-root .taketurn/clip10-a --run-id run_8289f2a5860720f4 --storage-root .taketurn/clip10-b`; inventory: `build_clip_catalogue inventory --all --storage-root .taketurn --storage-root .taketurn/clip10-a --storage-root .taketurn/clip10-b`)
-- **Sourcing status**: Raw exported to `clips/raw/clip-10` (`run_e2704524efe4ee55`, `run_8289f2a5860720f4`, 6 frames). Finding `F-P7-01` — no committed cut or `clips/MANIFEST.md` row exists yet for Clip 10; `build_clip_catalogue verify --all --storage-root .taketurn --storage-root .taketurn/clip10-a --storage-root .taketurn/clip10-b` exited `0` with all 12 clips (`01`–`12`) `ok`.
+- **Run package**: `.taketurn/clip10-a/runs/<run_id>/` and `.taketurn/clip10-b/runs/<run_id>/` (2 plain game instances at the same time)
 
 ### Clip 11
 
-Seeded expectimax autoplayer game and replay (`scripts.clip_11_autoplayer`). Known
-limitations: `F-P6-02`.
+Seeded expectimax autoplayer game and replay (`scripts.clip_11_autoplayer`).
 
 ```powershell
 cd demos/2048game/taketurn-demo
@@ -1028,13 +993,11 @@ poetry run python -m scripts.clip_11_autoplayer --platform windows
 ```
 
 - **Expected exit**: `0`
-- **Run package**: `.taketurn/runs/<run_id>/` (2743 per-move run IDs listed in `docs/evidence/phase-8-sprint-1/run-ids-clip-11.txt`, one complete uncapped game; raw export: `clips/raw/clip-11` via `build_clip_catalogue raw --clip 11 --run-ids-file docs/evidence/phase-8-sprint-1/run-ids-clip-11.txt --storage-root .taketurn`)
-- **Sourcing status**: Raw exported to `clips/raw/clip-11` from retained uncapped complete-game run packages (2743 runs, 1372 frames, 17831 files, 55611393 bytes). No committed cut or `clips/MANIFEST.md` row exists yet; known limitation `F-P6-02`.
+- **Run package**: `.taketurn/runs/<run_id>/` (one per move, for one complete game)
 
 ### Clip 12
 
-Expectimax vs baseline head-to-head (`scripts.clip_12_head_to_head`). Known
-limitations: `F-P6-02`.
+Expectimax vs baseline head-to-head (`scripts.clip_12_head_to_head`).
 
 ```powershell
 cd demos/2048game/taketurn-demo
@@ -1043,8 +1006,7 @@ poetry run python -m scripts.clip_12_head_to_head --platform windows
 ```
 
 - **Expected exit**: `0`
-- **Run package**: `.taketurn/runs/run_a5316e10dc25fa58` and `.taketurn/runs/run_8ae353fda33fe581` (2 runs listed in `docs/evidence/phase-8-sprint-1/run-ids-clip-12.txt`; raw export: `clips/raw/clip-12` via `build_clip_catalogue raw --clip 12 --run-ids-file docs/evidence/phase-8-sprint-1/run-ids-clip-12.txt --storage-root .taketurn`)
-- **Sourcing status**: Raw exported to `clips/raw/clip-12` from retained run packages (`run_a5316e10dc25fa58`, `run_8ae353fda33fe581`, 2 frames, 15 files, 77346 bytes). No committed cut or `clips/MANIFEST.md` row exists yet; known limitation `F-P6-02`.
+- **Run package**: `.taketurn/runs/<run_id>/` (2 runs)
 
 ## Integrate your own app
 
@@ -1149,22 +1111,21 @@ Every PowerShell command block marked `# NOT_EXECUTED:` across
 `over-cap`, `linux-unavailable`, `install`, `expected-red-patch`,
 `expected-nonzero-teaching`.
 
-| Block | Section | Reason | Category |
-| --- | --- | --- | --- |
-| clips-11-and-12-L838 | demos/2048game/taketurn-demo/docs/integration-guide.md — Clips 11 and 12 | Uncapped live autoplayer game exceeds the 120 s live cap | over-cap |
-| clips-11-and-12-L856 | demos/2048game/taketurn-demo/docs/integration-guide.md — Clips 11 and 12 | Uncapped live head-to-head comparison exceeds the 120 s live cap | over-cap |
-| clip-11-L1024 | demos/2048game/taketurn-demo/docs/integration-guide.md — Clip 11 | Uncapped live autoplayer game exceeds the 120 s live cap | over-cap |
-| clip-12-L1039 | demos/2048game/taketurn-demo/docs/integration-guide.md — Clip 12 | Uncapped live head-to-head comparison exceeds the 120 s live cap | over-cap |
-| autoplayer-cli-L1279 | demos/2048game/taketurn-demo/docs/integration-guide.md — Autoplayer CLI | Full 40-game benchmark exceeds the 120 s live cap | over-cap |
-| autoplayer-cli-L1298 | demos/2048game/taketurn-demo/docs/integration-guide.md — Autoplayer CLI | Requires a pre-recorded game.json path from a prior play or bench run | expected-nonzero-teaching |
-| animation-export-L1357 | demos/2048game/taketurn-demo/docs/integration-guide.md — Animation export | Requires a recorded run_id in the local TakeTurn storage root | expected-nonzero-teaching |
-| release-wide-sharded-scan-release-L1687 | demos/2048game/taketurn-demo/docs/integration-guide.md — Release-wide sharded scan (`--release`) | Full 16-shard release scan plus merge exceeds the 120 s live cap | over-cap |
-| harness-setup-L42 | demos/2048game/taketurn-demo/README.md — Harness setup | One-time harness dependency install via poetry | install |
-| game-side-venv-separate-gitignored-L62 | demos/2048game/taketurn-demo/README.md — Game-side venv (separate, gitignored) | One-time game-side venv creation and pip install | install |
+| Section | Reason | Category |
+| --- | --- | --- |
+| demos/2048game/taketurn-demo/docs/integration-guide.md — Clips 11 and 12 | Uncapped live autoplayer game exceeds the 120 s live cap | over-cap |
+| demos/2048game/taketurn-demo/docs/integration-guide.md — Clips 11 and 12 | Uncapped live head-to-head comparison exceeds the 120 s live cap | over-cap |
+| demos/2048game/taketurn-demo/docs/integration-guide.md — Clip 11 | Uncapped live autoplayer game exceeds the 120 s live cap | over-cap |
+| demos/2048game/taketurn-demo/docs/integration-guide.md — Clip 12 | Uncapped live head-to-head comparison exceeds the 120 s live cap | over-cap |
+| demos/2048game/taketurn-demo/docs/integration-guide.md — Autoplayer CLI | Full 40-game benchmark exceeds the 120 s live cap | over-cap |
+| demos/2048game/taketurn-demo/docs/integration-guide.md — Autoplayer CLI | Requires a pre-recorded game.json path from a prior play or bench run | expected-nonzero-teaching |
+| demos/2048game/taketurn-demo/docs/integration-guide.md — Animation export | Requires a recorded run_id in the local TakeTurn storage root | expected-nonzero-teaching |
+| demos/2048game/taketurn-demo/README.md — Harness setup | One-time harness dependency install via poetry | install |
+| demos/2048game/taketurn-demo/README.md — Game-side venv (separate, gitignored) | One-time game-side venv creation and pip install | install |
 
 ## Simulation and rules tools
 
-Phase 6 adds two read-only tools to `core/tools.py`: `get_rules` and
+Two read-only tools live in `core/tools.py`: `get_rules` and
 `simulate_move`. Neither mutates live game state.
 
 ### `get_rules` (`favur2048/rules/1`)
@@ -1362,10 +1323,10 @@ poetry run python -m taketurn runs export <run_id> --preset github
 
 ## Regression generation and re-pointing
 
-The Phase 5 regression pipeline has four steps: record the frame-free source
+The regression pipeline has four steps: record the frame-free source
 runs, generate the regression modules, re-point them, and run them against the
 shipped build. `scripts.record_regression_sources` records one frame-free run
-per scenario and writes `docs/evidence/phase-5-sprint-2/regression-sources.json`.
+per scenario and writes `.taketurn/regression-sources.json`.
 `scripts.generate_regressions` loads each source run through the public facade,
 calls `turn.regression.generate(...)`, applies `harness.regen.repoint`, and
 writes `tests/generated/<module>.py` together with `tests/generated/raw/` and
@@ -1375,8 +1336,7 @@ against the shipped build.
 The harness command runner used by the doc tests rejects `--platform` on `python -m`, so direct
 CLI invocations use the host-default form (omit `--platform`). The command blocks
 below keep the explicit `--platform` token so the doc-command tests can pin the
-platform. The POSIX blocks are UNVERIFIED on this host (Linux route verdict (b),
-see the [Linux route probe](#linux-route-probe) section).
+platform. The POSIX blocks are UNVERIFIED on Linux X11.
 
 Record the source runs:
 
@@ -1462,8 +1422,7 @@ build and the three throwaway patch builds (`shipped`, `patch-1`, `patch-2`,
 `patch-3`) through `harness.prepare_build`, parses each build's JUnit XML, and
 writes a JSON and Markdown report. It exits 0 when the matrix verdict is pass,
 1 when it is fail, 2 on a setup error and 3 when the shipped tree changed.
-`--platform` is required. The POSIX block is UNVERIFIED on this host (Linux
-route verdict (b), see the [Linux route probe](#linux-route-probe) section).
+`--platform` is required. The POSIX block is UNVERIFIED on Linux X11.
 
 POSIX:
 
@@ -1477,39 +1436,6 @@ PowerShell:
 ```powershell
 cd demos/2048game/taketurn-demo
 poetry run python -m scripts.subsuite6 --platform windows
-```
-
-## Linux route probe
-
-`scripts.linux_route_probe` probes the ordered Linux X11 routes `docker`
-(`tt-x11`) then `wsl2` (`Xvfb`) and writes `linux-route-record.json` and
-`linux-route-record.md`. The recorded verdict for AC-7 is (b): both routes are
-closed (`docker` closed at step D2, `wsl2` closed at step W4), as recorded in
-`docs/evidence/phase-5-linux/linux-route-record.json` (`ac7_verdict` `"b"`).
-Because the verdict is (b), no Linux X11 run was executed for Phase 5.
-
-Consequently every POSIX (`bash`) block in this guide is UNVERIFIED on this
-host: it is kept structurally paired with its PowerShell counterpart and is not
-executed by the doc-command tests. No Windows result is presented as a Linux
-result. The `--dry-run` form prints the ordered step plan
-(`ROUTE=<route> STEP=<id> COMMAND=<cmd>` lines followed by `DRY_RUN=1`) and
-exits 0 without executing any command; it is the only form executed by the
-doc-command tests.
-
-Print the ordered route step plan:
-
-POSIX:
-
-```bash
-cd demos/2048game/taketurn-demo
-poetry run python -m scripts.linux_route_probe --route all --dry-run
-```
-
-PowerShell:
-
-```powershell
-cd demos/2048game/taketurn-demo
-poetry run python -m scripts.linux_route_probe --route all --dry-run
 ```
 
 ## Game interpreter discovery
@@ -1580,117 +1506,6 @@ accept the following JSON input schemas:
 }
 ```
 
-## Secret scanning
-
-### Default-roots scan (`--phase4`)
-
-Run the Phase 4 secret scanner to verify that no leaked tokens or credentials
-appear in the Phase 4 output and evidence roots (`DEFAULT_ROOTS`):
-
-POSIX:
-
-```bash
-cd demos/2048game/taketurn-demo
-poetry run python -m harness.secret_scan --phase4
-```
-
-PowerShell:
-
-```powershell
-cd demos/2048game/taketurn-demo
-poetry run python -m harness.secret_scan --phase4
-```
-
-`--phase4` scans only the five `DEFAULT_ROOTS` under `demos/2048game/taketurn-demo`
-(`.taketurn/runs`, `.taketurn/harness-records`, `.taketurn/clip10-*`,
-`docs/evidence/phase-4-*`, and `docs/img`), not the entire repository.
-
-CLI flags (`harness/secret_scan.py`):
-
-- `--phase4` — scan `DEFAULT_ROOTS`.
-- `--root <path|glob>` — repeatable path, directory, or glob to scan.
-- `--known-secret-env <NAME>` — environment variable holding a known secret to
-  match (defaults to `TAKETURN_SCAN_SECRET`).
-- `--out <path>` — path to write the JSON `ScanReport` (defaults to
-  `DEFAULT_REPORT_PATH`: `docs/evidence/phase-4-sprint-3/secret-scan-report.json`).
-
-Output and exit codes: the scanner injects an in-run positive control
-(`control_detected: true`), writes the JSON `ScanReport` to the `--out` report
-file, and prints a one-line `SECRET_SCAN ...` summary to stdout (not JSON to
-stdout). Exit codes are `0` (`EXIT_CLEAN`, clean with positive control
-detected), `1` (`EXIT_HIT`, one or more secret hits found), and `3`
-(`EXIT_CONTROL_MISSED`, positive control missed).
-
-### Full-repository and evidence scan (`--phase5`)
-
-Run `poetry run python -m harness.secret_scan --phase5 [--root <path>...] [--known-secret-env <NAME>]`
-to scan the Phase 5 target set: every tracked file (`git ls-files`, excluding
-`.git`), the run roots under `.taketurn*`, and the evidence roots
-`docs/evidence/phase-4-*`, `docs/evidence/phase-5-*`, `docs/img`, and
-Sub-suite 6 basetemp roots.
-
-The Phase 5 scan injects two mandatory in-run positive controls — the TTIC token
-control and the MCP bearer control — reported as `controls_ttic_token` and
-`controls_mcp_bearer` on the `SECRET_SCAN` summary line. A 43-character
-lowercase `[a-z0-9_]` string containing at least one `_` is excluded as
-identifier-shaped and counted in `excluded_identifier_shaped` (count only, never
-the strings).
-Exit codes: `0` (clean, both controls detected), `1` (any hit, masked), `3` (positive control missed).
-Reports are written to
-`docs/evidence/phase-5-sprint-<n>/secret-scan-report.json` (default
-`docs/evidence/phase-5-sprint-1/secret-scan-report.json`).
-
-POSIX block UNVERIFIED — see `docs/evidence/phase-5-linux/linux-route-record.json` (`ac7_verdict` (b)).
-
-```bash
-cd demos/2048game/taketurn-demo
-poetry run python -m harness.secret_scan --phase5
-```
-
-```powershell
-cd demos/2048game/taketurn-demo
-poetry run python -m harness.secret_scan --phase5
-```
-
-### Release-wide sharded scan (`--release`)
-
-Run the Phase 7 release-wide secret scan in deterministic shards (`sha256(path) % N`)
-so every shard stays within the 120 s command cap, then merge the shard reports
-into a single release report:
-
-- `--release --shard K/N` — scan shard `K` of `N` (1-based) over the release target
-  set (`tracked`, `run_packages`, `clips`, `logs`, `evidence`) with precision rules
-  (`PR-1..PR-6`) and three mandatory in-run positive controls (`ttic_token`,
-  `mcp_bearer`, `png_text_chunk`). Prints `SCAN_SHARD=K/N ...` to stdout. Exit
-  codes: `0` (clean, 3/3 controls detected), `1` (unsuppressed secret hit), `3`
-  (control missed).
-- `--release --release-merge DIR` — validate that all `N` shards are present with
-  matching `target_digest` and merge them into a single release report. Prints
-  `SCAN_MERGE SHARDS_COMPLETE=... HITS=... CONTROLS=... EXIT_CODE=...` to stdout.
-  Exit code precedence: `3 > 4 > 1 > 0` (`3` control missed, `4` incomplete or
-  digest mismatch, `1` unsuppressed hit, `0` clean).
-- `--out <path>` — output JSON report path. Write shard JSONs outside
-  `docs/evidence/` (for example `tmp/scan-shards/`) while scanning so the scanned
-  `evidence` target set does not change mid-run.
-- Calibrated shard count: `N=16` (`docs/evidence/phase-7-sprint-3/scan-calibration.json`,
-  projected worst shard ~21 s against the 120 s cap).
-
-POSIX block UNVERIFIED — see `docs/evidence/phase-5-linux/linux-route-record.json` (`ac7_verdict` (b)).
-
-```bash
-# NOT_EXECUTED: Full 16-shard release scan plus merge exceeds the 120 s live cap
-cd demos/2048game/taketurn-demo
-poetry run python -m harness.secret_scan --release --shard 1/16 --out tmp/scan-shards/shard-1-of-16.json
-poetry run python -m harness.secret_scan --release --release-merge tmp/scan-shards --out tmp/secret-scan-release-check.json
-```
-
-```powershell
-# NOT_EXECUTED: Full 16-shard release scan plus merge exceeds the 120 s live cap
-cd demos/2048game/taketurn-demo
-poetry run python -m harness.secret_scan --release --shard 1/16 --out tmp/scan-shards/shard-1-of-16.json
-poetry run python -m harness.secret_scan --release --release-merge tmp/scan-shards --out tmp/secret-scan-release-check.json
-```
-
 ## TAKETURN_RUN_SEED
 
 `TAKETURN_RUN_SEED` configures a deterministic run seed for the 2048 game as a
@@ -1707,7 +1522,7 @@ reason `early_exit` quoting the game's stderr line.
 
 Valid seed (runs headless and exits 0):
 
-POSIX block UNVERIFIED — see `docs/evidence/phase-5-linux/linux-route-record.json` (`ac7_verdict` (b)).
+POSIX block UNVERIFIED on Linux X11.
 
 ```bash
 cd demos/2048game
@@ -1726,7 +1541,7 @@ Malformed seed refusal (expected to exit non-zero because the game refuses the
 malformed value; marked `EXPECTED_NONZERO` and not executed by the doc-command
 tests):
 
-POSIX block UNVERIFIED — see `docs/evidence/phase-5-linux/linux-route-record.json` (`ac7_verdict` (b)).
+POSIX block UNVERIFIED on Linux X11.
 
 ```bash
 cd demos/2048game
@@ -1757,11 +1572,6 @@ Remove-Item Env:TAKETURN_RUN_SEED
 - **Skipped GUI tests (`no_interactive_desktop`)**: Live GUI tests require an
   unlocked Windows interactive desktop or a Linux X11/Wayland session with
   `DISPLAY` or `WAYLAND_DISPLAY` set.
-- **Secret scanner non-zero exit**: Inspect the JSON report file written to
-  `docs/evidence/phase-4-sprint-3/secret-scan-report.json` (or the `--out` path
-  named in the one-line `SECRET_SCAN ...` summary) for the offending file path
-  and line number, redact or remove the token, and re-run. Exit code `3`
-  (`EXIT_CONTROL_MISSED`) means the in-run positive control failed to trigger.
 - **Dirty-tree exits (`tree_guard`)**: Clip 08 and clip 09 exit `2` when the
   shipped game tree is dirty; the parent `RunRecord` has `status=failed` and the
   failing step is `tree_guard`. Recovery: clean `demos/2048game/src/game`
@@ -1781,10 +1591,6 @@ Remove-Item Env:TAKETURN_RUN_SEED
   `TT-142`, or `TT-143`. `compare_payloads` reports `step_count_mismatch` and
   `no_comparable_steps`, and raises `ValueError("invalid pointer: ...")` for a
   malformed RFC 6901 pointer.
-- **Scan structural hits**: Exit `1` with benign structural false positives in
-  tracked source; inspect the JSON report
-  (`docs/evidence/phase-5-sprint-<n>/secret-scan-report.json`) and never
-  allowlist a positive control.
 - **TTIC bind timeout (`TT-137` / `InstrumentError(reason="ttic_bind_failed")`)**:
   The child process did not complete the TTIC WebSocket registration handshake
   within the 10,000 ms bound. Inspect the redacted `game stderr tail` included

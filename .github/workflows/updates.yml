@@ -1,0 +1,168 @@
+name: Updates
+
+# Looks each day, for a minute, and does one of four things (tools/newest.py):
+#   all       every second Monday: takes the newest packages and the newest browser, prepares the next release, and starts the full run on it
+#   browser   on any day when attackers use a hole in Chromium and CEF has a newer build: the same with the browser alone
+#   say       on the Monday between, when CEF has a newer build: opens an issue
+#   nothing   on all other days
+# By hand: gh workflow run updates.yml -f what=browser
+#
+# It leaves a pull request, and publishes nothing. It stays a draft until the full run is green. Then the owner merges it and sets the tag.
+#
+# What is new is fetched by a job that may only read. The job that may write runs none of it: it gets a patch.
+# The workflow's own token may start gate.yml by hand on the new branch, so this needs no secret. It may not change a workflow, so
+# the newest actions come from Dependabot: .github/dependabot.yml.
+
+on:
+  schedule:
+    - cron: "23 5 * * *"
+  workflow_dispatch:
+    inputs:
+      what:
+        description: The browser alone, or the packages too
+        type: choice
+        options: [browser, all]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: updates
+
+defaults:
+  run:
+    shell: bash  # named, so that a step fails when the first part of a pipe does
+
+jobs:
+  look:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    outputs:
+      do: ${{ steps.look.outputs.do }}
+      newest: ${{ steps.look.outputs.newest }}
+      holes: ${{ steps.look.outputs.holes }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - id: look
+        env:
+          ASKED: ${{ inputs.what }}
+        run: python -m tools.newest look $ASKED | tee -a "$GITHUB_OUTPUT" "$GITHUB_STEP_SUMMARY"
+
+  say:
+    needs: [look]
+    if: needs.look.outputs.do == 'say'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions:
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      NEWEST: ${{ needs.look.outputs.newest }}
+    steps:
+      - name: Open an issue, once for each build
+        run: |
+          title="A newer browser for TakeTurn's own window: Chromium ${NEWEST##*chromium-}"
+          if gh issue list --state all --limit 200 --json title --jq '.[].title' | grep -qxF "$title"; then exit 0; fi
+          gh issue create --title "$title" --body "CEF $NEWEST is out. It goes into the update of next Monday by itself, and no hole that attackers use is known in the one we have.
+
+          To take it now: \`gh workflow run updates.yml -f what=browser\`"
+
+  make:
+    needs: [look]
+    if: needs.look.outputs.do == 'all' || needs.look.outputs.do == 'browser'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        id: setup-python
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@v7
+        timeout-minutes: 5
+        with:
+          node-version: "24"
+      - name: Install Poetry and uv
+        run: |
+          python "${{ github.workspace }}/tools/again.py" 120 pipx install poetry==2.1.2 --python "${{ steps.setup-python.outputs.python-path }}"
+          python "${{ github.workspace }}/tools/again.py" 120 pipx install uv==0.11.14 --python "${{ steps.setup-python.outputs.python-path }}"
+      - name: Take what is newest, and prepare the release
+        env:
+          WHAT: ${{ needs.look.outputs.do }}
+          HOLES: ${{ needs.look.outputs.holes }}
+        run: python -m tools.newest make "$WHAT" "$RUNNER_TEMP/given"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: given
+          path: ${{ runner.temp }}/given
+          if-no-files-found: error
+
+  offer:
+    needs: [make]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 180  # it waits for the full run
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GIVEN: ${{ github.workspace }}/../given
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: given
+          path: ${{ github.workspace }}/../given
+      - id: offer
+        name: Push the branch, open the pull request, and start the full run on it
+        run: |
+          branch=$(cat "$GIVEN/branch") title=$(cat "$GIVEN/title")
+          if [ ! -s "$GIVEN/change.patch" ]; then
+            echo "Nothing is newer" | tee -a "$GITHUB_STEP_SUMMARY"
+            gh workflow run gate.yml --ref "$GITHUB_REF_NAME"
+            exit 0
+          fi
+          if git ls-remote --exit-code --heads origin "$branch" > /dev/null; then
+            echo "$branch is there already" | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          git switch -c "$branch"
+          git apply --index "$GIVEN/change.patch"
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -q -m "$title"
+          git push origin "$branch"
+          # A setting of the repository says whether a workflow may open a pull request. When it may not, an issue has the link to open it with
+          if ! at=$(gh pr create --draft --base main --head "$branch" --title "$title" --body-file "$GIVEN/words.md"); then
+            link="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/main...$branch?expand=1"
+            at=$(printf '[Open the pull request](%s) when the full run is green.\n\n%s\n' "$link" "$(cat "$GIVEN/words.md")" | gh issue create --title "$title" --body-file -)
+          fi
+          gh workflow run gate.yml --ref "$branch"
+          echo "$at" | tee -a "$GITHUB_STEP_SUMMARY"
+          { echo "branch=$branch"; echo "at=$at"; } >> "$GITHUB_OUTPUT"
+      - name: Say how the full run ended
+        if: steps.offer.outputs.at
+        env:
+          BRANCH: ${{ steps.offer.outputs.branch }}
+          AT: ${{ steps.offer.outputs.at }}
+        run: |
+          for attempt in $(seq 1 20); do
+            run=$(gh run list --workflow gate.yml --branch "$BRANCH" --event workflow_dispatch --limit 1 --json databaseId --jq '.[].databaseId')
+            [ -n "$run" ] && break
+            sleep 15
+          done
+          link="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$run"
+          kind=$(case "$AT" in */pull/*) echo pr ;; *) echo issue ;; esac)
+          if gh run watch "$run" --exit-status --interval 60 > /dev/null; then
+            if [ "$kind" = pr ]; then gh pr ready "$AT"; fi
+            gh "$kind" comment "$AT" --body "The [full run]($link) is green on Windows, Linux and macOS. It is ready for you."
+          else
+            gh "$kind" comment "$AT" --body "The [full run]($link) did not pass. Read it before you merge. When it was only the runner, choose \"Re-run failed jobs\" there."
+            exit 1
+          fi

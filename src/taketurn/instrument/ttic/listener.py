@@ -368,10 +368,20 @@ class TticListener:
             # Privileged-side endpoint issuance (InstrumentService.ttic_endpoint)
             # is a second legitimate secret source: the service mints the
             # bearer token and hands it to the trusted client out of band.
+            # An issued token lives only as long as its session. Once the
+            # registry holds the session as CANCELLING or CLOSED, the token is
+            # dropped here and can never register again. A session the registry
+            # does not know (a loopback service) has no close and keeps its token.
+            session_ended = record is not None and getattr(record, "status", None) in (
+                SessionStatus.CANCELLING,
+                SessionStatus.CLOSED,
+            )
             endpoint_ok = False
             endpoints = getattr(self._service, "_ttic_endpoints", None)
             issued = None
             if isinstance(endpoints, dict):
+                if session_ended:
+                    endpoints.pop(session_raw, None)
                 info = endpoints.get(session_raw)
                 candidate = getattr(info, "token", None) if info is not None else None
                 if isinstance(candidate, str) and candidate:

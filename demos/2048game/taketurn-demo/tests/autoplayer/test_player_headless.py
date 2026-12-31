@@ -34,8 +34,6 @@ from tests.autoplayer.fake_turn import (
 )
 
 _DEMO_ROOT = Path(__file__).resolve().parents[2]
-_A_P6_1_PATH = _DEMO_ROOT / "docs" / "evidence" / "phase-6-sprint-2" / "a-p6-1-granularity.json"
-_FINDINGS_PATH = _DEMO_ROOT / "docs" / "findings.md"
 _PLAYER_SOURCE_PATH = _DEMO_ROOT / "autoplayer" / "player.py"
 
 _ONE_MOVE_TO_GAME_OVER_BOARD = [
@@ -76,28 +74,6 @@ def game_dir(tmp_path: Path) -> Path:
 def capture(game_dir: Path) -> GameCapture:
     """Return a GameCapture pointed at the per-test game_dir."""
     return GameCapture(game_dir, policy_name="scripted", settle_ms=120)
-
-
-def test_a_p6_1_granularity_record_shape() -> None:
-    """AC-1: a-p6-1-granularity.json records the verdict and public-API evidence."""
-    # Arrange
-    path = _A_P6_1_PATH
-
-    # Act
-    payload = json.loads(path.read_text(encoding="utf-8"))
-
-    # Assert
-    assert payload["schema"] == "taketurn-demo/a-p6-1-granularity/1"
-    assert payload["assumption"] == "A-P6-1"
-    assert payload["verdict"] in {"per_move", "per_game", "none"}
-    evidence = payload["evidence"]
-    assert isinstance(evidence, list) and len(evidence) >= 1
-    for item in evidence:
-        assert isinstance(item.get("source"), str) and item["source"].strip()
-        assert isinstance(item.get("fact"), str) and item["fact"].strip()
-    assert isinstance(payload["contingency_c_required"], bool)
-    if payload["verdict"] == "none":
-        assert "A-P6-1" in _FINDINGS_PATH.read_text(encoding="utf-8")
 
 
 def test_scripted_game_to_game_over_completed_exit_0(game_dir: Path, capture: GameCapture) -> None:

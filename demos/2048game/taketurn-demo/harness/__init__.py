@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import importlib
-import sys
 
 from harness.attach import attach_game
 from harness.build import GameEnv, ensure_game_env
@@ -27,6 +25,7 @@ from harness.instrument import (
     ttic_prepare,
 )
 from harness.launch import GameProcess, LaunchMode, launch_game
+from harness.masking import mask_value
 from harness.portline import parse_port_line
 from harness.regen import TRANSFORM_VERSION, RegenTransformError, repoint
 from harness.replaycheck import PayloadComparison, compare_payloads
@@ -54,36 +53,7 @@ from harness.script import (
 from harness.teardown import TeardownReport, bounded_teardown
 from harness.throwaway import BuildContext, ThrowawayBuildError, prepare_build
 
-_LAZY_EXPORTS: dict[str, str] = {
-    "DEFAULT_KNOWN_SECRET_ENV": "harness.secret_scan",
-    "DEFAULT_ROOTS": "harness.secret_scan",
-    "EXIT_CLEAN": "harness.secret_scan",
-    "EXIT_CONTROL_MISSED": "harness.secret_scan",
-    "EXIT_HIT": "harness.secret_scan",
-    "ScanHit": "harness.secret_scan",
-    "ScanReport": "harness.secret_scan",
-    "mask_value": "harness.secret_scan",
-    "scan_outputs": "harness.secret_scan",
-}
-
-
-def __getattr__(name: str) -> object:
-    """Lazily resolve secret-scanner exports so ``python -m harness.secret_scan`` emits no runpy warning."""
-    module_name = _LAZY_EXPORTS.get(name)
-    if module_name is None:
-        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
-    module = importlib.import_module(module_name)
-    value: object = getattr(module, name)
-    setattr(sys.modules[__name__], name, value)
-    return value
-
-
 __all__ = [
-    "DEFAULT_KNOWN_SECRET_ENV",
-    "DEFAULT_ROOTS",
-    "EXIT_CLEAN",
-    "EXIT_CONTROL_MISSED",
-    "EXIT_HIT",
     "LABEL_ACHIEVEMENT",
     "LABEL_FINAL",
     "LABEL_GAME_OVER",
@@ -109,8 +79,6 @@ __all__ = [
     "PortLineError",
     "RegenTransformError",
     "RunRecord",
-    "ScanHit",
-    "ScanReport",
     "ScriptContext",
     "StageResult",
     "TeardownReport",
@@ -137,7 +105,6 @@ __all__ = [
     "require_interactive_desktop",
     "run_git",
     "run_script",
-    "scan_outputs",
     "ttic_prepare",
     "write_run_record",
 ]

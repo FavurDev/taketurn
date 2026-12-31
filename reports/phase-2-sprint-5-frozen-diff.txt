@@ -1,6 +1,0 @@
- .pre-commit-config.yaml                               |  2 +-
- .../tests/spikes/test_dr007_remediation_red.py        |  4 +++-
- fixtures/ttic/java/package_jar.py                     | 19 +++++++++++++++++--
- fixtures/ttic/python/app.py                           | 12 ++++++------
- tests/test_examples.py                                |  5 +++++
- 5 files changed, 32 insertions(+), 10 deletions(-)

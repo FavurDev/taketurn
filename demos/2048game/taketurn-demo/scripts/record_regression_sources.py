@@ -44,7 +44,7 @@ from taketurn import EvidencePolicy, RecordingPolicy
 from taketurn.regression import resolve_pointer
 
 SOURCE_INDEX_SCHEMA: str = "taketurn-demo/regression-sources/1"
-INDEX_RELATIVE_PATH: str = "docs/evidence/phase-5-sprint-2/regression-sources.json"
+INDEX_RELATIVE_PATH: str = ".taketurn/regression-sources.json"
 SCENARIO_INSTRUMENT_ID: str = "mcp"
 
 _LOGGER = logging.getLogger(__name__)

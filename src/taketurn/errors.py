@@ -1,4 +1,4 @@
-"""TakeTurn typed exception taxonomy (TT-001, TT-010..TT-014, TT-070..TT-073, TT-080..TT-083, TT-090, TT-100..TT-101, TT-110..TT-111, TT-120..TT-127, TT-130..TT-139, TT-140..TT-146, TT-150..TT-154, TT-160..TT-164).
+"""TakeTurn typed exception taxonomy (TT-001, TT-010..TT-014, TT-017..TT-018, TT-070..TT-073, TT-080..TT-083, TT-090, TT-100..TT-101, TT-110..TT-111, TT-120..TT-127, TT-130..TT-139, TT-140..TT-146, TT-150..TT-154, TT-160..TT-164).
 
 Animation export error band: AnimationExportError (TT-160), MediaDependencyMissingError (TT-161),
 AnimationInputError (TT-162), AnimationSizeBudgetError (TT-163), AnimationOutputError (TT-164).
@@ -43,6 +43,8 @@ Leaf module: imports standard library only; nothing from taketurn.
 # - Phase 6 Sprint 4 Task 2: Documented animation export error band in the module docstring
 #   (AnimationExportError TT-160, MediaDependencyMissingError TT-161, AnimationInputError TT-162,
 #   AnimationSizeBudgetError TT-163, AnimationOutputError TT-164).
+# - 1.1.0: Added InputDeliveryUncertainError TT-017 (input was sent, its arrival is not proven) and
+#   SeatBusyError TT-018 (another session uses the shared keyboard and pointer).
 
 from __future__ import annotations
 
@@ -489,6 +491,77 @@ class ObservationError(TakeTurnError):
         diagnostic = f"Observation failed on backend '{backend}': {reason}"
         self.message: str = diagnostic
         super().__init__(diagnostic)
+
+
+class InputDeliveryUncertainError(TakeTurnError):
+    """Raised when input was sent, but not all of it is known to have reached the target.
+
+    This is not a refusal. Every other error of an input action means that nothing was sent.
+    """
+
+    code: ClassVar[str] = "TT-017"
+
+    def __init__(
+        self,
+        operation: str,
+        status: str,
+        reason: str,
+        handle: str | None = None,
+        confirmed_steps: int = 0,
+    ) -> None:
+        """Initialise with what is known about the delivery.
+
+        Args:
+            operation: Action that was sent, such as ``"key_press"``.
+            status: ``"uncertain"`` when nothing shows who received it, ``"misdelivered"`` when
+                another program received it, ``"partial"`` when only the first steps arrived.
+            reason: What was seen instead of a confirmed delivery.
+            handle: Window that should have received the input.
+            confirmed_steps: Number of steps that the target did receive.
+        """
+        self.operation: str = operation
+        self.status: str = status
+        self.reason: str = reason
+        self.handle: str | None = handle
+        self.confirmed_steps: int = confirmed_steps
+        super().__init__(
+            f"Input '{operation}' was sent, but its delivery is {status}: {reason}",
+            recovery_hint=(
+                "Do not send it again yet. Observe the window first, see what the action did, "
+                "and go on from there."
+            ),
+        )
+
+    def envelope(self) -> dict[str, str]:
+        """Return the standard error payload with the delivery status added."""
+        payload = super().envelope()
+        payload["delivery"] = self.status
+        payload["confirmed_steps"] = str(self.confirmed_steps)
+        return payload
+
+
+class SeatBusyError(TakeTurnError):
+    """Raised when another session uses the keyboard and pointer that all windows share."""
+
+    code: ClassVar[str] = "TT-018"
+
+    def __init__(self, waited_s: float, reason: str = "another session is using them") -> None:
+        """Initialise with how long the caller waited.
+
+        Args:
+            waited_s: Seconds spent waiting for the shared seat.
+            reason: Why the seat was not free.
+        """
+        self.waited_s: float = waited_s
+        self.reason: str = reason
+        super().__init__(
+            f"The shared keyboard and pointer were not free within {waited_s:.1f} s: {reason}. "
+            "Nothing was sent.",
+            recovery_hint=(
+                "Try the action again. If it stays busy, let the other session finish, or let go "
+                "of a key or button that it still holds down."
+            ),
+        )
 
 
 class InstrumentationError(TakeTurnError):
@@ -1425,6 +1498,7 @@ __all__: list[str] = [
     "EndpointPolicyError",
     "EvidenceWriteError",
     "ExpectationStepMissingError",
+    "InputDeliveryUncertainError",
     "InputRejectedError",
     "InstrumentTimeoutError",
     "InstrumentUnavailableError",
@@ -1450,6 +1524,7 @@ __all__: list[str] = [
     "RuntimeShutdownError",
     "SchemaInvalidError",
     "SchemaVersionError",
+    "SeatBusyError",
     "SecretTokenEmptyError",
     "SequenceError",
     "SequenceStepError",

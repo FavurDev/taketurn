@@ -1,4 +1,0 @@
-Started server process [22924]
-Waiting for application startup.
-StreamableHTTP session manager started
-Application startup complete.

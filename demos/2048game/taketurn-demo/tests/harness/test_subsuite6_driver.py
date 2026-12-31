@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import ast
 import hashlib
-import importlib.util
 import io
 import json
 import xml.etree.ElementTree as ET
@@ -19,7 +18,6 @@ _FIXED_NOW = "2026-12-19T00:00:00Z"
 _DEMO_ROOT = Path(__file__).resolve().parents[2]
 _REPO_ROOT = Path(__file__).resolve().parents[5]
 _DRIVER_PATH = _DEMO_ROOT / "scripts" / "subsuite6.py"
-_GUARD_PATH = _REPO_ROOT / "tests" / "gate" / "nested_pytest_guard.py"
 
 _MOD_DOUBLE_MERGE = "tests.generated.test_regress_double_merge"
 _MOD_UNDO_SCORE = "tests.generated.test_regress_undo_score"
@@ -672,23 +670,12 @@ def test_e3_testcase_with_no_properties_and_no_failure_element(tmp_path: Path) -
 # ---------------------------------------------------------------------------
 
 
-def _load_nested_pytest_scanner() -> Any:
-    """Load scan_source_for_nested_pytest from repo-root tests/gate/nested_pytest_guard.py."""
-    spec = importlib.util.spec_from_file_location("nested_pytest_guard", _GUARD_PATH)
-    assert spec is not None and spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module.scan_source_for_nested_pytest
-
-
 def test_f1_driver_source_contains_no_in_process_pytest_invocation() -> None:
-    """TEST F1: scripts/subsuite6.py passes TD-604 nested-pytest guard and never imports pytest."""
+    """TEST F1: scripts/subsuite6.py never imports pytest."""
     # Arrange
     source = _DRIVER_PATH.read_text(encoding="utf-8")
-    scan_source = _load_nested_pytest_scanner()
 
     # Act
-    guard_violations = scan_source(source)
     tree = ast.parse(source)
     pytest_imports: list[str] = []
     for node in ast.walk(tree):
@@ -704,7 +691,6 @@ def test_f1_driver_source_contains_no_in_process_pytest_invocation() -> None:
             pytest_imports.append(node.module)
 
     # Assert
-    assert guard_violations == [], f"TD-604 violations: {guard_violations}"
     assert pytest_imports == [], f"Forbidden in-process pytest import: {pytest_imports}"
 
 

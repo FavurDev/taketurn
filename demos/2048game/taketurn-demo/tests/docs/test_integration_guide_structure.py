@@ -1,4 +1,4 @@
-"""Structure and hub-link tests for GR-ace8aea2.3.6 (integration-guide.md & READMEs)."""
+"""Structure and link tests for the integration guide and the README pages."""
 
 from __future__ import annotations
 
@@ -32,7 +32,7 @@ def test_guide_has_topic_sections() -> None:
     """integration-guide.md has consolidated topic-level H2 sections."""
     text = GUIDE_PATH.read_text(encoding="utf-8")
     h2s = {title for level, title in _headings(text) if level == 2}
-    for required in ("Clips", "Secret scanning", "Harness API", "Autoplayer", "Troubleshooting"):
+    for required in ("Clips", "Harness API", "Autoplayer", "Troubleshooting"):
         assert required in h2s, f"Missing required topic section '## {required}'"
 
 
@@ -74,7 +74,7 @@ def test_required_anchors_preserved() -> None:
     """Required anchors remain top-level H2s and ## Completion Judgment is absent."""
     text = GUIDE_PATH.read_text(encoding="utf-8")
     h2s = {title for level, title in _headings(text) if level == 2}
-    for anchor in ("Frozen error codes", "Linux route probe", "Troubleshooting"):
+    for anchor in ("Frozen error codes", "Troubleshooting"):
         assert anchor in h2s, f"Missing required anchor '## {anchor}'"
     assert "Completion Judgment" not in h2s
 

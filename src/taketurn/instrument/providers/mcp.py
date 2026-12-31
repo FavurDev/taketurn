@@ -8,10 +8,12 @@ exceptions are translated to the TakeTurn typed hierarchy at this seam.
 # - Phase 5 Sprint 2 Task 2: Created McpProvider with post-connect stateless
 #   revision assertion, injected session factory, stdio reap, TT-13x wrapping.
 # - Phase 5 Sprint 3 Task 9: read_resource explicit SDK exception mapping (TD-514).
+# - 1.0.0: Speaks 2026-07-28 and 2025-11-25. Only a server's own answer leads to the older one.
 
 from __future__ import annotations
 
 import asyncio
+import re
 import time
 from collections.abc import Callable, Mapping
 from contextlib import AbstractAsyncContextManager, AsyncExitStack
@@ -32,6 +34,12 @@ from taketurn.errors import (
 )
 
 from taketurn.instrument.fingerprints import fingerprint
+from taketurn.instrument.mcp_versions import (
+    HANDSHAKE_VERSION,
+    PREFERRED_VERSION,
+    SUPPORTED_TEXT,
+    SUPPORTED_VERSIONS,
+)
 from taketurn.instrument.models import (
     ContentBlock,
     HttpEndpoint,
@@ -47,9 +55,17 @@ from taketurn.instrument.models import (
 )
 from taketurn.instrument.providers.base import InstrumentProvider
 
-REQUIRED_REVISION = "2026-07-28"
-_FALLBACK_SDK_VERSION = "2.2.0"
+_FALLBACK_SDK_VERSION = "unknown"
 _REAP_TIMEOUT_S = 2.0
+_GOODBYE_TIMEOUT_S = 2.0
+# What a client that speaks 2026-07-28 reads as "this server is a new one, and it refused".
+_HEADER_MISMATCH = -32020
+_MISSING_CLIENT_CAPABILITY = -32021
+_VERSION_UNSUPPORTED = -32022
+# HTTP answers that say something about the sign-in or the traffic, and nothing about the version.
+_NOT_ABOUT_THE_VERSION = frozenset({401, 402, 403, 407, 408, 425, 429})
+_DATED_VERSION = re.compile(r"\d{4}-\d{2}-\d{2}")
+_NO_VERSION = "no readable version"
 _SERVER_FALLBACK = "taketurn-mcp-fixture-server"
 
 
@@ -104,47 +120,102 @@ def _sdk_version() -> str:
     return v if isinstance(v, str) and v.strip() else _FALLBACK_SDK_VERSION
 
 
-def _revision_from_discover(result: Any) -> str | None:
-    if result is None:
-        return None
-    for attr in ("supported_versions", "supportedVersions"):
-        vals = getattr(result, attr, None)
-        if isinstance(vals, (list, tuple)) and vals:
-            first = vals[0]
-            if isinstance(first, str) and first:
-                return first
-    if isinstance(result, dict):
-        for key in ("supported_versions", "supportedVersions"):
-            vals = result.get(key)
-            if isinstance(vals, (list, tuple)) and vals and isinstance(vals[0], str):
-                return str(vals[0])
+class _HttpAnswers:
+    """Remembers the HTTP status of the last POST.
+
+    The SDK turns a 401, a 500 and a plain 400 into one and the same error, and
+    only the last of them can mean "an older server".
+    """
+
+    def __init__(self) -> None:
+        self.status: int | None = None
+
+    async def asked(self, request: Any) -> None:
+        """Forget the last status, and keep the goodbye of a session short."""
+        if request.method == "POST":
+            self.status = None
+        elif request.method == "DELETE":
+            request.extensions["timeout"] = dict.fromkeys(
+                ("connect", "read", "write", "pool"), _GOODBYE_TIMEOUT_S
+            )
+
+    async def answered(self, response: Any) -> None:
+        """Note the status of the answer to a POST."""
+        if response.request.method == "POST":
+            self.status = response.status_code
+
+    def told(self) -> str | None:
+        """Say what a failed status means, or None when there was no failed status."""
+        if self.status is None or 200 <= self.status < 300:
+            return None
+        if self.status in (401, 403, 407):
+            return f"The server refused the sign-in (HTTP {self.status})"
+        return f"The server answered HTTP {self.status}"
+
+    def check(self, err: Exception) -> None:
+        """Pass an error that an older server gives for a call it does not know.
+
+        Raises:
+            ConnectionError: The connection broke, or the status is about something else.
+        """
+        from mcp import ConnectionClosedError  # noqa: PLC0415
+
+        if self.status is None or isinstance(err, ConnectionClosedError):
+            raise ConnectionError(str(err)) from err
+        if self.status in _NOT_ABOUT_THE_VERSION or 300 <= self.status < 400 or self.status >= 500:
+            raise ConnectionError(self.told()) from err
+
+
+def _listed_versions(result: Any) -> tuple[str, ...]:
+    """Return the versions that an answer to ``server/discover`` lists."""
+    for name in ("supported_versions", "supportedVersions", "supported"):
+        found = result.get(name) if isinstance(result, Mapping) else getattr(result, name, None)
+        if isinstance(found, (list, tuple)):
+            return tuple(item for item in found if isinstance(item, str))
+    return ()
+
+
+def _versions_in_error(err: BaseException) -> tuple[str, ...]:
+    """Return the versions that a server's refusal names, if it names any."""
+    return _listed_versions(getattr(getattr(err, "error", None), "data", None))
+
+
+def _error_code(err: BaseException) -> int | None:
+    """Return the JSON-RPC code of an error that came as an MCP answer."""
+    code = getattr(getattr(err, "error", None), "code", None)
+    return code if isinstance(code, int) else None
+
+
+def _wrong_fields(err: BaseException) -> str:
+    """Name the fields that are missing or wrong in an answer, or "" for another error."""
+    listed = getattr(err, "errors", None)
+    if type(err).__name__ != "ValidationError" or not callable(listed):
+        return ""
+    return ", ".join(dict.fromkeys(str((*item["loc"], "?")[0]) for item in listed()))
+
+
+class _NoAnswerError(Exception):
+    """A stdio server did not answer the question which versions it speaks."""
+
+
+class _ServerQuitError(ConnectionError):
+    """A stdio server ended instead of answering a question it does not know."""
+
+
+def _session_version(session: Any) -> str | None:
+    """Return the version that the SDK's session has settled on."""
+    for name in ("protocol_version", "revision"):
+        value = getattr(session, name, None)
+        if isinstance(value, str) and value:
+            return value
     return None
 
 
-def _revision_from_session(session: Any) -> str | None:
-    for attr in ("protocol_version", "_protocol_version", "revision", "_revision"):
-        try:
-            value = getattr(session, attr)
-        except AttributeError:
-            continue
-        except Exception:
-            continue
-        if callable(value):
-            try:
-                value = value()
-            except Exception:
-                continue
-        if isinstance(value, str) and value:
-            return value
-    getter = getattr(session, "get_protocol_version", None)
-    if callable(getter):
-        try:
-            value = getter()
-        except Exception:
-            value = None
-        if isinstance(value, str) and value:
-            return value
-    return None
+def _first_cause(err: BaseException) -> BaseException:
+    """Return the first real error inside the groups that the SDK's tasks raise."""
+    while isinstance(err, BaseExceptionGroup) and err.exceptions:
+        err = err.exceptions[0]
+    return err
 
 
 def _server_name_from(session: Any, init_result: Any) -> str:
@@ -328,6 +399,11 @@ class McpProvider(InstrumentProvider):
         self._server_capabilities: frozenset[str] = frozenset()
         self._mcp_error_type: type[BaseException] | None = None
 
+    @property
+    def protocol_version(self) -> str | None:
+        """The MCP version agreed with the server, or None while not connected."""
+        return self._handshake.protocol_version if self._handshake is not None else None
+
     def _verify_mcp_available(self) -> None:
         """Verify the MCP SDK is importable; raise TT-130 otherwise.
 
@@ -447,10 +523,11 @@ class McpProvider(InstrumentProvider):
             )
 
     async def connect(self, timeout_ms: int) -> ProviderHandshake:
-        """Connect to MCP server, perform post-connect revision check, return handshake.
+        """Connect to the server, agree on a version, and return the handshake.
 
         Raises:
-            ProtocolVersionUnsupportedError: If negotiated revision != "2026-07-28" (TT-132).
+            ProtocolVersionUnsupportedError: If the server speaks none of
+                ``SUPPORTED_VERSIONS``, or names no readable version (TT-132).
             InstrumentUnavailableError: If connection fails or transport unreachable (TT-130).
             InstrumentTimeoutError: If connect exceeds timeout_ms (TT-137).
         """
@@ -461,168 +538,336 @@ class McpProvider(InstrumentProvider):
         if self.session_factory is None:
             self._verify_mcp_available()
         start = time.monotonic()
-        timeout_sec = timeout_ms / 1000.0
+        exit_stack = AsyncExitStack()
         try:
-            async with asyncio.timeout(timeout_sec):
-                return await self._connect_inner()
+            try:
+                async with asyncio.timeout(timeout_ms / 1000.0):
+                    handshake = await self._connect_inner(exit_stack, timeout_ms / 1000.0)
+            except BaseException as err:
+                # Clean up after the time limit is lifted. If it struck in the middle of this, a
+                # server that does not stop by itself would be left running.
+                cause = await self._close_failed(exit_stack, err)
+                await self._teardown()
+                if cause is not err:
+                    raise cause from None
+                raise
         except asyncio.TimeoutError as err:
             elapsed_ms = (time.monotonic() - start) * 1000.0
-            await self._teardown()
             raise InstrumentTimeoutError(
                 operation="connect", elapsed_ms=elapsed_ms, timeout_ms=timeout_ms
             ) from err
-        except ProtocolVersionUnsupportedError:
-            raise
-        except EndpointPolicyError:
-            raise
-        except InstrumentUnavailableError:
+        except TakeTurnError:
             raise
         except Exception as err:
-            await self._teardown()
             raise InstrumentUnavailableError(
                 session_id="",
                 kind="mcp",
                 endpoint=_redact_endpoint(self.endpoint),
-                reason=_redact_secrets_from_text(f"Failed to connect: {err}", self.endpoint),
+                reason=_redact_secrets_from_text(
+                    f"Failed to connect: {self._reason(err, None)}", self.endpoint
+                ),
             ) from err
+        self._exit_stack = exit_stack
+        self._handshake = handshake
+        return handshake
 
-    async def _connect_inner(self) -> ProviderHandshake:
-        exit_stack = AsyncExitStack()
-        owned_handle: _OwnedStdioHandle | None = None
+    @staticmethod
+    async def _close_failed(exit_stack: AsyncExitStack, err: BaseException) -> BaseException:
+        """Close what a failed attempt opened, and return the real reason of the failure."""
         try:
-            if self.session_factory is not None:
-                ctx = self.session_factory(self.endpoint)
-                entered = await exit_stack.enter_async_context(ctx)
-                client_session, process_or_transport = entered
-                if process_or_transport is not None and (
-                    hasattr(process_or_transport, "terminate")
-                    or hasattr(process_or_transport, "kill")
-                ):
-                    self._process = process_or_transport
-                    self._owns_process = True
-            elif isinstance(self.endpoint, HttpEndpoint):
-                _check_loopback_policy(self.endpoint)
-                from mcp.client.session import ClientSession  # noqa: PLC0415
-                from mcp.client.streamable_http import streamable_http_client  # noqa: PLC0415
-
-                read_stream, write_stream = await exit_stack.enter_async_context(
-                    streamable_http_client(url=self.endpoint.url)
-                )
-                client_session = await exit_stack.enter_async_context(
-                    ClientSession(read_stream, write_stream)
-                )
-            elif isinstance(self.endpoint, StdioEndpoint):
-                from mcp.client.session import ClientSession  # noqa: PLC0415
-                from mcp.client.stdio import StdioServerParameters, stdio_client  # noqa: PLC0415
-
-                params = StdioServerParameters(
-                    command=self.endpoint.command[0],
-                    args=list(self.endpoint.command[1:]),
-                    cwd=self.endpoint.cwd,
-                    env=self.endpoint.env,
-                )
-                stdio_ctx = stdio_client(params)
-                entered = await exit_stack.enter_async_context(stdio_ctx)
-                read_stream, write_stream = entered[0], entered[1]
-                found: Any | None = None
-                if len(entered) > 2:
-                    found = entered[2]
-                if found is None:
-                    for obj in (stdio_ctx, read_stream, write_stream):
-                        for attr in ("process", "_process", "child_process", "phandle"):
-                            try:
-                                cand = getattr(obj, attr, None)
-                            except Exception:
-                                cand = None
-                            if cand is not None and (
-                                hasattr(cand, "terminate") or hasattr(cand, "poll")
-                            ):
-                                found = cand
-                                break
-                        if found is not None:
-                            break
-                if found is not None:
-                    self._process = found
-                else:
-                    owned_handle = _OwnedStdioHandle()
-                    self._process = owned_handle
-                self._owns_process = True
-                client_session = await exit_stack.enter_async_context(
-                    ClientSession(read_stream, write_stream)
-                )
+            if isinstance(err, Exception):
+                await exit_stack.aclose()
             else:
-                await exit_stack.aclose()
-                raise InstrumentUnavailableError(
-                    session_id="",
-                    kind="mcp",
-                    endpoint=_redact_endpoint(self.endpoint),
-                    reason="Unsupported endpoint type",
-                )
+                # The SDK's own tasks stop this one when the connection breaks. Closing with
+                # the error in hand is what brings out the reason.
+                await exit_stack.__aexit__(type(err), err, err.__traceback__)
+        except Exception as reason:
+            if not isinstance(err, Exception):
+                return _first_cause(reason)
+        return _first_cause(err)
 
-            # Stateless post-connect revision probe (gate path): discover()
-            # FIRST, never the initialize handshake result (caps at
-            # 2025-11-25 even against the 2026-07-28 fixture). initialize()
-            # is only the legacy fallback when discover() is unsupported.
-            init_result: Any | None = None
-            discover_result: Any | None = None
-            discover = getattr(client_session, "discover", None)
-            if callable(discover):
-                try:
-                    discover_result = await discover()
-                except Exception:
-                    discover_result = None
-            if discover_result is None:
-                initializer = getattr(client_session, "initialize", None)
-                if callable(initializer):
-                    try:
-                        init_result = await initializer()
-                    except Exception:
-                        init_result = None
+    async def _connect_inner(
+        self, exit_stack: AsyncExitStack, timeout_sec: float
+    ) -> ProviderHandshake:
+        session, http = await self._open(exit_stack)
+        try:
+            version, answer = await self._agree(session, http, timeout_sec)
+        except _ServerQuitError:
+            # Some older servers end when the first message is not the handshake. The protocol
+            # says to start such a server again. This time it gets the handshake first.
+            await exit_stack.aclose()
+            session, http = await self._open(exit_stack)
+            version, answer = await self._agree(session, http, timeout_sec, ask=False)
+        self._server_capabilities = self._extract_capabilities(session, answer, None)
+        self._session = session
+        return ProviderHandshake(
+            provider_kind="mcp",
+            protocol_version=version,
+            server_name=_server_name_from(session, answer),
+            sdk_version=_sdk_version(),
+        )
 
-            actual = _revision_from_discover(discover_result)
-            if actual is None:
-                actual = _revision_from_session(client_session)
-            if actual is None:
-                actual = "unknown"
-            if actual != REQUIRED_REVISION:
-                try:
-                    await exit_stack.aclose()
-                except Exception:
-                    pass
-                if owned_handle is not None:
-                    owned_handle._mark_exited()
-                self._session = None
-                self._exit_stack = None
-                self._handshake = None
-                self._process = None
-                self._owns_process = False
-                raise ProtocolVersionUnsupportedError(
-                    provider="mcp", offered=actual, required=REQUIRED_REVISION
-                )
+    async def _open(self, exit_stack: AsyncExitStack) -> tuple[Any, _HttpAnswers | None]:
+        """Open the transport and a session on it. No message is sent yet."""
+        http: _HttpAnswers | None = None
+        if self.session_factory is not None:
+            ctx = self.session_factory(self.endpoint)
+            entered = await exit_stack.enter_async_context(ctx)
+            client_session, process_or_transport = entered
+            if process_or_transport is not None and (
+                hasattr(process_or_transport, "terminate") or hasattr(process_or_transport, "kill")
+            ):
+                self._process = process_or_transport
+                self._owns_process = True
+        elif isinstance(self.endpoint, HttpEndpoint):
+            _check_loopback_policy(self.endpoint)
+            import httpx2  # noqa: PLC0415
+            from mcp.client.session import ClientSession  # noqa: PLC0415
+            from mcp.client.streamable_http import streamable_http_client  # noqa: PLC0415
 
-            self._server_capabilities = self._extract_capabilities(
-                client_session, discover_result, init_result
+            http = _HttpAnswers()
+            http_client = httpx2.AsyncClient(
+                # As the SDK's own client: a server may hold a stream open for long.
+                timeout=httpx2.Timeout(30.0, read=300.0),
+                event_hooks={"request": [http.asked], "response": [http.answered]},
             )
-            handshake = ProviderHandshake(
-                provider_kind="mcp",
-                protocol_version=REQUIRED_REVISION,
-                server_name=_server_name_from(client_session, init_result),
-                sdk_version=_sdk_version(),
+            await exit_stack.enter_async_context(http_client)
+            read_stream, write_stream = await exit_stack.enter_async_context(
+                streamable_http_client(url=self.endpoint.url, http_client=http_client)
             )
-            self._session = client_session
-            self._exit_stack = exit_stack
-            self._handshake = handshake
-            return handshake
-        except (ProtocolVersionUnsupportedError, EndpointPolicyError):
-            raise
-        except Exception:
+            client_session = await exit_stack.enter_async_context(
+                ClientSession(read_stream, write_stream)
+            )
+        elif isinstance(self.endpoint, StdioEndpoint):
+            from mcp.client.session import ClientSession  # noqa: PLC0415
+            from mcp.client.stdio import StdioServerParameters, stdio_client  # noqa: PLC0415
+
+            params = StdioServerParameters(
+                command=self.endpoint.command[0],
+                args=list(self.endpoint.command[1:]),
+                cwd=self.endpoint.cwd,
+                env=self.endpoint.env,
+            )
+            stdio_ctx = stdio_client(params)
+            entered = await exit_stack.enter_async_context(stdio_ctx)
+            read_stream, write_stream = entered[0], entered[1]
+            found: Any | None = None
+            if len(entered) > 2:
+                found = entered[2]
+            if found is None:
+                for obj in (stdio_ctx, read_stream, write_stream):
+                    for attr in ("process", "_process", "child_process", "phandle"):
+                        try:
+                            cand = getattr(obj, attr, None)
+                        except Exception:
+                            cand = None
+                        if cand is not None and (
+                            hasattr(cand, "terminate") or hasattr(cand, "poll")
+                        ):
+                            found = cand
+                            break
+                    if found is not None:
+                        break
+            if found is not None:
+                self._process = found
+            else:
+                self._process = _OwnedStdioHandle()
+            self._owns_process = True
+            client_session = await exit_stack.enter_async_context(
+                ClientSession(read_stream, write_stream)
+            )
+        else:
+            raise InstrumentUnavailableError(
+                session_id="",
+                kind="mcp",
+                endpoint=_redact_endpoint(self.endpoint),
+                reason="Unsupported endpoint type",
+            )
+        return client_session, http
+
+    async def _agree(
+        self, session: Any, http: _HttpAnswers | None, timeout_sec: float, ask: bool = True
+    ) -> tuple[str, Any]:
+        """Agree on a version with the server, the newest first.
+
+        This follows the MCP specification for a client that speaks both kinds of
+        version (2026-07-28, "Backward Compatibility"): ask ``server/discover``, and
+        use ``initialize`` only with a server that turns out to be an older one.
+
+        Returns:
+            The agreed version, and the answer of the server that settled it.
+
+        Raises:
+            ProtocolVersionUnsupportedError: No version in common (TT-132).
+        """
+        can_ask = ask and callable(getattr(session, "discover", None))
+        can_shake_hands = callable(getattr(session, "initialize", None))
+        listed: tuple[str, ...] | None = (
+            None  # None: an older server, it does not know the question
+        )
+        answer: Any = None
+        silent = False
+        if can_ask:
             try:
-                await exit_stack.aclose()
-            except Exception:
-                pass
-            if owned_handle is not None:
-                owned_handle._mark_exited()
-            raise
+                listed, answer = await self._ask_versions(session, http, timeout_sec)
+            except _NoAnswerError:
+                silent = True
+            if PREFERRED_VERSION in (listed or ()):
+                return PREFERRED_VERSION, answer
+            if listed and HANDSHAKE_VERSION not in listed:
+                raise self._refused(listed)
+        if can_shake_hands:
+            try:
+                answer = await self._shake_hands(session, http, can_ask, silent)
+            except _ServerQuitError:
+                raise
+            except ConnectionError:
+                if listed == ():
+                    raise self._refused(()) from None
+                raise
+        version = _session_version(session)
+        if version not in SUPPORTED_VERSIONS:
+            raise self._refused((version,) if version else ())
+        return version, answer
+
+    async def _ask_versions(
+        self, session: Any, http: _HttpAnswers | None, timeout_sec: float
+    ) -> tuple[tuple[str, ...] | None, Any]:
+        """Ask ``server/discover`` which versions the server speaks.
+
+        Returns:
+            The listed versions and the answer. The versions are None for a server
+            that does not know the question, and empty when the list is unreadable.
+
+        Raises:
+            _NoAnswerError: A stdio server stays silent, as some older ones do.
+            ConnectionError: The failure says nothing about the version. Going on with
+                the older one would hide it.
+        """
+        # An older server over stdio may stay silent, so half of the time is for the handshake.
+        limit = timeout_sec / 2 if self._over_stdio(http) else None
+        while True:
+            try:
+                async with asyncio.timeout(limit):
+                    answer = await session.discover()
+                return _listed_versions(answer), answer
+            except asyncio.TimeoutError:
+                if limit is not None:
+                    raise _NoAnswerError from None
+                raise
+            except Exception as err:
+                code = _error_code(err)
+                if code == _VERSION_UNSUPPORTED:
+                    named = _versions_in_error(err)
+                    if PREFERRED_VERSION in named:
+                        raise ConnectionError(self._reason(err, http)) from err
+                    if not named:
+                        raise self._refused(()) from err
+                    return named, None
+                if code in (_HEADER_MISMATCH, _MISSING_CLIENT_CAPABILITY):
+                    raise ConnectionError(self._reason(err, http)) from err
+                if code is None:
+                    return await self._read_list(session, err), None
+                if self._gave_up_waiting(err):
+                    if limit is not None:
+                        raise _NoAnswerError from None
+                    if http is not None:
+                        continue  # the SDK waits ten seconds. The caller's own limit decides
+                if http is not None:
+                    http.check(err)
+                return None, None
+
+    async def _read_list(self, session: Any, err: Exception) -> tuple[str, ...]:
+        """Read the versions in an answer that the SDK did not take.
+
+        It takes no list without a version of its own, and no answer with a field
+        missing, and does not say what the list was. So ask for the plain answer.
+        """
+        wrong = _wrong_fields(err)
+        if not (wrong or isinstance(err, RuntimeError)):
+            raise err
+        send = getattr(session, "send_discover", None)
+        listed = _listed_versions(await send(PREFERRED_VERSION)) if callable(send) else ()
+        if PREFERRED_VERSION in listed:
+            raise ConnectionError(
+                f"The answer to server/discover has missing or wrong fields: {wrong}"
+            ) from err
+        return listed
+
+    async def _shake_hands(
+        self, session: Any, http: _HttpAnswers | None, asked: bool, silent: bool
+    ) -> Any:
+        """Agree on a version with ``initialize``, as servers before 2026-07-28 do.
+
+        Args:
+            session: The SDK's session.
+            http: The HTTP answers, or None for another transport.
+            asked: The server was asked for its versions on this connection.
+            silent: It gave no answer to that.
+
+        Raises:
+            ProtocolVersionUnsupportedError: The server names no supported version.
+            _ServerQuitError: A stdio server ended after it was asked.
+            ConnectionError: The handshake failed for another reason.
+        """
+        try:
+            return await session.initialize()
+        except Exception as err:
+            from mcp import ConnectionClosedError  # noqa: PLC0415
+
+            code, named = _error_code(err), _versions_in_error(err)
+            if named and not set(named) & set(SUPPORTED_VERSIONS):
+                raise self._refused(named) from err
+            reason = ConnectionError(self._reason(err, http))
+            if asked and self._over_stdio(http) and isinstance(err, ConnectionClosedError):
+                raise _ServerQuitError(str(reason)) from err
+            if (code == _VERSION_UNSUPPORTED and PREFERRED_VERSION in named) or (
+                silent and code is not None
+            ):
+                # A new server that was slow to start. It has read the first question by now.
+                try:
+                    return await session.discover()
+                except Exception:
+                    raise reason from err
+            if isinstance(err, RuntimeError) and "protocol version" in str(err):
+                version = str(err).rpartition(": ")[2]
+                if version == PREFERRED_VERSION:
+                    raise ConnectionError(
+                        f"The server names version {version}, and does not answer server/discover"
+                    ) from err
+                raise self._refused((version,)) from err
+            if wrong := _wrong_fields(err):
+                if "protocolVersion" in wrong or "protocol_version" in wrong:
+                    raise self._refused(()) from err
+                raise ConnectionError(
+                    f"The answer to initialize has missing or wrong fields: {wrong}"
+                ) from err
+            raise reason from err
+
+    @staticmethod
+    def _gave_up_waiting(err: Exception) -> bool:
+        """Say if this error is the SDK's own time limit, and not an answer."""
+        from mcp import RequestTimeoutError  # noqa: PLC0415
+
+        return isinstance(err, RequestTimeoutError)
+
+    def _over_stdio(self, http: _HttpAnswers | None) -> bool:
+        """Say if this is a server that TakeTurn itself started."""
+        return http is None and self.session_factory is None
+
+    @staticmethod
+    def _refused(versions: tuple[str, ...]) -> ProtocolVersionUnsupportedError:
+        """Build the refusal. It repeats only dates: other text of the server may hold a secret."""
+        readable = [version for version in versions[:8] if _DATED_VERSION.fullmatch(version)]
+        return ProtocolVersionUnsupportedError(
+            provider="mcp", offered=", ".join(readable) or _NO_VERSION, required=SUPPORTED_TEXT
+        )
+
+    @staticmethod
+    def _reason(err: BaseException, http: _HttpAnswers | None) -> str:
+        """Say why connecting failed, with the HTTP status when that is the reason."""
+        told = http.told() if http is not None else None
+        return told or str(err) or type(err).__name__
 
     async def _teardown(self) -> None:
         stack, proc, owns = self._exit_stack, self._process, self._owns_process
@@ -637,13 +882,13 @@ class McpProvider(InstrumentProvider):
                 await stack.aclose()
             except Exception:
                 pass
-        if proc is not None and owns:
+        if isinstance(proc, _OwnedStdioHandle):
+            proc._mark_exited()
+        elif proc is not None and owns:
             try:
                 await asyncio.to_thread(self._reap_sync, proc)
             except Exception:
                 pass
-        if isinstance(proc, _OwnedStdioHandle):
-            proc._mark_exited()
 
     @staticmethod
     def _reap_sync(proc: Any) -> None:
@@ -700,13 +945,13 @@ class McpProvider(InstrumentProvider):
                     await stack.aclose()
                 except Exception:
                     pass
-            if proc is not None and owns:
+            if isinstance(proc, _OwnedStdioHandle):
+                proc._mark_exited()
+            elif proc is not None and owns:
                 try:
                     await asyncio.to_thread(self._reap_sync, proc)
                 except Exception:
                     pass
-            if isinstance(proc, _OwnedStdioHandle):
-                proc._mark_exited()
         except Exception:
             pass
 
@@ -1096,7 +1341,8 @@ class McpProvider(InstrumentProvider):
             raw_msg = getattr(inner, "message", getattr(err, "message", str(err)))
             server_msg = str(raw_msg) if raw_msg is not None else str(err)
             lowered = server_msg.lower()
-            if code in (-32601, -32602) or "not found" in lowered or "unknown" in lowered:
+            # A missing resource is -32002 on 2025-11-25, and -32602 since 2026-07-28.
+            if code in (-32002, -32601, -32602) or "not found" in lowered or "unknown" in lowered:
                 content = f"Unknown resource URI: {uri} ({server_msg})"
                 raise _CallFailedError(tool_name=uri, content=content, is_error=True) from err
             if code in (-32700, -32600) or "parse error" in lowered or "invalid request" in lowered:

@@ -179,23 +179,3 @@ def test_workflow9_example_uses_no_private_attribute_access() -> None:
     violations = _collect_violations(example_file)
     # Assert
     assert violations == [], "Private attribute access in workflow_9:\n" + "\n".join(violations)
-
-
-def test_new_phase9_test_files_have_zero_nested_pytest_violations() -> None:
-    """New phase 9 files contain zero nested-test invocations."""
-    # Arrange
-    from tests.gate.nested_pytest_guard import scan_source_for_nested_pytest
-
-    target_files = [
-        ROOT / "tests" / "unit" / "test_demo_carrier_phase9.py",
-        ROOT / "examples" / "workflow_9_ttic_reference.py",
-    ]
-    # Act
-    all_violations: list[str] = []
-    for path in target_files:
-        source_text = path.read_text(encoding="utf-8")
-        violations = scan_source_for_nested_pytest(source_text)
-        for violation in violations:
-            all_violations.append(str(path) + ": " + violation)
-    # Assert
-    assert all_violations == [], "Nested test violations:\n" + "\n".join(all_violations)

@@ -1,9 +1,0 @@
-# Phase 2 delivery evidence — dependency-guard tests at HEAD
-# commit: 93889a324b003b09ea24fd965a3eec0ec08286eb
-# command (CWD demos/2048game): pytest tests/instrumentation/test_dependency_guard.py tests/instrumentation/test_dependency_guard_hardening_red.py -q --no-header -p no:cacheprovider
-# exit code: 0
-# result: 14 passed, 0 failed
-# process_results_id: pytest-d3eaf9
-# date (UTC): 2026-12-16
-..............                                                           [100%]
-14 passed in 0.26s

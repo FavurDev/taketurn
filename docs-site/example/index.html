@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Rink</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #0b0e13; color: #f4f6f8; font: 600 18px system-ui, sans-serif; }
+  canvas { display: block; width: 100vw; height: 100vh; }
+  p { position: fixed; top: 0; left: 20px; }
+</style>
+<canvas></canvas>
+<p></p>
+<script type="module">
+  import * as tape from "./tape.js";
+  import { state } from "./rules.js";
+  import { isHeld } from "./endpoint.js";
+
+  const canvas = document.querySelector("canvas"), words = document.querySelector("p"), pen = canvas.getContext("2d");
+  const keys = new Set();
+  const ways = { KeyA: [-1, 0], KeyD: [1, 0], KeyW: [0, -1], KeyS: [0, 1] };
+  addEventListener("keydown", (event) => {
+    if (event.code === "Enter" && tape.now().over) tape.reset(tape.now().seed + 1);
+    if (event.code === "Space") tape.act("jump");
+    if (event.code in ways) { keys.add(event.code); walk(); }
+  });
+  addEventListener("keyup", (event) => { if (keys.delete(event.code)) walk(); });
+  const walk = () => tape.act("move", ...[...keys].reduce(([x, z], key) => [x + ways[key][0], z + ways[key][1]], [0, 0]));
+
+  // Fixed steps: 60 a second, however fast the screen is.
+  let last = performance.now(), owed = 0;
+  function frame(at) {
+    owed = Math.min(owed + at - last, 250);
+    last = at;
+    for (; owed >= 1000 / 60; owed -= 1000 / 60) if (!isHeld()) tape.tick();
+    draw(state(tape.now()), tape.now().player.air);
+    requestAnimationFrame(frame);
+  }
+
+  function draw(s, air) {
+    canvas.width = innerWidth; canvas.height = innerHeight;
+    const size = Math.min(innerWidth, innerHeight) / 23;
+    const dot = (one, wide, color) => { pen.fillStyle = color; pen.beginPath(); pen.arc(one.x * size, one.z * size, wide * size, 0, 7); pen.fill(); };
+    pen.translate(innerWidth / 2, innerHeight / 2);
+    dot({ x: 0, z: 0 }, 10.6, "#151a22");
+    if (s.pack) dot(s.pack, 0.5, "#7df9a3");
+    for (const one of s.rollers) dot(one, 0.45, "#ff7a45");
+    dot(s.big, 1, "#a7b0bd");
+    dot(s.player, air ? 0.75 : 0.5, "#f4f6f8");
+    words.textContent = s.won ? "You made it. Press Enter" : s.over ? `Caught by ${s.killedBy}. Press Enter` : `Health ${s.player.health}   ${(30 - s.time).toFixed(1)} s`;
+  }
+
+  tape.reset();
+  requestAnimationFrame(frame);
+</script>
+</html>

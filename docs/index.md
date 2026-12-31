@@ -1,59 +1,63 @@
-# TakeTurn User Guide
+# TakeTurn user guide
 
-Status: `1.0.0` release preparation (not yet published).
+**Python 3.13+** · [API reference](api.md) · [Platform support](platform.md) · [Troubleshooting](troubleshooting.md) · [1.0.0 release notes](release-notes/v1.0.0.md)
 
-Start here. Each page covers one public namespace on the `TakeTurn` facade:
+**For a new project**, [get a full game kickoff prompt](https://taketurn.favur.dev/make).
 
-## API pages
+**For an existing project**, [copy the setup prompt](../README.md#integrate-taketurn) or read the [agent instructions](https://taketurn.favur.dev/llms.txt).
 
-- [Public API Reference](api.md) — complete public surface exported from `taketurn`.
-- [Window control](window.md) — discover, attach, focus, and send input.
-- [Observation](observe.md) — capture screenshots, crops, and grid cells.
-- [Instrumentation](instrument.md) — attach MCP/TTIC providers, call tools.
-- [Sequences](sequence.md) — record ordered interactions and run them.
-- [Sessions](sessions.md) — create, inspect, dispatch, and close sessions.
-- [Runs and Replay](runs.md) — inspect run packages, replay interactions, and compare executions.
-- [Regression](regression.md) — generate pytest regression modules from recorded runs.
-- [Media export](media.md) — export recorded runs to animated WebP with the github and social presets.
+## Try replay without a display
 
-## Where to find things
+From the root of a TakeTurn checkout, run these commands in a virtual environment. The [example](../examples/workflow_7_replay.py) uses a simulated target and temporary storage. It sends no input to your desktop.
 
-- **Integrate your own app over MCP or TTIC**: [Integrate your own app](../demos/2048game/taketurn-demo/docs/integration-guide.md#integrate-your-own-app)
-- **Reproduce a showcase clip**: [Reproduce a clip](../demos/2048game/taketurn-demo/docs/integration-guide.md#reproduce-a-clip) — [01](../demos/2048game/taketurn-demo/docs/integration-guide.md#clip-01), [02](../demos/2048game/taketurn-demo/docs/integration-guide.md#clip-02), [03](../demos/2048game/taketurn-demo/docs/integration-guide.md#clip-03), [04](../demos/2048game/taketurn-demo/docs/integration-guide.md#clip-04), [05](../demos/2048game/taketurn-demo/docs/integration-guide.md#clip-05), [06](../demos/2048game/taketurn-demo/docs/integration-guide.md#clip-06), [07](../demos/2048game/taketurn-demo/docs/integration-guide.md#clip-07), [08](../demos/2048game/taketurn-demo/docs/integration-guide.md#clip-08), [09](../demos/2048game/taketurn-demo/docs/integration-guide.md#clip-09), [10](../demos/2048game/taketurn-demo/docs/integration-guide.md#clip-10), [11](../demos/2048game/taketurn-demo/docs/integration-guide.md#clip-11), [12](../demos/2048game/taketurn-demo/docs/integration-guide.md#clip-12)
-- **Commands not executed live**: [Not-executed register](../demos/2048game/taketurn-demo/docs/integration-guide.md#commands-not-executed-live)
-- **Clip manifest**: [Clip manifest](../demos/2048game/taketurn-demo/clips/MANIFEST.md)
+```sh
+python -m pip install .
+python examples/workflow_7_replay.py
+```
 
-## Demo integration docs
+The script records three operations, replays them in a new session and compares the two runs. Look for these lines.
 
-- [2048 demo harness README](../demos/2048game/taketurn-demo/README.md) — `taketurn-demo` package overview, setup, test suites (Sub-suites 4–6), 12 clip scripts, and secret scan.
-- [2048 instrumentation integration guide](../demos/2048game/taketurn-demo/docs/integration-guide.md) — shipped MCP adapter and TTIC bridge enablement, tool/resource catalog, frozen error codes, limits and timeouts, Sub-suite 2–6 commands, and all 12 clip-script commands.
-- [2048 demo findings](../demos/2048game/taketurn-demo/docs/findings.md) — observed platform and instrumentation findings.
-- [2048 regression patches](../demos/2048game/taketurn-demo/regressions/README.md) — throwaway regression patches (`patch-1`, `patch-2`, `patch-3`) used by Sub-suite 6 and clips 08–09.
-- [Generated regression edits log](../demos/2048game/taketurn-demo/tests/generated/EDITS.md) — re-pointing audit log and E1–E4 edit definitions.
-- [Linux X11 route probe record](../demos/2048game/taketurn-demo/docs/evidence/phase-5-linux/linux-route-record.md) — ordered Linux X11 route probe verdict.
-- [2048 demo harness docs](../demos/2048game/taketurn-demo/docs/) — the integration guide plus the historical Phase 1 spike discovery notes: [Discovery](../demos/2048game/taketurn-demo/docs/discovery.md).
-- [Autoplayer replays](../demos/2048game/taketurn-demo/autoplayer/replays/README.md) — replay naming, export path, size budget and stop-reason card.
+```text
+[WORKFLOW 7] Comparison verdict: equivalent=True
+[WORKFLOW 7] Comparison differences count=0
+```
 
-## Guide and platform pages
+The final `TT-081` is intentional. The example tries to replay into a closed session. If you already installed TakeTurn and have no checkout, the [runs guide](runs.md) includes a self-contained example.
 
-- [Platform support](platform.md) — Windows/Linux support matrix and optional system dependencies.
-- [Known limitations](known-limitations.md) — known limitations, CI environment skips, and post-release deferrals.
-- [Development history](development-history.md) — pre-1.0.0 development sprint log.
-- [Troubleshooting](troubleshooting.md) — common failures and recovery hints.
-- [Scope](scope.md) — what TakeTurn does.
-- [Non-goals](non-goals.md) — what TakeTurn explicitly does not do.
-- [Release conventions](release-conventions.md) — tag policy, reproducible builds, yank dry-run.
-- [TTIC authoring guide](ttic/authoring-guide.md) — author TTIC-compatible targets.
-- [Baseline profile](baseline-profile.md) — baseline capability profile reference.
+## Choose a task
 
-All snippets use only names exported from the `taketurn` package root.
-Every facade owns a bounded background runtime: wrap usage in
-`try/finally` with `tt.shutdown()`.
+| Task | What you need | What to check |
+|---|---|---|
+| [Open and close a session](sessions.md) | Base package | The session count rises to one, then falls to zero. |
+| [Build an interaction](sequence.md) | Base package | Three ordered steps finish with status `ok`. |
+| [Record and replay](runs.md) | Base package | The original and replay both complete and the comparison reports zero differences. |
+| [Turn a run into a test](regression.md) | Base package | One expectation passes. Changing the expected value makes the second test fail. |
+| [Call an MCP tool](instrument.md) | `taketurn[mcp]` | A local server echoes `hi`. |
+| [Read live state over TTIC](../examples/workflow_9_ttic_reference.py) | Checkout with `taketurn[ttic]` | The Python fixture reports `{'sum': 42}` and the example reloads a saved run. |
+| [Export a recording](media.md) | `taketurn[media]` | Open the WebP, poster PNG and JSON metadata for the same run. |
 
-## Targets and sessions
+For example, install TTIC from a checkout with `python -m pip install ".[ttic]"` and run `python examples/workflow_9_ttic_reference.py`. See [installation](../README.md#installation) for the other extras.
 
-Session targets implement the `SessionTarget` protocol (`target_key`,
-`required_capabilities`, `execute`, `release`). `tt.open(target)` returns a
-`SessionHandle` for the fluent interact/execute/close lifecycle. Window
-attachment accepts `assume_ownership=True` to treat an external window as
-process-owned; see [Window control](window.md).
+## Drive a real window
+
+Run `taketurn doctor --json` and check [desktop support](platform.md) first. On a test desktop with Tk installed, `python examples/workflow_5_window.py` opens a [demo window](../examples/workflow_5_window.py), takes focus, types, clicks and captures a screenshot.
+
+- [Window control](window.md) covers discovery, attachment and input. Use `assume_ownership=True` only for a test window you control.
+- [Observation](observe.md) explains how to capture the client area, crop a region and inspect bounds and DPI.
+- [Sessions](sessions.md) explains how to release input and close the session. The application stays open.
+
+## Check application state
+
+Use the [instrumentation walkthrough](instrumentation.md) to connect to an existing MCP server or let an app connect to TakeTurn's local TTIC listener. For a new adapter, start with the [seven language examples](ttic/authoring-guide.md) and the [optional readiness, state and reset tools](ttic/baseline-profile.md).
+
+The [2048 regression test](../demos/2048game/taketurn-demo/tests/generated/test_regress_double_merge.py) shows why a state check matters. Pressing Left succeeds even when a [deliberate change](../demos/2048game/taketurn-demo/regressions/01-double-merge.diff) merges a tile twice. The test reads the board and checks the first tile.
+
+- [Connect your own app](../demos/2048game/taketurn-demo/docs/integration-guide.md#integrate-your-own-app) or [run the 2048 demo](../demos/2048game/taketurn-demo/README.md).
+- [Inspect the fixture changes](../demos/2048game/taketurn-demo/tests/generated/EDITS.md) and [compare the three regression patches](../demos/2048game/taketurn-demo/regressions/README.md).
+- [Reproduce a clip](../demos/2048game/taketurn-demo/docs/integration-guide.md#reproduce-a-clip), [inspect the replay files](../demos/2048game/taketurn-demo/autoplayer/replays/README.md) or [check which commands still need live verification](../demos/2048game/taketurn-demo/docs/integration-guide.md#commands-not-executed-live).
+
+## Reference and help
+
+[API reference](api.md) · [Troubleshooting](troubleshooting.md) · [Known limitations](known-limitations.md) · [Scope](scope.md) · [Non-goals](non-goals.md)
+
+[Contributing](../CONTRIBUTING.md) · [Report a vulnerability](../SECURITY.md) · [Versioning](versioning.md) · [Release conventions](release-conventions.md) · [Changelog](../CHANGELOG.md)

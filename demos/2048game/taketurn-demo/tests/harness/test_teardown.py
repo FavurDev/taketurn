@@ -5,6 +5,7 @@ from __future__ import annotations
 import socket
 import subprocess
 import sys
+import time
 from collections.abc import Callable
 from contextlib import AbstractContextManager
 from typing import Any
@@ -135,6 +136,9 @@ def test_game_process_force_kill_kills_live_process(tmp_path) -> None:
 
         # Assert
         assert proc.alive() is False
+        until = time.monotonic() + 5.0  # Windows may name a process for a moment after its end
+        while psutil.pid_exists(pid) and time.monotonic() < until:
+            time.sleep(0.05)
         assert not psutil.pid_exists(pid)
     finally:
         if popen.poll() is None:

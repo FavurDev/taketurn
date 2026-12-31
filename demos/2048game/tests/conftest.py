@@ -1,26 +1,13 @@
 """Shared headless fixtures for Gauntlet freeze suite. Stdlib only, no pygame."""
 
-import importlib.util
 import os
 import random
-from pathlib import Path
 
 import pytest
 from src.game.board import Board
 
 os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
 os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
-
-SPIKES_DIR = Path(__file__).resolve().parent.parent / "spikes"
-
-
-def load_spike(name):
-    """Load a spike module from spikes/ via importlib (not a package)."""
-    path = SPIKES_DIR / (name + ".py")
-    spec = importlib.util.spec_from_file_location(name, path)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
 
 
 @pytest.fixture

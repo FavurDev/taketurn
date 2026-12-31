@@ -1,83 +1,96 @@
 name: CI
 
+# What every pull request has to pass, in about ten minutes: lint and types, the library's tests and the host's on Windows and Linux, the
+# endpoint files, the contract tests in each language, the build of both packages, and the 2048 demo.
+#
+# It has no Mac, and it builds TakeTurn's own window only when a file of it changed (tools/touched.py). gate.yml is the full run, with all of
+# that. To have it on a pull request, a maintainer gives it the label "full run". CONTRIBUTING.md says more.
+#
+# Every runner here is one of GitHub's standard ones. They are free for a public repository, and any pull request may use them. A job on a
+# larger runner would cost money, and find no runner at all from a public repository.
+
 on:
   push:
     branches:
       - main
-    tags:
-      - "v*"
   pull_request:
+  workflow_call:  # gate.yml
+
+permissions:
+  contents: read
+
+concurrency:  # a new push ends the run before it, on a pull request alone. On main each commit has its own
+  group: ci-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
 
 jobs:
-  ci:
-    runs-on: ubuntu-4core
+  touched:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    outputs:
+      host: ${{ steps.touched.outputs.host }}
+      window: ${{ steps.touched.outputs.window }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        id: setup-python
+      - uses: actions/checkout@v7
         with:
-          python-version: "3.13"
-      - name: Install Poetry
-        run: pipx install poetry==2.1.2 --python "${{ steps.setup-python.outputs.python-path }}"
-      - name: Install dependencies
+          fetch-depth: 2  # a pull request is checked out as merged, so the commit before is the branch it goes into
+      - id: touched
+        env:
+          PULL: ${{ github.event_name == 'pull_request' && 'yes' || '' }}
+        shell: bash  # named, so that it fails when the first part of a pipe does
         run: |
-          poetry env use "${{ steps.setup-python.outputs.python-path }}"
-          poetry install --with dev --no-interaction
-      - name: Lint (ruff check)
-        run: poetry run ruff check .
-      - name: Format check (ruff format)
-        run: poetry run ruff format --check .
-      - name: Type check (mypy)
-        run: poetry run mypy src/taketurn
-      - name: Ensure ffmpeg (MP4 media tests)
-        run: |
-          if ! command -v ffmpeg >/dev/null 2>&1 || ! command -v ffprobe >/dev/null 2>&1; then
-            sudo apt-get update
-            sudo apt-get install -y ffmpeg
-          fi
-      - name: Tests (pytest headless -rs summary)
-        run: poetry run pytest tests/ -q -rs -m "not gui and not windows and not linux and not d3d and not contract"
+          if [ -n "$PULL" ]; then git diff --name-only HEAD^1 HEAD | python3 tools/touched.py; else python3 tools/touched.py --all; fi | tee -a "$GITHUB_OUTPUT"
+
   lint-type:
-    runs-on: ubuntu-4core
+    runs-on: ubuntu-26.04
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         id: setup-python
         with:
           python-version: "3.13"
       - name: Install Poetry
-        run: pipx install poetry==2.1.2 --python "${{ steps.setup-python.outputs.python-path }}"
+        run: python "${{ github.workspace }}/tools/again.py" 120 pipx install poetry==2.1.2 --python "${{ steps.setup-python.outputs.python-path }}"
       - name: Install dependencies
         run: |
           poetry env use "${{ steps.setup-python.outputs.python-path }}"
-          poetry install --with dev --no-interaction
+          python "${{ github.workspace }}/tools/again.py" 300 poetry install --with dev --no-interaction
       - name: Lint (ruff check)
         run: poetry run ruff check .
       - name: Format check (ruff format)
         run: poetry run ruff format --check .
       - name: Type check (mypy --strict)
         run: poetry run mypy --strict src
+      - name: Lint the 2048 demo (ruff check)
+        run: poetry run ruff check demos/2048game
+      - name: Install uv
+        run: python "${{ github.workspace }}/tools/again.py" 120 pipx install uv==0.11.14 --python "${{ steps.setup-python.outputs.python-path }}"
+      - name: Lint taketurn-host (ruff check)
+        working-directory: packages/host
+        run: uv run --frozen --only-group dev ruff check .
+
   test-windows-headless:
-    runs-on: windows-4core
+    runs-on: windows-2025
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
         python-version: ["3.13"]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         id: setup-python
         with:
           python-version: ${{ matrix.python-version }}
       - name: Install Poetry
-        run: pipx install poetry==2.1.2 --python "${{ steps.setup-python.outputs.python-path }}"
+        run: python "${{ github.workspace }}/tools/again.py" 120 pipx install poetry==2.1.2 --python "${{ steps.setup-python.outputs.python-path }}"
       - name: Install dependencies
         run: |
           poetry env use "${{ steps.setup-python.outputs.python-path }}"
-          poetry install --with dev --no-interaction
-      - uses: actions/setup-java@v4
+          python "${{ github.workspace }}/tools/again.py" 300 poetry install --with dev --no-interaction
+      - uses: actions/setup-java@v6
+        timeout-minutes: 5
         with:
           distribution: temurin
           java-version: "17"
@@ -85,129 +98,167 @@ jobs:
         shell: pwsh
         run: |
           if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) {
-            choco install ffmpeg -y --no-progress
+            python "${{ github.workspace }}/tools/again.py" 240 choco install ffmpeg -y --no-progress
           }
       - name: Tests (headless)
         run: poetry run pytest tests/ -q -rs -m "not gui and not linux and not interactive and not contract_live"
+
   test-linux-headless:
-    runs-on: ubuntu-4core
+    runs-on: ubuntu-26.04
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
         python-version: ["3.13"]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - name: Configure Git filemode and line endings
         run: |
           git config core.filemode false
           git config core.autocrlf false
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         id: setup-python
         with:
           python-version: ${{ matrix.python-version }}
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
+        timeout-minutes: 5
         with:
           distribution: temurin
           java-version: "17"
       - name: Install Poetry
-        run: pipx install poetry==2.1.2 --python "${{ steps.setup-python.outputs.python-path }}"
+        run: python "${{ github.workspace }}/tools/again.py" 120 pipx install poetry==2.1.2 --python "${{ steps.setup-python.outputs.python-path }}"
       - name: Install dependencies
         run: |
           poetry env use "${{ steps.setup-python.outputs.python-path }}"
-          poetry install --with dev --no-interaction
+          python "${{ github.workspace }}/tools/again.py" 300 poetry install --with dev --no-interaction
       - name: Ensure ffmpeg (MP4 media tests)
         run: |
           if ! command -v ffmpeg >/dev/null 2>&1 || ! command -v ffprobe >/dev/null 2>&1; then
-            sudo apt-get update
-            sudo apt-get install -y ffmpeg
+            python tools/again.py 120 sudo apt-get update -q
+            python tools/again.py 240 sudo apt-get install -yq --no-install-recommends ffmpeg
           fi
       - name: Tests (headless)
         run: poetry run pytest tests/ -q -rs -m "not gui and not windows and not d3d and not interactive and not contract_live"
+
   test-linux-gui:
-    runs-on: ubuntu-4core
+    runs-on: ubuntu-26.04
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         id: setup-python
         with:
           python-version: "3.13"
       - name: Install Poetry
-        run: pipx install poetry==2.1.2 --python "${{ steps.setup-python.outputs.python-path }}"
+        run: python "${{ github.workspace }}/tools/again.py" 120 pipx install poetry==2.1.2 --python "${{ steps.setup-python.outputs.python-path }}"
       - name: Install dependencies
         run: |
           poetry env use "${{ steps.setup-python.outputs.python-path }}"
-          poetry install --with dev --no-interaction
+          python "${{ github.workspace }}/tools/again.py" 300 poetry install --with dev --no-interaction
       - name: Tests (linux/gui under xvfb)
         run: xvfb-run -a poetry run pytest tests/ -q -rs -m "linux or gui"
+
   ttic-contract:
-    runs-on: ubuntu-4core
+    runs-on: ubuntu-26.04
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         id: setup-python
         with:
           python-version: "3.13"
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v7
+        timeout-minutes: 5
         with:
           go-version: "stable"
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@v6
+        timeout-minutes: 5
         with:
           dotnet-version: "10.0.x"
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
+        timeout-minutes: 5
         with:
           distribution: "temurin"
           java-version: "21"
       - name: Install Poetry
-        run: pipx install poetry==2.1.2 --python "${{ steps.setup-python.outputs.python-path }}"
+        run: python "${{ github.workspace }}/tools/again.py" 120 pipx install poetry==2.1.2 --python "${{ steps.setup-python.outputs.python-path }}"
       - name: Install dependencies
         run: |
           poetry env use "${{ steps.setup-python.outputs.python-path }}"
-          poetry install --with dev --no-interaction
+          python "${{ github.workspace }}/tools/again.py" 300 poetry install --with dev --no-interaction
       - name: TTIC contract matrix
         run: poetry run pytest tests/contract -q -rs
+
   build:
-    runs-on: ubuntu-4core
+    runs-on: ubuntu-26.04
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         id: setup-python
         with:
           python-version: "3.13"
       - name: Install Poetry
-        run: pipx install poetry==2.1.2 --python "${{ steps.setup-python.outputs.python-path }}"
+        run: python "${{ github.workspace }}/tools/again.py" 120 pipx install poetry==2.1.2 --python "${{ steps.setup-python.outputs.python-path }}"
       - name: Install dependencies
         run: |
           poetry env use "${{ steps.setup-python.outputs.python-path }}"
-          poetry install --with dev --no-interaction
+          python "${{ github.workspace }}/tools/again.py" 300 poetry install --with dev --no-interaction
       - name: Build and check distributions
         uses: ./.github/actions/build-check
+      - name: Install uv
+        run: python "${{ github.workspace }}/tools/again.py" 120 pipx install uv==0.11.14 --python "${{ steps.setup-python.outputs.python-path }}"
+      - name: Build and check taketurn-host
+        uses: ./.github/actions/build-check-host
+
   game-suite:
-    runs-on: windows-4core
+    runs-on: windows-2025
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         id: setup-python
         with:
           python-version: "3.13"
       - name: Install Poetry
-        run: pipx install poetry==2.1.2 --python "${{ steps.setup-python.outputs.python-path }}"
+        run: python "${{ github.workspace }}/tools/again.py" 120 pipx install poetry==2.1.2 --python "${{ steps.setup-python.outputs.python-path }}"
       - name: Install dependencies
         run: |
           poetry env use "${{ steps.setup-python.outputs.python-path }}"
-          poetry install --with dev --no-interaction
+          python "${{ github.workspace }}/tools/again.py" 300 poetry install --with dev --no-interaction
       - name: Set game interpreter for CI
         shell: pwsh
         run: |
           $py = (poetry env info --executable).Trim()
           "FAVUR2048_GAME_PYTHON=$py" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
-      - name: Lint 2048 game (ruff check)
-        run: poetry run ruff check demos/2048game
       - name: Tests 2048 game suite (headless)
         run: poetry run pytest demos/2048game/tests demos/2048game/taketurn-demo/tests -m "not gui" --import-mode=importlib -q -rs
+
+  host:
+    # taketurn-host and the endpoint files (packages/). On a Mac gate.yml runs them
+    needs: [touched]
+    if: needs.touched.outputs.host == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [windows-2025, ubuntu-26.04]
+    uses: ./.github/workflows/suites.yml
+    with:
+      runner: ${{ matrix.runner }}
+
+  window:
+    needs: [touched]
+    if: needs.touched.outputs.window == 'true'
+    uses: ./.github/workflows/window.yml
+
+  green:
+    # The one check that a rule for main has to ask for. A job that was not needed counts as passed
+    needs: [touched, lint-type, test-windows-headless, test-linux-headless, test-linux-gui, ttic-contract, build, game-suite, host, window]
+    if: always()
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    steps:
+      - if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+        run: exit 1

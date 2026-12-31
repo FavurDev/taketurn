@@ -26,7 +26,7 @@ from tests.contract.lifecycle_harness import _extract_code, _reap_process
 
 pytestmark = [pytest.mark.contract, pytest.mark.asyncio]
 
-_BOUND = 10.0
+_BOUND = 30.0
 _EXPECTED_CODE = -32602
 
 
@@ -68,7 +68,7 @@ async def _launch_fixture(
         cmd, cwd=fixture_dir, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True
     )
     try:
-        await asyncio.wait_for(service.await_ttic(session_id, timeout_ms=10000), timeout=_BOUND)
+        await asyncio.wait_for(service.await_ttic(session_id, timeout_ms=30000), timeout=_BOUND)
     except Exception:
         _reap(proc)
         await asyncio.wait_for(listener.stop(), timeout=_BOUND)

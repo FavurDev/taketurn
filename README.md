@@ -1,154 +1,224 @@
-# TakeTurn
+<h1 align="center"><img src="https://raw.githubusercontent.com/FavurDev/taketurn/main/docs/img/taketurn.svg" width="38" height="38" align="absmiddle" alt=""> TakeTurn</h1>
 
-**Version:** `1.0.0` — see [CHANGELOG.md](https://github.com/FavurDev/taketurn/blob/main/CHANGELOG.md) (follows [Semantic Versioning](https://semver.org/)).
+<p align="center">
+  <strong>Your coding agent plays and tests your game</strong><br>
+  Game playtesting, desktop automation and regression testing in Python.<br>
+  Send native input, query app state and capture screenshots in one replayable Python test.
+</p>
 
-## What is TakeTurn
+<p align="center">
+  <a href="https://github.com/FavurDev/taketurn/blob/main/pyproject.toml"><img src="https://raw.githubusercontent.com/FavurDev/taketurn/main/docs/img/python.svg" alt="Python 3.13+"></a>
+  <a href="https://github.com/FavurDev/taketurn/blob/main/protocol/ttic-v1.md"><img src="https://raw.githubusercontent.com/FavurDev/taketurn/main/docs/img/ttic.svg" alt="TTIC v1"></a>
+  <a href="https://github.com/FavurDev/taketurn/blob/main/LICENSE"><img src="https://raw.githubusercontent.com/FavurDev/taketurn/main/docs/img/license.svg" alt="License MIT"></a>
+</p>
 
-TakeTurn is a Python library for programmatic interaction, observation, and instrumentation of running desktop applications. It exposes a single synchronous public facade (`TakeTurn`) backed by a dedicated background asyncio runtime, typed error codes (`TT-001` through `TT-164`), per-target FIFO serialization, and deterministic run-package persistence.
+<p align="center">
+  <a href="#quickstart"><strong>Quickstart</strong></a> ·
+  <a href="https://github.com/FavurDev/taketurn/blob/main/docs/api.md">API</a> ·
+  <a href="https://github.com/FavurDev/taketurn/tree/main/src/taketurn">Source</a> ·
+  <a href="#platform-support">Platforms</a> ·
+  <a href="#running-tests">Tests</a>
+</p>
+
+## Integrate TakeTurn
+
+**For a new project**, [get a full game kickoff prompt](https://taketurn.favur.dev/make).
+
+**For an existing project**, open your coding agent in the project folder and paste this prompt.
+
+```text
+setup and integrate taketurn https://taketurn.favur.dev/llms.txt
+```
+
+This also installs [`taketurn-host`](https://github.com/FavurDev/taketurn/tree/main/packages/host), the tool that plays your game by rules your agent writes.
+
+## What is TakeTurn?
+
+TakeTurn exposes native input, application tools and screenshots through a [typed Python API](https://github.com/FavurDev/taketurn/blob/main/docs/api.md). This [2048 example](https://github.com/FavurDev/taketurn/blob/main/demos/2048game/taketurn-demo/tests/generated/test_regress_double_merge.py) starts with an attached game window, a row of `[2, 2, 4, 0]` and a `get_state` tool.
+
+```python
+from taketurn import TakeTurn, resolve_pointer
+
+def check_left_move(tt: TakeTurn, session_id: str) -> str:
+    seq = tt.interact(session_id, max_steps=3, max_runtime_ms=5000)
+    seq.window.key("left", after_ms=200)
+    seq.instrument.call("get_state", {}, timeout_ms=2000)
+    seq.observe.screenshot(label="after-left")
+
+    result = tt.execute(seq.run())
+    state = result.steps[1].value
+    tile = resolve_pointer(state, "/structured/board/0/0")
+    assert tile == 4, f"expected 4, got {tile} in run {result.run_id}"
+    return result.run_id
+```
+
+`seq.run()` freezes the steps. `tt.execute()` runs them. The assertion reads the game's response from step 2. Step 3 saves a PNG for debugging.
+
+**All three steps can succeed and the test can still fail.** Pressing Left should merge the first pair of tiles once. This [deliberate regression](https://github.com/FavurDev/taketurn/blob/main/demos/2048game/taketurn-demo/regressions/01-double-merge.diff) merges the resulting 4 again.
+
+```diff
+- [8, 0, 0, 0]   double merge
++ [4, 4, 0, 0]   expected slide
+```
+
+In our Windows test run, all three tests passed on the original build. Only the [double-merge test](https://github.com/FavurDev/taketurn/blob/main/demos/2048game/taketurn-demo/tests/generated/test_regress_double_merge.py) failed on the patched build. The full test loads and reads the board before moving, so the report places the failed check at step 4.
+
+<details>
+<summary>How to adapt this test to another app</summary>
+
+Use a [window session](https://github.com/FavurDev/taketurn/blob/main/docs/window.md) for native input and screenshots. To assert on live values, attach an [MCP or TTIC provider](https://github.com/FavurDev/taketurn/blob/main/docs/instrumentation.md) and use the tool name and response fields your app exposes. The 200 ms delay belongs to this demo. Prefer an explicit readiness signal when the app provides one.
+
+</details>
 
 ## Key Capabilities
 
-- **Window control (`tt.window`)** — enumerate windows, attach with explicit ownership, focus, send keyboard/mouse input (`key`, `type`, `hotkey`, `click`, `drag`, `scroll`), and release held inputs automatically on error or close.
-- **Visual observation (`tt.observe`)** — capture client-area PNG screenshots with bounds, DPI scale, and renderability metadata.
-- **Instrumentation (`tt.instrument`)** — connect to Model Context Protocol (MCP) servers (`taketurn[mcp]`) or accept outbound TakeTurn Instrumentation Contract (TTIC v1) WebSocket connections (`taketurn[ttic]`) through a single provider-neutral surface.
-- **Ordered sequences (`tt.interact` / `tt.execute`)** — record mixed window and instrumentation steps, execute them deterministically with per-target locking, and persist RunPackage v1 bundles.
-- **Run catalog, replay & media export (`tt.runs`)** — list, load, replay, and compare persisted runs with pre-flight schema-drift refusal, and export animated WebP (`taketurn[media]`) or MP4 (`ffmpeg`) animations via `tt.runs.export_animation` (WebP), `tt.runs.export_mp4` (MP4), or the `taketurn runs export` CLI.
-- **Regression generation (`tt.regression`)** — emit deterministic pytest regression modules from recorded runs with failure evidence capture.
-- **Session management (`tt.sessions`)** — create, inspect, dispatch to, and cleanly tear down active sessions.
+Calls are synchronous. A background asyncio loop runs each sequence. The [result types](https://github.com/FavurDev/taketurn/blob/main/src/taketurn/sequence/results.py) distinguish run status from step status. Inspect `result.steps` for `ok`, `failed` or `not_executed`, the returned value, timestamps, an optional artifact reference and the error code.
+
+| API | What the code implements |
+|---|---|
+| [`tt.window`](https://github.com/FavurDev/taketurn/blob/main/src/taketurn/facades/window_facade.py) | Find and attach by title, process name or PID. Send keys, holds, hotkeys, text, clicks, drags and scrolls. |
+| [`tt.observe`](https://github.com/FavurDev/taketurn/blob/main/src/taketurn/facades/observe_facade.py) | Capture client-area PNGs with bounds and DPI metadata. Pixel comparison belongs in your test. |
+| [`tt.instrument`](https://github.com/FavurDev/taketurn/blob/main/src/taketurn/facades/instrument_facade.py) | List tools and resources, call a tool or read a resource through MCP or TTIC. |
+| [`tt.interact` and `tt.execute`](https://github.com/FavurDev/taketurn/blob/main/src/taketurn/sequence/executor.py) | Order operations, apply timing and enforce a step limit and runtime budget. The defaults are 256 steps and 60 seconds including queue time. |
+| [`tt.runs`](https://github.com/FavurDev/taketurn/blob/main/src/taketurn/facades/runs_facade.py) | List, load and replay stored interactions. Compare a run with its own replay or export captured frames. |
+| [`tt.regression`](https://github.com/FavurDev/taketurn/blob/main/src/taketurn/regression/generator.py) | Generate pytest modules from eligible runs, explicit expectations and target bindings. [How the demo binds a live target](https://github.com/FavurDev/taketurn/blob/main/demos/2048game/taketurn-demo/tests/generated/EDITS.md). |
+| [`tt.sessions`](https://github.com/FavurDev/taketurn/blob/main/src/taketurn/facades/sessions_facade.py) | Track session state and release owned input on close. The application remains running. |
 
 ## Installation
 
-TakeTurn requires **Python >=3.13** and depends on `loguru` for structured logging.
+Use a virtual environment with **Python 3.13+**. The base package requires only `loguru`. From the root of a TakeTurn checkout, install the package and check the CLI version.
 
-```bash
-pip install taketurn
+```sh
+python -m pip install .
+taketurn --version
 ```
 
-### Optional Extras
+From PyPI, use `python -m pip install taketurn` for the base package. For extras from a checkout, replace `taketurn` with `.` in the commands below, as in `python -m pip install ".[ttic]"`.
 
-| Extra | Install command | Dependencies | Purpose |
-|---|---|---|---|
-| Base | `pip install taketurn` | `loguru` | Core facade, window control, observation, sequences, runs, regression generation |
-| `mcp` | `pip install "taketurn[mcp]"` | `mcp==2.2.0` | Model Context Protocol (MCP) instrumentation client |
-| `ttic` | `pip install "taketurn[ttic]"` | `websockets`, `jsonschema` | TTIC v1 loopback WebSocket listener and schema validation |
-| `media` | `pip install "taketurn[media]"` | `pillow` | Animated WebP export (`tt.runs.export_animation`, `taketurn runs export`) |
-| `all` | `pip install "taketurn[all]"` | `mcp`, `websockets`, `jsonschema`, `pillow` | All optional Python extras |
-
-For local development from a source checkout:
-
-```bash
-poetry install
-poetry install --extras ttic
-```
-
-Optional system dependencies (not installed by pip): `ffmpeg` and `ffprobe` on `PATH` for MP4 export, and X11 client libraries (`libX11`, `libXtst`, `libXext`) on Linux X11. See [docs/platform.md](https://github.com/FavurDev/taketurn/blob/main/docs/platform.md).
-
-### Rollout, Rollback & Yank Recovery
-
-Publishing TakeTurn `1.0.0` is owner-triggered through the release workflow, which currently targets TestPyPI; `pip install taketurn` resolves from PyPI only once the owner has published the release. If a published release is yanked under PEP 592, pin the previous known-good version directly:
-
-```bash
-pip install taketurn==<prior_version>
-```
+| PyPI extra | When to add it |
+|---|---|
+| `python -m pip install "taketurn[mcp]"` | TakeTurn acts as a Model Context Protocol client for an existing server. |
+| `python -m pip install "taketurn[ttic]"` | Your app connects to a local TakeTurn Instrumentation Contract v1 WebSocket listener. |
+| `python -m pip install "taketurn[media]"` | Export WebP with Pillow. MP4 also requires `ffmpeg` and `ffprobe`. |
+| `python -m pip install "taketurn[all]"` | Install all Python extras. |
 
 ## Quickstart
+
+**Try replay without a display.** Run the [replay example](https://github.com/FavurDev/taketurn/blob/main/examples/workflow_7_replay.py) from a checkout with Poetry. It records three operations against a simulated target, then replays them in a fresh session.
+
+```sh
+poetry install
+poetry run python examples/workflow_7_replay.py
+```
+
+Look for these two lines in the comparison output.
+
+```text
+[WORKFLOW 7] Comparison verdict: equivalent=True
+[WORKFLOW 7] Comparison differences count=0
+```
+
+The final `TT-081` is intentional. The script tries to replay into a session it already closed.
+
+### Platform support
+
+[Desktop support](https://github.com/FavurDev/taketurn/blob/main/docs/platform.md) covers Windows 10/11 with Win32 and GDI. Linux X11 is verified on Xvfb only. Selkies Wayland is experimental. There is no macOS adapter. [Backend limitations](https://github.com/FavurDev/taketurn/blob/main/docs/known-limitations.md)
+
+<details>
+<summary>Capture a live test window by title and process ID</summary>
+
+On a supported desktop, run `taketurn doctor --json` first. Use an app you control and test data. Open one window titled `TestApp` or change `title`. The example opts into ownership, captures the client area and writes under `.taketurn-quickstart`. It sends no keyboard or pointer input.
+
+Open any window whose title contains `TestApp`, then run this. It types into the window, clicks it, takes a screenshot and saves the run:
 
 ```python
 # taketurn quick-start
 from pathlib import Path
 from taketurn import TakeTurn
 
+title = "TestApp"
 tt = TakeTurn(storage_root=Path(".taketurn-quickstart"))
 try:
-    windows = tt.window.find_windows(title_contains="TestApp")
-    session_id = tt.window.attach_window(title_contains=windows[0].title, assume_ownership=True)
-    tt.window.focus(session_id)
-    seq = tt.interact(session_id)
-    seq.window.type_text("hello")
-    seq.window.click({"x": 10, "y": 10})
-    interaction = seq.run()
-    result = tt.execute(interaction)
-    observation = tt.observe.capture(session_id)
-    print(observation.observation_id, observation.client_bounds)
-    report = tt.window.close(session_id)
-    print(report.session_id, report.already_closed)
+    matches = tt.window.find_windows(title_contains=title)
+    if len(matches) != 1 or matches[0].title != title:
+        raise SystemExit("Open exactly one test window with the chosen title.")
+    session_id = tt.window.attach_window(
+        title_contains=title,
+        process_id=matches[0].process_id,
+        assume_ownership=True,
+    )
+    try:
+        steps = tt.interact(session_id)
+        steps.observe.screenshot(label="start")
+        result = tt.execute(steps.run())
+        if result.status != "completed":
+            raise RuntimeError(f"Capture failed at {result.failing_operation_id}")
+        print("Run", result.status, result.run_id, result.evidence_dir)
+        observation = tt.observe.capture(session_id)
+        print("Capture", observation.observation_id, observation.client_bounds)
+    finally:
+        report = tt.window.close(session_id)
+        print("Session", report.session_id, "already closed?", report.already_closed)
 finally:
     tt.shutdown()
 ```
 
-Verify your local backend environment with the CLI:
+Closing the session leaves the target process running. Inspect saved images and typed text before sharing a run.
 
-```bash
-taketurn --version
-taketurn doctor --json
-```
-
-## Platform Support
-
-| Platform | Backend | Status |
-|---|---|---|
-| Windows 10/11 | Win32 / GDI client-area capture | Verified |
-| Linux X11 | X11 adapter (`libX11`, `libXtst`, `libXext`) | Verified on Xvfb only |
-| Linux Wayland | `selkies-wayland` adapter | Experimental |
-| macOS | None | Non-goal |
-
-See [docs/platform.md](https://github.com/FavurDev/taketurn/blob/main/docs/platform.md) and [docs/known-limitations.md](https://github.com/FavurDev/taketurn/blob/main/docs/known-limitations.md) for full details and optional system dependencies.
+</details>
 
 ## Running Examples
 
-Runnable workflow examples live under [examples/](https://github.com/FavurDev/taketurn/blob/main/examples/):
+Run these from the checkout root in the environment with the indicated dependencies.
 
-- [examples/workflow_1_uninstrumented.py](https://github.com/FavurDev/taketurn/blob/main/examples/workflow_1_uninstrumented.py) — uninstrumented GUI session lifecycle
-- [examples/workflow_2_mcp.py](https://github.com/FavurDev/taketurn/blob/main/examples/workflow_2_mcp.py) — MCP loopback instrumentation
-- [examples/workflow_3_ttic.py](https://github.com/FavurDev/taketurn/blob/main/examples/workflow_3_ttic.py) — TTIC loopback instrumentation
-- [examples/workflow_4_regression.py](https://github.com/FavurDev/taketurn/blob/main/examples/workflow_4_regression.py) — regression replay session lifecycle
-- [examples/workflow_5_window.py](https://github.com/FavurDev/taketurn/blob/main/examples/workflow_5_window.py) — facade-only window input and observation
-- [examples/workflow_6_sequence.py](https://github.com/FavurDev/taketurn/blob/main/examples/workflow_6_sequence.py) — facade-only ordered sequence workflow
-- [examples/workflow_7_replay.py](https://github.com/FavurDev/taketurn/blob/main/examples/workflow_7_replay.py) — facade-only replay workflow
-- [examples/workflow_9_ttic_reference.py](https://github.com/FavurDev/taketurn/blob/main/examples/workflow_9_ttic_reference.py) — TTIC loopback reference integration
+| Example | What to inspect |
+|---|---|
+| [Ordered inputs](https://github.com/FavurDev/taketurn/blob/main/examples/workflow_6_sequence.py) | Builder calls, step order and returned values |
+| [Record and replay](https://github.com/FavurDev/taketurn/blob/main/examples/workflow_7_replay.py) | Catalog lookup, replay linkage and comparison |
+| [TTIC reference](https://github.com/FavurDev/taketurn/blob/main/examples/workflow_9_ttic_reference.py) | Run `poetry install --extras ttic` then `poetry run python examples/workflow_9_ttic_reference.py`. The fixture reports `{'sum': 42}` and verifies a saved run. |
+| [Live Tk window](https://github.com/FavurDev/taketurn/blob/main/examples/workflow_5_window.py) | Requires Tk and a supported display. Opens a window, takes focus, types, clicks and captures an image. Use a test desktop. |
 
-## Running Tests
-
-```bash
-poetry run pytest
-```
-
-The default pytest configuration runs the headless suite (`not gui and not linux and not interactive and not contract_live and not selkies`). See [CONTRIBUTING.md](https://github.com/FavurDev/taketurn/blob/main/CONTRIBUTING.md) for lint, type-check, and platform-specific test commands.
+[Simulated window](https://github.com/FavurDev/taketurn/blob/main/examples/workflow_1_uninstrumented.py) · [MCP loopback](https://github.com/FavurDev/taketurn/blob/main/examples/workflow_2_mcp.py) · [TTIC loopback](https://github.com/FavurDev/taketurn/blob/main/examples/workflow_3_ttic.py) · [Regression replay](https://github.com/FavurDev/taketurn/blob/main/examples/workflow_4_regression.py)
 
 ## Architecture and Documentation Map
 
-- [docs/index.md](https://github.com/FavurDev/taketurn/blob/main/docs/index.md) — User guide and API documentation index
-- [docs/api.md](https://github.com/FavurDev/taketurn/blob/main/docs/api.md) — Public API reference
-- [docs/platform.md](https://github.com/FavurDev/taketurn/blob/main/docs/platform.md) — Platform support matrix and system dependencies
-- [docs/known-limitations.md](https://github.com/FavurDev/taketurn/blob/main/docs/known-limitations.md) — Known limitations and post-release deferrals
-- [docs/development-history.md](https://github.com/FavurDev/taketurn/blob/main/docs/development-history.md) — Pre-1.0.0 development sprint history
-- [docs/troubleshooting.md](https://github.com/FavurDev/taketurn/blob/main/docs/troubleshooting.md) — Troubleshooting and error recovery
-- [docs/scope.md](https://github.com/FavurDev/taketurn/blob/main/docs/scope.md) and [docs/non-goals.md](https://github.com/FavurDev/taketurn/blob/main/docs/non-goals.md) — Product scope and non-goals
-- [CONTRIBUTING.md](https://github.com/FavurDev/taketurn/blob/main/CONTRIBUTING.md), [CODE_OF_CONDUCT.md](https://github.com/FavurDev/taketurn/blob/main/CODE_OF_CONDUCT.md), and [SECURITY.md](https://github.com/FavurDev/taketurn/blob/main/SECURITY.md) — Community and security policies
+Follow a call to `seq.window.key("left")` through the [Python package](https://github.com/FavurDev/taketurn/blob/main/src/taketurn/__init__.py).
+
+| Stage | Source | What to look for |
+|---|---|---|
+| Build | [Builder](https://github.com/FavurDev/taketurn/blob/main/src/taketurn/sequence/builder.py) → [Interaction](https://github.com/FavurDev/taketurn/blob/main/src/taketurn/sequence/model.py) | `run()` returns a snapshot. The target has received no input yet. |
+| Execute | [Executor](https://github.com/FavurDev/taketurn/blob/main/src/taketurn/sequence/executor.py) → [Dispatcher](https://github.com/FavurDev/taketurn/blob/main/src/taketurn/sequence/dispatch.py) | Sequences for the same target queue in FIFO order within a shared coordinator. |
+| Send input | [Window target](https://github.com/FavurDev/taketurn/tree/main/src/taketurn/window/target) → [Platform adapters](https://github.com/FavurDev/taketurn/tree/main/src/taketurn/window/adapters) | The adapter translates the requested key into native input. |
+| Save and replay | [Evidence writer](https://github.com/FavurDev/taketurn/blob/main/src/taketurn/sequence/evidence.py) → [Replay](https://github.com/FavurDev/taketurn/blob/main/src/taketurn/sequence/replay.py) | Look up the recorded steps by run ID and compare a fresh execution with the original. |
+
+[Guide index](https://github.com/FavurDev/taketurn/blob/main/docs/index.md) · [Window API](https://github.com/FavurDev/taketurn/blob/main/docs/window.md) · [Session protocol](https://github.com/FavurDev/taketurn/blob/main/src/taketurn/session_target.py) · [TTIC implementation guide](https://github.com/FavurDev/taketurn/blob/main/docs/ttic/authoring-guide.md) · [Run format](https://github.com/FavurDev/taketurn/blob/main/src/taketurn/sequence/package.py)
 
 ## Error Taxonomy
 
-All TakeTurn exceptions subclass `TakeTurnError` (`TT-001`) in [src/taketurn/errors.py](https://github.com/FavurDev/taketurn/blob/main/src/taketurn/errors.py) and carry a stable `TT-nnn` code:
+Catch `TakeTurnError` and branch on `code`.
 
-- `TT-001` — Base `TakeTurnError`
-- `TT-010`–`TT-014` — Window discovery, focus, input, and capture errors
-- `TT-070`–`TT-073` — Session lifecycle errors
-- `TT-080`–`TT-083` — Storage and configuration errors
-- `TT-090` — Capability unavailable on the current platform or backend
-- `TT-100`–`TT-101` — Concurrency and cancellation errors
-- `TT-110`–`TT-111` — Runtime bridge errors
-- `TT-120`–`TT-127` — Sequence recording and execution errors
-- `TT-130`–`TT-139` — Instrumentation (MCP / TTIC) errors
-- `TT-140`–`TT-146` — Run package and replay errors
-- `TT-150`–`TT-154` — Regression generation errors
-- `TT-160`–`TT-164` — Media animation export errors
+| Code | What happened | What to inspect |
+|---|---|---|
+| `TT-010` | The window selector found zero or multiple matches. | Check the title and process ID with `tt.window.find_windows()`. |
+| `TT-120` | The lock wait expired. | Check for another sequence using the same target. |
+| `TT-125` | A step failed. | Read `cause_code` and the partial `result`. Check `cleanup_issues` separately. |
 
-## See Also
+[Error definitions](https://github.com/FavurDev/taketurn/blob/main/src/taketurn/errors.py) · [Troubleshooting](https://github.com/FavurDev/taketurn/blob/main/docs/troubleshooting.md)
 
-- [User Guide Index](https://github.com/FavurDev/taketurn/blob/main/docs/index.md)
-- [Window Control API](https://github.com/FavurDev/taketurn/blob/main/docs/window.md)
-- [Changelog](https://github.com/FavurDev/taketurn/blob/main/CHANGELOG.md)
+## Running Tests
+
+```sh
+poetry run pytest tests/unit/test_sequence_executor.py
+poetry run pytest tests/integration/test_record_persist_replay_identity.py
+poetry run pytest
+```
+
+The first two commands exercise failure cleanup and a record → reload → replay round trip. The default suite excludes tests marked `gui`, `linux`, `interactive`, `contract_live` or `selkies`.
+
+### Rollout, Rollback & Yank Recovery
+
+Version `1.0.0` follows [Semantic Versioning](https://github.com/FavurDev/taketurn/blob/main/docs/versioning.md). See the [CHANGELOG](https://github.com/FavurDev/taketurn/blob/main/CHANGELOG.md) and [release procedure](https://github.com/FavurDev/taketurn/blob/main/docs/releasing.md). After a [PEP 592](https://peps.python.org/pep-0592/) yank, replace the placeholder in `python -m pip install taketurn==<prior_version>` with a known working version if available.
 
 ## License
 
-MIT License — see [LICENSE](https://github.com/FavurDev/taketurn/blob/main/LICENSE).
+[MIT](https://github.com/FavurDev/taketurn/blob/main/LICENSE) · [Contributing](https://github.com/FavurDev/taketurn/blob/main/CONTRIBUTING.md) · [Code of conduct](https://github.com/FavurDev/taketurn/blob/main/CODE_OF_CONDUCT.md) · [Security policy](https://github.com/FavurDev/taketurn/blob/main/SECURITY.md)

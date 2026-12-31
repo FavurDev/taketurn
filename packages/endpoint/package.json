@@ -1,0 +1,14 @@
+{
+  "name": "@taketurn-kit/endpoint",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": { "types": "./taketurn-endpoint.d.ts", "default": "./taketurn-endpoint.js" },
+    "./field": { "types": "./taketurn-field.d.ts", "default": "./taketurn-field.js" },
+    "./platform": { "types": "./taketurn-platform.d.ts", "default": "./taketurn-platform.js" },
+    "./helpers": { "types": "./taketurn-helpers.d.ts", "default": "./taketurn-helpers.js" }
+  },
+  "files": ["taketurn-endpoint.js", "taketurn-endpoint.d.ts", "taketurn-field.js", "taketurn-field.d.ts", "taketurn-platform.js", "taketurn-platform.d.ts", "taketurn-helpers.js", "taketurn-helpers.d.ts", "src"],
+  "scripts": { "build": "node build.js" }
+}

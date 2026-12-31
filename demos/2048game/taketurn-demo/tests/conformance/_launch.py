@@ -3,7 +3,7 @@
 Stdlib-only context manager that spawns the game interpreter with
 ``python -m src.game.main``, parses ``MCP_PORT=<n>`` within a bound,
 and always reaps the child. Evidence is retained under
-``taketurn-demo/docs/evidence/phase-3-sprint-3/``.
+``taketurn-demo/.taketurn/conformance/``.
 """
 
 from __future__ import annotations
@@ -25,7 +25,7 @@ from harness.launch import BASE_ENV_ALLOWLIST
 from harness.portline import parse_port_line
 
 GAME_ROOT = Path(__file__).resolve().parents[3]
-EVIDENCE_ROOT = Path(__file__).resolve().parents[2] / "docs" / "evidence" / "phase-3-sprint-3"
+EVIDENCE_ROOT = Path(__file__).resolve().parents[2] / ".taketurn" / "conformance"
 DEFAULT_TIMEOUT_S = 60.0
 REAP_WAIT_S = 5.0
 READER_JOIN_S = 2.0

@@ -83,8 +83,8 @@ def test_tt131_endpoint_policy_error_fields() -> None:
 def test_tt132_protocol_version_unsupported_error_fields() -> None:
     # Arrange
     provider = "mcp"
-    offered = "2025-11-25"
-    required = "2026-07-28"
+    offered = "2025-06-18"
+    required = "2026-07-28 or 2025-11-25"
     # Act
     err = ProtocolVersionUnsupportedError(provider=provider, offered=offered, required=required)
     # Assert
@@ -92,11 +92,11 @@ def test_tt132_protocol_version_unsupported_error_fields() -> None:
     assert isinstance(err, TakeTurnError) is True
     assert err.code == "TT-132"
     assert err.provider == "mcp"
-    assert err.offered == "2025-11-25"
-    assert err.required == "2026-07-28"
+    assert err.offered == "2025-06-18"
+    assert err.required == "2026-07-28 or 2025-11-25"
     assert "[TT-132]" in str(err)
-    assert "2025-11-25" in str(err)
-    assert "2026-07-28" in str(err)
+    assert "2025-06-18" in str(err)
+    assert "2026-07-28 or 2025-11-25" in str(err)
 
 
 def test_tt132_protocol_version_list_versions() -> None:

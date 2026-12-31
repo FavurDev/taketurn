@@ -9,7 +9,13 @@ from __future__ import annotations
 from collections.abc import Awaitable, Callable, Mapping
 from typing import TYPE_CHECKING, NamedTuple, cast
 
-from taketurn.window.adapters.base import KeyAction, PointerAction, ScreenPoint
+from taketurn.window.adapters.base import (
+    KeyAction,
+    PointerAction,
+    ScreenPoint,
+    SharedSeatAdapter,
+)
+from taketurn.window.delivery import input_batch
 from taketurn.window.models import Bounds
 
 from taketurn.window.target._keys import _bounds_to_dict
@@ -164,8 +170,9 @@ def _handle_type_text(
     target: WindowSessionTarget, payload: Mapping[str, object]
 ) -> Mapping[str, object]:
     text = payload.get("text")
-    for char in cast(str, text):
-        target._adapter.send_key(handle=target._handle, key=char, action=KeyAction.PRESS)
+    with input_batch(target._adapter, target._handle, "type_text", list(cast(str, text))):
+        for char in cast(str, text):
+            target._adapter.send_key(handle=target._handle, key=char, action=KeyAction.PRESS)
 
     return {"dispatched": "type_text", "length": len(cast(str, text))}
 
@@ -174,11 +181,12 @@ def _handle_hotkey(
     target: WindowSessionTarget, payload: Mapping[str, object]
 ) -> Mapping[str, object]:
     keys = cast("list[object] | tuple[object, ...]", payload.get("keys"))
-    for key in keys:
-        target._adapter.send_key(handle=target._handle, key=str(key), action=KeyAction.DOWN)
+    with input_batch(target._adapter, target._handle, "hotkey", [str(key) for key in keys]):
+        for key in keys:
+            target._adapter.send_key(handle=target._handle, key=str(key), action=KeyAction.DOWN)
 
-    for key in reversed(list(keys)):
-        target._adapter.send_key(handle=target._handle, key=str(key), action=KeyAction.UP)
+        for key in reversed(list(keys)):
+            target._adapter.send_key(handle=target._handle, key=str(key), action=KeyAction.UP)
 
     return {"dispatched": "hotkey", "keys": list(keys)}
 
@@ -195,11 +203,14 @@ def _make_pointer_handler(
 
         pt = ScreenPoint(x=int(cast(int, x)), y=int(cast(int, y)))
 
+        adapter = target._adapter
+        if action is PointerAction.UP and "x" not in payload and "y" not in payload:
+            if isinstance(adapter, SharedSeatAdapter):  # let go right where the pointer is
+                pt = adapter.pointer_point(target._handle)
+
         button = payload.get("button", "left")
 
-        target._adapter.send_pointer(
-            handle=target._handle, point=pt, action=action, button=str(button)
-        )
+        adapter.send_pointer(handle=target._handle, point=pt, action=action, button=str(button))
 
         return {"dispatched": op_name}
 
@@ -223,17 +234,20 @@ def _handle_drag(
 
     button = payload.get("button", "left")
 
-    target._adapter.send_pointer(handle=target._handle, point=start_pt, action=PointerAction.MOVE)
+    with input_batch(target._adapter, target._handle, "drag", held_button=str(button)):
+        target._adapter.send_pointer(
+            handle=target._handle, point=start_pt, action=PointerAction.MOVE
+        )
 
-    target._adapter.send_pointer(
-        handle=target._handle, point=start_pt, action=PointerAction.DOWN, button=str(button)
-    )
+        target._adapter.send_pointer(
+            handle=target._handle, point=start_pt, action=PointerAction.DOWN, button=str(button)
+        )
 
-    target._adapter.send_pointer(handle=target._handle, point=end_pt, action=PointerAction.MOVE)
+        target._adapter.send_pointer(handle=target._handle, point=end_pt, action=PointerAction.MOVE)
 
-    target._adapter.send_pointer(
-        handle=target._handle, point=end_pt, action=PointerAction.UP, button=str(button)
-    )
+        target._adapter.send_pointer(
+            handle=target._handle, point=end_pt, action=PointerAction.UP, button=str(button)
+        )
 
     return {"dispatched": "drag"}
 

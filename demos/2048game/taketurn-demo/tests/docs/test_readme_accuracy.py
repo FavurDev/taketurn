@@ -4,18 +4,18 @@ Pins Gauntlet loop 166eeb33 round 3 technical-writer findings:
 - GR-166eeb33.3.1: Navigation hub link resolution, <=2-hop reachability, Phase 4
   status labels, and 2048game README instrumentation setup requirements.
 - GR-166eeb33.3.2: taketurn-demo README factual accuracy against
-  requirements-instrumentation.txt, harness/config.py, and harness/secret_scan.py.
+  requirements-instrumentation.txt, and harness/config.py.
 """
 
 from __future__ import annotations
 
 import re
+import tomllib
 from collections import deque
 from pathlib import Path
 
 import pytest
 
-from harness.secret_scan import DEFAULT_ROOTS
 
 REPO_ROOT = Path(__file__).resolve().parents[5]
 
@@ -33,13 +33,14 @@ DEMO_README_REL = Path("demos/2048game/taketurn-demo/README.md")
 REQUIRED_REACHABLE_REL_PATHS = (
     Path("demos/2048game/taketurn-demo/README.md"),
     Path("demos/2048game/taketurn-demo/docs/integration-guide.md"),
-    Path("demos/2048game/taketurn-demo/docs/findings.md"),
 )
 
 _MD_LINK_RE = re.compile(r"(?<!!)\[[^\]]+\]\(([^)]+)\)")
-# Updated for 1.0.0 release (Phase 9 Sprint 2 Task 5): top-level hubs carry the 1.0.0 release
-# label instead of the stale pre-release "Phase 4" status line.
-_RELEASE_LABEL_RE = re.compile(r"\b1\.0\.0\b")
+# README.md and docs/index.md name the version. tools/next_release.py raises it there.
+_VERSION = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"][
+    "version"
+]
+_RELEASE_LABEL_RE = re.compile(rf"\b{re.escape(_VERSION)}\b")
 _GITHUB_BLOB_PREFIX = "https://github.com/FavurDev/taketurn/blob/main/"
 _DISALLOWED_VENV_RE = re.compile(r"\.venv(?!-spike\b)")
 _FALSE_REQS_INCLUDE_RE = re.compile(
@@ -221,11 +222,7 @@ def test_hub_reaches_taketurn_demo_docs_within_two_hops(hub_rel: Path) -> None:
 
 @pytest.mark.parametrize("hub_rel", PHASE_LABEL_HUBS, ids=lambda p: p.as_posix())
 def test_top_level_hubs_mention_release_label(hub_rel: Path) -> None:
-    """GR-166eeb33.3.1(c): README.md and docs/index.md carry the 1.0.0 release status label.
-
-    Updated for 1.0.0 release (Phase 9 Sprint 2 Task 5): replaced stale 'Phase 4' label check
-    with '1.0.0'.
-    """
+    """GR-166eeb33.3.1(c): README.md and docs/index.md name the version in pyproject.toml."""
     # Arrange
     text = (REPO_ROOT / hub_rel).read_text(encoding="utf-8")
 
@@ -233,9 +230,7 @@ def test_top_level_hubs_mention_release_label(hub_rel: Path) -> None:
     match = _RELEASE_LABEL_RE.search(text)
 
     # Assert
-    assert (
-        match is not None
-    ), f"{hub_rel.as_posix()} must contain a release status label mentioning '1.0.0'"
+    assert match is not None, f"{hub_rel.as_posix()} must name version {_VERSION}"
 
 
 def test_game_readme_instrumentation_setup_references_both_requirements() -> None:
@@ -309,22 +304,6 @@ def test_demo_readme_relative_links_resolve() -> None:
 
     # Assert
     assert not broken, f"{DEMO_README_REL.as_posix()} has broken relative links: {broken}"
-
-
-def test_demo_readme_names_all_default_secret_scan_roots() -> None:
-    """GR-166eeb33.3.2(d): taketurn-demo/README.md names all 5 DEFAULT_ROOTS from secret_scan."""
-    # Arrange
-    text = (REPO_ROOT / DEMO_README_REL).read_text(encoding="utf-8")
-
-    # Act
-    missing_roots = [root for root in DEFAULT_ROOTS if root not in text]
-
-    # Assert
-    assert len(DEFAULT_ROOTS) == 5, f"expected 5 DEFAULT_ROOTS, got {len(DEFAULT_ROOTS)}"
-    assert not missing_roots, (
-        f"{DEMO_README_REL.as_posix()} is missing secret_scan.DEFAULT_ROOTS entries: "
-        f"{missing_roots}"
-    )
 
 
 def test_demo_readme_venv_block_installs_both_requirements_with_posix_form() -> None:

@@ -84,6 +84,8 @@ def test_m1_error_reachability_exhaustiveness() -> None:
         "InputRejectedError",
         "ObservationError",
         "WindowFocusError",
+        "InputDeliveryUncertainError",
+        "SeatBusyError",
         "InstrumentationError",
         "InstrumentUnavailableError",
         "EndpointPolicyError",

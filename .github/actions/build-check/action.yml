@@ -93,7 +93,3 @@ runs:
         WHEEL=$(ls dist/*.whl)
         /tmp/venv-all/bin/pip install "${WHEEL}[all]"
         /tmp/venv-all/bin/python -c "import taketurn; import mcp; import websockets; import jsonschema; import PIL"
-
-    - name: Compute SHA256SUMS
-      shell: bash
-      run: sha256sum dist/*.whl dist/*.tar.gz > dist/SHA256SUMS && cat dist/SHA256SUMS

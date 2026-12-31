@@ -1,9 +1,0 @@
-# Command: python -m scripts.clip_08_regression (cwd: demos/2048game/taketurn-demo, host: windows)
-# Process ID: python-182bcf
-# Exit code: 0
-STAGE=shipped RUN_ID=run_ea941541a04ec8be RUN_PACKAGE=C:\Projects\taketurn\demos\2048game\taketurn-demo\.taketurn\runs\run_ea941541a04ec8be VERDICT=green
-STAGE=patch-1 RUN_ID=run_fac4c94b59f88137 RUN_PACKAGE=C:\Projects\taketurn\demos\2048game\taketurn-demo\.taketurn\runs\run_fac4c94b59f88137 VERDICT=red
-STAGE_ASSERTION=Expectation failed at step 4: step 4 field '/structured/board/0/0' == 4
-RUN_ID=run_f671a36466c3250b
-RUN_PACKAGE=C:\Projects\taketurn\demos\2048game\taketurn-demo\.taketurn\runs\run_f671a36466c3250b
-RUN_STATUS=passed

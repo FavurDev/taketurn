@@ -1,1 +1,0 @@
-{"schema":"taketurn-demo/autoplayer-halt/1","reason":"rules_mismatch","exit_code":1,"message":"pre_game rules mismatch on up","move_index":0,"gate":"pre_game","direction":"up","expected":{"direction":"up","board":[[0,0,0,0],[0,0,2,0],[0,0,0,0],[2,0,0,0]]},"actual":{"direction":"up","forced_failure":"rules-mismatch"},"recorded_utc":"2026-12-20T14:00:32Z"}

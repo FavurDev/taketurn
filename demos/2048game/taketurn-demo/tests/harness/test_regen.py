@@ -11,7 +11,7 @@ import pytest
 from taketurn.regression import InstrumentTarget, WindowTarget
 
 from harness.regen import RegenTransformError, repoint
-from harness.secret_scan import detect_line
+from harness.masking import detect_line
 from scripts._regression_scenarios import SCENARIO_NAMES, scenario_for
 from scripts.generate_regressions import build_expectations, build_targets
 

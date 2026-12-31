@@ -1,4 +1,4 @@
-"""Suite for the Task 6 MCP fixture server (probes/mcp/fixture_server.py).
+"""Suite for the Task 6 MCP fixture server (tests/fixtures/mcp_fixture_server.py).
 
 Green phase: loads the fixture server via
 importlib.util.spec_from_file_location.
@@ -20,8 +20,7 @@ import anyio
 import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
-FIXTURE_PATH = ROOT / "probes" / "mcp" / "fixture_server.py"
-README_PATH = ROOT / "probes" / "README.md"
+FIXTURE_PATH = ROOT / "tests" / "fixtures" / "mcp_fixture_server.py"
 
 CURRENT_REVISION = "2026-07-28"
 OLDER_REVISION = "2024-11-05"
@@ -48,7 +47,7 @@ def _mcp_error_codes(exc: BaseException) -> list[int]:
 
 
 def load_fixture_server():
-    """Load probes/mcp/fixture_server.py; raises FileNotFoundError in red phase."""
+    """Load tests/fixtures/mcp_fixture_server.py; raises FileNotFoundError in red phase."""
     # Arrange
     assert FIXTURE_PATH.exists(), f"fixture server absent: {FIXTURE_PATH}"
     # Act
@@ -238,16 +237,6 @@ def test_adr013_boundary_compliance():
     assert "from taketurn" not in source
     assert "import taketurn" not in source
     assert "probe_revision_guard" not in source
-
-
-def test_readme_commands_documented():
-    # Arrange
-    assert README_PATH.exists()
-    # Act
-    text = README_PATH.read_text(encoding="utf-8")
-    # Assert
-    assert "fixture_server.py --revision 2026-07-28 --transport stdio" in text
-    assert "fixture_server.py --revision 2024-11-05 --transport stdio" in text
 
 
 FIXED_TIMESTAMP = "2026-07-28T00:00:00Z"

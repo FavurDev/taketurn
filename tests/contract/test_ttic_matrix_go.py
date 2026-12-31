@@ -20,7 +20,7 @@ from tests.contract.suite import MatrixRow, StepOutcome, load_contract_vector
 
 pytestmark = pytest.mark.contract
 
-_BOUND = 10.0
+_BOUND = 30.0
 _GO_FIXTURE_DIR = Path("fixtures/ttic/go")
 _VECTOR_PATH = Path(__file__).parent / "ttic-vector-v1.json"
 _VECTOR_SHA1 = "e9afce6151964bce028916d1af94e7262d570ed5"
@@ -78,7 +78,7 @@ async def test_ttic_matrix_go_row() -> None:
     try:
         # Act
         handshake = await asyncio.wait_for(
-            service.await_ttic(session_id, timeout_ms=10000), timeout=_BOUND
+            service.await_ttic(session_id, timeout_ms=30000), timeout=_BOUND
         )
         tools = await asyncio.wait_for(service.list_tools(session_id), timeout=_BOUND)
         echo_res = await asyncio.wait_for(
@@ -271,7 +271,7 @@ async def test_go_fixture_clean_disconnect_on_server_close() -> None:
     )
     try:
         # Act
-        await asyncio.wait_for(service.await_ttic(session_id, timeout_ms=10000), timeout=_BOUND)
+        await asyncio.wait_for(service.await_ttic(session_id, timeout_ms=30000), timeout=_BOUND)
         await asyncio.wait_for(service.list_tools(session_id), timeout=_BOUND)
         await asyncio.wait_for(service.detach(session_id), timeout=_BOUND)
         completed = await asyncio.wait_for(bg, timeout=_BOUND)
@@ -300,7 +300,7 @@ async def test_go_fixture_tool_not_found_dispatch() -> None:
     )
     try:
         # Act
-        await asyncio.wait_for(service.await_ttic(session_id, timeout_ms=10000), timeout=_BOUND)
+        await asyncio.wait_for(service.await_ttic(session_id, timeout_ms=30000), timeout=_BOUND)
         with pytest.raises(ToolCallFailedError) as exc_info:
             await asyncio.wait_for(service.call(session_id, "unknown_tool", {}), timeout=_BOUND)
         # Assert

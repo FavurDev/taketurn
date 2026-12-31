@@ -132,7 +132,7 @@ def _mask_leaf(
     if isinstance(value, str):
         if redact is not None:
             return redact(value)
-        from harness.secret_scan import mask_value
+        from harness.masking import mask_value
 
         return mask_value(value)
     if isinstance(value, (list, tuple)):
@@ -171,7 +171,7 @@ class PayloadComparison:
         Args:
             redact: Optional callable applied to string leaves in divergence
                 ``expected`` and ``actual`` values. Defaults to
-                :func:`harness.secret_scan.mask_value`.
+                :func:`harness.masking.mask_value`.
 
         Returns:
             Ordered dictionary suitable for ``json.dumps``. Each divergence

@@ -1,0 +1,24 @@
+/* What an export lays over its pictures, and the signed end card. Colors are the tokens. */
+body { color: var(--text); font-family: var(--font); }
+#stage > #display { margin: 12px; }
+.name { display: inline-flex; align-items: baseline; gap: .5em; margin: 32px; padding: .28em .5em; background: var(--ink); font: 700 45px/1.1 var(--font); white-space: nowrap; }
+.tall .name { font-size: 58px; }
+.name i { font: 700 .9em/1 var(--mono); font-variant-numeric: tabular-nums; color: var(--muted); }
+.name i.won { color: var(--signal); } .name i.died { color: var(--play); }
+.name i:not([class=""]) { font-family: var(--font); font-size: 1em; }
+/* The rule in charge, under the name of its run. One that is new is mint, beside the orange word that says so */
+.name + br { display: none; }
+.rule { display: flex; width: fit-content; align-items: center; gap: .4em; margin: -24px 32px 0; padding: .3em .55em; background: var(--ink); font: 700 42px/1.1 var(--font); white-space: nowrap; }
+.tall .rule { font-size: 50px; }
+.rule b { display: none; padding: .12em .3em; background: var(--play); color: var(--ink); font-size: .62em; letter-spacing: .04em; }
+.rule.new { color: var(--signal); } .rule.new b { display: block; }
+.rule.long { width: 936px; white-space: normal; text-wrap: balance; } .wide .rule.long { width: 890px; }
+.card { position: fixed; inset: 0; background: var(--ink); }
+.card .was { position: absolute; inset: 0; } .was img { position: absolute; }
+.front { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
+.panel p { font: 700 45px/1.15 var(--font); text-wrap: balance; }
+.tall .panel p { font-size: 58px; }
+.panel pre { margin-top: 32px; font-family: var(--mono); font-weight: 700; line-height: 1.4; font-variant-ligatures: none; }
+.panel pre u { color: var(--muted); text-decoration: none; } .panel pre b { color: var(--signal); }
+.front img { width: 48px; margin-top: 40px; }

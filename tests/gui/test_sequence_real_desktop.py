@@ -275,7 +275,7 @@ def _record_staged_concurrent_sequence(
 def test_mixed_sequence_real_desktop(tmp_path) -> None:
     # Arrange — gate first so headless skips with a stated reason, never a fake pass.
     _require_windows_interactive_desktop()
-    from probes.mcp.fixture_server import create_fixture_server
+    from tests.fixtures.mcp_fixture_server import create_fixture_server
 
     server = create_fixture_server("2026-07-28", fixed_timestamp=FIXED_TIMESTAMP)
     assert server.name == "taketurn-mcp-fixture-server"

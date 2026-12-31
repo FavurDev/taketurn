@@ -5,6 +5,8 @@ requests outside them are rejected rather than partially implemented.
 
 - No macOS support. There is no macOS adapter and none is planned. On a host
   without a native adapter, session attach refuses loudly with `TT-090`.
+  `taketurn-host` plays web games on a Mac in a window of its own, which
+  needs no adapter.
 - No scripting DSL. Interactions are recorded with the typed
   `InteractionBuilder` (`wait`, `run`, recorder namespaces) and executed with
   `tt.execute()`; there is no text or YAML scenario language.
@@ -12,7 +14,9 @@ requests outside them are rejected rather than partially implemented.
   (`TT-014` on failure); TakeTurn does not compare pixels or assert on image
   content.
 - No SUT termination. `tt.sessions.close()` releases TakeTurn-owned input
-  state and detaches the session; it never terminates the target process.
+  state and detaches the session; it never terminates the target process. Only
+  a program that `tt.window.launch()` started itself is ended, by its own
+  `close()` or by `tt.shutdown()`.
 - No new runtime dependencies. The base package requires only `loguru`;
   `mcp` and TTIC transports (`websockets`, `jsonschema`) stay behind the
   `mcp` and `ttic` extras. A missing instrument backend fails with `TT-130`,

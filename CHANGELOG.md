@@ -1,78 +1,97 @@
 # Changelog
 
-All notable changes to this project will be documented in this file.
-
-The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
-and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+TakeTurn follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [1.0.0] - 2027-01-01
+
+The first stable release. See the [1.0.0 release notes](docs/release-notes/v1.0.0.md) and [installation instructions](README.md#installation).
+
+### Added
+
+- [`taketurn-host`](packages/host/README.md) is new. It plays the game you are building by rules that your coding agent writes: it presses the real keys, reads live values, saves every attempt and plays saved tests again. `pip install taketurn-host` brings this library with it.
+- The synchronous [Python API](docs/api.md) covers native input (`tt.window`), screenshots (`tt.observe`), tools and resources (`tt.instrument`), recorded runs (`tt.runs`), test generation (`tt.regression`) and session lifetimes (`tt.sessions`).
+- Windows 10/11 uses Win32 and GDI. Linux X11 verification covers Xvfb. The Selkies Wayland adapter is experimental. Run `taketurn doctor --json` to check the [available backends](docs/platform.md).
+- The optional [MCP client and TTIC v1 listener](docs/instrumentation.md) let tests query application state between native inputs.
+- The MCP client works with servers on `2026-07-28`, which it prefers, and on `2025-11-25`. It refuses [any other version](docs/instrumentation.md#mcp-versions) with `TT-132` before a tool is called, and says which versions it supports. The extras `mcp` and `all` take the newest 2.x release of the `mcp` package, 2.4.1 or later.
+- Run package v1 stores the ordered operations and their results. [Deterministic replay](docs/runs.md) checks tool schemas before dispatch and reports differences between executions.
+- Generate [pytest regression tests](docs/regression.md) from eligible runs and explicit expectations. The [media extra](docs/media.md) supports animated WebP and, with FFmpeg, H.264 video.
+- `taketurn-host` shows a web game in [a window of TakeTurn's own](packages/host/README.md#taketurns-own-window), on Windows, Linux and macOS. It needs no Chrome, keeps a sign-in for each site, and waits while a player signs in. `taketurn-host browser webview` chooses it. On Windows `pip` brings it, and on Linux and macOS that command downloads it once. On Windows and Linux, Chrome stays the default. On macOS this window is how the host plays web games.
+- A web game that `taketurn-host` opens starts muted. TakeTurn's own window has a button for its sound, `Unmute` and `Mute`, and `taketurn-host open --sound` starts the game with its sound on, in Chrome too.
+- `taketurn-host open --as agent` plays a game on [Spawn](docs-site/docs/spawn.md) in an account of the agent's own, beside the player. `taketurn-host agent create` makes that account after the player's yes, and keeps its key in the system's keychain. Without `--as` a game is played in the player's account.
+- Two projects can play at the same time. While another project's game is in use, `taketurn-host open` starts a host for this project alone, and every later command from its folder finds that one. Sign-ins and settings are the same in both.
+- `taketurn-host shutdown` says when it stopped nothing, and names a host that was started in another app, such as Codex on Windows. `shutdown --all` stops every host on this computer.
+- On Windows, `taketurn-host` keeps the game open when an agent's app ends every program that a command started, as long as the app lets a program leave that group. When it does not, [start the host yourself](docs-site/docs/trouble.md#opening-the-game).
+- `taketurn-host add-endpoint` also copies the types for TypeScript, when the game has a `tsconfig.json`.
+- A release goes out only after its packages were installed and played with on Windows, Linux and macOS, on Intel and on Apple silicon.
+- `taketurn-host soak` says when only a few of its fights were different, and when a dev server loaded the page again in the middle of a fight.
+- A game's package can bring its own fonts for TakeTurn's window: `look.fonts`, with `title`, `text` or both. They look the same on every system.
+- `taketurn-host run` says which level it takes from the last attempt before it plays. An attempt keeps `acted`: each rule that acted, and how often.
+- `taketurn-host package preview <folder>` saves a picture of TakeTurn's window as a game's package dresses it, so an agent that designs one can see its work.
+- Two sessions can drive two applications on one Selkies Wayland desktop at the same time. Whole sequences take turns on the shared keyboard and pointer. Each result says which process received the input. The backend stays experimental. See [platform support](docs/platform.md#selkies-wayland-experimental-boundary).
+- The Selkies backend also works on Selkies 2.3, whose images have no `labwc`. The desktop needs [some more settings](docs/platform.md#selkies-wayland-experimental-boundary) there, and [has some limits](docs/platform.md#limits-on-selkies-23-and-later): only the left button can be held down, and clicks and pictures take longer.
+- New errors on that backend: `InputDeliveryUncertainError` (`TT-017`) when input was sent and its arrival is not proven, and `SeatBusyError` (`TT-018`) when another session uses the keyboard and pointer.
+- `tt.window.capability_contract()` and `taketurn doctor --json` say what the Selkies backend promises, as plain JSON. `doctor` also measures one real picture of the desktop.
+- `tt.window.launch()` starts a program on Linux, attaches a session to its window, and ends the program with everything it started. `accessibility=True` gives it the settings of `taketurn.a11y_env()`, which work only at the start.
+- `TakeTurn(video_backend=...)` takes a video recorder. `taketurn.window.selkies_video` records a sequence on a Selkies desktop as H.264 without a viewer, under a lease. The form of that lease is a proposal.
+
+### Changed
+
+- The library and CLI report the package version from `pyproject.toml`. The [release workflow](.github/workflows/release.yml) builds the package, checks an install from TestPyPI and uses trusted publishing.
+- The package description uses the [README](README.md), including a display-free replay example and links to the source and test suite.
+- `taketurn-host run` prints one attempt in a few lines. `--json` and `attempts --last 1` have all of it.
+- The media extra needs Pillow 13 (`>=13.0.0,<14`) and no longer accepts Pillow 12, which has known security problems.
+- On Selkies Wayland a handle names the window, its process and the start time of that process. A bare window id still works as a selector.
+- On Selkies Wayland TakeTurn no longer falls back to X11 when the desktop cannot be reached. `taketurn doctor` reports `unknown` and the reason, and attaching raises `TT-090`.
+- On Selkies Wayland `pointer_up` moves to its point before it lets go. Without a point it lets go where the pointer is. If that point cannot be reached, it lets go where the pointer is and raises `TT-017`.
+- Connecting to an MCP server that is not there, refuses the sign-in or answers with a server error raises `TT-130` with the reason. A failed attempt leaves no server process behind.
+- `tt.runs.compare` no longer counts the name and version that an MCP server puts on its answers as a difference.
+- A program that wraps the Selkies adapter has to forward the methods of `SharedSeatAdapter`. Without them sequences, typing, hotkeys and drags raise `TT-090`.
+
 ### Breaking Changes
 
-- None.
+The 1.0 compatibility policy takes effect with this release. See [versioning](docs/versioning.md) for the covered API, CLI and run formats.
 
 ### Migration Guidance
 
-- None.
-
-### Added
-
-- None.
-
-### Changed
-
-- None.
-
-### Deprecated
-
-- None.
+If you used a 0.x build, check your imports against the [public API](docs/api.md) and replay a representative run before updating your regression suite. Install only the [optional dependencies](README.md#installation) your tests use.
 
 ### Removed
 
-- None.
+- Removed the early 2048 spike prototypes. The [demo harness](demos/2048game/taketurn-demo/README.md) contains the maintained examples.
 
 ### Fixed
 
-- None.
+- Corrected X11 image depth handling and Selkies display inheritance.
+- On Selkies Wayland a window that the desktop lists twice counts once. TakeTurn found two windows and refused to attach by title.
+- Fixed atomic run-package writes and session teardown ordering.
+- The table of runs gives the lowest and the highest number of all runs. It gave the middle one under those names.
+- `taketurn-host state` during a replay says that it is a replay, and no longer that the attempt is over.
+- `recordTape` goes on with `states` after `play_tape` has handed over at `until`. The first sample after that stopped the game.
+- `taketurn-host` starts its own small servers at once on macOS. Each one could take 35 seconds, because Python looked up the name of the PC first.
+- `taketurn-host run` no longer ends in an error when no rule of the script acted.
+- A command between two tries to reach a game no longer says that no game is plugged in, when a game is there and the reason is another one.
+- A replay shows the keys and lines of its last steps too.
+- `taketurn-host open` no longer waits for ever for a game whose field a platform makes, when the browser keeps the game and the site in one process and the game has the focus. It says so after ten seconds.
+- When a game that is played through its text field leaves its page, `taketurn-host` notices at once. In a bad moment it waited ten seconds for an answer that no browser gives.
+- `taketurn-host soak` gives the reason when a game's page leaves or loads again just as a fight begins. It said that something broke in the host, or only that the game stopped answering. An attempt waits for the page in that moment too.
+- `taketurn-host open` in one project no longer closes the game of another project while that game plays: a run, a replay, a video, a soak or a live match. The same goes for a game that was used in the last ten minutes. A game that nobody uses is closed for the next one, as before.
+- A script finds the files beside it. `__file__` is its whole path, so `Path(__file__).with_name("points.py")` no longer looks in the folder where the host was started. In a replay and a soak, which play a saved copy, it is the path of the script in your project.
+- `taketurn-host check` no longer fails in a fast game when the run ends while it tries the directions. What it saw before counts, and an action that came too late gets a new run.
+- `taketurn-host check` names the action that ended the game, also when the game ends only after the last look at it. On a slow computer it failed with "the game ended with an error".
+- The note that a game answers late also comes for a very slow game, one that gives fewer than 100 states in ten seconds.
+- On macOS, `taketurn-host watch` no longer takes a file saved just before it began for a new save.
+- `taketurn-host` keeps up on a Windows PC with two processors. Its threads kept both busy while they waited for each other, and a run had 34 reads of the game a second and not 120.
+- In TakeTurn's window, the commentary buttons are easy to read over the `waves` backdrop, and a `dial` in the last row of a panel no longer adds a scroll bar.
+- TakeTurn's window shows the typefaces that come with the host, Archivo and JetBrains Mono. It took them only from the system, which rarely has them. A `poster` look is bold and narrow on Linux too.
+- A package's tools in JavaScript run on macOS.
+- On Selkies Wayland a click or a key could reach another window when the focus changed between the check and the input. A picture could show a window that lay on top.
+- A video backend is stopped also when a sequence is cancelled during its cleanup.
 
 ### Security
 
-- None.
-
-## [1.0.0] - 2026-12-25
-
-First public stable release of TakeTurn. Pre-1.0.0 development sprint history is preserved in [docs/development-history.md](docs/development-history.md).
-
-### Added
-
-- Public `TakeTurn` synchronous facade with six namespaces: `tt.window`, `tt.observe`, `tt.instrument`, `tt.runs`, `tt.regression`, and `tt.sessions`.
-- Windows 10/11 Win32 adapter and Linux X11 adapter (verified on Xvfb) with explicit window ownership, focus, keyboard/mouse input, held-input cleanup, and client-area PNG capture.
-- Experimental `selkies-wayland` Linux Wayland adapter and `taketurn doctor --json` / `taketurn --version` CLI diagnostics.
-- Provider-neutral instrumentation over Model Context Protocol (`taketurn[mcp]`) and TTIC v1 loopback WebSocket (`taketurn[ttic]`) with frozen schema fingerprinting.
-- Ordered sequence recording and execution (`tt.interact` / `tt.execute`), Run package v1 persistence, and Deterministic replay with pre-flight schema-drift refusal.
-- Regression module generation (`tt.regression`) and media animation export (`taketurn[media]` WebP and `ffmpeg`-backed MP4) with `TT-160..TT-164` error codes.
-- Public API reference (`docs/api.md`), platform support matrix (`docs/platform.md`), known limitations (`docs/known-limitations.md`), and community/security policies.
-
-### Changed
-
-- Single-sourced package version bumped to `1.0.0` in `pyproject.toml` and exposed via `taketurn.packaging.taketurn_version()`.
-- Rewrote `README.md` as the PyPI project page with absolute `https://` links and `pip install taketurn` instructions.
-
-### Deprecated
-
-- None.
-
-### Removed
-
-- Phase 1 throwaway spike prototypes under `demos/2048game/taketurn-demo/spikes/`.
-
-### Fixed
-
-- Stabilized Linux X11 `XGetImage` depth handling, `selkies-wayland` display inheritance, atomic run-package writes, and session teardown ordering.
-
-### Security
-
-- Added `SECURITY.md` vulnerability reporting policy and retained secret-redaction boundaries in sequence evidence persistence.
+- Added [private vulnerability reporting instructions](SECURITY.md). Run evidence still redacts recognized sensitive values. Review screenshots and typed text before sharing them.
 
 ## [0.0.1] - 2026-10-05
 

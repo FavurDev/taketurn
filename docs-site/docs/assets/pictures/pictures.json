@@ -1,0 +1,92 @@
+{
+  "readme-hero": {
+    "file": "readme-hero.webp",
+    "width": 820,
+    "height": 462,
+    "bytes": 2451276,
+    "frames": 78,
+    "from": "taketurn-host export 2 --beside 1 --preset github, seconds 33 to 39.5 of its film: reviews/phase-4/readme/2-beside-1-github.made.json. The same file as site/static/img/readme-hero.webp",
+    "shows": "index.md and the README: the final film's two fights, one seed, side by side. Attempt 1 is lost at 35.7 s under the second foot. Attempt 2 has one more rule and runs on. The name plates and the keys are the tool's own",
+    "alt": "Two recordings of the same boss fight, side by side. Before the agent added a rule, the boss's foot lands on the player. After it, the player has already dashed clear."
+  },
+  "docs-how": {
+    "file": "docs-how.webp",
+    "width": 820,
+    "height": 578,
+    "bytes": 957240,
+    "frames": 36,
+    "from": "site/static/loops/hero.mp4, frames 20 to 199",
+    "shows": "how.md: health falls to 60, the rule for it lights, the keys light, and the hero runs for the pack",
+    "alt": "A boss fight. The hero's health drops to 60, the rule \"When I am hurt, get the health pack\" lights up, the keys light, and the hero runs for a health pack."
+  },
+  "docs-state": {
+    "file": "docs-state.webp",
+    "width": 820,
+    "height": 566,
+    "bytes": 1248634,
+    "frames": 40,
+    "from": "site/static/loops/after.mp4, frames 0 to 199",
+    "shows": "game.md: nine values the game shares, beside the frame they describe. hitsIn counts down while the foot is in the air",
+    "alt": "A giant's foot in the air over the hero, and nine values from the game under it. boss.hitsIn counts down to zero and boss.inDanger turns true."
+  },
+  "docs-rule": {
+    "file": "docs-rule.webp",
+    "width": 820,
+    "height": 650,
+    "bytes": 1014490,
+    "frames": 36,
+    "from": "site/static/loops/hero.mp4, frames 30 to 209",
+    "shows": "scripts.md: the script's eight rules, and the three seconds in which the rule for low health fires",
+    "alt": "Eight rules under a boss fight. The rule \"When I am hurt, get the health pack\" lights up, and the hero turns for the health pack."
+  },
+  "docs-keys": {
+    "file": "docs-keys.webp",
+    "width": 820,
+    "height": 602,
+    "bytes": 1451506,
+    "frames": 48,
+    "from": "site/static/loops/keys.mp4, frames 0 to 239",
+    "shows": "acts.md: the key row lights as TakeTurn presses the keys, with the rule that asked for them",
+    "alt": "The W, A, S, D and Space keys under a boss fight. Keys light up as the hero runs and dashes clear of the giant's foot."
+  },
+  "howto-test": {
+    "file": "howto-test.webp",
+    "width": 820,
+    "height": 764,
+    "bytes": 1057348,
+    "frames": 30,
+    "from": "site/static/loops/test.mp4, frames 0 to 149",
+    "shows": "howto.md, the test job: a saved win plays again after the dash was made a fifth shorter, and the test names the step",
+    "alt": "A terminal under a boss fight. taketurn-host test prints PASSED, then FAILED test_dodge with the step number after the game was changed."
+  },
+  "docs-handover": {
+    "file": "docs-handover.webp",
+    "width": 820,
+    "height": 578,
+    "bytes": 1659156,
+    "frames": 56,
+    "from": "site/static/loops/back.mp4, frames 0 to 279",
+    "shows": "attempts.md: a recording of a lost fight plays to second 33, then the script takes over with one new rule, and the feet miss",
+    "alt": "A bar reads PLAYING A RECORDING, then YOUR AGENT'S SCRIPT PLAYING. The new rule lights up and the hero walks clear of two giant feet."
+  },
+  "docs-live": {
+    "file": "docs-live.webp",
+    "width": 820,
+    "height": 554,
+    "bytes": 1085518,
+    "frames": 40,
+    "from": "site/static/loops/added.mp4, frames 0 to 199",
+    "shows": "scripts.md, Change a rule while the game runs: a new rule is saved one second into a fight, and it dashes the hero clear of the next foot",
+    "alt": "A boss fight with the script's rules under it. A rule marked NEW slides in while the fight goes on, lights up, and the hero dashes clear of the foot."
+  },
+  "howto-bundle": {
+    "file": "howto-bundle.webp",
+    "width": 820,
+    "height": 558,
+    "bytes": 1154288,
+    "frames": 39,
+    "from": "site/static/loops/packed.mp4, frames 0 to 191",
+    "shows": "howto.md, the bundle job: the lost fight that was packed as one file, with the two lines the command printed",
+    "alt": "A lost boss fight, and a terminal under it: taketurn-host bundle packed it as colossus-1.ttrun, 0.2 MB."
+  }
+}

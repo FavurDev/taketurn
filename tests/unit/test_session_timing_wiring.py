@@ -91,12 +91,13 @@ def test_create_gating_raises_before_ledger_or_token() -> None:
     assert exc_info.value.capability == Capability.CAPTURE_ACCELERATED
     # On Linux without DISPLAY or WAYLAND_DISPLAY, capabilities._select_phase1_snapshot
     # selects backend="headless" with an empty evidence table, so the honest verdict
-    # is "BLOCKED"; on Windows and display-backed Linux, Phase 1 evidence records
+    # is "BLOCKED", and so it is on macOS, which has no adapter; on Windows and display-backed Linux, Phase 1 evidence records
     # CAPTURE_ACCELERATED as "NEGATIVE_RESULT".
     is_linux_headless = sys.platform.startswith("linux") and not (
         os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")
     )
-    expected_verdict = "BLOCKED" if is_linux_headless else "NEGATIVE_RESULT"
+    no_backend = is_linux_headless or sys.platform == "darwin"
+    expected_verdict = "BLOCKED" if no_backend else "NEGATIVE_RESULT"
     assert exc_info.value.verdict == expected_verdict
     assert id_calls == []
     assert token_calls == []

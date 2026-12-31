@@ -32,6 +32,7 @@ from taketurn.window.adapters.base import (
     WindowPlatformAdapter,
     wrap_adapter_error,
 )
+from taketurn.window.delivery import input_batch
 from taketurn.window.held_input import HeldInputTracker
 from taketurn.window.management import WindowManagementService
 from taketurn.window.models import (
@@ -306,12 +307,15 @@ class WindowController:
         await self._ensure_focus_gate(session_id, binding.handle)
 
         async def op() -> None:
-            for token in tokens:
+            with input_batch(self._adapter, binding.handle, "type_text", tokens):
+                for token in tokens:
 
-                def adapter_call(token: str = token) -> None:
-                    self._adapter.send_key(handle=binding.handle, key=token, action=KeyAction.PRESS)
+                    def adapter_call(token: str = token) -> None:
+                        self._adapter.send_key(
+                            handle=binding.handle, key=token, action=KeyAction.PRESS
+                        )
 
-                self._dispatch_adapter(adapter_call)
+                    self._dispatch_adapter(adapter_call)
 
         await apply(active, op, self._clock)
         return None
@@ -359,6 +363,10 @@ class WindowController:
         await self._ensure_focus_gate(session_id, binding.handle)
 
         async def op() -> None:
+            with input_batch(self._adapter, binding.handle, "hotkey", keys):
+                press_all()
+
+        def press_all() -> None:
             pressed: list[str] = []
             failed = False
             try:
@@ -663,6 +671,10 @@ class WindowController:
         try:
 
             async def op() -> None:
+                with input_batch(self._adapter, binding.handle, "drag", held_button=button):
+                    drag_steps()
+
+            def drag_steps() -> None:
                 def down_call() -> None:
                     self._adapter.send_pointer(
                         handle=binding.handle,

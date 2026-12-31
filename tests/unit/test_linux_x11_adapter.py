@@ -277,55 +277,6 @@ def test_send_pointer_double_click_dispatches_two_clicks(monkeypatch: pytest.Mon
     fake_xtst.XTestFakeMotionEvent.assert_called_once()
 
 
-def _collect_linux_suite_nodeids_in_process(target: str) -> list[str]:
-    """Collect test nodeids from a target file via AST (no child process)."""
-    from tests.test_full_suite_gate import collect_test_nodeids_in_process
-
-    prefix = str(Path(target).as_posix())
-    return [n for n in collect_test_nodeids_in_process("tests/") if n.startswith(prefix)]
-
-
-def _module_skipif_applies_in_process(module_name: str) -> bool:
-    """Evaluate a test module's module-level skipif marks in-process."""
-    import importlib
-
-    module = importlib.import_module(module_name)
-    marks = list(getattr(module, "pytestmark", []))
-    skipifs = [m for m in marks if getattr(m, "markname", getattr(m, "name", "")) == "skipif"]
-    assert skipifs, f"expected module-level skipif marks in {module_name}"
-    namespace = dict(vars(module))
-    outcomes: list[bool] = []
-    for mark in skipifs:
-        if not mark.args:
-            continue
-        condition = mark.args[0]
-        if isinstance(condition, bool):
-            outcomes.append(condition)
-        elif isinstance(condition, str):
-            try:
-                outcomes.append(bool(eval(condition, {"__builtins__": {}}, namespace)))
-            # Intentionally swallows malformed skipif conditions: eval-based helper treats
-            # unparseable conditions as non-applicable rather than failing collection.
-            except Exception:  # noqa: BLE001, S112
-                continue
-    return bool(outcomes) and all(outcomes)
-
-
-@pytest.mark.windows
-def test_no_linux_marked_test_passes_on_windows_host() -> None:
-    """UT-4.7: no Linux-marked test passes on this Windows host; all skip cleanly."""
-    # Arrange
-    target = "tests/linux/test_linux_x11_adapter.py"
-    # Act
-    collected = _collect_linux_suite_nodeids_in_process(target)
-    skips = _module_skipif_applies_in_process("tests.linux.test_linux_x11_adapter")
-    # Assert
-    assert collected, "expected collected tests from the linux suite"
-    assert all(n.startswith(target + "::test_") for n in collected)
-    assert skips is True, "module-level skipif must apply on this non-linux host"
-    assert len(collected) > 0 and skips
-
-
 def _non_linux_adapter(monkeypatch: pytest.MonkeyPatch) -> Any:
     # Arrange helper: force a mocked non-Linux host.
     monkeypatch.setattr("sys.platform", "win32")
@@ -442,19 +393,6 @@ def test_linux_fake_adapter_flows_green_ut_3_17() -> None:
     # Assert
     assert windows == []
     assert alive is False
-
-
-def test_linux_no_linux_marked_test_passes_on_this_host_ut_3_18() -> None:
-    # Arrange
-    from tests.test_full_suite_gate import collect_test_nodeids_in_process
-
-    # Act: in-process AST scan for linux-marked suites (no child process)
-    collected = [
-        n for n in collect_test_nodeids_in_process("tests/") if "/linux/" in n.replace("\\", "/")
-    ]
-    # Assert
-    assert collected, "expected linux-marked tests collected in-process"
-    assert all("linux" in n.lower() for n in collected)
 
 
 # ---------------------------------------------------------------------------

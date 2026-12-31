@@ -8,7 +8,6 @@ import tomllib
 from pathlib import Path
 
 import harness
-from harness import secret_scan
 
 GUIDE_REPO_REL = Path("demos/2048game/taketurn-demo/docs/integration-guide.md")
 CONFIG_REPO_REL = Path("demos/2048game/taketurn-demo/harness/config.py")
@@ -301,44 +300,6 @@ def test_desktop_check_names_get_desktop_window() -> None:
     assert (
         "UserObjectInformation" not in guide_text
     ), "guide must not claim 'UserObjectInformation' for the Windows desktop check"
-
-
-def test_secret_scanner_section_matches_source() -> None:
-    """Secret scanner section documents all CLI flags, exit code 3, and constants from source."""
-    # Arrange
-    parser = secret_scan.build_parser()
-    cli_flags = {
-        option
-        for action in parser._actions
-        for option in action.option_strings
-        if option.startswith("--")
-    }
-    expected_flags = ("--phase4", "--root", "--known-secret-env", "--out")
-    for flag in expected_flags:
-        assert flag in cli_flags, f"expected {flag!r} in harness.secret_scan.build_parser()"
-    assert secret_scan.EXIT_CONTROL_MISSED == 3
-    assert secret_scan.DEFAULT_KNOWN_SECRET_ENV == "TAKETURN_SCAN_SECRET"
-    assert secret_scan.DEFAULT_ROOTS
-    assert secret_scan.DEFAULT_REPORT_PATH
-
-    guide_text = _read_guide()
-    scanner_section = _extract_section(guide_text, "Secret scanning")
-
-    # Act
-    required_tokens = [
-        *expected_flags,
-        "DEFAULT_ROOTS",
-        "DEFAULT_REPORT_PATH",
-        secret_scan.DEFAULT_KNOWN_SECRET_ENV,
-    ]
-    missing_tokens = [token for token in required_tokens if token not in scanner_section]
-    has_exit_code_3 = re.search(r"\b3\b", scanner_section) is not None
-
-    # Assert
-    assert (
-        not missing_tokens
-    ), f"Secret scanner section missing required source token(s): {missing_tokens}"
-    assert has_exit_code_3, "Secret scanner section must document exit code 3 (EXIT_CONTROL_MISSED)"
 
 
 def test_platform_scope_documents_addopts_and_linux_x11_unverified() -> None:

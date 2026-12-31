@@ -1,106 +1,164 @@
-# Media export (`taketurn.media`)
+# Media export (`tt.runs`)
 
-`taketurn.media` exports recorded TakeTurn run packages into animated WebP files
-with a matching poster PNG and JSON sidecar. Planning, presets, and caption
-resolution are stdlib-only; Pillow is imported lazily only during encoding.
+Turn screenshots from a [recorded run](runs.md) into an animated WebP,
+a still PNG and a JSON file describing the export. Use `export_mp4` for
+H.264 video or to compare two runs side by side.
 
-## Installing the media extra
+**Already have a run ID?** Skip to [export a saved run](#export-a-saved-run).
+Use the same storage root that recorded the run. The
+[headless replay quickstart](../README.md#quickstart) records no screenshots.
 
-Install the optional `media` extra to enable animated WebP encoding:
+On a Selkies Wayland desktop TakeTurn can also [film a sequence as it runs](platform.md#record-a-sequence-as-h264).
 
-```bash
-pip install "taketurn[media]"
-```
+## Install the media extra
 
-Pillow is required only when encoding images. Importing `taketurn.media`,
-inspecting presets, and planning frame schedules work without Pillow installed.
+Use Python 3.13+ and install Pillow with `python -m pip install ".[media]"`
+from a TakeTurn checkout. From PyPI, use
+`python -m pip install "taketurn[media]"`. MP4 also needs FFmpeg with
+`libx264` on your `PATH`. Use `ffprobe` to inspect the resulting video.
 
-## `export_animation`
+## Export three frames without a display
 
-Export one or more recorded runs through the public `RunsFacade`:
+Run this script from a writable directory. It uses an in-memory target
+that writes a different solid color for each screenshot request. It
+creates a real run under `.taketurn-media` without capturing a desktop.
 
 ```python
-export = turn.runs.export_animation(
-    run_ids,
-    *,
-    preset="social",
-    labels=None,
-    pacing=None,
-    captions=None,
-    stop_reason=None,
-    output_dir=None,
-)
+from pathlib import Path
+
+from PIL import Image
+from taketurn import TakeTurn
+
+
+class ColorTarget:
+    def __init__(self, root):
+        self.root = root
+
+    def target_key(self):
+        return "colors"
+
+    def required_capabilities(self):
+        return frozenset()
+
+    async def execute(self, op, payload):
+        if op != "observe":
+            raise ValueError(op)
+        ref = payload["image_ref"]
+        path = self.root / ref
+        path.parent.mkdir(parents=True, exist_ok=True)
+        Image.new("RGB", (320, 180), payload["label"]).save(path)
+        return {"image_ref": ref}
+
+    async def release(self):
+        pass
+
+
+root = Path(".taketurn-media")
+tt = TakeTurn(storage_root=root)
+try:
+    with tt.open(ColorTarget(root)) as session:
+        sequence = session.interact()
+        for color in ("coral", "gold", "teal"):
+            sequence.observe.screenshot(label=color)
+        result = session.execute(sequence.run())
+        assert result.status == "completed"
+
+    export = tt.runs.export_animation(result.run_id, preset="github")
+    assert export.frames == 3
+    print(result.run_id, export.frames)
+    for path in (export.webp_path, export.poster_path, export.sidecar_path):
+        assert path.stat().st_size > 0
+        print(path)
+finally:
+    tt.shutdown()
 ```
 
-### Parameters
+The first line contains a new run ID followed by `3`. The next three
+lines point to files under `.taketurn-media/runs/<run_id>/exports/`.
 
-- `run_ids`: Sequence of recorded run IDs to export in order.
-- `preset`: Named preset (`"social"` or `"github"`), or an `ExportPreset` instance. Default: `"social"`.
-- `labels`: Optional glob or label filter selecting which captured frames to include.
-- `pacing`: Optional `PacingPolicy` overriding default frame timing.
-- `captions`: Optional path to a `frames.jsonl` file or label-to-caption mapping.
-- `stop_reason`: Optional stop-reason string rendered on the final card when a run halted early.
-- `output_dir`: Optional destination directory inside the configured storage root. Defaults to `<storage_root>/runs/<first_run_id>/exports`.
+| File | What to check |
+|---|---|
+| `animation.webp` | The frames change from coral to gold to teal. |
+| `animation-poster.png` | The still shows the last retained frame. |
+| `animation-sidecar.json` | `frames` is `3`. The `labels` array contains the three colors in order. |
 
-### Return value (`AnimationExport`)
+A desktop session writes the PNGs for you. Record several distinct
+`sequence.observe.screenshot(label=...)` steps, with app actions between
+them, and retain the resulting run. Check screenshots and captions for
+sensitive data before sharing the files.
 
-`export_animation` returns an `AnimationExport` value with:
+## Export a saved run
 
-| Field | Type | Description |
-| --- | --- | --- |
-| `webp_path` | `Path` | Path to the written animated WebP file. |
-| `poster_path` | `Path` | Path to the written poster PNG still. |
-| `sidecar_path` | `Path` | Path to the JSON metadata sidecar. |
-| `bytes` | `int` | Final encoded WebP size in bytes. |
-| `frames` | `int` | Number of frames included in the animation. |
-| `quality` | `int` | WebP quality level selected from the quality ladder. |
+Run these commands from the same directory as the example. Replace
+`RUN_ID` with the printed ID and use your own storage root if different.
+
+**Animated WebP** with a poster and sidecar
+
+```sh
+python -m taketurn runs export RUN_ID --storage-root .taketurn-media --preset github
+```
+
+The [CLI](../src/taketurn/cli.py) prints a one-line summary with
+`EXPORT`, `POSTER`, `SIDECAR`, `BYTES`, `FRAMES` and `QUALITY`.
+
+**MP4** with the `x` preset
+
+```sh
+python -m taketurn runs export RUN_ID --storage-root .taketurn-media --format mp4 --preset x
+```
+
+The MP4 summary includes `EXPORT`, `BYTES`, `FRAMES`, `FPS` and `BITRATE`.
+For side-by-side video, pass two run IDs in left-to-right order and add
+`--layout side-by-side`. Each run needs at least one matching screenshot.
+If one side has fewer frames, its final frame repeats.
+
+The CLI defaults to the `.taketurn` directory in the current working
+directory. `--out` takes a directory for WebP or a file path for MP4.
+The exit code is `0` on success, `1` for a media error and `2` for invalid
+command syntax.
+
+## Python options
+
+Both [export methods](../src/taketurn/facades/runs_facade.py) accept
+`run_ids` as a single string or a sequence of strings. A single video or
+animation follows the order of the supplied runs and their screenshot steps.
+
+| Argument | Effect |
+|---|---|
+| `preset` | `export_animation` defaults to `"social"`. `export_mp4` defaults to `"x"`. |
+| `labels` | Keep labels matching a case-sensitive glob such as `"move-*"`. The CLI equivalent is `--labels`. |
+| `pacing` | Supply a [`PacingPolicy`](../src/taketurn/media/plan.py) to control display durations. Playback timing is independent of recorded waits. |
+| `captions` | Pass a dictionary keyed by label or a [JSON Lines file](../src/taketurn/media/caption.py). Missing captions fall back to frame labels. Use `--captions` for a file. |
+| `stop_reason` | WebP only. Add a reason to the final frame with `--stop-reason` on the CLI. |
+| `output_dir` | WebP only. Choose a directory inside the storage root. The default is `runs/<first_run_id>/exports/`. |
+| `layout` | MP4 only. Choose `"single"` or `"side-by-side"`. |
+| `output_path` | MP4 only. Set the output file. The default is `runs/<first_run_id>/exports/animation.mp4` under the storage root. |
+
+[`AnimationExport`](../src/taketurn/media/encode_webp.py) returns
+`webp_path`, `poster_path`, `sidecar_path`, `bytes`, `frames` and `quality`.
+[`Mp4Export`](../src/taketurn/media/encode_mp4.py) includes `mp4_path`,
+`bytes`, `frames`, `fps` and `bitrate_kbps`.
 
 ## Presets
 
-| Preset | Size budget | Dimensions | Quality ladder | Decimation steps |
-| --- | --- | --- | --- | --- |
-| `github` | 5 MiB (5,242,880 bytes) | 700x800 | 90, 85, 80, 75 | 2, 3, 4 |
-| `social` | 15 MiB (15,728,640 bytes) | 700x800 | 90, 85, 80, 75 | 2, 3, 4 |
+| Name | Format | Budget | Dimensions |
+|---|---|---|---|
+| `github` | WebP | 5 MiB | 700 × 800 |
+| `social` | WebP | 15 MiB | 700 × 800 |
+| `x` | H.264 MP4 | 15 MiB | Up to 1280 × 1024 |
 
-The encoder walks the quality ladder from highest to lowest and, if the output
-still exceeds the preset budget, applies frame decimation (steps 2, 3, 4) before
-failing atomically with `TT-163`.
+The [WebP encoder](../src/taketurn/media/encode_webp.py) tries quality
+levels 90, 85, 80 and 75 before thinning frames at intervals of 2, 3 and 4.
+Compare `planned_frames` and `frames` in the sidecar. For MP4, the
+[preset logic](../src/taketurn/media/presets.py) reduces the bitrate and
+frame rate to fit the size budget.
 
 ## Errors
 
-All media export errors inherit from `AnimationExportError` (`TT-160`):
-
-| Code | Exception | Trigger |
-| --- | --- | --- |
-| `TT-160` | `AnimationExportError` | Base class for animation export failures. |
-| `TT-161` | `MediaDependencyMissingError` | Pillow is not installed (`pip install "taketurn[media]"`). |
-| `TT-162` | `AnimationInputError` | Invalid run ID, missing screenshots, unknown preset, or invalid labels/captions. |
-| `TT-163` | `AnimationSizeBudgetError` | Encoded WebP cannot fit within the preset byte budget after quality ladder and decimation. |
-| `TT-164` | `AnimationOutputError` | Output path escapes storage containment or atomic file write fails. |
-
-## Command line
-
-Export recorded runs directly from the CLI:
-
-```bash
-python -m taketurn runs export <run_id> [<run_id> ...] \
-  --preset github|social \
-  --labels GLOB \
-  --captions FILE \
-  --stop-reason TEXT \
-  --out DIR \
-  --storage-root PATH \
-  --verbose
-```
-
-On success, stdout prints a single machine-readable summary line:
-
-```text
-EXPORT=<webp> POSTER=<png> SIDECAR=<json> BYTES=<n> FRAMES=<n> QUALITY=<n>
-```
-
-### Exit codes
-
-- `0`: Export succeeded.
-- `1`: Export failed with a `TT-160`..`TT-164` error.
-- `2`: CLI usage or argument error.
+| Code | Exception | What to check |
+|---|---|---|
+| `TT-160` | `AnimationExportError` | Base class for [media errors](../src/taketurn/errors.py). Inspect the message and reason. |
+| `TT-161` | `MediaDependencyMissingError` | Check Pillow and, for MP4, whether `ffmpeg` is on `PATH`. |
+| `TT-162` | `AnimationInputError` | Verify the run ID, storage root, screenshot files, label filter, captions and preset. |
+| `TT-163` | `AnimationSizeBudgetError` | Reduce the number of frames or choose a larger budget. |
+| `TT-164` | `AnimationOutputError` | Verify output permissions and WebP directory containment. For duration errors, try several distinct frames. For MP4, check the FFmpeg diagnostic. |

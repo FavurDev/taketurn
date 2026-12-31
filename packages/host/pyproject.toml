@@ -1,0 +1,123 @@
+[build-system]
+requires = ["hatchling==1.28.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "taketurn-host"
+version = "1.0.0"
+description = "Plays the game you are building by rules that your coding agent writes. Browser games, Godot, Python, Rust, C#, C++, Java and Go."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{name = "Favur", email = "hello@favur.dev"}]
+requires-python = ">=3.13,<3.14"
+keywords = [
+  "agent",
+  "coding agent",
+  "game testing",
+  "playtesting",
+  "game development",
+  "test automation",
+  "desktop automation",
+  "regression testing",
+  "mcp",
+  "pytest",
+]
+dependencies = [
+  "taketurn[ttic,mcp]==1.0.0",
+  "aiohttp==3.13.2",
+  "watchfiles==1.1.1",
+  "keyring==25.6.0",  # the key of an agent's own account goes into the system's keychain: agents.py
+  # The host does not use this one itself: `mcp` brings it. From 49 on it has no ready file for a Mac with an Intel
+  # processor, and pip would build it there, which needs a Rust compiler. The last one that has a file is 48.0.1.
+  "cryptography>=48.0.1,<49; sys_platform == 'darwin' and platform_machine == 'x86_64'",
+]
+
+[project.urls]
+Homepage = "https://taketurn.favur.dev"
+Repository = "https://github.com/FavurDev/taketurn"
+Issues = "https://github.com/FavurDev/taketurn/issues"
+
+[project.scripts]
+taketurn-host = "taketurn_host.cli:main"
+
+[dependency-groups]
+dev = ["pytest==9.0.2", "pytest-rerunfailures==16.7", "ruff==0.14.9"]
+
+[tool.uv]
+# Two answers in uv.lock, so that only an Intel Mac gets the older cryptography. One answer would give it to every system
+environments = [
+  "sys_platform == 'darwin' and platform_machine == 'x86_64'",
+  "sys_platform != 'darwin' or platform_machine != 'x86_64'",
+]
+constraint-dependencies = ["cryptography>=50; sys_platform != 'darwin' or platform_machine != 'x86_64'"]
+
+[tool.uv.sources]
+# In this repository uv installs the library from the folder beside the host, so the two are tested
+# together. The host's wheel still names `taketurn[ttic,mcp]==1.0.0`, which pip takes from PyPI.
+taketurn = { path = "../..", editable = true }
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/taketurn_host"]
+
+[tool.hatch.build.targets.wheel.force-include]
+# The host's window
+"assets/brand/tokens.css" = "taketurn_host/window/tokens.css"
+"assets/brand/wordmark.svg" = "taketurn_host/window/wordmark.svg"
+"assets/brand/favicon.svg" = "taketurn_host/window/favicon.svg"
+"assets/brand/mark.svg" = "taketurn_host/window/mark.svg"
+"assets/fonts/archivo.woff2" = "taketurn_host/window/archivo.woff2"
+"assets/fonts/archivo-license.txt" = "taketurn_host/window/archivo-license.txt"
+"assets/fonts/jetbrains-mono.woff2" = "taketurn_host/window/jetbrains-mono.woff2"
+"assets/fonts/jetbrains-mono-license.txt" = "taketurn_host/window/jetbrains-mono-license.txt"
+
+[tool.hatch.build.targets.sdist]
+# hatch_build.py adds the endpoint files, so a wheel can be built from the source archive alone
+only-include = ["src/taketurn_host", "assets"]
+
+[tool.hatch.build.hooks.custom]
+# What add-endpoint copies into a game, from packages/endpoint: see hatch_build.py
+endpoints = [
+  "construct/taketurn.js",
+  "cpp/taketurn.hpp",
+  "csharp/TakeTurnEndpoint.cs",
+  "gamemaker/taketurn.gml",
+  "gdevelop/taketurn.js",
+  "go/taketurn.go",
+  "godot/taketurn_endpoint.gd",
+  "java/TakeTurnEndpoint.java",
+  "lua/taketurn.lua",
+  "python/taketurn_endpoint.py",
+  "rpgmaker/TakeTurn.js",
+  "rust/taketurn.rs",
+  "taketurn-endpoint.d.ts",
+  "taketurn-endpoint.js",
+  "taketurn-field.d.ts",
+  "taketurn-field.js",
+  "taketurn-helpers.d.ts",
+  "taketurn-helpers.js",
+  "taketurn-platform.js",
+  "unity/TakeTurnUnity.cs",
+  "unreal/TakeTurnSubsystem.cpp",
+  "unreal/TakeTurnSubsystem.h",
+]
+
+# The program of TakeTurn's own window, in the wheel for Windows alone
+window = [
+  "Microsoft.Web.WebView2.Core.dll",
+  "Microsoft.Web.WebView2.WinForms.dll",
+  "TakeTurnWindow.exe",
+  "TakeTurnWindow.exe.config",
+  "WebView2-LICENSE.txt",
+  "WebView2-NOTICE.txt",
+  "WebView2Loader.dll",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["chrome: opens a real Chrome window (run with: python check.py --chrome)",
+           "exact: measures time, so it needs a PC that keeps time (tests/steady.py)"]
+addopts = "-m 'not chrome'"
+
+[tool.ruff]
+line-length = 110

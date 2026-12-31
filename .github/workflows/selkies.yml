@@ -1,0 +1,136 @@
+name: Selkies
+
+# The live tests of the Selkies Wayland backend, on a fresh desktop of 1920x1080, with the wheel that this run builds.
+# docs/platform.md says what the backend promises, and ci/selkies/qualification/qualify.py how it is tested.
+#
+# On the protected main of the repository with the ID 1374642496 it also exports what Favur checks before it takes a wheel:
+#   taketurn-wheel-<run>-<attempt>   the wheel that was tested, and nothing else
+#   favur-selkies-<run>-<attempt>    qualification.json, made from what the job has measured, and nothing else
+# A second job then downloads both by their IDs, checks them, and has their checksums in its name. No picture, film or log of the
+# desktop is uploaded. On a pull request, on another branch and in another repository the live test runs the same, and nothing is exported.
+#
+# Anyone who may open a pull request can edit this file there, and upload an artifact of any name and content from it. So whoever
+# relies on a record has to look at the run on GitHub too: event push or workflow_dispatch, repository and head repository
+# FavurDev/taketurn, branch main, head commit equal to `source`, and this workflow file.
+#
+# To run it again choose "Re-run all jobs". "Re-run failed jobs" can keep a job of the earlier attempt, and the second job refuses that.
+#
+# It publishes nothing. .github/workflows/favur-archive.yml keeps chosen exports, by hand: ci/selkies/archive/README.md.
+# Favur pins the checksums of this file and of qualify.py, and has to review each change to them. Favur looks for the names of the jobs
+# and of the three steps, so no other job may have them.
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    paths:
+      - "src/taketurn/**"
+      - "tests/linux/**"
+      - "ci/selkies/qualification/**"
+      - ".github/workflows/selkies.yml"
+      - "pyproject.toml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:  # a new push ends the run before it, on a pull request alone. On main each commit has its own
+  group: selkies-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
+
+env:
+  SOURCE_DATE_EPOCH: "1728000000"
+  EXPORT: ${{ github.repository_id == '1374642496' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
+
+jobs:
+  favur-selkies:
+    name: Favur Selkies
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    outputs:
+      attempt: ${{ steps.record.outputs.attempt }}
+      wheel: ${{ steps.record.outputs.wheel }}
+      record: ${{ steps.record.outputs.record }}
+      wheel-id: ${{ steps.upload-wheel.outputs.artifact-id }}
+      wheel-archive: ${{ steps.upload-wheel.outputs.artifact-digest }}
+      record-id: ${{ steps.upload-record.outputs.artifact-id }}
+      record-archive: ${{ steps.upload-record.outputs.artifact-digest }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        id: setup-python
+        with:
+          python-version: "3.13"
+      - name: Install Poetry and uv
+        run: |
+          python tools/again.py 120 pipx install poetry==2.1.2 --python "${{ steps.setup-python.outputs.python-path }}"
+          python tools/again.py 120 pipx install uv==0.11.14 --python "${{ steps.setup-python.outputs.python-path }}"
+      - name: Ensure ffprobe, which measures the film
+        run: |
+          if ! command -v ffprobe >/dev/null 2>&1; then
+            python tools/again.py 120 sudo apt-get update -q
+            python tools/again.py 240 sudo apt-get install -yq --no-install-recommends ffmpeg
+          fi
+      - name: Build the wheel
+        run: |
+          rm -rf dist
+          poetry build --format wheel
+          sha256sum dist/*.whl
+      - name: Get a CPython 3.13 that runs in the desktop
+        run: python tools/again.py 240 uv python install 3.13 --install-dir "$RUNNER_TEMP/cpython"
+      - name: Test installed wheel on Selkies
+        run: python ci/selkies/qualification/qualify.py run --wheel dist/*.whl --python "$(ls -d "$RUNNER_TEMP"/cpython/cpython-3.13.*)" --out "$RUNNER_TEMP/out"
+      - name: Write the record
+        id: record
+        if: env.EXPORT == 'true'
+        run: python ci/selkies/qualification/qualify.py record --out "$RUNNER_TEMP/out" --wheel dist/taketurn-1.0.0-py3-none-any.whl
+      - name: Upload tested wheel
+        id: upload-wheel
+        if: env.EXPORT == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: taketurn-wheel-${{ github.run_id }}-${{ github.run_attempt }}
+          path: dist/taketurn-1.0.0-py3-none-any.whl
+          if-no-files-found: error
+          overwrite: false
+      - name: Upload qualification
+        id: upload-record
+        if: env.EXPORT == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: favur-selkies-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/out/record/qualification.json
+          if-no-files-found: error
+          overwrite: false
+
+  favur-bytes:
+    # The name says which bytes were tested, and GitHub keeps it with the run. The job has it only when it has found them itself
+    name: Favur bytes ${{ needs.favur-selkies.outputs.record }} ${{ needs.favur-selkies.outputs.wheel }}
+    needs: [favur-selkies]
+    if: github.repository_id == '1374642496' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          sparse-checkout: ci/selkies/qualification
+      # favur-archive.yml reads the two IDs from the name of this step
+      - name: Check artifacts ${{ needs.favur-selkies.outputs.wheel-id }} ${{ needs.favur-selkies.outputs.record-id }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LIVE_RESULT: ${{ needs.favur-selkies.result }}
+          LIVE_ATTEMPT: ${{ needs.favur-selkies.outputs.attempt }}
+          WHEEL_SHA256: ${{ needs.favur-selkies.outputs.wheel }}
+          RECORD_SHA256: ${{ needs.favur-selkies.outputs.record }}
+          WHEEL_ID: ${{ needs.favur-selkies.outputs.wheel-id }}
+          WHEEL_ARCHIVE: ${{ needs.favur-selkies.outputs.wheel-archive }}
+          RECORD_ID: ${{ needs.favur-selkies.outputs.record-id }}
+          RECORD_ARCHIVE: ${{ needs.favur-selkies.outputs.record-archive }}
+        run: python3 -I ci/selkies/qualification/qualify.py witness

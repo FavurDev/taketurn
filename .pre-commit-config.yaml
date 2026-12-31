@@ -1,4 +1,4 @@
-exclude: (^|/)(\.favur/|\.venv-spike/|\.taketurn/|spikes/out/)
+exclude: (^|/)(\.venv-spike/|\.taketurn/)
 repos:
   - repo: https://github.com/astral-sh/ruff-pre-commit
     rev: v0.6.9

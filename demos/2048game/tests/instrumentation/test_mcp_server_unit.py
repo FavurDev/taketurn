@@ -580,5 +580,5 @@ def test_shipped_requirements_unchanged():
         if ln.strip() and not ln.strip().startswith("#")
     ]
     # Act / Assert
-    assert set(lines) == {"pygame==2.6.1", "PyInstaller==6.20.0"}
+    assert set(lines) == {"pygame==2.6.1"}
     assert not any(ln.startswith("mcp") for ln in lines)

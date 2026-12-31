@@ -211,7 +211,7 @@ def check_spawn_matches_preview(
 
 
 def _a3_findings_entry(run_id: str, platform: str, clip_id: str, steps: str) -> str:
-    """Format a ready-to-paste ``findings.md`` entry when A-3 fails for clip 05."""
+    """Format a short report when A-3 fails for clip 05."""
     return "\n".join(
         [
             f"## F-037 — Phase 4 Sprint 3 Task 5 (Clip {clip_id}): get_state lacks the twist preview field (A-3 gap)",

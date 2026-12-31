@@ -62,9 +62,7 @@ REFUSAL_CODES: tuple[str, ...] = ("TT-140", "TT-142", "TT-143")
 STAGE_BUILDS: tuple[tuple[str, bool], ...] = (("shipped", False), ("patch-1", True))
 PAYLOAD_POINTERS: tuple[str, ...] = ("/board", "/score", "/move_count", "/achievements_unlocked")
 SCENARIO_NAME: str = "double_merge"
-SOURCE_INDEX_RELPATH: Path = (
-    Path("docs") / "evidence" / "phase-5-sprint-2" / "regression-sources.json"
-)
+SOURCE_INDEX_RELPATH: Path = Path(".taketurn") / "regression-sources.json"
 SHIPPED_TREE_PATH: str = "demos/2048game/src/game"
 COMPARISON_SCHEMA: str = "taketurn-demo/replay-comparison/1"
 

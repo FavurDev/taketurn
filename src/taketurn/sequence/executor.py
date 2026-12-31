@@ -28,6 +28,7 @@ cleanup via HoldCompensator. Never calls SessionTarget.release() (C-11).
 from __future__ import annotations
 
 import asyncio
+import contextlib
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import replace
 from datetime import UTC, datetime
@@ -40,6 +41,7 @@ from taketurn.concurrency import ConcurrencyCoordinator
 from taketurn.errors import (
     EvidenceWriteError,
     QueueWaitTimeoutError,
+    SeatBusyError,
     RuntimeLimitExceededError,
     SequenceStepError,
     StepLimitExceededError,
@@ -216,41 +218,27 @@ class SequenceExecutor:
                 async with asyncio.timeout(remaining_s):
                     await lock_cm.__aenter__()
             except TimeoutError:
-                waited_ms = self._clock.monotonic_ms() - start_ms
-                partial_steps = tuple(
-                    StepResult(
-                        operation_id=op.operation_id,
-                        index=op.position - 1,
-                        family=op.family,
-                        verb=op.verb,
-                        status="not_executed",
-                    )
-                    for op in interaction.operations
-                )
-                partial = SequenceResult(
-                    interaction_id=interaction.interaction_id,
-                    run_id=run_id,
-                    session_id=interaction.session_id,
-                    status="failed",
-                    steps=partial_steps,
-                    cleanup_issues=(),
-                    source_run_id=source_run_id,
-                )
-                raise QueueWaitTimeoutError(
-                    waited_ms=waited_ms,
-                    limit_ms=interaction.limits.max_runtime_ms,
-                    target_key=lock_key,
-                    result=partial,
+                raise self._queue_timeout(
+                    interaction, run_id, start_ms, lock_key, source_run_id
                 ) from None
             try:
-                final_result = await self._execute_locked(
-                    interaction,
-                    compensator,
-                    run_id,
-                    start_ms,
-                    deadline,
-                    source_run_id=source_run_id,
-                )
+                seat = self._shared_seat(interaction, deadline)
+                async with contextlib.AsyncExitStack() as stack:
+                    if seat is not None:
+                        try:
+                            await stack.enter_async_context(seat)
+                        except SeatBusyError as exc:
+                            raise self._queue_timeout(
+                                interaction, run_id, start_ms, lock_key, source_run_id
+                            ) from exc
+                    final_result = await self._execute_locked(
+                        interaction,
+                        compensator,
+                        run_id,
+                        start_ms,
+                        deadline,
+                        source_run_id=source_run_id,
+                    )
                 return final_result
             finally:
                 await lock_cm.__aexit__(None, None, None)
@@ -390,6 +378,63 @@ class SequenceExecutor:
             object.__setattr__(result, "evidence_dir", path)
         return None
 
+    def _queue_timeout(
+        self,
+        interaction: "Interaction",
+        run_id: str,
+        start_ms: int,
+        lock_key: str,
+        source_run_id: str | None,
+    ) -> QueueWaitTimeoutError:
+        """Return the TT-120 error of a sequence that never got its turn."""
+        steps = tuple(
+            StepResult(
+                operation_id=op.operation_id,
+                index=op.position - 1,
+                family=op.family,
+                verb=op.verb,
+                status="not_executed",
+            )
+            for op in interaction.operations
+        )
+        return QueueWaitTimeoutError(
+            waited_ms=self._clock.monotonic_ms() - start_ms,
+            limit_ms=interaction.limits.max_runtime_ms,
+            target_key=lock_key,
+            result=SequenceResult(
+                interaction_id=interaction.interaction_id,
+                run_id=run_id,
+                session_id=interaction.session_id,
+                status="failed",
+                steps=steps,
+                cleanup_issues=(),
+                source_run_id=source_run_id,
+            ),
+        )
+
+    def _shared_seat(
+        self, interaction: "Interaction", deadline: int
+    ) -> "contextlib.AbstractAsyncContextManager[None] | None":
+        """Return a hold on the keyboard and pointer for the whole sequence, where one is needed.
+
+        Windows that share one keyboard and pointer need it, so that no other session's input
+        lands between two steps. Sequences without window steps do not.
+        """
+        if not any(op.family in ("window", "observe") for op in interaction.operations):
+            return None
+        target_of = getattr(type(self._sessions), "target_of", None)
+        if target_of is None:
+            return None
+        target = target_of(self._sessions, interaction.session_id)
+        hold = getattr(type(target), "hold_shared_seat", None)
+        if hold is None:
+            return None
+        left_s = max(0.0, (deadline - self._clock.monotonic_ms()) / 1000.0)
+        seat: "contextlib.AbstractAsyncContextManager[None] | None" = hold(
+            target, "sequence", left_s
+        )
+        return seat
+
     def _derive_lock_key(self, session: "SessionRecord") -> str:
         """Derive the interaction lock key for a session record.
 
@@ -404,6 +449,20 @@ class SequenceExecutor:
         if isinstance(target_key, str) and target_key.strip():
             return "interaction:" + target_key
         return "interaction:session:" + str(session.session_id)
+
+    def _stop_video(self, session_id: SessionId, issues: list[CleanupIssue]) -> VideoOutcome:
+        """End the recording, and note it in ``issues`` when that fails."""
+        try:
+            return self._video_backend.stop()
+        except Exception as exc:
+            get_logger(session_id).warning(f"Video stop failed: {exc}")
+            issues.append(CleanupIssue(stage="video", code="TT-VIDEO-STOP", message=str(exc)))
+            return VideoOutcome(
+                status="unavailable",
+                backend=str(getattr(self._video_backend, "name", "unknown")),
+                reason=str(exc) or type(exc).__name__,
+                path=None,
+            )
 
     async def _execute_locked(
         self,
@@ -561,24 +620,15 @@ class SequenceExecutor:
                 cleanup_issues = (
                     CleanupIssue(stage="release_hold", code="TT-CLEANUP-RELEASE", message=str(exc)),
                 )
+            finally:
+                # Also when a second cancellation ends the wait above: a camera must not run on.
+                if (
+                    interaction.recording.video == "if_available"
+                    and video_outcome.status != "unavailable"
+                ):
+                    video_outcome = self._stop_video(interaction.session_id, video_issues)
             if interaction.recording.frames:
                 frame_recorder.finalize_index()
-            if (
-                interaction.recording.video == "if_available"
-                and video_outcome.status != "unavailable"
-            ):
-                try:
-                    video_outcome = self._video_backend.stop()
-                except Exception as exc:
-                    get_logger(interaction.session_id).warning(f"Video stop failed: {exc}")
-                    backend_name = getattr(self._video_backend, "name", "unknown")
-                    reason = str(exc) if str(exc) else type(exc).__name__
-                    video_outcome = VideoOutcome(
-                        status="unavailable", backend=str(backend_name), reason=reason, path=None
-                    )
-                    video_issues.append(
-                        CleanupIssue(stage="video", code="TT-VIDEO-STOP", message=str(exc))
-                    )
             cleanup_issues = tuple(cleanup_issues) + tuple(video_issues)
 
         if primary is None:

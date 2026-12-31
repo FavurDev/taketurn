@@ -25,6 +25,10 @@ services:
       PIXELFLUX_CU: "5000"
       SELKIES_ENCODER: "x264enc"
       PIXELFLUX_RECORDING_SOCKET: /tmp/pixelflux_record
+      # Only Selkies 2.3 and later need these three
+      SELKIES_PELORUS: "true"
+      SELKIES_COMPUTER_USE_TOKEN: "pick-a-token"
+      PIXELFLUX_RECORD_DIR: /config/films
     ports: ["127.0.0.1:3001:3001"]
     volumes: ["../../..:/workspace", "tt-wayland-config:/config"]
 

@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from harness.secret_scan import mask_value
+from harness.masking import mask_value
 from tests.harness.test_private_import_scan import scan_source
 
 _DEMO_ROOT = Path(__file__).resolve().parents[2]
@@ -17,11 +17,6 @@ _REPLAYCHECK_PATH = _DEMO_ROOT / "harness" / "replaycheck.py"
 
 _PHASE4_EXPORTS: frozenset[str] = frozenset(
     {
-        "DEFAULT_KNOWN_SECRET_ENV",
-        "DEFAULT_ROOTS",
-        "EXIT_CLEAN",
-        "EXIT_CONTROL_MISSED",
-        "EXIT_HIT",
         "LABEL_ACHIEVEMENT",
         "LABEL_FINAL",
         "LABEL_GAME_OVER",
@@ -44,8 +39,6 @@ _PHASE4_EXPORTS: frozenset[str] = frozenset(
         "PortLineError",
         "RegenTransformError",
         "RunRecord",
-        "ScanHit",
-        "ScanReport",
         "ScriptContext",
         "TeardownReport",
         "TRANSFORM_VERSION",
@@ -69,7 +62,6 @@ _PHASE4_EXPORTS: frozenset[str] = frozenset(
         "repoint",
         "require_interactive_desktop",
         "run_script",
-        "scan_outputs",
         "ttic_prepare",
         "write_run_record",
     }

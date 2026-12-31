@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Compiles the core and the Unity layer as Unity 2021.3 does, against stubs. It is never run.
+       -p:As=editor, -p:As=development or -p:As=release, each with -p:Input=new or without. -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <DefineConstants Condition="'$(As)' == 'editor'">$(DefineConstants);UNITY_EDITOR</DefineConstants>
+    <DefineConstants Condition="'$(As)' == 'development'">$(DefineConstants);DEVELOPMENT_BUILD</DefineConstants>
+    <DefineConstants Condition="'$(Input)' == 'new'">$(DefineConstants);ENABLE_INPUT_SYSTEM</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="UnityStubs.cs;UnityUse.cs;../../../csharp/TakeTurnEndpoint.cs;../../../unity/TakeTurnUnity.cs" />
+  </ItemGroup>
+</Project>

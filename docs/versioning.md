@@ -34,7 +34,7 @@ The 1.0 compatibility promise covers exactly the following:
 The following are outside the compatibility promise and may change or be removed in any release without a MAJOR version bump:
 
 - **Internal modules** — every module under `taketurn` that is not listed in the covered surface above. This includes `taketurn.facades.*`, `taketurn.sequence.*`, `taketurn.instrument.*`, `taketurn.window.*`, `taketurn.regression.*`, `taketurn._logging`, and the other internal modules named in the [API reference](api.md#stability--compatibility-promise). Internal modules remain importable, but importing them is not supported.
-- **The experimental `selkies-wayland` window backend** — the Selkies Wayland adapter (`taketurn.window.adapters.selkies_wayland`, `selkies_cu`) and its `taketurn doctor --json` backend entry, which is marked `"experimental": true`. It is experimental and outside the 1.0 compatibility promise; it may change or be removed in a minor release. Its unsupported capabilities (accessibility trees, recording tap, audio) raise `CapabilityUnavailableError` naming the capability.
+- **The experimental `selkies-wayland` window backend** — the Selkies Wayland adapter (`taketurn.window.adapters.selkies_*`), its [contract](platform.md#the-contract), recording on it (`taketurn.window.selkies_video`) and its `taketurn doctor --json` backend entry, which is marked `"experimental": true`. It is experimental and outside the 1.0 compatibility promise; it may change or be removed in a minor release. `LaunchedApp`, `VideoBackend`, `a11y_env` and `tt.window.launch` are experimental in the same way. Its unsupported capabilities (accessibility trees, recording tap, audio) raise `CapabilityUnavailableError` naming the capability.
 
 ## Deprecation policy
 
@@ -42,7 +42,3 @@ The following are outside the compatibility promise and may change or be removed
 - A deprecated item remains available for at least one minor release before removal. Removal happens only in a MAJOR release.
 - Error codes (`TT-xxx`) are never deprecated for reuse: a retired code is not reassigned to a different condition.
 - The RunPackage v1 schema is not deprecated in place. A new schema version is introduced alongside v1, and v1 support is removed only in a MAJOR release.
-
-## Completion Judgment
-
-- Depth review passed: YES - every section is concrete and source-backed: Version scheme states MAJOR/MINOR/PATCH rules and the 1.0.0 baseline; Covered surface names all five required surfaces (taketurn.__all__, taketurn.errors with stable TT-xxx codes, taketurn.media.__all__, the CLI commands and flags, RunPackage v1 package_schema_version = 1) matching docs/api.md; Not covered names internal modules and the experimental selkies-wayland backend (doctor "experimental": true, detect.py:211); Deprecation policy gives the signal (DeprecationWarning + CHANGELOG/API reference entry), the at-least-one-minor-release window, and MAJOR-only removal. No TBD markers, no hedging, no invented names.

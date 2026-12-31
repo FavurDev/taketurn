@@ -37,13 +37,12 @@ from taketurn.instrument.models import (
     ToolResult,
 )
 from taketurn.instrument.loopback import _LoopbackProvider
+from taketurn.instrument.mcp_versions import PREFERRED_VERSION, SUPPORTED_TEXT, SUPPORTED_VERSIONS
 from taketurn.instrument.providers.base import InstrumentProvider
 from taketurn.models import ConnectionId, ResourceKind, SessionId, SessionRecord, SessionStatus
 from taketurn.runtime import AsyncRuntime
 from taketurn.session import SessionRegistry
 from taketurn.timing import OperationTiming
-
-_REQUIRED_REVISION: str = "2026-07-28"
 
 InstrumentKind = Union[str, None]
 
@@ -285,7 +284,7 @@ class InstrumentService:
         ttic_handshake = ProviderHandshake(
             provider_kind="ttic", protocol_version=_TTIC_PROTOCOL_VERSION
         )
-        mcp_handshake = ProviderHandshake(provider_kind="mcp", protocol_version=_REQUIRED_REVISION)
+        mcp_handshake = ProviderHandshake(provider_kind="mcp", protocol_version=PREFERRED_VERSION)
         for loop_id in _TTIC_LOOPBACK_SESSIONS:
             sid = SessionId(loop_id)
             try:
@@ -356,7 +355,7 @@ class InstrumentService:
         sid = record.session_id
         if provider is None and endpoint is None:
             raise ProtocolVersionUnsupportedError(
-                provider="mcp", offered="none", required=_REQUIRED_REVISION
+                provider="mcp", offered="none", required=SUPPORTED_TEXT
             )
         if provider is None:
             # ADR-610 endpoint honesty: omitting the provider while supplying an
@@ -380,10 +379,10 @@ class InstrumentService:
         lock_key = "instrument:" + str(sid) + ":mcp"
         async with self._coordinator.target_lock(lock_key):
             handshake = await provider.connect(timeout_ms)
-            if handshake.protocol_version != _REQUIRED_REVISION:
+            if handshake.protocol_version not in SUPPORTED_VERSIONS:
                 await provider.close()
                 raise ProtocolVersionUnsupportedError(
-                    provider="mcp", offered=handshake.protocol_version, required=_REQUIRED_REVISION
+                    provider="mcp", offered=handshake.protocol_version, required=SUPPORTED_TEXT
                 )
             self.bindings.bind(sid, "mcp", provider, handshake)
             try:

@@ -101,7 +101,7 @@ def main() -> int:
             name="local_mcp_service",
             provider_kind="mcp",
             transport="stdio",
-            endpoint="probes/mcp/fixture_server.py",
+            endpoint="tests/fixtures/mcp_fixture_server.py",
             created_at=datetime.now(timezone.utc),
             secret_ref=None,
         )
@@ -111,7 +111,7 @@ def main() -> int:
         print(f"[WORKFLOW 2] Retrieved connection name: {retrieved_def.name}")
         session_id = client.sessions.create(McpExampleTarget())
         try:
-            fixture: Path = Path("probes/mcp/fixture_server.py").resolve()
+            fixture: Path = Path("tests/fixtures/mcp_fixture_server.py").resolve()
             endpoint = StdioEndpoint(
                 command=(
                     sys.executable,

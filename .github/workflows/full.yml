@@ -1,0 +1,20 @@
+name: Full run
+
+# The full run on a pull request, for as long as it has the label "full run". Only somebody who may sort issues here can give it one.
+# It runs as any check of a pull request does: with no secret, and with nothing that a later run on main would take from it.
+
+on:
+  pull_request:
+    types: [labeled, synchronize, reopened]
+
+permissions:
+  contents: read
+
+concurrency:  # a new push ends the run before it. Another label must not, so such an event stands alone
+  group: full-${{ contains(github.event.pull_request.labels.*.name, 'full run') && (github.event.action != 'labeled' || github.event.label.name == 'full run') && github.ref || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  full:
+    if: contains(github.event.pull_request.labels.*.name, 'full run') && (github.event.action != 'labeled' || github.event.label.name == 'full run')
+    uses: ./.github/workflows/gate.yml

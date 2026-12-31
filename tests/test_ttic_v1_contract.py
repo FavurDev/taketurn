@@ -56,7 +56,7 @@ def test_doc_03_transport_marked_provisional():
     # Act
     checks = {
         "PROVISIONAL": "PROVISIONAL" in upper,
-        "Phase 4 browser spike": ("PHASE 4" in upper and "BROWSER" in upper),
+        "no browser commitment": "NO BROWSER" in " ".join(upper.replace(">", " ").split()),
     }
     missing = [k for k, v in checks.items() if not v]
     # Assert

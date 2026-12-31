@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 from collections.abc import Awaitable, Mapping
+from contextlib import AbstractAsyncContextManager
 from typing import TYPE_CHECKING
 
 from taketurn.errors import TakeTurnError
@@ -17,6 +18,7 @@ from taketurn.window.adapters.base import (
     WindowPlatformAdapter,
     wrap_adapter_error,
 )
+from taketurn.window.delivery import require_whole, shared_seat
 from taketurn.window.registry import WindowRegistry
 
 from taketurn.window.target._keys import format_window_target_key
@@ -80,6 +82,19 @@ _ADAPTER_PROTOCOL_METHODS: tuple[str, ...] = (
     "monitor_of",
     "desired_error_type",
     "spawn_error_type",
+)
+
+
+# Operations that only read what is known about the window, and so need no turn on the seat.
+_READING_OPS: frozenset[str] = frozenset(
+    {
+        "get_bounds",
+        "refresh_bounds",
+        "is_alive",
+        "is_renderable",
+        "crop_observation",
+        "grid_cell_bounds",
+    }
 )
 
 
@@ -259,7 +274,36 @@ class WindowSessionTarget:
             raise ValueError("Unsupported operation: " + op)
         if descriptor.validator is not None:
             descriptor.validator(payload)
-        return await self._dispatch_op(descriptor, payload)
+        seat = shared_seat(self._adapter)
+        if seat is None or op in _READING_OPS:
+            return await self._dispatch_op(descriptor, payload)
+        async with seat.seat_sequence():
+            seat.take_receipt()
+            if op == "observe":  # the picture and the bounds noted next to it belong together
+                self._registry.refresh_bounds(self._session_id)
+            result = await self._dispatch_op(descriptor, payload)
+            receipt = seat.take_receipt()
+        return result if receipt is None else {**result, "delivery": receipt.to_dict()}
+
+    def hold_shared_seat(
+        self, operation: str, timeout_s: float
+    ) -> AbstractAsyncContextManager[None] | None:
+        """Return a hold on the shared keyboard and pointer, or None when there is no such seat.
+
+        Args:
+            operation: Operation label for a refusal.
+            timeout_s: Longest wait for the seat.
+
+        Raises:
+            CapabilityUnavailableError: If the adapter is wrapped in a way that hides the seat.
+        """
+        seat = require_whole(self._adapter, operation)
+        return None if seat is None else seat.seat_sequence(timeout_s)
+
+    @property
+    def types_any_case(self) -> bool:
+        """Return True when the adapter holds Shift by itself for the characters that need it."""
+        return shared_seat(self._adapter) is not None
 
     async def release(self) -> None:
         """Idempotently release target holds without terminating the target process."""
@@ -271,6 +315,10 @@ class WindowSessionTarget:
 
         held = list(reversed(self._held_keys))
         self._held_keys.clear()
+        seat = shared_seat(self._adapter)
+        if seat is not None:
+            seat.let_go(self._handle)
+            return None
         first_error: Exception | None = None
         for key in held:
             try:

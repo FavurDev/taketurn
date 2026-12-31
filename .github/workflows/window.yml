@@ -1,0 +1,219 @@
+name: Window
+
+# Builds TakeTurn's own window for each system, packs both packages with it, and plays in what came out:
+#   window, windows     builds the window, and runs the host's tests in its build for tests
+#   build               packs both packages. The host's wheel names the windows for Linux and macOS, with their checksums
+#   accept              installs those packages on each system as a player does, gets the window, and plays a small game in it
+#
+# gate.yml calls this for a full run, and release.yml publishes the very files that this leaves there: taketurn-dist, taketurn-host-dist,
+# taketurn-window-<kind>. ci.yml calls it for a pull request that touches the window: tools/touched.py says which files that are.
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+env:
+  SOURCE_DATE_EPOCH: "1728000000"
+
+jobs:
+  window:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        id: setup-python
+        with:
+          python-version: "3.13"
+      - name: Install uv
+        run: python "${{ github.workspace }}/tools/again.py" 120 pipx install uv==0.11.14 --python "${{ steps.setup-python.outputs.python-path }}"
+      - name: Build the program of TakeTurn's own window
+        working-directory: packages/host/native/windows
+        run: |
+          python "${{ github.workspace }}/tools/again.py" 300 dotnet restore --locked-mode
+          dotnet build -c Release --no-restore
+      # Signing goes here, before the upload: packages/host/native/README.md, "Sign it"
+      - name: Upload the program
+        uses: actions/upload-artifact@v7
+        with:
+          name: taketurn-window
+          path: packages/host/native/windows/out/release/*.*
+          if-no-files-found: error
+          overwrite: true
+      - name: Build the one for tests
+        working-directory: packages/host/native/windows
+        run: |
+          python "${{ github.workspace }}/tools/again.py" 300 dotnet restore --locked-mode -p:Trial=true
+          dotnet build -c Release --no-restore -p:Trial=true
+      - name: Tests of the window
+        working-directory: packages/host
+        run: |
+          python "${{ github.workspace }}/tools/again.py" 600 uv sync --frozen --python "${{ steps.setup-python.outputs.python-path }}"
+          uv run --frozen pytest -q -rsR --durations=8 tests/test_webview.py tests/test_field.py tests/test_fetch.py tests/test_own.py tests/test_browsers.py
+
+  windows:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - kind: linux-x64
+            runner: ubuntu-24.04  # the oldest one that native/README.md names, so that what is built here starts there
+          - kind: macos-x64
+            runner: macos-15-intel
+          - kind: macos-arm64
+            runner: macos-26
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        id: setup-python
+        with:
+          python-version: "3.13"
+      - name: Install uv
+        run: python "${{ github.workspace }}/tools/again.py" 120 pipx install uv==0.11.14 --python "${{ steps.setup-python.outputs.python-path }}"
+      - name: Install what the window needs on Linux
+        if: runner.os == 'Linux'
+        run: packages/host/tools/needs_linux.sh build
+      - uses: actions/cache@v6
+        with:
+          path: ~/cef
+          key: cef-${{ matrix.kind }}-${{ hashFiles('packages/host/native/cef/cef.lock') }}
+      - name: Get the browser that cef.lock names
+        run: python "${{ github.workspace }}/tools/again.py" 600 python packages/host/tools/get_cef.py ~/cef
+      - name: Build the window, and the one for tests
+        working-directory: packages/host/native/cef
+        run: |
+          cmake -B out -DCMAKE_BUILD_TYPE=Release -DCEF_ROOT="$HOME/cef"
+          cmake --build out -j4
+      - name: Let the browser make its sandbox
+        if: runner.os == 'Linux'
+        run: |
+          sudo chown root packages/host/native/cef/out/parts/chrome-sandbox
+          sudo chmod 4755 packages/host/native/cef/out/parts/chrome-sandbox
+      - name: Tests of the window
+        working-directory: packages/host
+        run: |
+          python "${{ github.workspace }}/tools/again.py" 600 uv sync --frozen --python "${{ steps.setup-python.outputs.python-path }}"
+          ${{ runner.os == 'Linux' && 'xvfb-run -a -s "-screen 0 1600x1000x24"' || '' }} uv run --frozen pytest -q -rsR --durations=8 tests/test_webview.py tests/test_field.py tests/test_fetch.py tests/test_own.py tests/test_browsers.py
+      # Signing for macOS goes here: packages/host/native/README.md
+      - name: Pack the window
+        run: python packages/host/tools/pack_window.py ${{ matrix.kind }} packages/host/native/cef/out/release ~/cef packed
+      - name: Upload the window
+        uses: actions/upload-artifact@v7
+        with:
+          name: taketurn-window-${{ matrix.kind }}
+          path: packed/*
+          compression-level: 0
+          if-no-files-found: error
+          overwrite: true
+
+  build:
+    needs: [window, windows]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        id: setup-python
+        with:
+          python-version: "3.13"
+      - name: Install Poetry
+        run: python "${{ github.workspace }}/tools/again.py" 120 pipx install poetry==2.1.2 --python "${{ steps.setup-python.outputs.python-path }}"
+      - name: Install dependencies
+        run: |
+          poetry env use "${{ steps.setup-python.outputs.python-path }}"
+          python "${{ github.workspace }}/tools/again.py" 600 poetry install --with dev --no-interaction
+      - name: Build and check distributions
+        uses: ./.github/actions/build-check
+      - name: Install uv
+        run: python "${{ github.workspace }}/tools/again.py" 120 pipx install uv==0.11.14 --python "${{ steps.setup-python.outputs.python-path }}"
+      - name: Download the program of TakeTurn's own window
+        uses: actions/download-artifact@v8
+        with:
+          name: taketurn-window
+          path: taketurn-window
+      - name: Download the windows for Linux and macOS
+        uses: actions/download-artifact@v8
+        with:
+          pattern: taketurn-window-*
+          path: packed
+          merge-multiple: true
+      - name: List the windows for Linux and macOS, with their checksums
+        run: python packages/host/tools/pack_window.py list packed
+      - name: Build and check taketurn-host
+        uses: ./.github/actions/build-check-host
+        with:
+          window: taketurn-window
+          downloads: packed/downloads.json
+      - name: Compute SHA256SUMS, outside the folders that are uploaded
+        shell: bash  # named, so that it fails when the first part of a pipe does
+        run: |
+          sha256sum dist/*.whl dist/*.tar.gz packages/host/dist/*.whl packages/host/dist/*.tar.gz packed/*.tar.xz \
+            | sed 's#  .*/#  #' > SHA256SUMS
+          cat SHA256SUMS
+      - name: Upload the taketurn distributions
+        uses: actions/upload-artifact@v7
+        with:
+          name: taketurn-dist
+          path: dist/*
+          if-no-files-found: error
+          overwrite: true
+      - name: Upload the taketurn-host distributions
+        uses: actions/upload-artifact@v7
+        with:
+          name: taketurn-host-dist
+          path: packages/host/dist/*
+          if-no-files-found: error
+          overwrite: true
+      - name: Upload the checksums
+        uses: actions/upload-artifact@v7
+        with:
+          name: SHA256SUMS
+          path: SHA256SUMS
+          if-no-files-found: error
+          overwrite: true
+
+  accept:
+    needs: [build]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-2025
+          - runner: ubuntu-24.04
+            kind: linux-x64
+          - runner: ubuntu-26.04
+            kind: linux-x64
+          - runner: macos-26-intel
+            kind: macos-x64
+          - runner: macos-26
+            kind: macos-arm64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - name: Install what the window needs on Linux
+        if: runner.os == 'Linux'
+        run: packages/host/tools/needs_linux.sh
+      - uses: actions/download-artifact@v8
+        with:
+          name: taketurn-dist
+          path: given
+      - uses: actions/download-artifact@v8
+        with:
+          name: taketurn-host-dist
+          path: given
+      - uses: actions/download-artifact@v8
+        if: matrix.kind
+        with:
+          name: taketurn-window-${{ matrix.kind }}
+          path: packed
+      - name: Install it, get the window, and play
+        shell: bash
+        run: ${{ runner.os == 'Linux' && 'xvfb-run -a -s "-screen 0 1600x1000x24"' || '' }} python packages/host/tools/accept.py given ${{ matrix.kind && 'packed' || '' }}

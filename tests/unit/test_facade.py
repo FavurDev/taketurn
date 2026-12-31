@@ -12,8 +12,10 @@ from __future__ import annotations
 
 import dataclasses
 import json
+import os
 import subprocess
 import sys
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -59,7 +61,7 @@ def test_facade_absent_namespaces_raise_attribute_error(tmp_path: Path) -> None:
 
     facade = TakeTurn(storage_root=tmp_path)
     # Note: 'capabilities' is deliberately excluded from absent_namespaces because
-    # docs/phase-2-architecture.md (TakeTurnFacade) sanctions .sessions, .connections,
+    # the facade's design allows .sessions, .connections,
     # .capabilities, and .config, and Task 5 wired the capabilities property.
     # Note: 'window' and 'observe' are excluded because Phase 3 Sprint 4 Task 3
     # landed them as sanctioned namespaces (WindowFacade/ObserveFacade).
@@ -152,6 +154,10 @@ def test_facade_all_export_consistency() -> None:
         "RunPackage",
         "ReplayComparison",
         "StepDifference",
+        # 1.1.0: programs that TakeTurn starts itself, and video backends (additive only).
+        "LaunchedApp",
+        "VideoBackend",
+        "a11y_env",
     }
     # Act
     actual_exports = set(taketurn.__all__)
@@ -200,7 +206,10 @@ def test_facade_version_exposed() -> None:
         import importlib
 
         importlib.reload(taketurn)
-        assert taketurn.__version__ == "1.0.0"
+        version = tomllib.loads(
+            (Path(__file__).resolve().parents[2] / "pyproject.toml").read_text(encoding="utf-8")
+        )["project"]["version"]
+        assert taketurn.__version__ == version
 
 
 def test_facade_explicit_config_injection(tmp_path: Path) -> None:
@@ -266,7 +275,7 @@ class _Task6SpyAdapter(_Task6FakeWindowAdapter):
         type(self).construction_count += 1
         super().__init__(*args, **kwargs)  # type: ignore[arg-type]
         # Script default topology so default-path construction can discover it.
-        self._windows["win-1"] = _task6_info("win-1", "Target", 1001)  # type: ignore[attr-defined]
+        self._windows["win-1"] = _task6_info("win-1", "Target", os.getpid())  # type: ignore[attr-defined]
         from taketurn.window.models import Bounds, CoordinateSpace
 
         from taketurn.window.adapters.base import BoundsPair
@@ -365,7 +374,9 @@ def test_facade_attach_window_with_explicit_adapter_preserves_behavior(tmp_path)
     from taketurn.window.adapters.fake import FakeWindowAdapter
 
     facade = TakeTurn(storage_root=tmp_path)
-    explicit_adapter = FakeWindowAdapter(initial_windows=[_task6_info("win-unique", "Unique", 201)])  # type: ignore[arg-type]
+    explicit_adapter = FakeWindowAdapter(
+        initial_windows=[_task6_info("win-unique", "Unique", os.getpid())]
+    )  # type: ignore[arg-type]
     # Act
     session_id = facade.window.attach_window(title_contains="Unique", adapter=explicit_adapter)
     # Assert
@@ -630,7 +641,7 @@ def test_window_click_named_anchor_and_observation(tmp_path) -> None:
     client = TakeTurn(storage_root=tmp_path)
     info = WindowInfo(
         handle="h-click",
-        process_id=101,
+        process_id=os.getpid(),
         process_name="proc",
         title="Click App",
         client_size=Size(width=800, height=600),
@@ -659,7 +670,7 @@ def test_window_click_zero_bounds(tmp_path) -> None:
     client = TakeTurn(storage_root=tmp_path)
     info = WindowInfo(
         handle="h-zero",
-        process_id=102,
+        process_id=os.getpid(),
         process_name="proc",
         title="Zero App",
         client_size=Size(width=800, height=600),
@@ -685,7 +696,7 @@ def test_window_click_invalid_target_type(tmp_path) -> None:
     client = TakeTurn(storage_root=tmp_path)
     info = WindowInfo(
         handle="h-bad",
-        process_id=103,
+        process_id=os.getpid(),
         process_name="proc",
         title="Bad App",
         client_size=Size(width=800, height=600),

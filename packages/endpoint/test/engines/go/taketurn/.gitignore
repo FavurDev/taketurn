@@ -1,0 +1,2 @@
+# This folder stays empty. overlay.json puts the endpoint file here, and go vet wants the folder to exist.
+*.go

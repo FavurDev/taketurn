@@ -25,7 +25,7 @@ from tests.contract.launcher import FixtureLauncher
 
 pytestmark = [pytest.mark.contract, pytest.mark.asyncio]
 
-_BOUND = 10.0
+_BOUND = 30.0
 _DETACH_BOUND = 5.0
 _CODE_RE = re.compile(r"\[(-?\d+)\]")
 
@@ -110,7 +110,7 @@ async def test_it921_profile_none_echo_add(ttic_environment: TticEnvironment) ->
     try:
         # Act
         handshake = await asyncio.wait_for(
-            service.await_ttic(session_id, timeout_ms=10000), timeout=_BOUND
+            service.await_ttic(session_id, timeout_ms=30000), timeout=_BOUND
         )
         assert handshake.protocol_version == "ttic/1"
         tool_descriptors = await asyncio.wait_for(service.list_tools(session_id), timeout=_BOUND)
@@ -154,7 +154,7 @@ async def test_it922_default_profile_reset_and_state(
     try:
         # Act
         handshake = await asyncio.wait_for(
-            service.await_ttic(session_id, timeout_ms=10000), timeout=_BOUND
+            service.await_ttic(session_id, timeout_ms=30000), timeout=_BOUND
         )
         assert handshake.protocol_version == "ttic/1"
         reset_result = await asyncio.wait_for(
@@ -222,7 +222,7 @@ async def test_it923_default_profile_readiness(
     try:
         # Act
         handshake = await asyncio.wait_for(
-            service.await_ttic(session_id, timeout_ms=10000), timeout=_BOUND
+            service.await_ttic(session_id, timeout_ms=30000), timeout=_BOUND
         )
         assert handshake.protocol_version == "ttic/1"
         readiness = await asyncio.wait_for(
@@ -262,7 +262,7 @@ async def test_it924_default_profile_advertised_tools(
     try:
         # Act
         handshake = await asyncio.wait_for(
-            service.await_ttic(session_id, timeout_ms=10000), timeout=_BOUND
+            service.await_ttic(session_id, timeout_ms=30000), timeout=_BOUND
         )
         assert handshake.protocol_version == "ttic/1"
         tool_descriptors = await asyncio.wait_for(service.list_tools(session_id), timeout=_BOUND)
@@ -300,7 +300,7 @@ async def test_reaping_guarantee_on_all_outcomes(
     try:
         # Act
         handshake = await asyncio.wait_for(
-            service.await_ttic(session_id, timeout_ms=10000), timeout=_BOUND
+            service.await_ttic(session_id, timeout_ms=30000), timeout=_BOUND
         )
         # Assert
         assert handshake is not None

@@ -3,11 +3,25 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 from typing import Any
 
 import pytest
 
+from taketurn.errors import CapabilityUnavailableError
 from taketurn.window.adapters.selkies_cu import DEFAULT_CU_BASE_URL
+
+
+@pytest.fixture(autouse=True)
+def _no_real_desktop(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep the answers the same on a machine that is a Selkies desktop itself."""
+    monkeypatch.setattr(
+        "taketurn.window.adapters.selkies_desktop.DEFAULT_RUNTIME_DIR", str(tmp_path / "none")
+    )
+
+
+def _healthy_desktop(_env: dict[str, str]) -> dict[str, dict[str, Any]]:
+    return {"framebuffer": {"ok": True, "critical": True, "width": 1920, "height": 1080}}
 
 
 def test_detect_backend_picks_selkies_wayland_with_s0_env_and_reachable_cu_api() -> None:
@@ -17,7 +31,7 @@ def test_detect_backend_picks_selkies_wayland_with_s0_env_and_reachable_cu_api()
 
     env = {
         "WAYLAND_DISPLAY": "wayland-0",
-        "XDG_RUNTIME_DIR": "/config/.XDG",
+        "XDG_RUNTIME_DIR": "/nonexistent/xdg",
         "DISPLAY": ":0",
     }
     probed_urls: list[str] = []
@@ -41,7 +55,7 @@ def test_detect_backend_picks_selkies_wayland_without_display_when_cu_reachable(
 
     env = {
         "WAYLAND_DISPLAY": "wayland-0",
-        "XDG_RUNTIME_DIR": "/config/.XDG",
+        "XDG_RUNTIME_DIR": "/nonexistent/xdg",
     }
 
     # Act
@@ -78,7 +92,7 @@ def test_detect_backend_falls_back_to_x11_when_cu_api_unreachable_and_display_se
 
     env = {
         "WAYLAND_DISPLAY": "wayland-0",
-        "XDG_RUNTIME_DIR": "/config/.XDG",
+        "XDG_RUNTIME_DIR": "/nonexistent/xdg",
         "DISPLAY": ":0",
     }
 
@@ -118,7 +132,7 @@ def test_run_doctor_reports_unsupported_capabilities_with_reason_on_selkies_wayl
 
     env = {
         "WAYLAND_DISPLAY": "wayland-0",
-        "XDG_RUNTIME_DIR": "/config/.XDG",
+        "XDG_RUNTIME_DIR": "/nonexistent/xdg",
         "DISPLAY": ":0",
     }
 
@@ -127,6 +141,7 @@ def test_run_doctor_reports_unsupported_capabilities_with_reason_on_selkies_wayl
         env=env,
         platform="linux",
         cu_probe=lambda _url: True,
+        desktop_probe=_healthy_desktop,
     )
 
     # Assert
@@ -169,7 +184,7 @@ def test_run_doctor_marks_selkies_wayland_as_experimental() -> None:
 
     env = {
         "WAYLAND_DISPLAY": "wayland-0",
-        "XDG_RUNTIME_DIR": "/config/.XDG",
+        "XDG_RUNTIME_DIR": "/nonexistent/xdg",
         "DISPLAY": ":0",
     }
 
@@ -178,6 +193,7 @@ def test_run_doctor_marks_selkies_wayland_as_experimental() -> None:
         env=env,
         platform="linux",
         cu_probe=lambda _url: True,
+        desktop_probe=_healthy_desktop,
     )
 
     # Assert
@@ -223,3 +239,71 @@ def test_run_doctor_marks_x11_as_not_experimental() -> None:
     assert "experimental" in report, f"Missing 'experimental' key in doctor report: {report!r}"
     assert report["experimental"] is False
     assert json.loads(json.dumps(report))["experimental"] is False
+
+
+# --- a Selkies desktop is never driven through X11 ------------------------------------------------
+
+
+def _selkies_env(tmp_path: Path, **more: str) -> dict[str, str]:
+    runtime = tmp_path / "run"
+    runtime.mkdir()
+    (runtime / "labwc.sock").touch()
+    return {"XDG_RUNTIME_DIR": str(runtime), "DISPLAY": ":1", **more}
+
+
+def test_the_control_socket_alone_shows_that_this_is_a_selkies_desktop(tmp_path: Path) -> None:
+    from taketurn.window import detect
+
+    env = _selkies_env(tmp_path)
+    assert (
+        detect.detect_backend(env=env, platform="linux", cu_probe=lambda _url: False)
+        == "selkies-wayland"
+    )
+
+
+def test_the_x11_mode_of_the_same_image_still_uses_x11(tmp_path: Path) -> None:
+    from taketurn.window import detect
+
+    env = _selkies_env(tmp_path, PIXELFLUX_WAYLAND="false")
+    assert detect.detect_backend(env=env, platform="linux", cu_probe=lambda _url: False) == "x11"
+
+
+def test_an_unreachable_selkies_desktop_is_unknown_and_never_x11() -> None:
+    from taketurn.window import detect
+
+    env = {"PIXELFLUX_WAYLAND": "true", "DISPLAY": ":0"}
+    assert (
+        detect.detect_backend(env=env, platform="linux", cu_probe=lambda _url: False) == "unknown"
+    )
+    report = detect.run_doctor(env=env, platform="linux", cu_probe=lambda _url: False)
+    assert report["ok"] is False
+    assert "X11 is not used instead" in report["probes"]["desktop"]["detail"]
+
+
+def test_select_adapter_refuses_instead_of_falling_back(monkeypatch: pytest.MonkeyPatch) -> None:
+    from taketurn.window import detect
+    from taketurn.window.adapters import select_adapter
+
+    monkeypatch.setattr("taketurn.window.adapters.sys.platform", "linux")
+    monkeypatch.setattr(detect, "_default_cu_probe", lambda _url: False, raising=False)
+    monkeypatch.setattr(detect, "detect_backend", lambda **_kwargs: "unknown")
+    monkeypatch.setenv("PIXELFLUX_WAYLAND", "true")
+    with pytest.raises(CapabilityUnavailableError) as caught:
+        select_adapter()
+    assert "X11 backend is not used instead" in str(caught.value)
+    assert "doctor" in caught.value.recovery_hint
+
+
+def test_the_doctor_adds_the_contract_and_the_size_of_the_real_picture(tmp_path: Path) -> None:
+    from taketurn.window import detect
+
+    report = detect.run_doctor(
+        env=_selkies_env(tmp_path),
+        platform="linux",
+        cu_probe=lambda _url: True,
+        desktop_probe=_healthy_desktop,
+    )
+    assert report["probes"]["framebuffer"]["width"] == 1920
+    assert report["contract"]["schema"] == "taketurn.selkies-contract/1"
+    assert report["capabilities"]["a11y_env"]["supported"] is True
+    json.dumps(report)

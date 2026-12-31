@@ -15,6 +15,9 @@ except ModuleNotFoundError:
 import taketurn
 
 _REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
+_VERSION = tomllib.loads((_REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"][
+    "version"
+]
 
 
 def test_version_matches_pyproject() -> None:
@@ -29,7 +32,7 @@ def test_version_matches_pyproject() -> None:
     actual_attr = taketurn.__version__
     actual_fn = packaging.taketurn_version()
     # Assert
-    assert actual_attr == expected == "1.0.0", f"expected 1.0.0, got {actual_attr!r}"
+    assert actual_attr == expected, f"expected {expected}, got {actual_attr!r}"
     assert actual_attr == installed, f"__version__={actual_attr!r} != installed {installed!r}"
     assert actual_fn == expected
 
@@ -45,7 +48,7 @@ def test_version_fallback_to_pyproject(monkeypatch: pytest.MonkeyPatch) -> None:
     # Act
     actual = packaging.taketurn_version()
     # Assert
-    assert actual == "1.0.0"
+    assert actual == _VERSION
 
 
 def test_version_both_missing_raises(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -77,8 +80,8 @@ def test_version_source_has_no_fallback_string() -> None:
     # Assert
     assert 'return "0.0.1"' not in text
     assert "return '0.0.1'" not in text
-    assert 'return "1.0.0"' not in text
-    assert "return '1.0.0'" not in text
+    assert f'return "{_VERSION}"' not in text
+    assert f"return '{_VERSION}'" not in text
     assert "taketurn_version()" in text
 
 
@@ -89,10 +92,10 @@ def test_packaging_version_single_sourced() -> None:
     # Act
     expected = packaging.taketurn_version()
     # Assert
-    assert packaging.PACKAGE_VERSION == expected == "1.0.0"
+    assert packaging.PACKAGE_VERSION == expected == _VERSION
     src = pathlib.Path(packaging.__file__).read_text(encoding="utf-8")
     assert 'PACKAGE_VERSION: str = "0.0.1"' not in src
-    assert 'PACKAGE_VERSION: str = "1.0.0"' not in src
+    assert f'PACKAGE_VERSION: str = "{_VERSION}"' not in src
     assert "def taketurn_version" in src
 
 
@@ -108,7 +111,7 @@ def test_packaging_taketurn_version_matches_installed_metadata() -> None:
     actual = attr() if callable(attr) else attr
 
     # Assert
-    assert actual == expected == "1.0.0"
+    assert actual == expected == _VERSION
 
 
 def test_cli_version_flag_matches_package_version(capsys: pytest.CaptureFixture[str]) -> None:
@@ -124,4 +127,4 @@ def test_cli_version_flag_matches_package_version(capsys: pytest.CaptureFixture[
     assert rc == 0
     assert captured.out.strip() == f"taketurn {expected_ver}"
     assert captured.out.strip() == f"taketurn {taketurn.__version__}"
-    assert captured.out.strip() == "taketurn 1.0.0"
+    assert captured.out.strip() == f"taketurn {_VERSION}"

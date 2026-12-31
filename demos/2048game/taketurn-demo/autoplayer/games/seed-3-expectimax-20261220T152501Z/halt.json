@@ -1,1 +1,0 @@
-{"schema":"taketurn-demo/autoplayer-halt/1","reason":"key_dropped","exit_code":1,"message":"move_count stayed 0 after key up","move_index":1,"gate":null,"direction":"up","expected":{"move_count":1},"actual":{"move_count":0},"recorded_utc":"2026-12-20T15:25:08Z"}

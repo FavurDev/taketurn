@@ -1,0 +1,11 @@
+{
+  "name": "Rink",
+  "url": "http://localhost:5190",
+  "start": "npx --yes serve -l tcp://127.0.0.1:5190",
+  "script": "taketurn/script.py",
+  "acts": "driver",
+  "keys": {
+    "move": { "axes": { "x": ["a", "d"], "z": ["w", "s"] } },
+    "jump": { "button": "space" }
+  }
+}

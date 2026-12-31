@@ -1,0 +1,58 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The game window of taketurn-host on Windows. How it is built and shipped: ../README.md -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <!-- .NET Framework 4.8 is a part of Windows 10 (1903 and later) and 11, so a player installs nothing for it -->
+    <TargetFramework>net48</TargetFramework>
+    <PlatformTarget>x64</PlatformTarget>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>
+    <UseWindowsForms>true</UseWindowsForms>
+    <LangVersion>13.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <AssemblyName>TakeTurnWindow</AssemblyName>
+    <RootNamespace>TakeTurn.Window</RootNamespace>
+    <Version>1.0.0</Version>
+    <Company>TakeTurn contributors</Company>
+    <Product>TakeTurn</Product>
+    <AssemblyTitle>TakeTurn game window</AssemblyTitle>
+    <Copyright>MIT License</Copyright>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <AppConfig>app.config</AppConfig>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <Deterministic>true</Deterministic>
+    <ContinuousIntegrationBuild>true</ContinuousIntegrationBuild>
+    <DebugType>none</DebugType>
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+  </PropertyGroup>
+  <!-- -p:Trial=true makes the build that the tests use. It can also run a script in a page, so it is never packed -->
+  <PropertyGroup Condition="'$(Trial)' == 'true'">
+    <DefineConstants>$(DefineConstants);TRIAL</DefineConstants>
+    <OutputPath>out/trial/</OutputPath>
+    <IntermediateOutputPath>obj/trial/</IntermediateOutputPath>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Trial)' != 'true'">
+    <OutputPath>out/release/</OutputPath>
+    <IntermediateOutputPath>obj/release/</IntermediateOutputPath>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4443.33" />
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+  </ItemGroup>
+  <!-- The license asks for its text beside the files that we ship -->
+  <Target Name="Licenses" AfterTargets="Build">
+    <Copy SourceFiles="$(NuGetPackageRoot)microsoft.web.webview2/1.0.4443.33/LICENSE.txt" DestinationFiles="$(OutputPath)WebView2-LICENSE.txt" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="$(NuGetPackageRoot)microsoft.web.webview2/1.0.4443.33/NOTICE.txt" DestinationFiles="$(OutputPath)WebView2-NOTICE.txt" SkipUnchangedFiles="true" />
+  </Target>
+  <Target Name="WinFormsOnly" BeforeTargets="ResolveAssemblyReferences">
+    <ItemGroup>
+      <Reference Remove="@(Reference)" Condition="'%(Filename)' == 'Microsoft.Web.WebView2.Wpf'" />
+    </ItemGroup>
+  </Target>
+</Project>

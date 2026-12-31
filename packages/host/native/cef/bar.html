@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>TakeTurn</title>
+<style>
+:root { color-scheme: dark; --ground: #111c29; --open: #152333; --bright: #f7f9fb; --soft: #e5ecf4; --mint: #7df9a3; --line: #354457; --button: #223346; --yes: #ffba91; --dark: #171821 }
+* { box-sizing: border-box }
+html, body { height: 100%; margin: 0 }
+body { display: flex; flex-direction: column; background: var(--ground); color: var(--soft); font: 14.6px/1.35 "Segoe UI", Ubuntu, Cantarell, "Noto Sans", system-ui, sans-serif; border-top: 1px solid var(--line); cursor: default; user-select: none; overflow: hidden }
+p, h1 { margin: 0; overflow-wrap: anywhere }
+h1, button { font-weight: 600; font-size: inherit }
+#strip { flex: none; display: grid; grid-template-columns: 1fr auto; align-items: center; column-gap: 12px; row-gap: 2px; padding: 6px 10px 10px }
+#label { display: flex; align-items: center; gap: 9px; min-height: 24px; color: var(--bright); font-weight: 600 }
+#label svg { flex: none; width: 23px; height: 23px; fill: var(--ground); stroke: var(--mint); stroke-width: 1.7 }
+#message { grid-column: 1 / -1 }
+button { min-height: 34px; padding: 4px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--button); color: var(--bright); font-family: inherit; white-space: nowrap }
+button:hover { filter: brightness(1.25) }
+button:focus-visible { outline: 2px solid var(--mint); outline-offset: -1px }
+#buttons { display: flex; gap: 4px }
+#sound, #details { border-color: transparent; background: var(--ground); color: var(--mint) }
+#details { display: flex; align-items: center; gap: 8px }
+#details svg { width: 12px; height: 8px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round }
+#details[aria-expanded=true] svg { transform: scaleY(-1) }
+#confirm { border-color: transparent; background: var(--yes); color: var(--dark) }
+#info { flex: 1 1 0; min-height: 0; overflow-y: auto; background: var(--open) }
+#body { max-width: 704px; padding: 14px 12px 10px; display: grid; justify-items: start; gap: 6px }
+#body h1 { color: var(--bright) }
+#body button { margin: 6px 0 }
+#answers { display: flex; flex-wrap: wrap; gap: 0 10px }
+#result { color: var(--mint) }
+[hidden] { display: none !important }
+@media (min-width: 500px) { #strip { padding-inline: 16px } #body { max-width: 720px; padding-inline: 20px } }
+@media (min-width: 990px) {
+  #strip { grid-template-columns: auto 1fr auto; min-height: 46px; padding: 6px 20px }
+  #message { grid-column: 2; grid-row: 1 }
+}
+@media (forced-colors: active) { button { border-color: ButtonText !important } #label svg { stroke: currentColor } }
+</style>
+<body role="group" aria-label="TakeTurn">
+<div id="strip">
+  <p id="label"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="3" width="15" height="14" rx="2.6"/><rect x="7" y="7" width="15" height="14" rx="2.6"/></svg><span>Isolated browser</span></p>
+  <p id="message">TakeTurn uses a separate browser profile. If this game asks you to sign in again, that’s normal.</p>
+  <div id="buttons"><button id="sound">Unmute</button><button id="details" aria-expanded="false" aria-controls="info">Details<svg viewBox="0 0 12 8" aria-hidden="true"><path d="M1 1.5 6 6.5 11 1.5"/></svg></button></div>
+</div>
+<div id="info" role="group" aria-label="Browser profile" hidden><div id="body">
+  <h1 id="heading">How sign-in works</h1>
+  <p id="explains">This game uses a TakeTurn browser profile separate from your usual browser. You may need to sign in here. The site can remember you between launches while your session is valid.</p>
+  <button id="reset">Clear this site’s data</button>
+  <p id="warning" hidden></p>
+  <div id="answers" hidden><button id="cancel">Cancel</button><button id="confirm">Clear data</button></div>
+  <p id="result" role="status" hidden></p>
+</div></div>
+<script>
+const $ = (id) => document.getElementById(id);
+const say = (...words) => console.log("bar " + words.join(" "));
+let site = "", asking = false, loud = false;
+const measure = () => say("size", Math.ceil($("strip").offsetHeight + 1), Math.ceil($("body").offsetHeight), $("info").hidden ? 0 : 1);
+function shape(result) {
+  $("reset").hidden = asking;
+  $("warning").hidden = $("answers").hidden = !asking;
+  $("result").textContent = result ?? "";
+  $("result").hidden = !result;
+  measure();
+}
+function show(open) {
+  $("info").hidden = !open;
+  $("details").setAttribute("aria-expanded", open);
+  asking = false;
+  shape();
+  $("details").focus();
+}
+function ask(yes) {
+  asking = yes;
+  $("warning").textContent = `Clear the TakeTurn profile for ${site}? This signs you out here and removes site data for all games sharing this profile, including local saves. Your usual browser is unaffected.`;
+  shape();
+  $(yes ? "cancel" : "reset").focus();
+}
+function sound(on) { loud = on; $("sound").textContent = on ? "Mute" : "Unmute"; }  // what a press does
+function begin(origin, on) { site = origin; sound(on); measure(); }
+function cleared(worked) { shape(worked ? "Cleared. The site starts fresh." : "That did not work. Close this window, and try again."); }
+$("sound").onclick = () => { sound(!loud); say("sound", loud ? 1 : 0); };
+$("details").onclick = () => show($("info").hidden);
+$("reset").onclick = () => ask(true);
+$("cancel").onclick = () => ask(false);
+$("confirm").onclick = () => { asking = false; shape("Clearing..."); $("details").focus(); say("clear"); };
+addEventListener("keydown", (one) => {
+  if (one.key === "F6") say("game");
+  if (one.key !== "Escape" || $("info").hidden) return;
+  one.preventDefault();
+  if (asking) ask(false); else show(false);
+});
+new ResizeObserver(measure).observe($("strip"));
+new ResizeObserver(measure).observe($("body"));
+</script>
+</body>
+</html>

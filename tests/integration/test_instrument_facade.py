@@ -55,7 +55,7 @@ def test_instrument_facade_refusal_sequence_tt132_then_tt130(tmp_path: Path) -> 
 
     tt = _make_tt(tmp_path)
     sid = tt._sessions.create(FakeTarget())
-    fake = _legacy_fake(protocol_version="2025-11-25")
+    fake = _legacy_fake(protocol_version="2025-06-18")
     # Act
     with pytest.raises(ProtocolVersionUnsupportedError) as exc_info:
         tt.instrument.attach_mcp(sid, provider=fake)
@@ -63,8 +63,8 @@ def test_instrument_facade_refusal_sequence_tt132_then_tt130(tmp_path: Path) -> 
     err = exc_info.value
     assert err.code == "TT-132"
     assert err.provider == "mcp"
-    assert err.offered == "2025-11-25"
-    assert err.required == "2026-07-28"
+    assert err.offered == "2025-06-18"
+    assert err.required == "2026-07-28 or 2025-11-25"
     # Act
     with pytest.raises(InstrumentUnavailableError) as exc2:
         tt.instrument.list_tools(sid)
@@ -83,7 +83,7 @@ def test_instrument_facade_default_path_refusal(tmp_path: Path) -> None:
         tt.instrument.attach_mcp(sid)
     assert exc_info.value.code == "TT-132"
     assert exc_info.value.provider == "mcp"
-    assert exc_info.value.required == "2026-07-28"
+    assert exc_info.value.required == "2026-07-28 or 2025-11-25"
 
 
 def test_instrument_facade_routing_and_detach_idempotence(tmp_path: Path) -> None:

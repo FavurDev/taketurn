@@ -1,14 +1,15 @@
-"""Headless TDD red-phase unit tests for the Selkies S1 Wayland adapter.
+"""Tests of the Selkies Wayland adapter on a model of a desktop, and of its Computer Use client.
 
-Covers FR-1 (loopback-only Computer Use API client and transport error mapping),
-IR-S-004 (host-wide input lock serialization and exception release),
-FR-2 (recorded xwininfo -root -tree enumeration parsing into stable identities
-with geometry), and D1 capability refusals (recording tap, audio, accessibility
-tree).
+Nothing here proves that a real desktop behaves like the model. The live tests in
+``tests/linux/test_selkies_live.py`` do that.
 """
 
 from __future__ import annotations
 
+import asyncio
+import json
+import multiprocessing
+import sys
 import threading
 import time
 from pathlib import Path
@@ -16,27 +17,62 @@ from typing import Any
 
 import pytest
 
-from taketurn.errors import CapabilityUnavailableError, TakeTurnError
-from taketurn.window.adapters.base import KeyAction
+from taketurn.errors import (
+    CapabilityUnavailableError,
+    InputDeliveryUncertainError,
+    InputRejectedError,
+    ObservationError,
+    SeatBusyError,
+    TakeTurnError,
+    WindowFocusError,
+    WindowNotFoundError,
+    WindowOwnershipError,
+)
+from taketurn.window.adapters.base import (
+    KeyAction,
+    PointerAction,
+    ScreenPoint,
+    SharedSeatAdapter,
+    WindowPlatformAdapter,
+)
+from taketurn.window.adapters.selkies_wayland import SelkiesWaylandAdapter
+from taketurn.window.models import Bounds, CoordinateSpace, WindowSelector
+from tests.helpers.selkies_model import FIRST_KEYCODE, ModelDesktop, moved
 
-# Recorded xwininfo -root -tree output from tt-wayland on DISPLAY=:0
-# (per docs/evidence/stage-1/selkies-s0-discovery.md).
-RECORDED_XWININFO_TREE = """\
-xwininfo: Window id: 0x240 (the root window) (has no name)
-
-  Root window id: 0x240 (the root window) (has no name)
-  Parent window id: 0x0 (none)
-     4 children:
-     0x200004 "wlroots wm": ()  10x10+-100+-100  +-100+-100
-     0x400001 "foot": ("foot" "foot")  960x540+120+80  +120+80
-     0x600007 "2048": ("pygame" "pygame")  700x800+300+100  +300+100
-     0x200001 (has no name): ()  1x1+-1+-1  +-1+-1
-"""
+MINE, OTHER = 100, 200
 
 
-# ---------------------------------------------------------------------------
-# 1. Loopback refusal (FR-1, QAC-2.1000006)
-# ---------------------------------------------------------------------------
+@pytest.fixture
+def desktop() -> ModelDesktop:
+    model = ModelDesktop()
+    model.add(MINE, "mine")
+    model.add(OTHER, "other")
+    return model
+
+
+@pytest.fixture
+def adapter(desktop: ModelDesktop, tmp_path: Path) -> SelkiesWaylandAdapter:
+    return desktop.adapter(tmp_path / "seat")
+
+
+@pytest.fixture
+def quick(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Do not wait two seconds for what the model will never do."""
+    for name in ("_FOCUS_TIMEOUT_S", "_CONFIRM_TIMEOUT_S"):
+        monkeypatch.setattr(f"taketurn.window.adapters.selkies_desktop.{name}", 0.05)
+    # As long as the wait itself, the grace would lose the race whenever the machine pauses.
+    monkeypatch.setattr("taketurn.window.adapters.selkies_desktop._RECORD_GRACE_S", 0.0)
+
+
+def handle_of(adapter: SelkiesWaylandAdapter, pid: int = MINE) -> str:
+    return adapter.enumerate_windows(WindowSelector(process_id=pid))[0].handle
+
+
+def at(x: int = 10, y: int = 10) -> ScreenPoint:
+    return ScreenPoint(x, y)
+
+
+# --- the Computer Use client ----------------------------------------------------------------------
 
 
 @pytest.mark.parametrize(
@@ -95,11 +131,6 @@ def test_cu_client_accepts_loopback_endpoints(loopback_url: str) -> None:
     assert transport_calls == []
 
 
-# ---------------------------------------------------------------------------
-# 2. Connection refusal mapping (FR-1)
-# ---------------------------------------------------------------------------
-
-
 def test_cu_client_maps_connection_refused_to_typed_taketurn_error_with_origin() -> None:
     """A transport raising ConnectionRefusedError maps to a typed TakeTurnError carrying origin."""
     # Arrange
@@ -126,140 +157,6 @@ def test_cu_client_maps_connection_refused_to_typed_taketurn_error_with_origin()
     assert carries_origin, f"Expected typed TakeTurnError carrying origin, got {err!r}"
 
 
-# ---------------------------------------------------------------------------
-# 3. Host-wide input lock (IR-S-004, QAC-2.1000007)
-# ---------------------------------------------------------------------------
-
-
-def test_host_wide_input_lock_serializes_concurrent_dispatchers(tmp_path: Path) -> None:
-    """Two concurrent threads sharing the same storage root lock file never overlap."""
-    # Arrange
-    from taketurn.window.adapters.selkies_wayland import SelkiesWaylandAdapter
-
-    events: list[tuple[str, str]] = []
-    events_lock = threading.Lock()
-    entered_first = threading.Event()
-    errors: list[BaseException] = []
-
-    def make_transport(worker_id: str) -> Any:
-        def _transport(*args: Any, **kwargs: Any) -> dict[str, Any]:
-            with events_lock:
-                events.append(("enter", worker_id))
-            entered_first.set()
-            # Hold the critical section briefly so a second thread would overlap if unlocked.
-            time.sleep(0.05)
-            with events_lock:
-                events.append(("exit", worker_id))
-            return {"result": "ok"}
-
-        return _transport
-
-    adapter_a = SelkiesWaylandAdapter(
-        storage_root=tmp_path,
-        cu_transport=make_transport("A"),
-    )
-    adapter_b = SelkiesWaylandAdapter(
-        storage_root=tmp_path,
-        cu_transport=make_transport("B"),
-    )
-
-    def run_worker(adapter: Any, key: str) -> None:
-        try:
-            adapter.send_key("0x600007", key, KeyAction.PRESS)
-        except BaseException as exc:  # noqa: BLE001
-            errors.append(exc)
-
-    # Act
-    thread_a = threading.Thread(target=run_worker, args=(adapter_a, "Left"))
-    thread_b = threading.Thread(target=run_worker, args=(adapter_b, "Right"))
-    thread_a.start()
-    entered_first.wait(timeout=2.0)
-    thread_b.start()
-    thread_a.join(timeout=5.0)
-    thread_b.join(timeout=5.0)
-
-    # Assert
-    assert errors == [], f"Unexpected worker errors: {errors!r}"
-    assert len(events) == 4, f"Expected 4 enter/exit events, got {events!r}"
-    assert events[0][0] == "enter" and events[1] == (
-        "exit",
-        events[0][1],
-    ), f"Concurrent dispatches overlapped: {events!r}"
-    assert events[2][0] == "enter" and events[3] == (
-        "exit",
-        events[2][1],
-    ), f"Concurrent dispatches overlapped: {events!r}"
-
-
-def test_host_wide_input_lock_is_released_after_failing_dispatch(tmp_path: Path) -> None:
-    """When a dispatch raises, the host-wide lock is released in finally so the next succeeds."""
-    # Arrange
-    from taketurn.window.adapters.selkies_wayland import SelkiesWaylandAdapter
-
-    call_count = 0
-
-    def flaky_transport(*args: Any, **kwargs: Any) -> dict[str, Any]:
-        nonlocal call_count
-        call_count += 1
-        if call_count == 1:
-            raise RuntimeError("injected transport failure")
-        return {"result": "ok"}
-
-    adapter_failing = SelkiesWaylandAdapter(
-        storage_root=tmp_path,
-        cu_transport=flaky_transport,
-    )
-    adapter_next = SelkiesWaylandAdapter(
-        storage_root=tmp_path,
-        cu_transport=flaky_transport,
-    )
-
-    # Act
-    with pytest.raises((TakeTurnError, RuntimeError)):
-        adapter_failing.send_key("0x600007", "Up", KeyAction.PRESS)
-
-    # Subsequent dispatch on a second adapter instance must acquire the lock and succeed.
-    adapter_next.send_key("0x600007", "Down", KeyAction.PRESS)
-
-    # Assert
-    assert call_count == 2
-
-
-# ---------------------------------------------------------------------------
-# 4. Window enumeration parsing (FR-2)
-# ---------------------------------------------------------------------------
-
-
-def test_enumeration_parses_recorded_xwininfo_listing_into_stable_identities_with_geometry() -> (
-    None
-):
-    """Recorded xwininfo -root -tree output parses into stable WindowInfo identities + geometry."""
-    # Arrange
-    from taketurn.window.adapters.selkies_wayland import parse_xwininfo_tree
-
-    # Act
-    first_pass = parse_xwininfo_tree(RECORDED_XWININFO_TREE)
-    second_pass = parse_xwininfo_tree(RECORDED_XWININFO_TREE)
-
-    # Assert
-    titles = {w.title: w for w in first_pass}
-    assert "2048" in titles, f"Expected '2048' window in {first_pass!r}"
-    assert "foot" in titles, f"Expected 'foot' window in {first_pass!r}"
-
-    game_win = titles["2048"]
-    assert game_win.handle == "0x600007"
-    assert game_win.client_size.width == 700
-    assert game_win.client_size.height == 800
-
-    # Stability: repeated parses produce identical handles in identical order.
-    assert [w.handle for w in first_pass] == [w.handle for w in second_pass]
-
-
-# ---------------------------------------------------------------------------
-# 5. Capability refusals (D1, QAC-2.1000009)
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.parametrize("feature", ["recording_tap", "audio", "accessibility_tree"])
 def test_unsupported_selkies_capabilities_raise_typed_capability_error(
     tmp_path: Path,
@@ -284,32 +181,6 @@ def test_unsupported_selkies_capabilities_raise_typed_capability_error(
     assert (
         "selkies-wayland" in message
     ), f"Expected backend 'selkies-wayland' in error message: {message!r}"
-
-
-# ---------------------------------------------------------------------------
-# 6. Code-review repair regression tests (CRITICAL / HIGH / MEDIUM findings)
-# ---------------------------------------------------------------------------
-
-
-def _make_minimal_png(
-    width: int,
-    height: int,
-    color_type: int,
-    raw_rows: bytes,
-) -> bytes:
-    """Build a valid 8-bit PNG byte stream for unit testing _decode_png_rgba."""
-    import struct
-    import zlib
-
-    def _chunk(ctype: bytes, data: bytes) -> bytes:
-        crc = zlib.crc32(ctype + data) & 0xFFFFFFFF
-        return struct.pack(">I", len(data)) + ctype + data + struct.pack(">I", crc)
-
-    ihdr = struct.pack(">IIBBBBB", width, height, 8, color_type, 0, 0, 0)
-    idat = zlib.compress(raw_rows)
-    return (
-        b"\x89PNG\r\n\x1a\n" + _chunk(b"IHDR", ihdr) + _chunk(b"IDAT", idat) + _chunk(b"IEND", b"")
-    )
 
 
 def test_cu_client_error_paths_raise_observation_error_not_type_error() -> None:
@@ -351,79 +222,6 @@ def test_cu_client_non_dict_json_body_maps_to_window_adapter_error() -> None:
         client_te.post("screenshot")
 
 
-def test_send_key_empty_raises_input_rejected_error_not_type_error(tmp_path: Path) -> None:
-    """RF-0583f7bc4376cf9855a2: empty key raises InputRejectedError with real constructor."""
-    from taketurn.errors import InputRejectedError
-    from taketurn.window.adapters.selkies_wayland import SelkiesWaylandAdapter
-
-    adapter = SelkiesWaylandAdapter(
-        storage_root=tmp_path,
-        cu_transport=lambda *a, **kw: {"result": "ok"},
-    )
-    with pytest.raises(InputRejectedError) as exc_info:
-        adapter.send_key("0x600007", "", KeyAction.PRESS)
-    assert exc_info.value.code == "TT-013"
-
-
-def test_get_bounds_returns_bounds_pair_with_client_and_window(tmp_path: Path) -> None:
-    """RF-dee27dfc6d020737420c: get_bounds returns BoundsPair(client=..., window=...)."""
-    from taketurn.window.adapters.base import BoundsPair
-    from taketurn.window.adapters.selkies_wayland import SelkiesWaylandAdapter
-    from taketurn.window.models import CoordinateSpace
-
-    adapter = SelkiesWaylandAdapter(
-        storage_root=tmp_path,
-        cu_transport=lambda *a, **kw: {"result": "ok"},
-        command_runner=lambda argv, env: RECORDED_XWININFO_TREE if argv[0] == "xwininfo" else "",
-    )
-    pair = adapter.get_bounds("0x600007")
-    assert isinstance(pair, BoundsPair)
-    assert pair.window.x == 300 and pair.window.y == 100
-    assert pair.window.width == 700 and pair.window.height == 800
-    assert pair.window.space is CoordinateSpace.SCREEN
-    assert pair.client.x == 0 and pair.client.y == 0
-    assert pair.client.width == 700 and pair.client.height == 800
-    assert pair.client.space is CoordinateSpace.CLIENT
-
-
-def test_send_key_and_send_pointer_dispatch_enum_actions_and_scroll_delta(tmp_path: Path) -> None:
-    """RF-abdfbca0afdd27a3fedf & RF-f4d5920ee7f4fde5e337: enum dispatch + scroll_delta."""
-    from taketurn.window.adapters.base import PointerAction, ScreenPoint
-    from taketurn.window.adapters.selkies_wayland import SelkiesWaylandAdapter
-
-    recorded: list[dict[str, Any]] = []
-
-    def recording_transport(_url: str, payload: dict[str, Any], _timeout: float) -> dict[str, Any]:
-        recorded.append(payload)
-        return {"result": "ok"}
-
-    adapter = SelkiesWaylandAdapter(storage_root=tmp_path, cu_transport=recording_transport)
-    pt = ScreenPoint(x=150, y=250)
-
-    adapter.send_key("0x600007", "Return", KeyAction.DOWN)
-    adapter.send_key("0x600007", "Return", KeyAction.PRESS)
-    adapter.send_pointer("0x600007", pt, PointerAction.MOVE)
-    adapter.send_pointer("0x600007", pt, PointerAction.DOWN)
-    adapter.send_pointer("0x600007", pt, PointerAction.UP)
-    adapter.send_pointer("0x600007", pt, PointerAction.DOUBLE_CLICK)
-    adapter.send_pointer("0x600007", pt, PointerAction.SCROLL, scroll_delta=-3)
-    adapter.send_pointer("0x600007", pt, PointerAction.CLICK, button="right")
-
-    actions = [p["action"] for p in recorded]
-    assert actions == [
-        "hold_key",
-        "key",
-        "mouse_move",
-        "left_mouse_down",
-        "left_mouse_up",
-        "double_click",
-        "scroll",
-        "right_click",
-    ]
-    assert recorded[6]["scroll_direction"] == "down"
-    assert recorded[6]["scroll_amount"] == 3
-
-
 def test_spawn_error_type_returns_derived_class_compatible_with_wrap_adapter_error(
     tmp_path: Path,
 ) -> None:
@@ -446,399 +244,735 @@ def test_spawn_error_type_returns_derived_class_compatible_with_wrap_adapter_err
     assert isinstance(wrapped, OSError)
 
 
-def test_host_input_lock_timeout_raises_window_adapter_error(tmp_path: Path) -> None:
-    """RF-8368083ee91aec04c41c: lock acquisition is bounded and raises WindowAdapterError on timeout."""
+# --- the window stays bound to its process --------------------------------------------------------
+
+
+def test_the_adapter_has_both_seams(adapter: SelkiesWaylandAdapter) -> None:
+    assert isinstance(adapter, WindowPlatformAdapter)
+    assert isinstance(adapter, SharedSeatAdapter)
+
+
+def test_a_handle_names_window_process_and_start_time(adapter: SelkiesWaylandAdapter) -> None:
+    assert handle_of(adapter) == "0x20000f-100-1100"
+    assert adapter.verify_owner("0x20000f", MINE) == "0x20000f-100-1100"
+    with pytest.raises(WindowOwnershipError):
+        adapter.verify_owner("0x20000f", OTHER)
+
+
+def test_a_window_without_a_known_owner_is_not_offered(
+    desktop: ModelDesktop, adapter: SelkiesWaylandAdapter
+) -> None:
+    desktop.add(None, "nameless")
+    assert {one.process_id for one in adapter.enumerate_windows()} == {MINE, OTHER}
+
+
+@pytest.mark.parametrize("change", ["process", "start"])
+def test_a_substituted_window_is_refused_everywhere(
+    desktop: ModelDesktop, adapter: SelkiesWaylandAdapter, change: str
+) -> None:
+    handle = handle_of(adapter)
+    if change == "process":
+        desktop.windows[0] = moved(desktop.windows[0], pid=OTHER)
+    else:
+        desktop.starts[MINE] += 1  # the number was used again by a later process
+    for attempt in (
+        lambda: adapter.send_key(handle, "a", KeyAction.PRESS),
+        lambda: adapter.send_pointer(handle, at(), PointerAction.CLICK),
+        lambda: adapter.capture_client_area(handle),
+        lambda: adapter.get_bounds(handle),
+    ):
+        with pytest.raises(WindowOwnershipError):
+            attempt()
+    assert adapter.is_alive(handle) is False
+    assert desktop.received == []
+
+
+def test_a_closed_window_is_refused(desktop: ModelDesktop, adapter: SelkiesWaylandAdapter) -> None:
+    handle = handle_of(adapter)
+    desktop.remove(MINE)
+    with pytest.raises(WindowNotFoundError):
+        adapter.send_key(handle, "a", KeyAction.PRESS)
+    with pytest.raises(WindowNotFoundError):
+        adapter.capture_client_area(handle)
+    assert desktop.received == []
+
+
+# --- delivery -------------------------------------------------------------------------------------
+
+
+def test_input_reaches_the_bound_window_and_leaves_a_receipt(
+    desktop: ModelDesktop, adapter: SelkiesWaylandAdapter
+) -> None:
+    handle = handle_of(adapter)
+    adapter.send_key(handle, "A", KeyAction.PRESS)
+    receipt = adapter.take_receipt()
+    assert receipt is not None
+    assert receipt.to_dict() == {
+        "status": "delivered",
+        "evidence": "event_record",
+        "window": handle,
+        "recipient_pid": MINE,
+        "steps": 4,
+        "released_to": None,
+    }
+    assert adapter.take_receipt() is None
+    adapter.send_pointer(handle, at(5, 6), PointerAction.CLICK, "right")
+    assert desktop.keys_of(MINE) == "A"
+    assert (MINE, "button", (5, 6)) in desktop.received
+    assert all(who == MINE for who, _kind, _what in desktop.received)
+    assert desktop.down == set() and desktop.buttons == 0
+
+
+def test_a_window_that_does_not_get_the_focus_gets_nothing(
+    desktop: ModelDesktop, adapter: SelkiesWaylandAdapter, quick: None
+) -> None:
+    desktop.focus_works = False
+    with pytest.raises(WindowFocusError):
+        adapter.send_key(handle_of(adapter), "a", KeyAction.PRESS)
+    assert adapter.focus_once(handle_of(adapter)) is False
+    assert desktop.received == []
+
+
+@pytest.mark.parametrize("moment", ["key_down", "button_down"])
+def test_focus_lost_at_the_last_moment_is_reported_as_misdelivered(
+    desktop: ModelDesktop, adapter: SelkiesWaylandAdapter, moment: str
+) -> None:
+    handle, thief = handle_of(adapter), desktop.windows[1].xid
+
+    def steal(what: str) -> None:
+        if what == moment:
+            desktop.raise_window(thief)
+
+    desktop.before = steal
+    with pytest.raises(InputDeliveryUncertainError) as caught:
+        if moment == "key_down":
+            adapter.send_key(handle, "a", KeyAction.PRESS)
+        else:
+            adapter.send_pointer(handle, at(), PointerAction.CLICK)
+    assert caught.value.status == "misdelivered"
+    assert str(OTHER) in caught.value.reason
+    assert desktop.down == set() and desktop.buttons == 0, "nothing stays pressed"
+    desktop.before = lambda _what: None
+    desktop.received.clear()
+    adapter.send_key(handle, "b", KeyAction.PRESS)  # and the session goes on
+    assert desktop.keys_of(MINE) == "b"
+
+
+def test_input_that_nobody_was_seen_to_receive_is_uncertain(
+    desktop: ModelDesktop, adapter: SelkiesWaylandAdapter, quick: None
+) -> None:
+    desktop.records = False
+    handle = handle_of(adapter)
+    adapter.send_key(handle, "a", KeyAction.PRESS)  # the server still shows that it was held here
+    receipt = adapter.take_receipt()
+    assert receipt is not None and receipt.evidence == "server_state"
+
+    desktop.before = lambda what: desktop.remove(MINE) if what == "key_down" else None
+    with pytest.raises(InputDeliveryUncertainError) as caught:
+        adapter.send_key(handle, "a", KeyAction.PRESS)
+    assert caught.value.status == "uncertain"
+
+
+def test_a_text_that_breaks_off_says_how_much_arrived(
+    desktop: ModelDesktop, adapter: SelkiesWaylandAdapter, quick: None
+) -> None:
+    handle, presses = handle_of(adapter), []
+
+    def close_after_two(what: str) -> None:
+        if what == "key_down":
+            presses.append(what)
+        if what == "key_up" and len(presses) == 2:
+            desktop.focus_works = False
+            desktop.raise_window(desktop.windows[0].xid)
+
+    desktop.before = close_after_two
+    with pytest.raises(InputDeliveryUncertainError) as caught:
+        with adapter.input_batch(handle, "type_text", list("abcd")):
+            for char in "abcd":
+                adapter.send_key(handle, char, KeyAction.PRESS)
+    assert caught.value.operation == "type_text"
+    assert caught.value.status == "partial"
+    assert caught.value.confirmed_steps == 4
+    assert desktop.keys_of(MINE) == "ab"
+    assert desktop.keys_of(OTHER) == ""
+
+
+def test_a_text_with_an_unknown_character_is_refused_whole(
+    desktop: ModelDesktop, adapter: SelkiesWaylandAdapter
+) -> None:
+    handle = handle_of(adapter)
+    with pytest.raises(InputRejectedError):
+        with adapter.input_batch(handle, "type_text", ["a", "\u6f22"]):
+            raise AssertionError("no step may start")
+    for wrong in ("", "ctrl+a", "nosuchkey"):
+        with pytest.raises(InputRejectedError):
+            adapter.send_key(handle, wrong, KeyAction.PRESS)
+    assert desktop.received == []
+
+
+# --- place, cover and pictures --------------------------------------------------------------------
+
+
+def test_a_window_not_yet_shown_at_its_new_size_gets_no_click(
+    desktop: ModelDesktop, adapter: SelkiesWaylandAdapter, quick: None
+) -> None:
+    # Seen on the real desktop: the X server says 1920x1080 while the desktop shows 1280x720.
+    handle = handle_of(adapter)
+    desktop.shown[desktop.windows[0].xid] = (320, 180, 1280, 720)
+    with pytest.raises(InputRejectedError, match="real place and size"):
+        adapter.send_pointer(handle, at(), PointerAction.CLICK)
+    with pytest.raises(ObservationError, match="real place and size"):
+        adapter.capture_client_area(handle)
+    assert not [one for one in desktop.received if one[1] == "button"]
+    desktop.shown.clear()
+    adapter.send_pointer(handle, at(), PointerAction.CLICK)
+    assert (MINE, "button", (10, 10)) in desktop.received
+
+
+def test_a_size_that_changes_on_the_way_stops_the_click(
+    desktop: ModelDesktop, adapter: SelkiesWaylandAdapter
+) -> None:
+    handle, xid = handle_of(adapter), desktop.windows[0].xid
+    desktop.before = lambda what: (
+        desktop.shown.update({xid: (0, 0, 5, 5)}) if what == "move" else None
+    )
+    with pytest.raises(InputDeliveryUncertainError, match="no button was pressed"):
+        adapter.send_pointer(handle, at(), PointerAction.CLICK)
+    assert not [one for one in desktop.received if one[1] == "button"]
+
+
+def test_a_popup_of_another_program_blocks_the_click_and_the_picture(
+    desktop: ModelDesktop, adapter: SelkiesWaylandAdapter
+) -> None:
+    handle = handle_of(adapter)
+    adapter.focus_once(handle)
+    desktop.add(300, "popup", override_redirect=True, x=100, y=100, width=50, height=50)
+    with pytest.raises(InputRejectedError, match="process 300 lies on top"):
+        adapter.send_pointer(handle, at(110, 110), PointerAction.CLICK)
+    with pytest.raises(ObservationError, match="covered"):
+        adapter.capture_client_area(handle)
+    assert not [one for one in desktop.received if one[0] == 300]
+
+
+@pytest.mark.parametrize("point", [(-1, 5), (1920, 5), (5, 1080)])
+def test_a_point_outside_the_window_is_refused(
+    desktop: ModelDesktop, adapter: SelkiesWaylandAdapter, point: tuple[int, int]
+) -> None:
+    with pytest.raises(InputRejectedError):
+        adapter.send_pointer(handle_of(adapter), at(*point), PointerAction.CLICK)
+    assert desktop.received == []
+
+
+def test_a_picture_shows_the_window_itself_and_only_the_asked_part(
+    desktop: ModelDesktop, adapter: SelkiesWaylandAdapter
+) -> None:
+    whole = adapter.capture_client_area(handle_of(adapter))
+    assert (whole.width, whole.height, whole.pixel_format) == (1920, 1080, "RGBA32")
+    assert whole.pixels[0] == MINE
+    part = adapter.capture_client_area(
+        handle_of(adapter, OTHER), Bounds(10, 20, 30, 40, CoordinateSpace.CLIENT)
+    )
+    assert (part.width, part.height, part.stride) == (30, 40, 120)
+    assert part.pixels[0] == OTHER
+
+
+def test_a_picture_taken_while_windows_change_places_is_thrown_away(
+    desktop: ModelDesktop, adapter: SelkiesWaylandAdapter
+) -> None:
+    handle, thief, tries = handle_of(adapter), desktop.windows[1].xid, []
+
+    def steal_twice(what: str) -> None:
+        if what == "picture" and len(tries) < 2:
+            tries.append(what)
+            desktop.raise_window(thief)
+
+    desktop.before = steal_twice
+    assert adapter.capture_client_area(handle).pixels[0] == MINE
+    assert len(tries) == 2
+    desktop.before = lambda what: desktop.raise_window(thief) if what == "picture" else None
+    with pytest.raises(ObservationError, match="changing places"):
+        adapter.capture_client_area(handle)
+
+
+def test_pictures_come_at_most_twice_a_second(desktop: ModelDesktop, tmp_path: Path) -> None:
+    now, slept = [0.0], []
+    adapter = SelkiesWaylandAdapter(
+        links=desktop.links(),
+        seat_directory=tmp_path / "seat",
+        monotonic_fn=lambda: now[0],
+        sleep_fn=slept.append,
+    )
+    adapter.capture_client_area(handle_of(adapter))
+    now[0] = 0.2
+    adapter.capture_client_area(handle_of(adapter))
+    assert slept == [pytest.approx(0.3)]
+
+
+# --- the shared seat ------------------------------------------------------------------------------
+
+
+def test_nothing_stays_open_after_an_action(
+    desktop: ModelDesktop, adapter: SelkiesWaylandAdapter, quick: None
+) -> None:
+    handle = handle_of(adapter)
+    adapter.send_key(handle, "a", KeyAction.PRESS)
+    assert (desktop.open_devices, desktop.open_witnesses, desktop.open_links) == (0, 0, 0)
+    desktop.before = lambda what: desktop.remove(MINE) if what == "key_down" else None
+    desktop.records = False
+    with pytest.raises(TakeTurnError):
+        adapter.send_key(handle, "a", KeyAction.PRESS)
+    assert (desktop.open_devices, desktop.open_witnesses, desktop.open_links) == (0, 0, 0)
+
+
+def test_a_held_key_keeps_the_other_session_out_until_it_is_let_go(
+    desktop: ModelDesktop, tmp_path: Path
+) -> None:
+    first = desktop.adapter(tmp_path / "seat")
+    second = desktop.adapter(tmp_path / "seat", seat_timeout_s=0.05)
+    mine, other = handle_of(first), handle_of(second, OTHER)
+    first.send_key(mine, "shift", KeyAction.DOWN)
+    with pytest.raises(SeatBusyError):
+        second.send_key(other, "a", KeyAction.PRESS)
+    first.send_key(mine, "b", KeyAction.PRESS)
+    first.let_go(mine)
+    assert desktop.down == set()
+    second.send_key(other, "a", KeyAction.PRESS)
+    assert (desktop.keys_of(MINE), desktop.keys_of(OTHER)) == ("B", "a")
+    first.send_key(mine, "shift", KeyAction.UP)  # already up: said, not guessed
+    receipt = first.take_receipt()
+    assert receipt is not None and receipt.status == "nothing_held"
+
+
+def test_two_sessions_type_whole_texts_and_take_turns(
+    desktop: ModelDesktop, tmp_path: Path
+) -> None:
+    order: list[int] = []
+    together = threading.Barrier(2)
+
+    def work(pid: int, text: str) -> None:
+        adapter = desktop.adapter(tmp_path / "seat")
+        handle = handle_of(adapter, pid)
+
+        async def rounds() -> None:
+            together.wait(60)
+            for _ in range(8):
+                async with adapter.seat_sequence():
+                    order.append(pid)
+                    await asyncio.sleep(0.02)  # long enough for the other one to queue up
+                    for char in text:
+                        adapter.send_key(handle, char, KeyAction.PRESS)
+                        await asyncio.sleep(0)
+
+        asyncio.run(rounds())
+
+    threads = [
+        threading.Thread(target=work, args=(pid, text))
+        for pid, text in ((MINE, "ab"), (OTHER, "xy"))
+    ]
+    for one in threads:
+        one.start()
+    for one in threads:
+        one.join(60)
+    assert desktop.keys_of(MINE) == "ab" * 8
+    assert desktop.keys_of(OTHER) == "xy" * 8
+    both = [what for _who, kind, what in desktop.received if kind == "key"]
+    assert {"".join(map(str, both[i : i + 2])) for i in range(0, 32, 2)} == {"ab", "xy"}
+    assert len(set(order[:6])) == 2, "one session kept the seat to itself"
+
+
+def _hold_seat(directory: str, ready: Any) -> None:
+    from taketurn.window.adapters.selkies_seat import Seat
+
+    with Seat(Path(directory), holding=lambda: False, leave=lambda: None).action():
+        ready.set()
+        time.sleep(60)
+
+
+def test_a_killed_process_gives_the_seat_back(desktop: ModelDesktop, tmp_path: Path) -> None:
+    context = multiprocessing.get_context("spawn")
+    ready = context.Event()
+    holder = context.Process(target=_hold_seat, args=(str(tmp_path / "seat"), ready), daemon=True)
+    holder.start()
+    assert ready.wait(60)
+    adapter = desktop.adapter(tmp_path / "seat", seat_timeout_s=0.1)
+    with pytest.raises(SeatBusyError):
+        adapter.send_key(handle_of(adapter), "a", KeyAction.PRESS)
+    holder.kill()
+    holder.join(60)
+    patient = desktop.adapter(tmp_path / "seat")
+    patient.send_key(handle_of(patient), "a", KeyAction.PRESS)
+    assert desktop.keys_of(MINE) == "a"
+
+
+def test_a_cancelled_wait_leaves_the_queue(desktop: ModelDesktop, tmp_path: Path) -> None:
+    first, second = desktop.adapter(tmp_path / "seat"), desktop.adapter(tmp_path / "seat")
+
+    async def scene() -> None:
+        async with first.seat_sequence():
+            waiting = asyncio.ensure_future(second.seat_sequence().__aenter__())
+            await asyncio.sleep(0.05)
+            waiting.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await waiting
+
+    asyncio.run(scene())
+    second.send_key(handle_of(second, OTHER), "a", KeyAction.PRESS)
+    assert desktop.keys_of(OTHER) == "a"
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="ENVIRONMENT_LIMITED:platform - file modes")
+def test_a_seat_directory_that_others_can_change_is_refused(
+    desktop: ModelDesktop, tmp_path: Path
+) -> None:
+    seat = tmp_path / "seat"
+    seat.mkdir()
+    seat.chmod(0o777)
+    adapter = desktop.adapter(seat)
+    with pytest.raises(TakeTurnError, match="can be changed by other users"):
+        adapter.send_key(handle_of(adapter), "a", KeyAction.PRESS)
+    assert desktop.received == []
+
+
+# --- the contract ---------------------------------------------------------------------------------
+
+
+def test_the_contract_is_plain_json_and_names_real_error_codes(
+    adapter: SelkiesWaylandAdapter,
+) -> None:
+    import taketurn.errors as errors
+
+    contract = json.loads(json.dumps(adapter.capability_contract()))
+    known = {getattr(errors, name).code for name in errors.__all__}
+    delivery = contract["delivery"]
+    assert set(delivery["nothing_sent"]) | {delivery["sent_but_unproven"]} <= known | {"TT-015"}
+    assert contract["fallback"] == "none"
+    assert contract["helpers"] == {"processes_started": 0}
+    for one in contract["unsupported"]:
+        with pytest.raises(CapabilityUnavailableError) as caught:
+            adapter.require_capability(one["capability"])
+        assert caught.value.code == one["code"]
+        assert caught.value.recovery_hint == one["recovery"]
+
+
+def test_the_local_api_is_asked_directly_whatever_the_proxy_settings_say(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import http.server
+
     from taketurn.window.adapters.base import WindowAdapterError
-    from taketurn.window.adapters.selkies_wayland import _acquire_host_input_lock
+    from taketurn.window.adapters.selkies_cu import CuClient
 
-    lock_path = tmp_path / "selkies-input.lock"
-    acquired = threading.Event()
-    release = threading.Event()
+    asked: list[str] = []
 
-    def holder() -> None:
-        with _acquire_host_input_lock(lock_path, timeout_s=2.0):
-            acquired.set()
-            release.wait(timeout=2.0)
+    class Answer(http.server.BaseHTTPRequestHandler):
+        def do_POST(self) -> None:
+            asked.append(self.path)
+            self.rfile.read(int(self.headers["Content-Length"]))
+            if self.path.endswith("record_stop"):
+                self.send_response(302)
+                self.send_header("Location", "/elsewhere")
+                self.end_headers()
+                return
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(b'{"active": false}')
 
-    t = threading.Thread(target=holder)
-    t.start()
+        def log_message(self, *_args: object) -> None:
+            pass
+
+    server = http.server.HTTPServer(("127.0.0.1", 0), Answer)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
-        assert acquired.wait(timeout=2.0)
+        monkeypatch.setenv("http_proxy", "http://127.0.0.1:9")
+        monkeypatch.delenv("no_proxy", raising=False)
+        monkeypatch.delenv("NO_PROXY", raising=False)
+        client = CuClient(f"http://127.0.0.1:{server.server_port}")
+        assert client.record_status() == {"active": False}
         with pytest.raises(WindowAdapterError):
-            with _acquire_host_input_lock(lock_path, timeout_s=0.05):
-                pass
+            client.record_stop()
+        assert asked == ["/record_status", "/record_stop"], "a redirect is not followed"
     finally:
-        release.set()
-        t.join(timeout=2.0)
+        server.shutdown()
+        server.server_close()
 
 
-def test_enumeration_resolves_real_pid_via_xprop_and_does_not_fabricate_pid_1(
-    tmp_path: Path,
+# --- found by the independent reviews -------------------------------------------------------------
+
+
+def test_a_dialog_of_the_same_program_is_not_taken_for_the_window(
+    desktop: ModelDesktop, adapter: SelkiesWaylandAdapter
 ) -> None:
-    """RF-3453c1a2b95f7868de64: real PID resolved from xprop; unknown PIDs never match process_id=1."""
-    from taketurn.window.adapters.selkies_wayland import SelkiesWaylandAdapter
-    from taketurn.window.models import WindowSelector
-
-    def fake_runner(argv: list[str], env: dict[str, str]) -> str:
-        if argv[0] == "xwininfo":
-            return RECORDED_XWININFO_TREE
-        if argv[0] == "xprop" and "0x600007" in argv:
-            return "_NET_WM_PID(CARDINAL) = 4242\n"
-        return "_NET_WM_PID:  not found.\n"
-
-    adapter = SelkiesWaylandAdapter(
-        storage_root=tmp_path,
-        cu_transport=lambda *a, **kw: {"result": "ok"},
-        command_runner=fake_runner,
-    )
-    windows = adapter.enumerate_windows()
-    by_title = {w.title: w for w in windows}
-    assert by_title["2048"].process_id == 4242
-    assert by_title["foot"].process_id != 1
-
-    assert len(adapter.enumerate_windows(WindowSelector(process_id=4242))) == 1
-    assert adapter.enumerate_windows(WindowSelector(process_id=1)) == []
+    handle, main = handle_of(adapter), desktop.windows[0]
+    dialog = desktop.add(MINE, "dialog", x=100, y=100, width=400, height=300)
+    desktop.dialog_of[dialog.xid] = main.xid
+    with pytest.raises(ObservationError, match="another window of the same program"):
+        adapter.capture_client_area(handle)
+    with pytest.raises(InputRejectedError, match="another window of the same program"):
+        adapter.send_pointer(handle, at(200, 200), PointerAction.CLICK)
+    assert not [one for one in desktop.received if one[1] == "button"]
+    adapter.send_pointer(handle, at(5, 5), PointerAction.CLICK)  # beside the dialog
+    adapter.send_key(handle, "a", KeyAction.PRESS)
+    assert desktop.keys_of(MINE) == "a"
+    own = next(one.handle for one in adapter.enumerate_windows() if one.title == "dialog")
+    adapter.send_pointer(own, at(10, 10), PointerAction.CLICK)
+    assert (MINE, "button", (110, 110)) in desktop.received
 
 
-def test_capture_client_area_enforces_rate_limit_and_rejects_unknown_handle(
-    tmp_path: Path,
+def test_input_that_goes_to_a_dialog_at_the_last_moment_is_misdelivered(
+    desktop: ModelDesktop, adapter: SelkiesWaylandAdapter
 ) -> None:
-    """RF-ffa0173a44670bdd1e1b & RF-bb0caaaf0b9b1d8c795b: rate pacing and WindowNotFoundError."""
-    import base64
-
-    from taketurn.errors import WindowNotFoundError
-    from taketurn.window.adapters.selkies_wayland import SelkiesWaylandAdapter
-
-    # 4x4 RGBA PNG (filter=0 per row)
-    raw_rows = b"".join(b"\x00" + (b"\x10\x20\x30\xff" * 4) for _ in range(4))
-    png_b64 = base64.b64encode(_make_minimal_png(4, 4, 6, raw_rows)).decode("ascii")
-
-    now = [100.0]
-    sleeps: list[float] = []
-
-    def fake_monotonic() -> float:
-        return now[0]
-
-    def fake_sleep(dt: float) -> None:
-        sleeps.append(dt)
-        now[0] += dt
-
-    adapter = SelkiesWaylandAdapter(
-        storage_root=tmp_path,
-        cu_transport=lambda *a, **kw: {"data": png_b64},
-        command_runner=lambda argv, env: RECORDED_XWININFO_TREE if argv[0] == "xwininfo" else "",
-        frame_fallback_fps=2.0,
-        monotonic_fn=fake_monotonic,
-        sleep_fn=fake_sleep,
-    )
-
-    with pytest.raises(WindowNotFoundError):
-        adapter.capture_client_area("0xdeadbeef")
-
-    adapter.capture_client_area("0x600007")
-    now[0] += 0.1  # only 0.1s elapsed; 2 fps requires 0.5s interval
-    adapter.capture_client_area("0x600007")
-    assert len(sleeps) == 1
-    assert sleeps[0] == pytest.approx(0.4, abs=1e-6)
+    handle = handle_of(adapter)
+    dialog = desktop.add(MINE, "dialog", x=100, y=100, width=400, height=300)
+    desktop.before = lambda what: desktop.raise_window(dialog.xid) if what == "key_down" else None
+    with pytest.raises(InputDeliveryUncertainError, match="another window of process"):
+        adapter.send_key(handle, "a", KeyAction.PRESS)
 
 
-def test_is_alive_and_is_renderable_refresh_enumeration(tmp_path: Path) -> None:
-    """RF-b666f846d294622a46ba: is_alive/is_renderable reflect newly appeared and closed windows."""
-    from taketurn.window.adapters.selkies_wayland import SelkiesWaylandAdapter
-
-    listing = [""]
-
-    def runner(argv: list[str], env: dict[str, str]) -> str:
-        return listing[0] if argv[0] == "xwininfo" else ""
-
-    adapter = SelkiesWaylandAdapter(
-        storage_root=tmp_path,
-        cu_transport=lambda *a, **kw: {"result": "ok"},
-        command_runner=runner,
-    )
-    assert adapter.is_alive("0x600007") is False
-    assert adapter.is_renderable("0x600007") is False
-
-    listing[0] = RECORDED_XWININFO_TREE
-    assert adapter.is_alive("0x600007") is True
-    assert adapter.is_renderable("0x600007") is True
-
-    listing[0] = ""
-    assert adapter.is_alive("0x600007") is False
-    assert adapter.is_renderable("0x600007") is False
-
-
-def test_dpi_scale_and_monitor_of_check_handle_liveness_and_parse_root_geometry(
-    tmp_path: Path,
+def test_a_menu_of_the_program_itself_belongs_to_the_window(
+    desktop: ModelDesktop, adapter: SelkiesWaylandAdapter
 ) -> None:
-    """RF-39ca6dc4096d5df1cd77: dpi_scale/monitor_of validate handle and use root geometry."""
-    from taketurn.errors import WindowNotFoundError
-    from taketurn.window.adapters.selkies_wayland import SelkiesWaylandAdapter
+    handle = handle_of(adapter)
+    adapter.focus_once(handle)
+    desktop.add(MINE, "menu", override_redirect=True, x=100, y=100, width=50, height=50)
+    adapter.send_pointer(handle, at(110, 110), PointerAction.CLICK)
+    assert adapter.capture_client_area(handle).pixels[0] == MINE
 
-    tree_with_root = (
-        "xwininfo: Window id: 0x240 (the root window) 1280x720+0+0\n"
-        '     0x600007 "2048": ("pygame" "pygame")  700x800+300+100  +300+100\n'
+
+@pytest.mark.parametrize("what", ["drag", "hotkey"])
+def test_an_action_that_breaks_off_leaves_nothing_pressed(
+    desktop: ModelDesktop, tmp_path: Path, what: str
+) -> None:
+    first = desktop.adapter(tmp_path / "seat")
+    second = desktop.adapter(tmp_path / "seat", seat_timeout_s=0.05)
+    mine, other = handle_of(first), handle_of(second, OTHER)
+    with pytest.raises(InputDeliveryUncertainError) as caught:
+        with first.input_batch(mine, what):
+            if what == "drag":
+                first.send_pointer(mine, at(5, 5), PointerAction.DOWN)
+                first.send_pointer(mine, at(5000, 5), PointerAction.MOVE)
+            else:
+                first.send_key(mine, "ctrl", KeyAction.DOWN)
+                first.send_key(mine, "ctrl", KeyAction.DOWN)
+    assert caught.value.status == "partial"
+    assert desktop.down == set() and desktop.buttons == 0
+    second.send_key(other, "a", KeyAction.PRESS)
+    assert desktop.keys_of(OTHER) == "a"
+
+
+def test_what_was_held_before_a_failed_action_stays_held(
+    desktop: ModelDesktop, adapter: SelkiesWaylandAdapter
+) -> None:
+    handle = handle_of(adapter)
+    adapter.send_key(handle, "shift", KeyAction.DOWN)
+    with pytest.raises(InputDeliveryUncertainError):
+        with adapter.input_batch(handle, "hotkey"):
+            adapter.send_key(handle, "ctrl", KeyAction.DOWN)
+            adapter.send_key(handle, "ctrl", KeyAction.DOWN)
+    assert desktop.down == {FIRST_KEYCODE}
+    adapter.send_key(handle, "a", KeyAction.PRESS)
+    assert desktop.keys_of(MINE) == "A"
+    adapter.let_go(handle)
+    assert desktop.down == set()
+
+
+def test_a_release_goes_to_the_window_that_got_the_press(
+    desktop: ModelDesktop, adapter: SelkiesWaylandAdapter
+) -> None:
+    handle = handle_of(adapter)
+    adapter.send_key(handle, "a", KeyAction.DOWN)
+    desktop.raise_window(desktop.windows[0].xid)
+    assert desktop.with_focus().pid == OTHER  # type: ignore[union-attr]
+    adapter.send_key(handle, "a", KeyAction.UP)
+    assert not [one for one in desktop.received if one[0] == OTHER]
+
+
+def test_a_release_that_went_elsewhere_is_not_called_delivered(
+    desktop: ModelDesktop, adapter: SelkiesWaylandAdapter, quick: None
+) -> None:
+    handle = handle_of(adapter)
+    adapter.send_key(handle, "a", KeyAction.DOWN)
+    desktop.raise_window(desktop.windows[0].xid)
+    desktop.focus_works = False
+    adapter.send_key(handle, "a", KeyAction.UP)
+    receipt = adapter.take_receipt()
+    assert receipt is not None
+    assert (receipt.status, receipt.recipient_pid, receipt.released_to) == (
+        "released_elsewhere",
+        None,
+        OTHER,
     )
-    adapter = SelkiesWaylandAdapter(
-        storage_root=tmp_path,
-        cu_transport=lambda *a, **kw: {"result": "ok"},
-        command_runner=lambda argv, env: tree_with_root if argv[0] == "xwininfo" else "",
-    )
-
-    with pytest.raises(WindowNotFoundError):
-        adapter.dpi_scale("0xdeadbeef")
-    with pytest.raises(WindowNotFoundError):
-        adapter.monitor_of("0xdeadbeef")
-
-    assert adapter.dpi_scale("0x600007") == 1.0
-    mon = adapter.monitor_of("0x600007")
-    assert mon.bounds.width == 1280
-    assert mon.bounds.height == 720
+    assert desktop.down == set()
 
 
-def test_decode_png_rgba_validates_bounds_maps_zlib_error_and_decodes_all_color_types() -> None:
-    """RF-5d37aa50e8ead193ff43 & RF-ba4a890d9076a250ca9c: PNG bounds, zlib error, vectorized decode."""
+def test_a_button_is_let_go_at_the_point_that_was_asked_for(
+    desktop: ModelDesktop, adapter: SelkiesWaylandAdapter
+) -> None:
+    handle = handle_of(adapter)
+    adapter.send_pointer(handle, at(10, 10), PointerAction.DOWN)
+    adapter.send_pointer(handle, at(60, 50), PointerAction.UP)
+    assert (MINE, "button_up", (60, 50)) in desktop.received
+    adapter.send_pointer(handle, at(10, 10), PointerAction.DOWN)
+    with pytest.raises(InputDeliveryUncertainError, match="let go where the pointer was"):
+        adapter.send_pointer(handle, at(5000, 50), PointerAction.UP)
+    assert desktop.buttons == 0
+
+
+def test_a_held_key_never_reaches_another_session_of_the_same_adapter(
+    desktop: ModelDesktop, adapter: SelkiesWaylandAdapter
+) -> None:
+    mine, other = handle_of(adapter), handle_of(adapter, OTHER)
+    adapter.send_key(mine, "a", KeyAction.DOWN)
+    with pytest.raises(SeatBusyError):
+        adapter.capture_client_area(other)
+    assert adapter.focus_once(other) is False
+    with pytest.raises(SeatBusyError):
+        adapter.refuse_while_held()
+    assert desktop.with_focus().pid == MINE  # type: ignore[union-attr]
+    adapter.send_key(mine, "a", KeyAction.UP)
+    assert adapter.focus_once(other) is True
+
+
+def test_a_waiting_release_finds_the_seat_that_its_own_session_kept(
+    desktop: ModelDesktop, tmp_path: Path
+) -> None:
+    adapter = desktop.adapter(tmp_path / "seat", seat_timeout_s=20.0)
+    handle = handle_of(adapter)
+    adapter.send_key(handle, "shift", KeyAction.DOWN)
+    inside, errors = threading.Event(), list[BaseException]()
+
+    def release() -> None:
+        inside.wait(20)
+        try:
+            adapter.send_key(handle, "shift", KeyAction.UP)
+        except BaseException as exc:
+            errors.append(exc)
+
+    other = threading.Thread(target=release)
+    other.start()
+
+    async def sequence() -> None:
+        async with adapter.seat_sequence():
+            inside.set()
+            await asyncio.sleep(0.2)
+
+    asyncio.run(sequence())
+    other.join(30)
+    assert errors == [] and desktop.down == set()
+
+
+def test_closing_a_session_closes_its_connections(
+    desktop: ModelDesktop, adapter: SelkiesWaylandAdapter
+) -> None:
+    handle = handle_of(adapter)
+    adapter.send_key(handle, "a", KeyAction.PRESS)
+    assert adapter.is_alive(handle)
+    adapter.let_go(handle)
+    assert (desktop.open_devices, desktop.open_witnesses, desktop.open_links) == (0, 0, 0)
+
+
+def test_an_answer_that_makes_no_sense_is_a_plain_refusal(
+    desktop: ModelDesktop, adapter: SelkiesWaylandAdapter, monkeypatch: pytest.MonkeyPatch
+) -> None:
     import struct
 
-    from taketurn.errors import ObservationError
-    from taketurn.window.adapters.selkies_wayland import _decode_png_rgba
+    from taketurn.window.adapters.base import WindowAdapterError
+    from tests.helpers.selkies_model import ModelServer
 
-    # Truncated chunk length past EOF -> ObservationError
-    truncated = b"\x89PNG\r\n\x1a\n" + struct.pack(">I4s", 9999, b"IHDR") + b"\x00" * 20
-    with pytest.raises(ObservationError):
-        _decode_png_rgba(truncated)
+    handle = handle_of(adapter)
 
-    # Corrupt zlib stream inside IDAT -> ObservationError
-    ihdr_data = struct.pack(">IIBBBBB", 2, 1, 8, 2, 0, 0, 0)
-    bad_png = (
-        b"\x89PNG\r\n\x1a\n"
-        + struct.pack(">I4s", len(ihdr_data), b"IHDR")
-        + ihdr_data
-        + b"\x00\x00\x00\x00"
-        + struct.pack(">I4s", 4, b"IDAT")
-        + b"junk"
-        + b"\x00\x00\x00\x00"
-    )
-    with pytest.raises(ObservationError):
-        _decode_png_rgba(bad_png)
+    def broken(_self: object) -> int:
+        raise struct.error("too short")
 
-    # Color type 2 (RGB), 0 (grayscale), 4 (grayscale+alpha)
-    rgb_png = _make_minimal_png(2, 1, 2, b"\x00\x01\x02\x03\x04\x05\x06")
-    w, h, rgba = _decode_png_rgba(rgb_png)
-    assert (w, h) == (2, 1)
-    assert rgba == bytes([1, 2, 3, 255, 4, 5, 6, 255])
-
-    gray_png = _make_minimal_png(2, 1, 0, b"\x00\x11\x22")
-    w, h, rgba = _decode_png_rgba(gray_png)
-    assert rgba == bytes([0x11, 0x11, 0x11, 255, 0x22, 0x22, 0x22, 255])
-
-    ga_png = _make_minimal_png(2, 1, 4, b"\x00\x10\x80\x20\x40")
-    w, h, rgba = _decode_png_rgba(ga_png)
-    assert rgba == bytes([0x10, 0x10, 0x10, 0x80, 0x20, 0x20, 0x20, 0x40])
+    monkeypatch.setattr(ModelServer, "active_window", broken)
+    with pytest.raises(WindowAdapterError, match="Nothing was sent"):
+        adapter.send_key(handle, "a", KeyAction.PRESS)
 
 
-def test_capability_profile_documents_capture_gdi_token_mapping(tmp_path: Path) -> None:
-    """RF-6a8483666547cf13ec34: capability_profile notes explain CAPTURE_GDI -> CU 2 fps fallback."""
-    from taketurn.window.adapters.selkies_wayland import SelkiesWaylandAdapter
-
-    adapter = SelkiesWaylandAdapter(
-        storage_root=tmp_path,
-        cu_transport=lambda *a, **kw: {"result": "ok"},
-    )
-    profile = adapter.capability_profile()
-    assert profile.backend == "selkies-wayland"
-    joined_notes = " ".join(profile.notes)
-    assert "CAPTURE_GDI" in joined_notes
-    assert "IR-S-033" in joined_notes
-
-
-# ---------------------------------------------------------------------------
-# 7. Xwayland DISPLAY resolution (host env, ":0" fallback, explicit override)
-# ---------------------------------------------------------------------------
-
-
-def _make_recording_runner(
-    recorded_envs: list[dict[str, str]],
-) -> Any:
-    def _runner(argv: list[str], env: dict[str, str]) -> str:
-        recorded_envs.append(dict(env))
-        if argv and argv[0] == "xwininfo":
-            return RECORDED_XWININFO_TREE
-        return ""
-
-    return _runner
-
-
-def test_x_env_uses_host_display_when_display_arg_omitted(
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
+def test_a_release_without_a_point_happens_where_the_pointer_is(
+    desktop: ModelDesktop, adapter: SelkiesWaylandAdapter
 ) -> None:
-    """When display is omitted and host DISPLAY is set, Xwayland commands inherit it."""
-    # Arrange
-    from taketurn.window.adapters.selkies_wayland import SelkiesWaylandAdapter
+    from types import SimpleNamespace
 
-    monkeypatch.setenv("DISPLAY", ":1")
-    recorded_envs: list[dict[str, str]] = []
-    adapter = SelkiesWaylandAdapter(
-        storage_root=tmp_path,
-        cu_transport=lambda *a, **kw: {"result": "ok"},
-        command_runner=_make_recording_runner(recorded_envs),
-    )
+    from taketurn.window.target._ops import _make_pointer_handler
 
-    # Act
-    adapter.enumerate_windows()
-
-    # Assert
-    assert recorded_envs, "Expected command_runner to be invoked by enumerate_windows()"
-    assert (
-        recorded_envs[0]["DISPLAY"] == ":1"
-    ), f"Expected DISPLAY=':1', got {recorded_envs[0]['DISPLAY']!r}"
+    handle = handle_of(adapter)
+    target = SimpleNamespace(_adapter=adapter, _handle=handle)
+    adapter.send_pointer(handle, at(300, 200), PointerAction.DOWN)
+    _make_pointer_handler(PointerAction.UP, "pointer_up")(target, {"button": "left"})  # type: ignore[arg-type]
+    assert (MINE, "button_up", (300, 200)) in desktop.received
+    adapter.send_pointer(handle, at(300, 200), PointerAction.DOWN)
+    _make_pointer_handler(PointerAction.UP, "pointer_up")(target, {"x": 0, "y": 0})  # type: ignore[arg-type]
+    assert (MINE, "button_up", (0, 0)) in desktop.received
 
 
-@pytest.mark.parametrize("env_display", [None, "", "   "])
-def test_x_env_falls_back_to_default_display_when_env_unset_or_blank(
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
-    env_display: str | None,
+def test_a_button_is_let_go_even_when_the_desktop_does_not_answer(
+    desktop: ModelDesktop, adapter: SelkiesWaylandAdapter, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """When display is omitted and host DISPLAY is unset or blank, fall back to ':0'."""
-    # Arrange
-    from taketurn.window.adapters.selkies_wayland import SelkiesWaylandAdapter
+    from taketurn.window.adapters.base import WindowAdapterError
+    from tests.helpers.selkies_model import ModelServer
 
-    if env_display is None:
-        monkeypatch.delenv("DISPLAY", raising=False)
+    handle = handle_of(adapter)
+    adapter.send_pointer(handle, at(5, 5), PointerAction.DOWN)
+
+    def silent(_self: object) -> tuple[int, int, int, int]:
+        raise OSError("no answer")
+
+    monkeypatch.setattr(ModelServer, "pointer", silent)
+    with pytest.raises(WindowAdapterError):
+        adapter.send_pointer(handle, at(5, 5), PointerAction.UP)
+    assert desktop.buttons == 0
+
+
+def test_a_release_after_the_sequence_is_over_gives_the_seat_back(
+    desktop: ModelDesktop, tmp_path: Path
+) -> None:
+    first = desktop.adapter(tmp_path / "seat")
+    second = desktop.adapter(tmp_path / "seat", seat_timeout_s=0.05)
+    mine, other = handle_of(first), handle_of(second, OTHER)
+
+    async def cancelled_twice() -> None:
+        over = asyncio.Event()
+
+        async def clean_up() -> None:
+            await over.wait()
+            first.send_key(mine, "a", KeyAction.UP)
+
+        async with first.seat_sequence():
+            first.send_key(mine, "a", KeyAction.DOWN)
+            late = asyncio.ensure_future(clean_up())  # it inherits the seat of the sequence
+            await asyncio.sleep(0)
+        with pytest.raises(SeatBusyError):
+            second.send_key(other, "b", KeyAction.PRESS)
+        over.set()
+        await late
+
+    asyncio.run(cancelled_twice())
+    second.send_key(other, "b", KeyAction.PRESS)
+    assert desktop.keys_of(OTHER) == "b" and desktop.down == set()
+
+
+def test_a_focus_that_the_desktop_gave_only_halfway_is_finished(
+    desktop: ModelDesktop, adapter: SelkiesWaylandAdapter
+) -> None:
+    # Seen on a busy desktop: it calls the window focused, and the X server gives nobody the keys.
+    handle = handle_of(adapter)
+    desktop.half_focused = True
+    adapter.send_key(handle, "a", KeyAction.PRESS)
+    assert desktop.keys_of(MINE) == "a"
+    assert [one for one in desktop.log if one.startswith("set_input_focus")] == [
+        f"set_input_focus {desktop.windows[-1].xid:x}"
+    ]
+
+
+@pytest.mark.parametrize("why", ["another window has it", "the window takes it by itself"])
+def test_a_focus_is_never_taken_by_force(
+    desktop: ModelDesktop, adapter: SelkiesWaylandAdapter, quick: None, why: str
+) -> None:
+    if why == "another window has it":
+        desktop.focus_works = False
     else:
-        monkeypatch.setenv("DISPLAY", env_display)
-    recorded_envs: list[dict[str, str]] = []
-    adapter = SelkiesWaylandAdapter(
-        storage_root=tmp_path,
-        cu_transport=lambda *a, **kw: {"result": "ok"},
-        command_runner=_make_recording_runner(recorded_envs),
-    )
-
-    # Act
-    adapter.enumerate_windows()
-
-    # Assert
-    assert recorded_envs, "Expected command_runner to be invoked by enumerate_windows()"
-    assert (
-        recorded_envs[0]["DISPLAY"] == ":0"
-    ), f"Expected DISPLAY=':0', got {recorded_envs[0]['DISPLAY']!r}"
-
-
-def test_x_env_explicit_display_arg_overrides_host_env(
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
-) -> None:
-    """An explicit display constructor argument overrides host DISPLAY."""
-    # Arrange
-    from taketurn.window.adapters.selkies_wayland import SelkiesWaylandAdapter
-
-    monkeypatch.setenv("DISPLAY", ":1")
-    recorded_envs: list[dict[str, str]] = []
-    adapter = SelkiesWaylandAdapter(
-        storage_root=tmp_path,
-        cu_transport=lambda *a, **kw: {"result": "ok"},
-        display=":2",
-        command_runner=_make_recording_runner(recorded_envs),
-    )
-
-    # Act
-    adapter.enumerate_windows()
-
-    # Assert
-    assert recorded_envs, "Expected command_runner to be invoked by enumerate_windows()"
-    assert (
-        recorded_envs[0]["DISPLAY"] == ":2"
-    ), f"Expected DISPLAY=':2', got {recorded_envs[0]['DISPLAY']!r}"
-
-
-def test_none_process_id_uses_unknown_pid_sentinel_without_type_error(tmp_path: Path) -> None:
-    """When a Selkies window reports no process id (None), use _UNKNOWN_PID_SENTINEL with pid_known=False."""
-    # Arrange
-    from taketurn.window.adapters.selkies_wayland import (
-        _UNKNOWN_PID_SENTINEL,
-        SelkiesWaylandAdapter,
-        _parse_xwininfo_entries,
-    )
-
-    recorded_envs: list[dict[str, str]] = []
-    adapter = SelkiesWaylandAdapter(
-        storage_root=tmp_path,
-        cu_transport=lambda *a, **kw: {"result": "ok"},
-        command_runner=_make_recording_runner(recorded_envs),
-    )
-
-    # Act
-    parsed_entries = _parse_xwininfo_entries(
-        RECORDED_XWININFO_TREE,
-        pid_resolver=lambda _handle: None,
-    )
-    enumerated_windows = adapter.enumerate_windows()
-
-    # Assert
-    assert parsed_entries, "Expected non-empty parsed entries for RECORDED_XWININFO_TREE"
-    for entry in parsed_entries:
-        assert entry.pid_known is False, f"Expected pid_known=False, got {entry!r}"
-        assert (
-            entry.info.process_id == _UNKNOWN_PID_SENTINEL
-        ), f"Expected process_id={_UNKNOWN_PID_SENTINEL}, got {entry.info.process_id!r}"
-
-    by_title = {window.title: window for window in enumerated_windows}
-    assert "2048" in by_title, f"Expected '2048' window in {enumerated_windows!r}"
-    assert (
-        by_title["2048"].process_id == _UNKNOWN_PID_SENTINEL
-    ), f"Expected process_id={_UNKNOWN_PID_SENTINEL}, got {by_title['2048'].process_id!r}"
-
-
-@pytest.mark.parametrize("resolved_pid", [None, 0, -1, -42])
-def test_parse_xwininfo_entries_maps_none_or_non_positive_pid_to_sentinel(
-    resolved_pid: int | None,
-) -> None:
-    """_parse_xwininfo_entries maps None, 0, or negative pid_resolver values to _UNKNOWN_PID_SENTINEL."""
-    # Arrange
-    from taketurn.window.adapters.selkies_wayland import (
-        _UNKNOWN_PID_SENTINEL,
-        _parse_xwininfo_entries,
-    )
-
-    # Act
-    entries = _parse_xwininfo_entries(
-        RECORDED_XWININFO_TREE,
-        pid_resolver=lambda _handle: resolved_pid,
-    )
-
-    # Assert
-    assert entries, "Expected non-empty parsed entries for RECORDED_XWININFO_TREE"
-    for entry in entries:
-        assert (
-            entry.pid_known is False
-        ), f"Expected pid_known=False for resolved_pid={resolved_pid!r}, got {entry!r}"
-        assert entry.info.process_id == _UNKNOWN_PID_SENTINEL, (
-            f"Expected process_id={_UNKNOWN_PID_SENTINEL} for resolved_pid={resolved_pid!r}, "
-            f"got {entry.info.process_id!r}"
-        )
-
-
-def test_parse_xwininfo_entries_preserves_positive_pid_with_pid_known_true() -> None:
-    """_parse_xwininfo_entries preserves a positive pid_resolver result and sets pid_known=True."""
-    # Arrange
-    from taketurn.window.adapters.selkies_wayland import _parse_xwininfo_entries
-
-    expected_pid = 4242
-
-    # Act
-    entries = _parse_xwininfo_entries(
-        RECORDED_XWININFO_TREE,
-        pid_resolver=lambda _handle: expected_pid,
-    )
-
-    # Assert
-    assert entries, "Expected non-empty parsed entries for RECORDED_XWININFO_TREE"
-    for entry in entries:
-        assert (
-            entry.pid_known is True
-        ), f"Expected pid_known=True for resolved_pid={expected_pid}, got {entry!r}"
-        assert (
-            entry.info.process_id == expected_pid
-        ), f"Expected process_id={expected_pid}, got {entry.info.process_id!r}"
+        desktop.half_focused, desktop.mendable = True, False
+    with pytest.raises(WindowFocusError):
+        adapter.send_key(handle_of(adapter), "a", KeyAction.PRESS)
+    assert not [one for one in desktop.log if one.startswith("set_input_focus")]
+    assert desktop.received == []

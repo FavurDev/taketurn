@@ -1,0 +1,12 @@
+# The newest versions of the actions, in one pull request a week. A workflow's own token may not change a workflow, and Dependabot may.
+# All else that is newest comes from .github/workflows/updates.yml.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      actions:
+        patterns: ["*"]

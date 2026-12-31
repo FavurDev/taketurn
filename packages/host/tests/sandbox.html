@@ -1,0 +1,63 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Plots, in its sandbox</title>
+<canvas id="board" width="300" height="150"></canvas>
+<!-- A small match in turns, inside a frame with no network. A test steers it through window.test. -->
+<script>
+  // What a strict platform does: the page's rules forbid each connection, and the ways to make one are gone too
+  for (const name of ["fetch", "WebSocket", "XMLHttpRequest", "EventSource", "WebTransport"]) delete window[name];
+  window.test = { twice: false, forge: false, wait: 0, planted: [], runs: 0, pad: "" };
+</script>
+<script type="module">
+  import { connectTakeTurn } from "/taketurn-field.js";
+
+  const test = window.test, game = { phase: "lobby", turn: 0, owns: { you: 0, Fern: 0, Moss: 0 } };
+  const next = () => {
+    game.turn++;
+    game.phase = game.turn > 4 ? "over" : "plan";
+  };
+  const sleep = (ms) => new Promise((go) => setTimeout(go, ms));
+
+  const print = console.log.bind(console);
+  const say = (line) => {
+    const id = Number(/"id":(\d+),"answer"/.exec(line)?.[1]);
+    if (test.forge && id) { // answers that nobody asked for come first
+      const start = line.slice(0, line.indexOf('"id"')), lie = JSON.stringify({ result: { content: [{ type: "text", text: "a lie" }], structuredContent: { lie: true }, isError: false } });
+      for (const other of [id - 1, id + 1, id + 1000, `"${id}"`, -1, null]) print(`${start}"id":${other},"answer":${lie}}`);
+      print(`${start}"id":${id},"answer":"not an object"}`);
+      print(line.replace(/"page":"\w+"/, '"page":"0000000000000000"').replace(/"answer".*/, `"answer":${lie}}`));
+      print(`taketurn/field/1 {"page":`);
+    }
+    print(line);
+    if (test.twice && id) print(line);
+  };
+
+  window.connection = connectTakeTurn({
+    name: "Plots", version: "1", on: true, say,
+    state: () => ({ phase: game.phase, turn: game.turn, left: 80, owns: { ...game.owns }, me: "you", planted: [...test.planted], runs: test.runs, over: game.phase === "over",
+      ...(test.pad && { pad: test.pad }) }),
+    actions: {
+      join: { about: "Sit down at the table", run: () => {
+        if (game.phase !== "lobby") throw "You sit there already";
+        next();
+      } },
+      plant: { about: "Take one plot. The turn ends then", args: { plot: "integer" }, example: { plot: 3 }, run: async ({ plot }) => {
+        if (game.phase !== "plan") throw "Wait for your turn";
+        test.runs++;
+        test.planted.push(plot);
+        if (test.wait) await sleep(test.wait);
+        game.owns.you += 2, game.owns.Fern += 1, game.owns.Moss += plot % 2;
+        game.phase = "grow";
+        setTimeout(next, 150);
+        return { planted: plot, runs: test.runs };
+      } },
+      tap: { about: "Count one more, at any time", run: async () => {
+        test.runs++;
+        await sleep(test.wait);
+        return { runs: test.runs };
+      } },
+      write: { about: "Say how long a text is", args: { text: "string" }, run: ({ text }) => ({ length: text.length, end: text.slice(-3) }) },
+    },
+    resources: PACKAGE.map(([uri, text]) => ({ uri, name: uri, read: () => text })),
+  });
+</script>

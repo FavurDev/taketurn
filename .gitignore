@@ -37,7 +37,6 @@ MANIFEST
 #   before PyInstaller builds the exe, so as to inject date/other infos.
 *.manifest
 *.spec
-!demos/2048game/favur2048.spec
 
 # Installer logs
 pip-log.txt
@@ -218,48 +217,20 @@ __marimo__/
 # Streamlit
 .streamlit/secrets.toml
 
-# Operator expansion-request documents (local working material, not project source)
-expansion_request.md
-
-# Gauntlet critic probe artifacts (pytest JUnit XML emitted during quality-gate runs)
-reports/qa-critic-probe.xml
-
-# CMake-generated C++ fixture build output (HIGH-001: never commit build trees)
+# Build output of the C++ example app
 fixtures/ttic/cpp/build/
 fixtures/ttic/cpp/build-*/
-# Stray failure-evidence JSON emitted at repo root by regression tests
-failure_evidence_*.json
 
-# Local demo save data (runtime output of demos/taketurn_arena.py)
-data/
-
-# Temporary probe/verification scripts (single-use, not project source)
+# Local scratch files
 tmp/
+reports/
 
-# Spike game-side throwaway venv (sibling of taketurn-demo harness; harness .gitignore cannot reach above its own dir)
-demos/2048game/.venv-spike/
-**/.venv-spike/
-# TakeTurn runtime session/run/connection storage emitted by test runs
-# (created at repo root and under demos/2048game when tests execute)
+# What TakeTurn and its tests write
 .taketurn/
 **/.taketurn/
-
-# Throwaway diagnostic probes and stray output from earlier phase debugging
-# (all labeled "not a product utility"; kept on disk but excluded from fingerprints)
-/probe_*.py
-/screenshots/
-/spikes/
-/start_wm.sh
-/tmp_x11_getimage_probe.py
-/scripts/tmp_restore.py
-/scripts/x11_sync.tar
-/demos/2048game/2048game/
- /demos/2048game/spikes/
-!/demos/2048game/spikes/
-!/demos/2048game/spikes/spike_slide_merge.py
-!/demos/2048game/spikes/spike_spawn_determinism.py
-# Generated Phase 2 Task 8 instrumentation evidence (regenerable; durable copy lives under taketurn-demo/docs/evidence/)
+failure_evidence_*.json
+**/.venv-spike/
 demos/2048game/tests/instrumentation/task-8-evidence.json
-# Generated per-run JSON reports (regenerable; durable delivery evidence lives under taketurn-demo/docs/evidence/)
-demos/2048game/reports/*.json
-reports/*.json
+
+# packages/: the npm workspace for the endpoint tests
+node_modules/

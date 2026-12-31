@@ -109,7 +109,7 @@ def check_achievement_transition(
 
 
 def _a3_findings_entry(run_id: str, platform: str, clip_id: str, steps: str) -> str:
-    """Format a ready-to-paste ``findings.md`` entry when A-3 fails for clip 04."""
+    """Format a short report when A-3 fails for clip 04."""
     return "\n".join(
         [
             f"## F-037 — Phase 4 Sprint 3 Task 5 (Clip {clip_id}): get_state lacks the achievement field (A-3 gap)",

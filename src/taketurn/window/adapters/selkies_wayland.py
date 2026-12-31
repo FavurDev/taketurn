@@ -1,60 +1,59 @@
-"""Selkies S1 Wayland window platform adapter (FR-1, FR-2, IR-S-004, IR-S-033).
+"""Window backend for the Selkies Wayland desktop, with ``labwc`` or with Selkies 2.3 and later.
 
-Implements :class:`~taketurn.window.adapters.base.WindowPlatformAdapter` for
-the ``selkies-wayland`` container (``labwc`` compositor, Xwayland on
-``DISPLAY=:0``, loopback Computer Use API on ``http://127.0.0.1:5000/``).
+Every observation and every action is bound to one window of one process, and input counts as
+delivered only when the desktop was seen handing it to that process. The work is done in
+:mod:`.selkies_desktop`; this module gives it the shape of a TakeTurn adapter, holds the shared seat
+around it, and says in a machine-readable form what the backend promises.
 
-Features:
-    - Loopback-only Computer Use API client via :mod:`.selkies_cu`.
-    - Xwayland window enumeration (``xwininfo -root -tree`` on ``DISPLAY=:0``)
-      producing deterministic :class:`~taketurn.window.models.WindowInfo`
-      identities and geometry.
-    - Host-wide input serialization lock (file lock under ``storage_root`` plus
-      per-path in-process mutex) always released in a ``finally`` block.
-    - Stdlib-only PNG decoding for the 2 fps frame-fallback capture path.
-    - Typed :class:`~taketurn.errors.CapabilityUnavailableError` (TT-090)
-      refusals for recording tap, audio, and accessibility tree (S1 scope).
+It starts no helper program. The Computer Use API of the desktop is used to find the backend, for
+the doctor's look at the framebuffer, and to record. On Selkies 2.3 and later the pointer goes
+through it too, because those desktops have no other. Pictures never do.
 """
 
 # CHANGELOG:
 # - Phase 8 Sprint 2 Task 2: Created SelkiesWaylandAdapter (FR-1, FR-2, IR-S-004, IR-S-033).
+# - 1.1.0: Ownership, checked delivery and one seat for all sessions replace xdotool and the
+#   Computer Use API as the way to reach a window.
 
 from __future__ import annotations
 
 import contextlib
 import os
-import re
-import struct
-import subprocess
-import sys
-import tempfile
-import threading
 import time
-import zlib
-from collections.abc import Callable, Iterator
-from dataclasses import dataclass
+from collections.abc import AsyncIterator, Callable, Iterator, Mapping, Sequence
+from contextlib import AbstractAsyncContextManager
 from pathlib import Path
-from typing import ClassVar
 
 from taketurn.capabilities import Capability, CapabilityRecord
-from taketurn.errors import (
-    CapabilityUnavailableError,
-    InputRejectedError,
-    ObservationError,
-    WindowNotFoundError,
-)
+from taketurn.errors import CapabilityUnavailableError, TakeTurnError, WindowOwnershipError
 from taketurn.window.adapters.base import (
     AdapterCapabilityProfile,
     BoundsPair,
+    DeliveryReceipt,
     KeyAction,
     PointerAction,
     ScreenPoint,
     WindowAdapterError,
 )
-from taketurn.window.adapters.selkies_cu import (
-    DEFAULT_CU_BASE_URL,
-    CuClient,
-    CuTransport,
+from taketurn.window.adapters.selkies_cu import DEFAULT_CU_BASE_URL, CuClient, CuTransport
+from taketurn.window.adapters.selkies_desktop import (
+    DEFAULT_DISPLAY,
+    UNHOLDABLE_REASON,
+    UNHOLDABLE_RECOVERY,
+    DesktopLinks,
+    OwnedWindow,
+    SelkiesDesktop,
+    find_desktop,
+    find_marker,
+    parse_handle,
+    real_links,
+    xwayland_env,
+)
+from taketurn.window.adapters.selkies_ipc import BROKEN_ANSWER, CONTROL_SOCKET_NAME
+from taketurn.window.adapters.selkies_seat import (
+    DEFAULT_SEAT_TIMEOUT_S,
+    SEAT_DIRECTORY_NAME,
+    Seat,
 )
 from taketurn.window.models import (
     Bounds,
@@ -66,457 +65,138 @@ from taketurn.window.models import (
     WindowSelector,
 )
 
-_PNG_SIGNATURE: bytes = b"\x89PNG\r\n\x1a\n"
-_DEFAULT_DISPLAY: str = ":0"
+BACKEND = "selkies-wayland"
+CONTRACT_SCHEMA = "taketurn.selkies-contract/1"
 _DEFAULT_FALLBACK_FPS: float = 2.0
-_LOCK_FILENAME: str = "selkies-input.lock"
-_UNKNOWN_PID_SENTINEL: int = 2147483647
-_DEFAULT_LOCK_TIMEOUT_S: float = 30.0
-_XPROP_PID_RE = re.compile(r"_NET_WM_PID\([^)]*\)\s*=\s*(\d+)")
-_ROOT_GEOM_RE = re.compile(
-    r"^\s*xwininfo:\s+Window id:\s+0x[0-9a-fA-F]+.*?\b(\d+)x(\d+)\+(-?\d+)\+(-?\d+)", re.MULTILINE
-)
 
-_UNSUPPORTED_CAPABILITIES: tuple[tuple[str, str], ...] = (
+# What the backend refuses, why, and what to do instead.
+_UNSUPPORTED: tuple[tuple[str, str, str], ...] = (
     (
         "recording_tap",
-        "Selkies S1 does not ship the pixelflux recording tap "
-        "(/tmp/pixelflux_record absent in S0 discovery); deferred to 1.1.",
+        "TakeTurn does not read the desktop's raw video stream (/tmp/pixelflux_record).",
+        "Take pictures with observe, or record a sequence with a video backend.",
     ),
-    ("audio", "Selkies S1 does not ship audio capture; deferred to 1.1."),
+    (
+        "audio",
+        "TakeTurn does not capture sound on this backend.",
+        "Go on without sound. Pictures and input work as before.",
+    ),
     (
         "accessibility_tree",
-        "Selkies S1 does not ship accessibility tree inspection; deferred to 1.1.",
+        "TakeTurn does not read the accessibility tree on this backend.",
+        "Take a picture with observe and act on what it shows. The settings that make a program "
+        "offer its tree can be given when it starts, with launch(accessibility=True).",
     ),
 )
 
-_XWININFO_LINE_RE = re.compile(
-    r"^\s*(0x[0-9a-fA-F]+)\s+"
-    r'(?:"([^"]*)"|\(has no name\)):\s+'
-    r'\((?:"([^"]*)"|\(none\))\s+(?:"([^"]*)"|\(none\))\)\s+'
-    r"(\d+)x(\d+)([+-]\d+)([+-]\d+)"
-)
 
-
-def _unsupported_capability_evidence(feature: str) -> str | None:
-    """Return S1 refusal evidence for ``feature``, or None if not in the S1 refusal set."""
-    for name, evidence in _UNSUPPORTED_CAPABILITIES:
-        if name == feature:
-            return evidence
-    return None
-
-
-class _HostLockRegistry:
-    """Process-local per-path mutex registry layered over OS file locks.
-
-    Windows ``msvcrt.locking`` fails with ``OSError`` when two threads in the
-    same process contend on the same byte range. Holding a per-path
-    ``threading.Lock`` first guarantees in-process serialization and prevents
-    infinite spin loops while the OS file lock still serializes across
-    separate processes.
-    """
-
-    _guard: ClassVar[threading.Lock] = threading.Lock()
-    _locks: ClassVar[dict[str, threading.Lock]] = {}
-
-    @classmethod
-    def get(cls, lock_path: Path) -> threading.Lock:
-        """Return the process-local mutex for ``lock_path``."""
-        key = str(lock_path.resolve())
-        with cls._guard:
-            lock = cls._locks.get(key)
-            if lock is None:
-                lock = threading.Lock()
-                cls._locks[key] = lock
-            return lock
-
-
-@contextlib.contextmanager
-def _acquire_host_input_lock(
-    lock_path: Path,
-    timeout_s: float = _DEFAULT_LOCK_TIMEOUT_S,
-) -> Iterator[None]:
-    """Acquire the host-wide OS file lock and always release it in ``finally``.
-
-    Acquires a per-path in-process ``threading.Lock`` before the OS file lock so
-    same-process threads serialize cleanly on Windows, and bounds the Windows
-    ``msvcrt.locking`` retry loop with ``timeout_s`` so contention cannot spin
-    forever.
-
-    Args:
-        lock_path: Path to the lock file under ``storage_root``.
-        timeout_s: Maximum seconds to wait for lock acquisition before raising
-            :class:`WindowAdapterError`.
-
-    Yields:
-        Control while the caller holds exclusive host-wide input access.
-    """
-    lock_path.parent.mkdir(parents=True, exist_ok=True)
-    thread_lock = _HostLockRegistry.get(lock_path)
-    if not thread_lock.acquire(timeout=timeout_s):
-        err = TimeoutError(
-            f"Timed out after {timeout_s}s waiting for in-process input lock {lock_path}"
-        )
-        raise WindowAdapterError(err, str(err)) from err
-    try:
-        fh = lock_path.open("a+b")
-        locked_os = False
-        try:
-            if sys.platform == "win32":
-                import msvcrt
-
-                fh.seek(0, os.SEEK_END)
-                if fh.tell() == 0:
-                    fh.write(b"\x00")
-                    fh.flush()
-                deadline = time.monotonic() + timeout_s
-                while True:
-                    fh.seek(0)
-                    try:
-                        msvcrt.locking(fh.fileno(), msvcrt.LK_NBLCK, 1)
-                        locked_os = True
-                        break
-                    except OSError as exc:
-                        if time.monotonic() >= deadline:
-                            err = TimeoutError(
-                                f"Timed out after {timeout_s}s waiting for host input lock {lock_path}: {exc}"
-                            )
-                            raise WindowAdapterError(err, str(err)) from exc
-                        time.sleep(0.002)
-            else:
-                import fcntl
-
-                fcntl.flock(fh.fileno(), fcntl.LOCK_EX)
-                locked_os = True
-            yield
-        finally:
-            try:
-                if locked_os:
-                    if sys.platform == "win32":
-                        import msvcrt
-
-                        fh.seek(0)
-                        msvcrt.locking(fh.fileno(), msvcrt.LK_UNLCK, 1)
-                    else:
-                        import fcntl
-
-                        fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
-            finally:
-                fh.close()
-    finally:
-        thread_lock.release()
-
-
-@dataclass(frozen=True)
-class _ParsedWindowEntry:
-    """Internal parsed xwininfo entry pairing WindowInfo with screen geometry."""
-
-    info: WindowInfo
-    x: int
-    y: int
-    width: int
-    height: int
-    pid_known: bool = False
-
-
-def _parse_root_geometry(output: str) -> Bounds | None:
-    """Extract root window geometry from ``xwininfo -root -tree`` output if present."""
-    match = _ROOT_GEOM_RE.search(output)
-    if match is None:
-        return None
-    width, height, x, y = (
-        int(match.group(1)),
-        int(match.group(2)),
-        int(match.group(3)),
-        int(match.group(4)),
+def _unsupported(has_labwc: bool) -> tuple[tuple[str, str, str], ...]:
+    """Return what the backend refuses on this kind of desktop."""
+    if has_labwc:
+        return _UNSUPPORTED
+    held = (
+        (f"hold_{name}_button", UNHOLDABLE_REASON, UNHOLDABLE_RECOVERY)
+        for name in ("right", "middle")
     )
-    if width <= 0 or height <= 0:
-        return None
-    return Bounds(x=x, y=y, width=width, height=height, space=CoordinateSpace.SCREEN)
+    return (*_UNSUPPORTED, *held)
 
 
-def _parse_xwininfo_entries(
-    output: str,
-    pid_resolver: Callable[[str], int | None] | None = None,
-) -> list[_ParsedWindowEntry]:
-    """Parse ``xwininfo -root -tree`` output into named window entries with geometry."""
-    entries: list[_ParsedWindowEntry] = []
-    seen_handles: set[str] = set()
-    for line in output.splitlines():
-        match = _XWININFO_LINE_RE.match(line)
-        if not match:
-            continue
-        handle, title, wm_instance, wm_class, w_s, h_s, x_s, y_s = match.groups()
-        if title is None or not title:
-            continue
-        width = int(w_s)
-        height = int(h_s)
-        if width <= 0 or height <= 0:
-            continue
-        x = int(x_s)
-        y = int(y_s)
-        norm_handle = handle.lower()
-        if norm_handle in seen_handles:
-            continue
-        seen_handles.add(norm_handle)
-        proc_name = wm_class or wm_instance or None
-        resolved_pid = pid_resolver(norm_handle) if pid_resolver is not None else None
-        if resolved_pid is not None and resolved_pid > 0:
-            pid_known = True
-            process_id = resolved_pid
-        else:
-            pid_known = False
-            process_id = _UNKNOWN_PID_SENTINEL
-        info = WindowInfo(
-            handle=norm_handle,
-            process_id=process_id,
-            process_name=proc_name,
-            title=title,
-            client_size=Size(width=width, height=height),
-            is_visible=(x + width > 0 and y + height > 0),
-            is_minimized=False,
-        )
-        entries.append(
-            _ParsedWindowEntry(
-                info=info,
-                x=x,
-                y=y,
-                width=width,
-                height=height,
-                pid_known=pid_known,
-            )
-        )
-    entries.sort(key=lambda e: int(e.info.handle, 16))
-    return entries
+def desktop_has_labwc(env: Mapping[str, str] | None = None) -> bool:
+    """Return False on a desktop of Selkies 2.3 or later, which manages its windows itself."""
+    marker = find_marker(os.environ if env is None else env)
+    return marker is None or marker.name == CONTROL_SOCKET_NAME
 
 
-def parse_xwininfo_tree(
-    output: str,
-    pid_resolver: Callable[[str], int | None] | None = None,
-) -> list[WindowInfo]:
-    """Parse ``xwininfo -root -tree`` text into deterministic WindowInfo records.
+def capability_contract(has_labwc: bool = True) -> dict[str, object]:
+    """Return what the Selkies backend promises, as plain JSON types.
+
+    ``docs/platform.md`` explains every field. The value of ``schema`` changes when a field
+    changes its meaning or goes away.
 
     Args:
-        output: Raw stdout text from ``xwininfo -root -tree``.
-        pid_resolver: Optional callable mapping a normalized handle to an owning
-            PID (``int | None``).
-
-    Returns:
-        List of :class:`~taketurn.window.models.WindowInfo` sorted by handle.
+        has_labwc: Whether the desktop has ``labwc``. Selkies 2.3 and later has not.
     """
-    return [entry.info for entry in _parse_xwininfo_entries(output, pid_resolver=pid_resolver)]
-
-
-def _paeth_predictor(a: int, b: int, c: int) -> int:
-    """Compute PNG Paeth filter predictor."""
-    p = a + b - c
-    pa = abs(p - a)
-    pb = abs(p - b)
-    pc = abs(p - c)
-    if pa <= pb and pa <= pc:
-        return a
-    if pb <= pc:
-        return b
-    return c
-
-
-def _decode_png_rgba(png_bytes: bytes) -> tuple[int, int, bytes]:
-    """Decode an 8-bit PNG byte stream into ``(width, height, rgba_bytes)``.
-
-    Stdlib-only implementation supporting grayscale (0), RGB (2),
-    grayscale+alpha (4), and RGBA (6) non-interlaced PNGs with filter types 0-4.
-
-    Args:
-        png_bytes: Raw PNG file bytes.
-
-    Returns:
-        Tuple of ``(width, height, rgba32_bytes)``.
-
-    Raises:
-        ObservationError: If the bytes are not a valid supported PNG.
-    """
-    if len(png_bytes) < 24 or png_bytes[:8] != _PNG_SIGNATURE:
-        raise ObservationError(
-            backend="selkies-wayland",
-            reason="invalid_png: Selkies CU API returned bytes without a valid PNG signature",
-        )
-    offset = 8
-    width = 0
-    height = 0
-    bit_depth = 0
-    color_type = 0
-    idat_parts: list[bytes] = []
-    total_len = len(png_bytes)
-    while offset + 8 <= total_len:
-        try:
-            length, chunk_type = struct.unpack(">I4s", png_bytes[offset : offset + 8])
-        except struct.error as exc:
-            raise ObservationError(
-                backend="selkies-wayland",
-                reason=f"invalid_png: Malformed PNG chunk header: {exc}",
-            ) from exc
-        offset += 8
-        if offset + length + 4 > total_len:
-            raise ObservationError(
-                backend="selkies-wayland",
-                reason=f"invalid_png: Truncated PNG chunk {chunk_type!r} (declared length {length})",
-            )
-        chunk_data = png_bytes[offset : offset + length]
-        offset += length + 4  # skip data + CRC
-        if chunk_type == b"IHDR":
-            if len(chunk_data) < 13:
-                raise ObservationError(
-                    backend="selkies-wayland",
-                    reason="invalid_png: Truncated PNG IHDR chunk",
-                )
-            try:
-                width, height, bit_depth, color_type, _comp, _filt, interlace = struct.unpack(
-                    ">IIBBBBB", chunk_data[:13]
-                )
-            except struct.error as exc:
-                raise ObservationError(
-                    backend="selkies-wayland",
-                    reason=f"invalid_png: Malformed PNG IHDR chunk: {exc}",
-                ) from exc
-            if bit_depth != 8 or interlace != 0:
-                raise ObservationError(
-                    backend="selkies-wayland",
-                    reason=f"unsupported_png: Unsupported PNG bit_depth={bit_depth} interlace={interlace}",
-                )
-        elif chunk_type == b"IDAT":
-            idat_parts.append(chunk_data)
-        elif chunk_type == b"IEND":
-            break
-
-    if width <= 0 or height <= 0 or not idat_parts:
-        raise ObservationError(
-            backend="selkies-wayland",
-            reason="invalid_png: PNG missing IHDR or IDAT data",
-        )
-
-    channels_map = {0: 1, 2: 3, 4: 2, 6: 4}
-    bpp = channels_map.get(color_type)
-    if bpp is None:
-        raise ObservationError(
-            backend="selkies-wayland",
-            reason=f"unsupported_png: Unsupported PNG color_type={color_type}",
-        )
-
-    try:
-        raw = zlib.decompress(b"".join(idat_parts))
-    except zlib.error as exc:
-        raise ObservationError(
-            backend="selkies-wayland",
-            reason=f"invalid_png: Failed to decompress PNG IDAT stream: {exc}",
-        ) from exc
-    row_bytes = width * bpp
-    expected_len = height * (1 + row_bytes)
-    if len(raw) < expected_len:
-        raise ObservationError(
-            backend="selkies-wayland",
-            reason="invalid_png: Decompressed PNG IDAT too short",
-        )
-
-    prev_row = bytearray(row_bytes)
-    row_out = width * 4
-    rgba = bytearray(height * row_out)
-    opaque_alpha = b"\xff" * width
-    pos = 0
-    out_pos = 0
-    for _ in range(height):
-        filt = raw[pos]
-        pos += 1
-        cur = bytearray(raw[pos : pos + row_bytes])
-        pos += row_bytes
-        if filt == 1:  # Sub
-            for i in range(bpp, row_bytes):
-                cur[i] = (cur[i] + cur[i - bpp]) & 0xFF
-        elif filt == 2:  # Up
-            for i in range(row_bytes):
-                cur[i] = (cur[i] + prev_row[i]) & 0xFF
-        elif filt == 3:  # Average
-            for i in range(row_bytes):
-                left = cur[i - bpp] if i >= bpp else 0
-                cur[i] = (cur[i] + ((left + prev_row[i]) >> 1)) & 0xFF
-        elif filt == 4:  # Paeth
-            for i in range(row_bytes):
-                left = cur[i - bpp] if i >= bpp else 0
-                up = prev_row[i]
-                up_left = prev_row[i - bpp] if i >= bpp else 0
-                cur[i] = (cur[i] + _paeth_predictor(left, up, up_left)) & 0xFF
-        elif filt != 0:
-            raise ObservationError(
-                backend="selkies-wayland",
-                reason=f"invalid_png: Unknown PNG filter {filt}",
-            )
-
-        row_end = out_pos + row_out
-        if color_type == 6:
-            rgba[out_pos:row_end] = cur
-        elif color_type == 2:
-            rgba[out_pos:row_end:4] = cur[0::3]
-            rgba[out_pos + 1 : row_end : 4] = cur[1::3]
-            rgba[out_pos + 2 : row_end : 4] = cur[2::3]
-            rgba[out_pos + 3 : row_end : 4] = opaque_alpha
-        elif color_type == 0:
-            rgba[out_pos:row_end:4] = cur
-            rgba[out_pos + 1 : row_end : 4] = cur
-            rgba[out_pos + 2 : row_end : 4] = cur
-            rgba[out_pos + 3 : row_end : 4] = opaque_alpha
-        elif color_type == 4:
-            gray = cur[0::2]
-            rgba[out_pos:row_end:4] = gray
-            rgba[out_pos + 1 : row_end : 4] = gray
-            rgba[out_pos + 2 : row_end : 4] = gray
-            rgba[out_pos + 3 : row_end : 4] = cur[1::2]
-        out_pos = row_end
-        prev_row = cur
-
-    return width, height, bytes(rgba)
-
-
-def _crop_rgba(
-    rgba: bytes,
-    img_w: int,
-    img_h: int,
-    x: int,
-    y: int,
-    w: int,
-    h: int,
-) -> tuple[int, int, bytes]:
-    """Crop an RGBA32 buffer to the clamped rectangle ``(x, y, w, h)``."""
-    x0 = max(0, min(x, img_w - 1))
-    y0 = max(0, min(y, img_h - 1))
-    x1 = max(x0 + 1, min(x + w, img_w))
-    y1 = max(y0 + 1, min(y + h, img_h))
-    out_w = x1 - x0
-    out_h = y1 - y0
-    if x0 == 0 and y0 == 0 and out_w == img_w and out_h == img_h:
-        return img_w, img_h, rgba
-    out = bytearray(out_w * out_h * 4)
-    src_stride = img_w * 4
-    dst_stride = out_w * 4
-    for row in range(out_h):
-        src_start = (y0 + row) * src_stride + x0 * 4
-        dst_start = row * dst_stride
-        out[dst_start : dst_start + dst_stride] = rgba[src_start : src_start + dst_stride]
-    return out_w, out_h, bytes(out)
+    return {
+        "schema": CONTRACT_SCHEMA,
+        "backend": BACKEND,
+        "desktop": "labwc" if has_labwc else "selkies_window_manager",
+        "ownership": {
+            "bound_to": ["window_id", "process_id", "process_start_time"],
+            "process_id_source": "x_resource_extension",
+            "checked": "every_observation_and_action",
+            "stale_window": "TT-010",
+            "substituted_window": "TT-011",
+        },
+        "focus": {
+            "sources": ["compositor", "window_manager", "x_server"],
+            "checked": "before_dispatch_and_by_delivery",
+            "refused": "TT-012",
+        },
+        "delivery": {
+            "confirmed_by": ["event_record", "server_state"],
+            "nothing_sent": ["TT-010", "TT-011", "TT-012", "TT-013", "TT-015", "TT-018", "TT-090"],
+            "sent_but_unproven": "TT-017",
+            "unproven_statuses": ["uncertain", "misdelivered", "partial"],
+            "receipt_field": "delivery",
+            "receipt_statuses": ["delivered", "released_elsewhere", "nothing_held"],
+            "button_held_by_a_killed_session": (
+                "released_at_once" if has_labwc else "released_by_the_next_session"
+            ),
+        },
+        "seat": {
+            "shared_by": "all_sessions_of_the_desktop",
+            "held_for": "whole_sequence",
+            "order": "nobody_twice_while_others_wait",
+            "busy": ["TT-018", "TT-120"],
+            "wait_limit_s": DEFAULT_SEAT_TIMEOUT_S,
+        },
+        "observation": {
+            "source": "compositor_screencopy" if has_labwc else "compositor_image_copy_capture",
+            "compared_with_the_x_server": not has_labwc,
+            "covered_window": "refused_also_when_the_same_program_covers_it",
+            "window_not_shown_at_its_size": "refused",
+            "checked": "before_and_after",
+            "refused": "TT-014",
+        },
+        "helpers": {"processes_started": 0},
+        "launch": {
+            "accessibility_settings": "at_start_only",
+            "teardown": "launched_program_and_all_it_started",
+            "attached_programs": "never_ended",
+            "not_found": "helper_that_left_environment_session_and_parent_before_anyone_looked",
+        },
+        "recording": {
+            "format": "h264_mp4",
+            "shows": "whole_desktop",
+            "viewer_needed": False,
+            "lease": "required_only_while_recording",
+            "lease_ends_early": "recorder_stopped_and_film_deleted",
+            "lease_interface": "provisional",
+        },
+        "fallback": "none",
+        "native_wayland_windows": "not_supported",
+        "unsupported": [
+            {"capability": name, "code": "TT-090", "reason": reason, "recovery": recovery}
+            for name, reason, recovery in _unsupported(has_labwc)
+        ],
+    }
 
 
 class SelkiesWaylandAdapter:
-    """WindowPlatformAdapter for Selkies Wayland (labwc + Xwayland + CU API).
+    """WindowPlatformAdapter for the Selkies Wayland desktop.
 
     Args:
-        storage_root: Directory for the host-wide input lock file. Defaults to
-            the system temporary directory when omitted.
-        cu_base_url: Loopback Computer Use API URL (default ``http://127.0.0.1:5000/``).
+        storage_root: Kept for callers of 1.0.0. The seat lock no longer lies there, because two
+            sessions with two private roots would not have found each other.
+        cu_base_url: Loopback Computer Use API URL.
         cu_transport: Optional injectable transport for :class:`CuClient`.
-        display: Optional explicit Xwayland DISPLAY override for ``xwininfo``/``xprop``/``xdotool``.
-            When omitted (``None``), inherits a non-blank ``DISPLAY`` from ``os.environ`` and
-            falls back to ``":0"`` when unset or blank.
-        frame_fallback_fps: Frame-fallback capture rate in Hz (IR-S-033 default 2.0).
-        command_runner: Optional injectable subprocess runner ``(argv, env) -> str``
-            for window enumeration and focus commands.
+        display: Display of the desktop's Xwayland. Found by itself when omitted.
+        frame_fallback_fps: Most pictures per second that one adapter takes.
+        monotonic_fn: Clock for that limit.
+        sleep_fn: Sleep for that limit.
+        links: Connections to the desktop. Found by itself when omitted.
+        seat_directory: Directory of the seat lock. It lies next to the desktop's sockets.
+        seat_timeout_s: Longest wait for the shared keyboard and pointer.
     """
 
     def __init__(
@@ -526,273 +206,309 @@ class SelkiesWaylandAdapter:
         cu_transport: CuTransport | None = None,
         display: str | None = None,
         frame_fallback_fps: float = _DEFAULT_FALLBACK_FPS,
-        command_runner: Callable[[list[str], dict[str, str]], str] | None = None,
         monotonic_fn: Callable[[], float] | None = None,
         sleep_fn: Callable[[float], None] | None = None,
+        links: DesktopLinks | None = None,
+        seat_directory: Path | None = None,
+        seat_timeout_s: float = DEFAULT_SEAT_TIMEOUT_S,
     ) -> None:
         if frame_fallback_fps <= 0:
             raise ValueError(f"frame_fallback_fps must be positive, got {frame_fallback_fps}")
-        self._storage_root: Path = (
-            Path(storage_root)
-            if storage_root is not None
-            else Path(tempfile.gettempdir()) / "taketurn"
+        if (links is None) != (seat_directory is None):
+            raise ValueError("links and seat_directory belong together: give both or neither")
+        self._cu = CuClient(base_url=cu_base_url, transport=cu_transport)
+        self._display = display
+        self._display_name = display
+        self._frame_fallback_fps = float(frame_fallback_fps)
+        self._last_capture: float | None = None
+        self._monotonic = monotonic_fn if monotonic_fn is not None else time.monotonic
+        self._sleep = sleep_fn if sleep_fn is not None else time.sleep
+        self._seat_timeout_s = seat_timeout_s
+        self._parts: tuple[SelkiesDesktop, Seat] | None = None
+        self._has_labwc = desktop_has_labwc() if links is None else links.has_labwc
+        if links is not None and seat_directory is not None:
+            self._parts = self._assemble(links, seat_directory)
+
+    # --- parts ------------------------------------------------------------------------------
+
+    def _assemble(self, links: DesktopLinks, seat_directory: Path) -> tuple[SelkiesDesktop, Seat]:
+        desktop = SelkiesDesktop(links)
+        seat = Seat(
+            seat_directory,
+            holding=desktop.holding,
+            leave=desktop.rest,
+            timeout_s=self._seat_timeout_s,
         )
-        self._lock_path: Path = self._storage_root / _LOCK_FILENAME
-        self._cu: CuClient = CuClient(base_url=cu_base_url, transport=cu_transport)
-        self._display: str | None = display
-        self._frame_fallback_fps: float = float(frame_fallback_fps)
-        self._min_frame_interval_s: float = 1.0 / self._frame_fallback_fps
-        self._last_capture_monotonic: float | None = None
-        self._monotonic: Callable[[], float] = (
-            monotonic_fn if monotonic_fn is not None else time.monotonic
-        )
-        self._sleep: Callable[[float], None] = sleep_fn if sleep_fn is not None else time.sleep
-        self._command_runner: Callable[[list[str], dict[str, str]], str] = (
-            command_runner if command_runner is not None else self._run_x_command
-        )
-        self._entries_by_handle: dict[str, _ParsedWindowEntry] = {}
-        self._root_bounds: Bounds | None = None
+        return desktop, seat
+
+    def _open(self) -> tuple[SelkiesDesktop, Seat]:
+        """Return the desktop and its seat, looking for them on first use."""
+        if self._parts is None:
+            try:
+                paths = find_desktop(display=self._display)
+            except BROKEN_ANSWER as exc:
+                raise WindowAdapterError(
+                    exc, f"The Selkies desktop cannot be reached: {exc}. Nothing was sent."
+                ) from exc
+            self._display_name = paths.display
+            self._has_labwc = paths.has_labwc
+            self._parts = self._assemble(
+                real_links(paths), Path(paths.runtime_dir) / SEAT_DIRECTORY_NAME
+            )
+        return self._parts
 
     @property
-    def lock_path(self) -> Path:
-        """Return the host-wide input lock file path."""
-        return self._lock_path
+    def _desktop(self) -> SelkiesDesktop:
+        return self._open()[0]
+
+    @property
+    def _seat(self) -> Seat:
+        return self._open()[1]
 
     @property
     def frame_fallback_fps(self) -> float:
-        """Return the configured IR-S-033 frame-fallback rate in Hz."""
+        """Return the most pictures per second that this adapter takes."""
         return self._frame_fallback_fps
 
-    def _x_env(self) -> dict[str, str]:
-        """Build an environment dictionary with ``DISPLAY`` resolved for Xwayland."""
-        env = dict(os.environ)
-        if self._display is not None:
-            env["DISPLAY"] = self._display
-        elif not env.get("DISPLAY", "").strip():
-            env["DISPLAY"] = _DEFAULT_DISPLAY
-        return env
+    def refuse_while_held(self) -> None:
+        """Refuse to start a program while a key is down, which its new window would receive."""
+        self._desktop.refuse_while_held()
 
-    def _run_x_command(self, argv: list[str], env: dict[str, str]) -> str:
-        """Run an Xwayland CLI command (``xwininfo`` / ``xdotool``) and return stdout."""
-        try:
-            proc = subprocess.run(
-                argv,
-                env=env,
-                capture_output=True,
-                text=True,
-                timeout=10.0,
-                check=False,
-            )
-        except OSError as exc:
-            raise WindowAdapterError(exc, f"Failed to execute {argv[0]}: {exc}") from exc
-        if proc.returncode != 0:
-            err = RuntimeError(
-                f"{argv[0]} exited with code {proc.returncode}: {proc.stderr.strip()}"
-            )
-            raise WindowAdapterError(err, str(err)) from err
-        return proc.stdout
+    def launch_settings(self) -> dict[str, str]:
+        """Return the settings that put a new program on this desktop, where it can be driven."""
+        self._open()
+        return xwayland_env(self._display_name or DEFAULT_DISPLAY)
 
-    def require_capability(self, feature: str) -> None:
-        """Validate whether a Selkies feature is supported in S1.
+    @property
+    def computer_use(self) -> CuClient:
+        """Return the client of the desktop's Computer Use API."""
+        return self._cu
 
-        Raises :class:`~taketurn.errors.CapabilityUnavailableError` (TT-090) for
-        S1-deferred features (``recording_tap``, ``audio``, ``accessibility_tree``).
+    # --- promises ---------------------------------------------------------------------------
 
-        Args:
-            feature: Feature name being requested.
+    def capability_contract(self) -> dict[str, object]:
+        """Return what this backend promises on this desktop, as plain JSON types."""
+        return capability_contract(self._has_labwc)
+
+    def refuse_unholdable(self, button: str, operation: str) -> None:
+        """Refuse an action that holds a button which this desktop can only click with.
 
         Raises:
-            CapabilityUnavailableError: If ``feature`` is unsupported in Selkies S1.
+            CapabilityUnavailableError: If it is such a button. Nothing was sent.
         """
-        evidence = _unsupported_capability_evidence(feature)
-        if evidence is not None:
-            raise CapabilityUnavailableError(
-                capability=feature,
-                platform="linux",
-                backend="selkies-wayland",
-                operation=feature,
-                verdict="NEGATIVE_RESULT",
-                evidence=evidence,
-            )
+        self._desktop.refuse_unholdable(button.lower(), operation)
+
+    def require_capability(self, feature: str) -> None:
+        """Refuse a feature that this backend does not have.
+
+        Args:
+            feature: Feature name, such as ``"accessibility_tree"``.
+
+        Raises:
+            CapabilityUnavailableError: If the feature is one of the unsupported ones. The error
+                says what to do instead, and the session goes on working.
+        """
+        for name, reason, recovery in _unsupported(self._has_labwc):
+            if name == feature:
+                error = CapabilityUnavailableError(
+                    capability=feature,
+                    platform="linux",
+                    backend=BACKEND,
+                    operation=feature,
+                    verdict="NEGATIVE_RESULT",
+                    evidence=reason,
+                )
+                error.recovery_hint = recovery
+                raise error
 
     def capability_profile(self) -> AdapterCapabilityProfile:
-        """Return the honest Selkies S1 capability profile."""
-        records: dict[Capability, CapabilityRecord] = {
-            Capability.CAPTURE_GDI: CapabilityRecord(
+        """Return the capability profile of the backend."""
+
+        def record(token: Capability, available: bool, evidence: str) -> CapabilityRecord:
+            verdict = "OK" if available else "NEGATIVE_RESULT"
+            return CapabilityRecord(
+                token,
+                available,
+                "OK" if verdict == "OK" else "NEGATIVE_RESULT",
+                evidence,
+                "docs/platform.md",
+            )
+
+        records = (
+            record(
                 Capability.CAPTURE_GDI,
                 True,
-                "OK",
-                "Selkies Computer Use API screenshot/zoom 2 fps frame fallback (IR-S-033)",
-                "docs/evidence/stage-1/selkies-s0-discovery.md",
+                "Pixels of the window from the desktop's compositor, at most 2 pictures per second",
             ),
-            Capability.CAPTURE_ACCELERATED: CapabilityRecord(
+            record(
                 Capability.CAPTURE_ACCELERATED,
                 False,
-                "NEGATIVE_RESULT",
-                "Recording tap (/tmp/pixelflux_record) absent in Selkies S1; deferred to 1.1",
-                "docs/evidence/stage-1/selkies-s0-discovery.md",
+                "The desktop's raw video stream is not read",
             ),
-            Capability.ENUMERATE_WINDOWS: CapabilityRecord(
+            record(
                 Capability.ENUMERATE_WINDOWS,
                 True,
-                "OK",
-                "Xwayland window enumeration via xwininfo -root -tree on DISPLAY=:0",
-                "docs/evidence/stage-1/selkies-s0-discovery.md",
+                "Xwayland windows with the owner that the X server names",
             ),
-            Capability.FOCUS_WINDOW: CapabilityRecord(
+            record(
                 Capability.FOCUS_WINDOW,
                 True,
-                "OK",
-                "Xwayland focus via xdotool windowactivate on DISPLAY=:0",
-                "docs/evidence/stage-1/selkies-s0-discovery.md",
+                "Focus that compositor, window manager and X server agree on",
             ),
-            Capability.ELEVATED_TARGET_INPUT: CapabilityRecord(
+            record(
                 Capability.ELEVATED_TARGET_INPUT,
                 False,
-                "NEGATIVE_RESULT",
                 "Not applicable on Linux Selkies Wayland",
-                "docs/evidence/stage-1/selkies-s0-discovery.md",
             ),
-            Capability.INPUT_BASIC: CapabilityRecord(
+            record(
                 Capability.INPUT_BASIC,
                 True,
-                "OK",
-                "Selkies Computer Use API input injection serialized by host-wide input lock (IR-S-004)",
-                "docs/evidence/stage-1/selkies-s0-discovery.md",
+                "Virtual keyboard and pointer, each event seen arriving at the owner of the window",
             ),
-        }
+        )
         return AdapterCapabilityProfile(
             platform="linux",
-            backend="selkies-wayland",
-            records=records,
+            backend=BACKEND,
+            records={one.capability: one for one in records},
             notes=[
-                "Capability.CAPTURE_GDI is the shared non-accelerated capture token in "
-                "taketurn.capabilities.Capability and maps to the Selkies CU API 2 fps "
-                "screenshot/zoom frame fallback (IR-S-033); no Win32 GDI is used."
+                "Capability.CAPTURE_GDI is the shared token for capture without acceleration. "
+                "No Win32 GDI is used here."
             ],
         )
 
-    def _resolve_window_pid(self, handle: str) -> int | None:
-        """Query ``_NET_WM_PID`` for ``handle`` via ``xprop``; return None if unavailable."""
-        try:
-            stdout = self._command_runner(["xprop", "-id", handle, "_NET_WM_PID"], self._x_env())
-        except WindowAdapterError:
-            return None
-        match = _XPROP_PID_RE.search(stdout)
-        if match is None:
-            return None
-        pid = int(match.group(1))
-        return pid if pid > 0 else None
+    # --- windows ----------------------------------------------------------------------------
 
-    def _refresh_entries(self) -> list[_ParsedWindowEntry]:
-        """Query Xwayland ``xwininfo -root -tree`` and update the handle geometry cache."""
-        stdout = self._command_runner(["xwininfo", "-root", "-tree"], self._x_env())
-        root_bounds = _parse_root_geometry(stdout)
-        if root_bounds is not None:
-            self._root_bounds = root_bounds
-        entries = _parse_xwininfo_entries(stdout, pid_resolver=self._resolve_window_pid)
-        self._entries_by_handle = {e.info.handle: e for e in entries}
-        return entries
+    @staticmethod
+    def _info(owned: OwnedWindow) -> WindowInfo:
+        window = owned.window
+        return WindowInfo(
+            handle=owned.identity.handle,
+            process_id=owned.identity.pid,
+            process_name=window.wm_class or None,
+            title=window.title or None,
+            client_size=Size(width=window.width, height=window.height),
+            is_visible=window.viewable,
+            is_minimized=not window.viewable,
+        )
 
     def enumerate_windows(self, selector: WindowSelector | None = None) -> list[WindowInfo]:
-        """Enumerate Xwayland windows on ``DISPLAY=:0`` and filter by ``selector``."""
-        entries = self._refresh_entries()
-        results: list[WindowInfo] = []
-        for entry in entries:
-            info = entry.info
-            if selector is not None:
-                if selector.handle is not None and info.handle.lower() != selector.handle.lower():
-                    continue
-                if selector.process_id is not None and (
-                    not entry.pid_known or info.process_id != selector.process_id
-                ):
-                    continue
-                if selector.title_contains is not None and (
-                    info.title is None or selector.title_contains.lower() not in info.title.lower()
-                ):
-                    continue
-                if selector.process_name is not None and (
-                    info.process_name is None
-                    or selector.process_name.lower() not in info.process_name.lower()
-                ):
-                    continue
-            results.append(info)
-        return results
+        """List the Xwayland windows that match the selector and whose owner is known.
 
-    def _lookup_entry(self, handle: str) -> _ParsedWindowEntry:
-        """Resolve a window handle from cache or by refreshing Xwayland enumeration."""
-        norm = handle.lower()
-        entry = self._entries_by_handle.get(norm)
-        if entry is None:
-            self._refresh_entries()
-            entry = self._entries_by_handle.get(norm)
-        if entry is None:
-            raise WindowNotFoundError(WindowSelector(handle=handle))
-        return entry
+        A bare window id such as ``"0x40000c"`` matches as a handle too.
+        """
+        found = [self._info(owned) for owned in self._desktop.list_windows()]
+        if selector is None:
+            return found
+        return [info for info in found if _matches(info, selector)]
+
+    def verify_owner(self, handle: str, pid: int) -> str:
+        """Return the full handle of a window that ``pid`` owns.
+
+        Raises:
+            WindowNotFoundError: If the window is gone.
+            WindowOwnershipError: If another process owns it.
+        """
+        found = self._desktop.find(handle)
+        if found.identity.pid != pid:
+            raise WindowOwnershipError(requested_handle=handle, owned_handle=found.identity.handle)
+        return found.identity.handle
 
     def get_bounds(self, handle: str) -> BoundsPair:
-        """Return screen and client bounds for ``handle``."""
-        entry = self._lookup_entry(handle)
-        window_bounds = Bounds(
-            x=entry.x,
-            y=entry.y,
-            width=entry.width,
-            height=entry.height,
-            space=CoordinateSpace.SCREEN,
+        """Return screen and client bounds of the window."""
+        window = self._desktop.find(handle).window
+        return BoundsPair(
+            client=Bounds(0, 0, window.width, window.height, CoordinateSpace.CLIENT),
+            window=Bounds(window.x, window.y, window.width, window.height, CoordinateSpace.SCREEN),
         )
-        client_bounds = Bounds(
-            x=0,
-            y=0,
-            width=entry.width,
-            height=entry.height,
-            space=CoordinateSpace.CLIENT,
-        )
-        return BoundsPair(client=client_bounds, window=window_bounds)
 
     def is_alive(self, handle: str) -> bool:
-        """Return True if ``handle`` is currently listed in Xwayland."""
+        """Return True while the window exists and belongs to the process it was bound to."""
         try:
-            self._refresh_entries()
-        except WindowAdapterError:
+            alive = self._desktop.is_owned(handle)
+        except TakeTurnError:
             return False
-        return handle.lower() in self._entries_by_handle
+        if not alive:
+            self.let_go(handle)
+        return alive
 
     def is_renderable(self, handle: str) -> bool:
-        """Return True if ``handle`` is alive and visible."""
-        if not self.is_alive(handle):
+        """Return True when the window is alive and shown."""
+        try:
+            return self._desktop.find(handle).window.viewable
+        except TakeTurnError:
             return False
-        entry = self._entries_by_handle.get(handle.lower())
-        return bool(entry is not None and entry.info.is_visible)
+
+    def dpi_scale(self, handle: str) -> float:
+        """Return the scale of the desktop, which is 1 on this backend."""
+        self._desktop.find(handle)
+        return 1.0
+
+    def monitor_of(self, handle: str) -> MonitorInfo:
+        """Return the one virtual monitor of the desktop."""
+        self._desktop.find(handle)
+        width, height = self._desktop.screen_size()
+        return MonitorInfo(
+            monitor_id="WL-1",
+            bounds=Bounds(0, 0, width, height, CoordinateSpace.SCREEN),
+            dpi_scale=1.0,
+            is_primary=True,
+        )
+
+    # --- the shared seat --------------------------------------------------------------------
+
+    def seat_sequence(self, timeout_s: float | None = None) -> AbstractAsyncContextManager[None]:
+        """Hold the shared keyboard and pointer for a whole sequence."""
+        return self._sequence(timeout_s)
+
+    @contextlib.asynccontextmanager
+    async def _sequence(self, timeout_s: float | None) -> AsyncIterator[None]:
+        async with self._seat.sequence(timeout_s):
+            yield
+
+    @contextlib.contextmanager
+    def input_batch(self, handle: str, operation: str, keys: Sequence[str] = ()) -> Iterator[None]:
+        """Keep the steps of one action together, and refuse it whole when a key is unknown."""
+        with self._seat.action(), self._desktop.batch(handle, operation, keys):
+            yield
+
+    def take_receipt(self) -> DeliveryReceipt | None:
+        """Return and forget the receipt of the last action."""
+        return self._desktop.take_receipt()
+
+    def pointer_point(self, handle: str) -> ScreenPoint:
+        """Return where the pointer is, counted from the corner of the window."""
+        x, y = self._desktop.pointer_point(handle)
+        return ScreenPoint(x=x, y=y)
+
+    def let_go(self, handle: str) -> None:
+        """Let go of every key and button that is held for the window. Never raises."""
+        if self._parts is not None:
+            desktop, seat = self._parts
+            desktop.let_go(handle)
+            if seat.current() is None:
+                seat.release_kept()
+                desktop.rest_if_idle()
+
+    # --- actions ----------------------------------------------------------------------------
 
     def focus_once(self, handle: str) -> bool:
-        """Attempt a single best-effort focus of ``handle`` via ``xdotool``."""
+        """Bring the window to the front once. Return True only when it really has the focus."""
         try:
-            self._command_runner(["xdotool", "windowactivate", handle], self._x_env())
-            return True
-        except WindowAdapterError:
+            with self._seat.action():
+                return self._desktop.bring_front(handle)
+        except TakeTurnError:
             return False
 
     def send_key(self, handle: str, key: str, action: KeyAction) -> None:
-        """Send a keyboard event via the CU API under the host-wide input lock.
-
-        Args:
-            handle: Target window handle.
-            key: Key name understood by the Selkies CU API.
-            action: Key action (``"press"``, ``"down"``, or ``"up"``).
+        """Send one key action to the window, and see it arrive.
 
         Raises:
-            InputRejectedError: If ``key`` is empty.
-            WindowAdapterError: On CU API transport failure.
+            InputRejectedError: If the key map has no such key.
+            WindowFocusError: If the window does not get the focus.
+            InputDeliveryUncertainError: If the key was sent and its arrival was not seen.
         """
-        if not key:
-            raise InputRejectedError(key_repr=key, reason="empty_key: Key name must be non-empty")
-        with _acquire_host_input_lock(self._lock_path):
-            if action is KeyAction.DOWN:
-                self._cu.hold_key(key, duration=0.1)
-            elif action is KeyAction.UP:
-                self._cu.key(key)
-            else:
-                self._cu.key(key)
+        with self._seat.action():
+            self._desktop.key(handle, key, action)
 
     def send_pointer(
         self,
@@ -802,119 +518,85 @@ class SelkiesWaylandAdapter:
         button: str | None = None,
         scroll_delta: int = 0,
     ) -> None:
-        """Send a pointer event via the CU API under the host-wide input lock.
+        """Send one pointer action to a point of the window, and see it arrive.
 
         Args:
-            handle: Target window handle.
-            point: Screen-space pointer coordinates.
-            action: Pointer action verb.
-            button: Optional mouse button name (``"left"``, ``"right"``, ``"middle"``).
-            scroll_delta: Scroll wheel delta (positive = up, negative = down).
+            handle: Handle of the window.
+            point: Point inside the window, counted from its top left corner.
+            action: What to do there.
+            button: ``"left"``, ``"right"`` or ``"middle"``.
+            scroll_delta: Notches of the wheel; a positive number scrolls up.
+
+        Raises:
+            InputRejectedError: If the point is outside the window or something covers it.
+            WindowFocusError: If the window does not come to the front.
+            InputDeliveryUncertainError: If input was sent and its arrival was not seen.
         """
-        with _acquire_host_input_lock(self._lock_path):
-            if action is PointerAction.MOVE:
-                self._cu.mouse_move(point.x, point.y)
-            elif action is PointerAction.DOWN:
-                self._cu.left_mouse_down(point.x, point.y)
-            elif action is PointerAction.UP:
-                self._cu.left_mouse_up(point.x, point.y)
-            elif action is PointerAction.DOUBLE_CLICK:
-                self._cu.double_click(point.x, point.y)
-            elif action is PointerAction.SCROLL:
-                direction = "up" if scroll_delta >= 0 else "down"
-                amount = max(1, abs(scroll_delta)) if scroll_delta != 0 else 1
-                self._cu.scroll(point.x, point.y, direction=direction, amount=amount)
-            elif button == "right":
-                self._cu.right_click(point.x, point.y)
-            elif button == "middle":
-                self._cu.middle_click(point.x, point.y)
-            else:
-                self._cu.left_click(point.x, point.y)
+        with self._seat.action():
+            self._desktop.pointer(handle, point.x, point.y, action, button, scroll_delta)
 
-    def capture_client_area(
-        self,
-        handle: str,
-        region: Bounds | None = None,
-    ) -> CapturedImage:
-        """Capture the client area of ``handle`` via the CU API frame-fallback path.
+    def capture_client_area(self, handle: str, region: Bounds | None = None) -> CapturedImage:
+        """Return the pixels of the window, or of one part of it.
 
-        Enforces the IR-S-033 ``frame_fallback_fps`` pacing interval between
-        captures, validates ``handle`` liveness (raising :class:`WindowNotFoundError`
-        for unknown or stale handles), and decodes the PNG with the stdlib-only
-        decoder into an ``RGBA32`` :class:`CapturedImage`.
-
-        Args:
-            handle: Target window handle.
-            region: Optional client-space crop rectangle.
-
-        Returns:
-            Decoded :class:`~taketurn.window.models.CapturedImage`.
+        Raises:
+            ObservationError: If something covers the window or the desktop does not hold still.
         """
-        entry = self._lookup_entry(handle)
-        if self._last_capture_monotonic is not None:
-            elapsed = self._monotonic() - self._last_capture_monotonic
-            remaining = self._min_frame_interval_s - elapsed
-            if remaining > 0:
-                self._sleep(remaining)
-
+        desktop, seat = self._open()
+        desktop.find(handle)
+        if self._last_capture is not None:
+            left = 1.0 / self._frame_fallback_fps - (self._monotonic() - self._last_capture)
+            if left > 0:
+                self._sleep(left)
         started = time.perf_counter()
-        png_bytes = self._cu.screenshot()
-        img_w, img_h, rgba = _decode_png_rgba(png_bytes)
-
-        crop_x = entry.x + (region.x if region is not None else 0)
-        crop_y = entry.y + (region.y if region is not None else 0)
-        crop_w = region.width if region is not None else entry.width
-        crop_h = region.height if region is not None else entry.height
-        img_w, img_h, rgba = _crop_rgba(rgba, img_w, img_h, crop_x, crop_y, crop_w, crop_h)
-
-        elapsed_ms = (time.perf_counter() - started) * 1000.0
-        self._last_capture_monotonic = self._monotonic()
+        part = None if region is None else (region.x, region.y, region.width, region.height)
+        try:
+            with seat.action():
+                width, height, pixels = desktop.capture(handle, part)
+        finally:
+            self._last_capture = self._monotonic()
         return CapturedImage(
-            width=img_w,
-            height=img_h,
-            stride=img_w * 4,
+            width=width,
+            height=height,
+            stride=width * 4,
             pixel_format="RGBA32",
-            pixels=rgba,
-            backend="selkies-wayland",
+            pixels=pixels,
+            backend=BACKEND,
             captured_at_ms=int(time.time() * 1000),
-            cost_ms=elapsed_ms,
+            cost_ms=(time.perf_counter() - started) * 1000,
         )
 
-    def dpi_scale(self, handle: str) -> float:
-        """Return the display DPI scale factor (1.0 in Selkies Wayland)."""
-        self._lookup_entry(handle)
-        return 1.0
-
-    def monitor_of(self, handle: str) -> MonitorInfo:
-        """Return the primary virtual monitor descriptor for ``handle``."""
-        self._lookup_entry(handle)
-        bounds = (
-            self._root_bounds
-            if self._root_bounds is not None
-            else Bounds(x=0, y=0, width=1920, height=1080, space=CoordinateSpace.SCREEN)
-        )
-        return MonitorInfo(
-            monitor_id="WL-1",
-            bounds=bounds,
-            dpi_scale=1.0,
-            is_primary=True,
-        )
+    # --- errors -----------------------------------------------------------------------------
 
     def desired_error_type(self) -> type[Exception]:
-        """Return the exception type raised for Selkies adapter failures."""
+        """Return the exception type of this adapter's own failures."""
         return WindowAdapterError
 
     def spawn_error_type(self, origin_type: type[Exception]) -> type[Exception]:
-        """Spawn a derived error class combining WindowAdapterError and origin.
-
-        Args:
-            origin_type: Origin exception class to combine with.
-
-        Returns:
-            New error class named ``SelkiesWaylandAdapterError_<OriginName>``.
-        """
+        """Return an error class that is both a WindowAdapterError and ``origin_type``."""
         return type(
             f"SelkiesWaylandAdapterError_{origin_type.__name__}",
             (WindowAdapterError, origin_type),
             {},
         )
+
+
+def _matches(info: WindowInfo, selector: WindowSelector) -> bool:
+    """Return True when a window meets every criterion of the selector."""
+    if selector.handle is not None and info.handle != selector.handle.lower():
+        try:
+            xid, pid, _started = parse_handle(selector.handle)
+        except TakeTurnError:
+            return False
+        if pid is not None or xid != parse_handle(info.handle)[0]:
+            return False
+    if selector.process_id is not None and info.process_id != selector.process_id:
+        return False
+    if (
+        selector.title_contains is not None
+        and selector.title_contains.lower() not in (info.title or "").lower()
+    ):
+        return False
+    return (
+        selector.process_name is None
+        or selector.process_name.lower() in (info.process_name or "").lower()
+    )

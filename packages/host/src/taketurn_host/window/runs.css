@@ -1,0 +1,51 @@
+/* The three film views of a saved run: list, loss and log. Colors are the tokens, never typed here. */
+* { box-sizing: border-box; margin: 0; }
+html { background: var(--ink); }
+body { overflow: hidden; color: var(--text); font: 600 46px/1.1 var(--font); }
+#view { position: relative; width: 1080px; height: 560px; overflow: hidden; background: var(--ink); }
+#view.log { width: 948px; height: 900px; }
+#view.log.tall { width: 1080px; height: 560px; }
+b, .num { font-family: var(--mono); font-weight: 700; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+
+/* list: a run is a bar as long as it lasted */
+.list ol { position: absolute; inset: 16px 24px; display: flex; flex-direction: column; gap: 10px; padding: 0; list-style: none; }
+.list li { position: relative; flex: none; display: grid; grid-template-columns: 116px 1fr auto; align-items: center; height: 80px; padding: 0 24px 0 0; border-radius: var(--r-panel); overflow: hidden; background: var(--panel); }
+.list li::before { content: ""; position: absolute; inset: 0; width: var(--long); background: var(--line); }
+.list li > * { position: relative; }
+.list .num { padding-left: 24px; color: var(--muted); }
+.list li span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.list li.won b { color: var(--best); }
+.list li.now { box-shadow: inset 8px 0 var(--signal); }
+.list li.now::before { background: color-mix(in srgb, var(--signal) 26%, var(--panel)); }
+.list li.now .num { color: var(--signal); }
+
+/* loss: what ended it is the biggest thing on the screen */
+.loss section { position: absolute; inset: 24px 40px; display: flex; flex-direction: column; justify-content: space-between; }
+.loss .top { display: flex; justify-content: space-between; align-items: baseline; color: var(--muted); font-size: 42px; }
+.loss .top b { word-spacing: .5em; }
+.loss h1 { font: 800 104px/1 var(--font); font-stretch: 88%; letter-spacing: -.02em; white-space: nowrap; }
+.loss h1.won { color: var(--best); }
+.loss .rule { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 36px; min-height: 204px; padding: 22px 32px; border-left: 10px solid var(--signal); border-radius: var(--r-panel); background: color-mix(in srgb, var(--signal) 12%, var(--panel)); }
+.loss .rule p { font-size: 50px; line-height: 1.12; text-wrap: balance; }
+.loss .read { text-align: right; }
+.loss .read b { display: block; font-size: 88px; line-height: 1; }
+.loss .read b.long { font-size: 60px; }
+.loss .read span, .log .read span { color: var(--muted); font: 500 34px/1.2 var(--mono); letter-spacing: -.03em; }
+
+/* log: the key, the rule that pressed it, and what that rule read */
+.log ol { position: absolute; left: 24px; right: 24px; top: 8px; padding: 0; list-style: none; }
+.log li { display: grid; grid-template-columns: 148px 1fr auto; align-items: center; gap: 24px; height: 116px; margin-top: 8px; padding: 0 24px 0 16px; border-radius: var(--r-panel); background: var(--panel); }
+.log.tall li { height: 124px; }
+.log li p { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; text-wrap: balance; font-size: 38px; line-height: 1.12; color: var(--muted); }
+.log.tall li p { font-size: 44px; }
+.log kbd { justify-self: center; min-width: 72px; height: 72px; padding: 0 12px; background: var(--edge); color: var(--ink); font: 700 46px/72px var(--mono); text-align: center; }
+.log kbd.word { font-size: 32px; }
+.log .read { max-width: 300px; text-align: right; }
+.log .read b { display: block; font-size: 48px; line-height: 1; color: var(--muted); }
+.log .read span { display: block; font-size: 27px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.log li.now { box-shadow: inset 8px 0 var(--signal); background: color-mix(in srgb, var(--signal) 14%, var(--panel)); }
+.log li.now p, .log li.now .read b { color: var(--text); }
+.log li.now kbd { background: var(--signal); color: var(--on-signal); }
+.log li.new { animation: rise 160ms var(--ease); }
+@keyframes rise { from { transform: translateY(36px); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .log li.new { animation: none; } }
