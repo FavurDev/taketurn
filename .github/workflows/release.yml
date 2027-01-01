@@ -2,8 +2,8 @@ name: Release
 
 # One tag vX.Y.Z publishes two packages, taketurn and taketurn-host, in this order:
 #   gate -> verify-tag -> publish-window-files -> TestPyPI: taketurn, taketurn-host -> smoke-testpypi
-#   -> PyPI: taketurn -> wait-pypi -> PyPI: taketurn-host
-# taketurn-host depends on exactly this taketurn, so it never goes out first.
+#   -> one approval -> PyPI: taketurn, taketurn-host
+# taketurn-host depends on exactly this taketurn, so its job waits until PyPI serves it, and never goes out first.
 #
 # gate.yml is the full run: it builds everything, and tests it on Windows, Linux and macOS. What it leaves is what goes out.
 #
@@ -214,32 +214,9 @@ jobs:
           packages-dir: taketurn-dist/
           skip-existing: false
 
-  wait-pypi:
-    needs: [publish-pypi]
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
-    runs-on: ubuntu-26.04
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
-        with:
-          python-version: "3.13"
-      - name: Wait until PyPI serves this taketurn
-        run: |
-          VERSION=$(python -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')
-          for attempt in $(seq 1 40); do
-            if python -m pip download --no-cache-dir --no-deps --only-binary :all: \
-              --index-url https://pypi.org/simple/ --dest "${RUNNER_TEMP}/served" "taketurn==${VERSION}"; then
-              echo "PyPI serves taketurn ${VERSION}"
-              exit 0
-            fi
-            sleep 15
-          done
-          echo "PyPI does not serve taketurn==${VERSION} after 40 attempts"
-          exit 1
-
+  # It waits for the same environment as publish-pypi, at the same time, so one approval lets both go
   publish-pypi-host:
-    needs: [wait-pypi]
+    needs: [smoke-testpypi]
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-26.04
     timeout-minutes: 30
@@ -252,6 +229,29 @@ jobs:
         with:
           name: taketurn-host-dist
           path: taketurn-host-dist
+      - name: Download taketurn-dist, to compare with what PyPI serves
+        uses: actions/download-artifact@v8
+        with:
+          name: taketurn-dist
+          path: taketurn-dist
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      # The host needs exactly this library, so it goes out only after PyPI serves it. No library, no host
+      - name: Wait until PyPI serves this taketurn
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          for attempt in $(seq 1 40); do
+            if python -m pip download --no-cache-dir --no-deps --only-binary :all: \
+              --index-url https://pypi.org/simple/ --dest "${RUNNER_TEMP}/served" "taketurn==${VERSION}"; then
+              cmp "${RUNNER_TEMP}"/served/*.whl taketurn-dist/*.whl
+              echo "PyPI serves taketurn ${VERSION}, the same file"
+              exit 0
+            fi
+            sleep 15
+          done
+          echo "PyPI does not serve taketurn==${VERSION} after 40 attempts"
+          exit 1
       - name: Publish taketurn-host to PyPI
         uses: pypa/gh-action-pypi-publish@release/v1
         with:

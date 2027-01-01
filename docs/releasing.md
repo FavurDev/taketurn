@@ -6,7 +6,7 @@ One tag publishes two packages from the same commit: the library `taketurn`, and
 
 **Only the owner publishes.** The owner runs every step below.
 
-The workflow has nine jobs, each waiting for the one before it:
+The workflow has eight jobs. Each waits for the one before it, except that the last two wait together, for one approval:
 
 | Job | Runs on | Environment | What it does |
 |---|---|---|---|
@@ -17,8 +17,7 @@ The workflow has nine jobs, each waiting for the one before it:
 | `publish-testpypi-host` | tag push only | `testpypi` | Uploads `taketurn-host` to TestPyPI. |
 | `smoke-testpypi` | tag push only | none | Fresh venv on Windows: installs `taketurn-host==<version>` from TestPyPI (with PyPI as extra index), which brings the library, and runs `taketurn-host --version` and `taketurn --version`. |
 | `publish-pypi` | tag push only | `pypi` | Uploads `taketurn` to PyPI. |
-| `wait-pypi` | tag push only | none | Waits up to ten minutes until PyPI serves that `taketurn`. |
-| `publish-pypi-host` | tag push only | `pypi` | Uploads `taketurn-host` to PyPI. |
+| `publish-pypi-host` | tag push only | `pypi` | Waits up to ten minutes until PyPI serves that very `taketurn`, then uploads `taketurn-host`. |
 
 Every job after `gate` carries the condition `if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')`. A manual dispatch therefore runs only `gate`.
 
@@ -141,7 +140,7 @@ The environment name on each index must match the environment the corresponding 
 In the repository settings (`Settings → Environments`), create two environments:
 
 - **`testpypi`** — add yourself as a required reviewer (recommended).
-- **`pypi`** — add yourself as a **required reviewer**. This is the hard human gate before the irreversible PyPI upload; `publish-pypi` and `publish-pypi-host` each wait for your approval.
+- **`pypi`** — add yourself as a **required reviewer**. This is the hard human gate before the irreversible PyPI upload; `publish-pypi` and `publish-pypi-host` wait for it together, so you approve once.
 
 GitHub offers required reviewers on a private repository only with GitHub Enterprise. On another plan, make the repository public first, or a tag publishes to PyPI with no question asked.
 
@@ -188,7 +187,7 @@ The tag must be `v1.0.0` — `v` + `[project].version` — and must point at the
 
 ### Step 4 — Watch the jobs up to `smoke-testpypi`
 
-The tag push starts the full chain: `gate` → `verify-tag` → `publish-window-files` → `publish-testpypi` → `publish-testpypi-host` → `smoke-testpypi` → `publish-pypi` → `wait-pypi` → `publish-pypi-host`.
+The tag push starts the full chain: `gate` → `verify-tag` → `publish-window-files` → `publish-testpypi` → `publish-testpypi-host` → `smoke-testpypi` → `publish-pypi` and `publish-pypi-host`.
 
 - `verify-tag` confirms the tag equals `v` + the version of both packages, the host's dependency on that version, and that the tag commit is HEAD.
 - `publish-window-files` makes the GitHub release `v1.0.0` with the windows for Linux and macOS. **The repository has to be public by now**, or nobody can download them.
@@ -199,7 +198,7 @@ Wait for these to conclude `success`. If any fails, nothing goes to PyPI; see th
 
 ### Step 5 — Approve the `pypi` environment
 
-`publish-pypi` pauses at the `pypi` environment waiting for the required reviewer. Open the run, approve the `pypi` environment deployment, and `publish-pypi` uploads `taketurn` to PyPI. When PyPI serves it, `publish-pypi-host` pauses the same way. Approve again, and `taketurn-host` goes out.
+`publish-pypi` and `publish-pypi-host` pause at the `pypi` environment together, waiting for the required reviewer. Open the run and approve the `pypi` environment once: that lets both go. `publish-pypi` uploads `taketurn`. `publish-pypi-host` waits until PyPI serves it, and then uploads `taketurn-host`.
 
 ### Step 6 — Verify the PyPI install
 
@@ -233,7 +232,7 @@ It must get the window and say that it is chosen.
 - **`publish-window-files` says that a file is out already, and is another file.** The tag was released before from other files. Never delete a file that players may have: release a new version.
 - **An upload fails with `Non-user identities cannot create new projects` or `invalid-publisher`.** That index has no publisher for this project yet. See 2.1, then re-run the failed jobs.
 - **`smoke-testpypi` fails.** Nothing goes to PyPI. Diagnose from the job log. Note that a version already uploaded to TestPyPI cannot be re-uploaded — a fix needs a new version number.
-- **`publish-pypi-host` or `wait-pypi` fails.** `taketurn` is out and `taketurn-host` is not. Nobody gets a broken install, because the library works alone. Correct the cause and re-run the failed jobs.
+- **`publish-pypi-host` fails.** `taketurn-host` is not out. Nobody gets a broken install, because the library works alone. If `publish-pypi` failed, this job fails too: it found no such `taketurn` on PyPI. Correct the cause, re-run the failed jobs and approve once more.
 - **PyPI rejects the upload.** Read the log of the job for the reason (for example a name conflict or a trusted-publisher mismatch). Correct the cause; a version already uploaded to PyPI cannot be re-uploaded, so a fix needs a new version number.
 
 **Versions cannot be re-uploaded.** Once a version is uploaded to PyPI or TestPyPI it is permanent; you cannot overwrite or re-upload the same version. Any fix after an upload requires a new version number.
