@@ -9,7 +9,8 @@ evidence collected on that platform; anything else stays `Experimental`,
 | Windows 10/11 | Win32 / GDI client-area capture | Verified | Focus, input, capture, and sequences verified locally and in CI (`test-windows-headless`) |
 | Linux X11 | X11 adapter | Verified on Xvfb only | Verified on Xvfb and in CI (`test-linux-headless`, `test-linux-gui`); non-Xvfb desktop remains `ENVIRONMENT_LIMITED` |
 | Linux Wayland | `selkies-wayland` adapter | Experimental | Selkies S1 Wayland backend (`"experimental": true` in `taketurn doctor --json`); general Wayland compositors remain `Limited` |
-| macOS | None | Non-goal | No adapter and none planned; see [Non-goals](non-goals.md). `taketurn-host` plays web games there in [a window of its own](../packages/host/README.md#taketurns-own-window), which needs no adapter |
+| macOS, web games | `taketurn-host` in [a window of its own](../packages/host/README.md#taketurns-own-window) | Verified in CI | Before each release both packages are installed on an Apple silicon Mac and an Intel Mac, and a web game is played there with real keys. The library's own headless tests pass on a Mac too (`library-mac`) |
+| macOS, desktop windows | None | Non-goal | No adapter and none planned; see [Non-goals](non-goals.md) |
 
 ## Optional System Dependencies
 

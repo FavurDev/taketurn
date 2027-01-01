@@ -151,8 +151,10 @@ The final `TT-081` is intentional. The script tries to replay into a session it 
 | System | `taketurn-host` | The library by itself |
 |---|---|---|
 | Windows 10/11 | Web and desktop games | Win32 input and GDI capture |
-| Linux | Web and desktop games, on x64 with X11, or Wayland with XWayland. Tested on screens in memory | X11, verified on Xvfb only. Selkies Wayland is experimental |
-| macOS | Web games, in TakeTurn's own window | No adapter |
+| Linux | Web and desktop games, on x64 with X11, or Wayland with XWayland | X11, verified on Xvfb only. Selkies Wayland is experimental |
+| macOS 13 or later | Web games, in TakeTurn's own window, on Apple silicon and Intel | Live values over MCP or TTIC. No adapter for keys and pictures of desktop windows |
+
+Before each release, both packages are installed on Windows, Linux, an Apple silicon Mac and an Intel Mac, and a web game is played there with real keys. Linux runs on a screen in memory.
 
 [What the host needs](https://github.com/FavurDev/taketurn/tree/main/packages/host#what-it-needs) · [Library support in full](https://github.com/FavurDev/taketurn/blob/main/docs/platform.md) · [Backend limitations](https://github.com/FavurDev/taketurn/blob/main/docs/known-limitations.md)
 
