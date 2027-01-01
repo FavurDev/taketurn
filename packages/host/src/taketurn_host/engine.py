@@ -1363,7 +1363,7 @@ class Engine:
                 fight.first_step = fight.first_step or played.get("firstStepAt")
                 fight.build = fight.build or played.get("build")
                 if "tape_result" in fight.game.tools:
-                    ending = link._call(fight.game.page, "tape_result", {}).get("hash")
+                    ending = self._ending(fight, result in ("won", "died"))
         except HostError as error:
             log.warning("the tape of attempt %s: %s", fight.n, error)
         if not fight.started:
@@ -1393,6 +1393,22 @@ class Engine:
                                      args=(fight, 0 if result == "stopped" else PAINT, time.time()))
         picturing.start()
         self.picturing = picturing  # only now: another thread may be about to wait for it
+
+    def _ending(self, fight: Fight, over: bool) -> str | None:
+        """The game's hash at the last step of the tape that is kept. After a stop the game plays on, so a step may come between the
+        tape and the hash. Then both are read again, until the hash stays the same around a tape. None when it never does."""
+        def read() -> str | None:
+            return self.link._call(fight.game.page, "tape_result", {}).get("hash")
+
+        ending, until = read(), time.monotonic() + 1
+        while not over:
+            played, before = self.link._call(fight.game.page, "get_tape", {}, 5000), ending
+            if (ending := read()) == before:
+                self.shelf.write(fight.n, ".tape.json", played)
+                break
+            if time.monotonic() > until:
+                return None
+        return ending
 
     def _try(self, fight: Fight, record: dict) -> dict:
         """One line in tries.jsonl for each try: how it ended, and what the script had that the try before had not."""

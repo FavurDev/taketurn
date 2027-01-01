@@ -390,3 +390,24 @@ def test_half_a_line_does_not_end_the_history(tmp_path):
     shelf.did({"action": "move"})
     shelf.did({"action": "strike"})
     assert [one["action"] for one in shelf.history()] == ["dash", "strike"]
+
+
+def test_a_stopped_run_keeps_the_hash_of_its_last_step(play, monkeypatch):  # noqa: F811
+    """The game plays on after a stop. A step that comes between the tape and its hash must not count."""
+    game = play.open(levels=False)
+    play.live(WALK)
+    usual, late = game._do, [3]
+
+    def do(name, args):
+        answer = usual(name, args)
+        if name == "get_tape" and late[0]:
+            late[0] -= 1
+            game._advance(1)
+        return {**answer, "hash": game._hash()} if name == "tape_result" else answer  # as recordTape says it, also in the middle
+
+    monkeypatch.setattr(game, "_do", do)
+    play.say("stop")
+    n = play.engine.shelf.numbers()[-1]
+    kept, tape = play.engine.shelf.read(n), play.engine.shelf.tape(n)
+    assert late == [0] and tape["steps"] and kept["hash"]
+    assert play.say("replay", n=n, fast=True)["hash"] == kept["hash"]

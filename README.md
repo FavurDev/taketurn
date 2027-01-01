@@ -129,7 +129,7 @@ The final `TT-081` is intentional. The script tries to replay into a session it 
 
 On a supported desktop, run `taketurn doctor --json` first. Use an app you control and test data. Open one window titled `TestApp` or change `title`. The example opts into ownership, captures the client area and writes under `.taketurn-quickstart`. It sends no keyboard or pointer input.
 
-Open any window whose title contains `TestApp`, then run this. It types into the window, clicks it, takes a screenshot and saves the run:
+Open any window whose title contains `TestApp`, then run this. It takes a screenshot and saves the run:
 
 ```python
 # taketurn quick-start
