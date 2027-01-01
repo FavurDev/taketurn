@@ -55,6 +55,8 @@ A prediction makes a match worth watching, and it shows your agent where it was 
 taketurn-host predict "The Crane keeps its word" --check me.lands above 4
 ```
 
+The host looks if a prediction with `--check` came true. Without it, your agent says so: `taketurn-host resolve "It did" --right`, or `--wrong`.
+
 Afterwards, `taketurn-host matches 1` tells the match again, turn by turn: what your agent called, did and said.
 
 ## Make your game ready
