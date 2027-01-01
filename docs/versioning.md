@@ -2,7 +2,7 @@
 
 TakeTurn follows [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html) for its public API. This document states the version scheme, the exact surface the 1.0 compatibility promise covers, what it does not cover, and how deprecations are handled.
 
-The current release line is **1.0.0**. The version is single-sourced from `[project].version` in `pyproject.toml`; `taketurn.__version__` and `taketurn --version` both read the installed package metadata through `taketurn.packaging.taketurn_version()`.
+The current release line is **1.0.1**. The version is single-sourced from `[project].version` in `pyproject.toml`; `taketurn.__version__` and `taketurn --version` both read the installed package metadata through `taketurn.packaging.taketurn_version()`.
 
 The full list of covered names, their kinds and stability labels is in the [API reference](api.md).
 

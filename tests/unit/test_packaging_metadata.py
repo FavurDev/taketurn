@@ -106,9 +106,9 @@ def test_only_an_intel_mac_gets_the_older_cryptography() -> None:
         locked = [one for one in tomllib.load(fh)["package"] if one["name"] == "cryptography"]
     old, new = sorted(locked, key=lambda one: int(one["version"].split(".")[0]))
     assert old["version"] == "48.0.1"
-    assert old["resolution-markers"] == [
-        "platform_machine == 'x86_64' and sys_platform == 'darwin'"
-    ]
+    # uv writes one line for each Python, and each of them is for that Mac alone
+    intel = "platform_machine == 'x86_64' and sys_platform == 'darwin'"
+    assert all(one.endswith(intel) and " or " not in one for one in old["resolution-markers"])
     assert int(new["version"].split(".")[0]) >= 50
 
 

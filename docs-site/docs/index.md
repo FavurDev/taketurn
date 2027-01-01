@@ -29,7 +29,7 @@ The same fight before and after the agent added one rule. We made this animation
 
 </div>
 
-You need Windows, and Chrome or [a window of TakeTurn's own](commands.md#a-window-of-its-own). Want to see it first? [Fight our boss](https://taketurn.favur.dev/go/docs/colossus) yourself, then watch a script do it.
+You need Windows, Linux or a Mac, and Chrome or [a window of TakeTurn's own](commands.md#a-window-of-its-own). Want to see it first? [Fight our boss](https://taketurn.favur.dev/go/docs/colossus) yourself, then watch a script do it.
 
 ## What your agent adds
 
@@ -79,7 +79,7 @@ taketurn-host --version
 
 <div class="out" markdown>
 ```text
-taketurn-host 1.0.0
+taketurn-host 1.0.1
 ```
 </div>
 
@@ -125,9 +125,10 @@ taketurn-host run --live
 
 ## Take it out again
 
-Delete `taketurn-endpoint.js` and the lines that load it, then `taketurn.json`, `taketurn/` and `.taketurn/`. Then remove the tool:
+Delete `taketurn-endpoint.js` and the lines that load it, then `taketurn.json`, `taketurn/` and `.taketurn/`. Then stop the host and remove the tool:
 
 ```bash
+taketurn-host shutdown
 uv tool uninstall taketurn-host
 ```
 

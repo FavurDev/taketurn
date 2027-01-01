@@ -4,7 +4,7 @@ build-backend = "poetry.core.masonry.api"
 
 [project]
 name = "taketurn"
-version = "1.0.0"
+version = "1.0.1"
 description = "Let your coding agent play and test a running game or app: real keys, live values, screenshots, and runs that become pytest tests."
 readme = "README.md"
 license = "MIT"

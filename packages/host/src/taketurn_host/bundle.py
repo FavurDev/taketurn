@@ -19,7 +19,7 @@ from http.server import SimpleHTTPRequestHandler
 from pathlib import Path, PurePosixPath
 
 from taketurn_host import __version__, system
-from taketurn_host.attempts import Shelf
+from taketurn_host.attempts import NO_RECORDING, Shelf
 from taketurn_host.project import HostError
 
 LARGEST = 200_000_000  # bytes, for the build
@@ -33,7 +33,9 @@ def pack(folder: Path, config: dict, n: int | None = None, out: str | None = Non
     if n is None:
         n = next((one["n"] for one in reversed(shelf.list()) if one["result"] == "crashed"), None) or shelf.last().get("n")
     record, tape = (shelf.read(n), shelf.tape(n)) if n else (None, None)
-    if not record or not tape:
+    if record and not tape:
+        raise HostError(f"Attempt {n} has no recording.", NO_RECORDING)
+    if not record:
         raise HostError(f"There is no recording of attempt {n}." if n else "There is no attempt to pack yet.",
                         "taketurn-host attempts" if n else "taketurn-host run")
     built = build(folder, config)

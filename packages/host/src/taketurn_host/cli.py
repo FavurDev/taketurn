@@ -36,6 +36,8 @@ LONGER = {"record": 3600, "export": 3600, "replay": 3600, "watch": 600, "round":
 # What the host reads from a name in the state, when `check` finds that a game uses it for something else
 OURS = {"held": "a world that is stopped", "control": "who plays: script, person or tape", "crash": "an error in the game"}
 FAILED, PASSED = "255;122;69", "125;249;163"  # the brand's play and signal
+TYPED = {"Call wait_for_turn": "Run taketurn-host wait", "call wait_for_turn": "run taketurn-host wait", "wait_for_turn": "taketurn-host wait",
+         "resolve_call": "taketurn-host resolve", "with write_script": "in taketurn/script.py", "help_rules": "taketurn-host help rules"}
 CALLED = {"webview": "TakeTurn's own window", "chrome": "Google Chrome"}
 # What some people type, and where it is
 ELSEWHERE = {"picture": "state --picture", "screenshot": "state --picture", "status": "state", "reload": "open", "restart": "reset",
@@ -112,12 +114,33 @@ def send(command: str, args: dict, timeout: float | None = LONGEST) -> dict | No
     return answer
 
 
+def typed(answer, key: str = ""):
+    """The host names the connector's tools in what it tells an agent. At a terminal each one has another name."""
+    if isinstance(answer, dict):
+        return {name: one if name == "state" else typed(one, name) for name, one in answer.items()}
+    if isinstance(answer, str) and key in ("next", "question", "checked", "play", "try"):
+        for tool, word in TYPED.items():
+            answer = answer.replace(tool, word)
+    return answer
+
+
+def older(one: str, other: str) -> bool:
+    """1.0.0 is older than 1.0.1. A version that is no three numbers is not compared."""
+    try:
+        return tuple(map(int, one.split("."))) < tuple(map(int, other.split(".")))
+    except ValueError:
+        return False
+
+
 def start_host(own: bool = False) -> None:
     """Start the host unless it runs. own: one for this project alone, beside the others."""
     folder, home = project_folder(Path.cwd()), place()
     if own:
         home = own_host(folder, system.data_folder())
-    if ask("version", {}, 5, home):
+    if there := ask("version", {}, 5, home):
+        if older(there["data"], __version__):  # an update leaves the program that runs as it was
+            raise HostError(f"The host that runs is still version {there['data']}, and this is {__version__}.",
+                            "taketurn-host shutdown, then the same command. It closes the game that is open")
         return
     home.mkdir(parents=True, exist_ok=True)
     old = read_host_json(home)  # left by a host that did not stop well. Asking it again would only take time.
@@ -789,6 +812,7 @@ def main(argv: list[str] | None = None) -> int:
             command, answer = "stop", ask("stop", {}, timeout=10) or {"ok": True, "data": {}}
         else:
             return 130
+    answer = typed(answer)
     if as_json:
         print(json.dumps(answer))
     elif answer["ok"]:

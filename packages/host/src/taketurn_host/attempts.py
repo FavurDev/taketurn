@@ -6,6 +6,7 @@ import queue
 import statistics
 import threading
 import time
+from contextlib import suppress
 from pathlib import Path
 
 log = logging.getLogger("taketurn_host")
@@ -81,7 +82,11 @@ class Shelf:
             lines = (self.root / "did.jsonl").read_text(encoding="utf-8").splitlines()
         except OSError:
             return []
-        return [{"n": n, **json.loads(line)} for n, line in enumerate(lines, 1) if line.endswith("}")]
+        found = []
+        for n, line in enumerate(lines, 1):
+            with suppress(ValueError):  # a host that died left half a line, and the next one may stand behind it
+                found.append({"n": n, **json.loads(line)})
+        return found
 
     def list(self, last: int | None = None) -> list[dict]:
         """Every attempt, oldest first. The best one of each level says so."""
@@ -134,6 +139,9 @@ class Shelf:
 
     def about(self) -> dict | None:
         return _json(self.root / "describe.json")
+
+
+NO_RECORDING = "to record each run, your game needs a tape: https://taketurn.favur.dev/docs/attempts.md"
 
 
 def _json(file: Path) -> dict | None:

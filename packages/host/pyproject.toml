@@ -4,13 +4,13 @@ build-backend = "hatchling.build"
 
 [project]
 name = "taketurn-host"
-version = "1.0.0"
+version = "1.0.1"
 description = "Plays the game you are building by rules that your coding agent writes. Browser games, Godot, Python, Rust, C#, C++, Java and Go."
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
 authors = [{name = "Favur", email = "hello@favur.dev"}]
-requires-python = ">=3.13,<3.14"
+requires-python = ">=3.13,<3.16"
 keywords = [
   "agent",
   "coding agent",
@@ -24,9 +24,9 @@ keywords = [
   "pytest",
 ]
 dependencies = [
-  "taketurn[ttic,mcp]==1.0.0",
-  "aiohttp==3.13.2",
-  "watchfiles==1.1.1",
+  "taketurn[ttic,mcp]==1.0.1",
+  "aiohttp==3.14.5",
+  "watchfiles==1.3.0",
   "keyring==25.6.0",  # the key of an agent's own account goes into the system's keychain: agents.py
   # The host does not use this one itself: `mcp` brings it. From 49 on it has no ready file for a Mac with an Intel
   # processor, and pip would build it there, which needs a Rust compiler. The last one that has a file is 48.0.1.
@@ -54,7 +54,7 @@ constraint-dependencies = ["cryptography>=50; sys_platform != 'darwin' or platfo
 
 [tool.uv.sources]
 # In this repository uv installs the library from the folder beside the host, so the two are tested
-# together. The host's wheel still names `taketurn[ttic,mcp]==1.0.0`, which pip takes from PyPI.
+# together. The host's wheel still names `taketurn[ttic,mcp]==1.0.1`, which pip takes from PyPI.
 taketurn = { path = "../..", editable = true }
 
 [tool.hatch.build.targets.wheel]

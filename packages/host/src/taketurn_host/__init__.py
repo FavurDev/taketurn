@@ -7,4 +7,4 @@ from taketurn_host.script import (
 
 __all__ = ["after", "around", "away", "before", "count_near", "dist", "do", "log", "nearest", "rule", "safest", "speed", "spot",
            "still_for", "toward"]
-__version__ = "1.0.0"
+__version__ = "1.0.1"

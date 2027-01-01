@@ -129,7 +129,7 @@ The final `TT-081` is intentional. The script tries to replay into a session it 
 
 On a supported desktop, run `taketurn doctor --json` first. Use an app you control and test data. Open one window titled `TestApp` or change `title`. The example opts into ownership, captures the client area and writes under `.taketurn-quickstart`. It sends no keyboard or pointer input.
 
-Open any window whose title contains `TestApp`, then run this. It types into the window, clicks it, takes a screenshot and saves the run:
+Open any window whose title contains `TestApp`, then run this. It takes a screenshot and saves the run:
 
 ```python
 # taketurn quick-start
@@ -217,7 +217,7 @@ The first two commands exercise failure cleanup and a record → reload → repl
 
 ### Rollout, Rollback & Yank Recovery
 
-Version `1.0.0` follows [Semantic Versioning](https://github.com/FavurDev/taketurn/blob/main/docs/versioning.md). See the [CHANGELOG](https://github.com/FavurDev/taketurn/blob/main/CHANGELOG.md) and [release procedure](https://github.com/FavurDev/taketurn/blob/main/docs/releasing.md). After a [PEP 592](https://peps.python.org/pep-0592/) yank, replace the placeholder in `python -m pip install taketurn==<prior_version>` with a known working version if available.
+Version `1.0.1` follows [Semantic Versioning](https://github.com/FavurDev/taketurn/blob/main/docs/versioning.md). See the [CHANGELOG](https://github.com/FavurDev/taketurn/blob/main/CHANGELOG.md) and [release procedure](https://github.com/FavurDev/taketurn/blob/main/docs/releasing.md). After a [PEP 592](https://peps.python.org/pep-0592/) yank, replace the placeholder in `python -m pip install taketurn==<prior_version>` with a known working version if available.
 
 ## License
 

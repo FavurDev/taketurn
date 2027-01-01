@@ -52,8 +52,7 @@ def _build_parser() -> argparse.ArgumentParser:
         "--json",
         dest="json_output",
         action="store_true",
-        required=True,
-        help="emit doctor report as a single JSON object",
+        help="emit doctor report as a single JSON object, which it also does without this",
     )
     return parser
 
@@ -152,7 +151,7 @@ def _run_export(args: argparse.Namespace) -> int:
 
 
 def _run_doctor() -> int:
-    """Execute ``taketurn doctor --json`` and return process exit code.
+    """Execute ``taketurn doctor``, with or without ``--json``, and return process exit code.
 
     Returns:
         Exit code 0 when all critical probes pass, 2 otherwise.

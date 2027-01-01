@@ -6,7 +6,7 @@ import time
 
 import pytest
 
-from taketurn_host.cli import ask
+from taketurn_host.cli import ask, main
 from taketurn_host.packages import read
 from tests.stub_match import FILES, KIT, Plots, zipped
 from tests.test_connector import use
@@ -243,3 +243,15 @@ def test_a_script_that_plays_is_watched_too_and_a_replay_says_it_again(play):  #
     assert [line["state"] for line in play.log("call", n)][-1] == "right" and match.calls.score() == {"right": 1, "of": 1}
     told = play.say("attempts", n=n, timeline=True)["timeline"]
     assert any("Off we go" in str(one) for one in told)
+
+
+def test_a_terminal_is_told_the_names_it_can_type(match, capsys):
+    page = match(kit=KIT)
+    page.host.run("wait")
+    assert main(["predict", "Fern keeps its word"]) == 0
+    page.grow()
+    assert main(["wait"]) == 0
+    assert main(["describe"]) == 0
+    said = capsys.readouterr().out
+    assert "taketurn-host resolve" in said and "taketurn-host wait" in said
+    assert "resolve_call" not in said and "wait_for_turn" not in said

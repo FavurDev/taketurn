@@ -26,6 +26,7 @@ from websockets.exceptions import WebSocketException
 from websockets.sync.client import connect
 
 from taketurn_host import sign, story, system
+from taketurn_host.attempts import NO_RECORDING
 from taketurn_host.live import caps, key_of
 from taketurn_host.project import HostError, by_field
 from taketurn_host.record import INK, INPUT, QUIET, Box, ffmpeg
@@ -314,7 +315,9 @@ def export(host, args: dict) -> Callable[[], dict]:
 
 def _side(shelf, n: int, url: str) -> Side:
     record, tape = shelf.read(n), shelf.tape(n)
-    if not record or not tape:
+    if record and not tape:
+        raise HostError(f"Attempt {n} has no recording.", NO_RECORDING)
+    if not record:
         raise HostError(f"There is no recording of attempt {n}.", "taketurn-host attempts")
     if not record.get("hash"):
         raise HostError(f"Attempt {n} was stopped before its end, so I cannot prove that it plays the same.",

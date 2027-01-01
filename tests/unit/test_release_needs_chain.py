@@ -10,6 +10,7 @@ Windows, Linux and macOS, and its window.yml builds and leaves the files that go
 
 from __future__ import annotations
 
+import tomllib
 from pathlib import Path
 
 
@@ -244,7 +245,7 @@ def test_release_gate_is_the_whole_full_run() -> None:
     ci = _load(_CI_WORKFLOW)["jobs"]
     # Act & Assert: release.yml runs it, and it leaves no job out and lets none fail
     assert _load_release_jobs()["gate"] == {"uses": "./.github/workflows/gate.yml"}
-    assert set(gate) == {"checks", "library-mac", "host-mac", "window"}
+    assert set(gate) == {"checks", "library-mac", "host-mac", "host-newest-python", "window"}
     assert gate["checks"] == {"uses": "./.github/workflows/ci.yml"}
     assert gate["window"] == {"uses": "./.github/workflows/window.yml"}
     assert all("if" not in job for job in gate.values()), "a job that is skipped counts as passed"
@@ -296,6 +297,13 @@ def test_release_gate_runs_the_host_suites_on_every_system() -> None:
         "uses": "./.github/workflows/suites.yml",
         "with": {"runner": "macos-15-intel"},
     }
+    newest = _load_gate_jobs()["host-newest-python"]
+    assert newest["uses"] == "./.github/workflows/suites.yml"
+    limit = tomllib.loads((_REPO_ROOT / "packages/host/pyproject.toml").read_text("utf-8"))
+    minor = int(newest["with"]["python"].split(".")[1])
+    assert limit["project"]["requires-python"].endswith(
+        f"<3.{minor + 1}"
+    ), "what it takes is tested"
     assert "npm test" in ran and "tests/test_engine.py" in ran
     # What this leaves out, window.yml runs in the windows it builds
     left_out = {word.strip("'") for word in ran.split() if word.strip("'").startswith("tests/")} - {

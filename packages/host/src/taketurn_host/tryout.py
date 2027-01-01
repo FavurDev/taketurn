@@ -31,7 +31,7 @@ def tryout(folder: Path, name: str, text: str | None = None, n: int | None = Non
         file = folder / name
         if not file.is_file():
             raise HostError(f"There is no {name} yet.", "write one, then taketurn-host try")
-        text = file.read_text(encoding="utf-8", errors="replace")
+        text = file.read_text(encoding="utf-8-sig", errors="replace")
     if n is None and (start is not None or stop is not None):
         raise HostError("From when to when in which attempt?", "taketurn-host try --attempt 12 --from 51 --to 53")
     actions = (shelf.about() or {}).get("actions")

@@ -330,3 +330,84 @@ def test_an_agent_has_all_of_it_through_the_connector(two):
     assert "a.py, version 1: won 0 of 2." in table_ and "b.py, version 2: won 0 of 2." in later
     assert "Dash all the time: dash" in tried and not failed and bad and "no list of numbers" in wrong
     assert rules == helptext.rules()
+
+
+NEAREST = IMPORT + '@rule("Go to the nearest pack")\ndef go(s):\n    near = min(s.packs, key=lambda one: one.x)\n    return do.move(1, 0)\n'
+
+
+def packs(game, where):
+    """The game has packs only where that says so, of its level and if it is over."""
+    usual = game._state
+    game._state = lambda: {**usual(), "packs": [{"x": 3, "z": 4}] if where(game.level, game.done) else [], "level": game.level}
+
+
+def test_a_good_script_is_not_refused_after_a_fight_that_is_over(play):  # noqa: F811
+    play.save(NEAREST)
+    packs(play.open(ends=6, result="won"), lambda level, over: not over)
+    assert [play.say("run", wait=True)["result"] for _ in range(2)] == ["won", "won"]
+    assert play.say("write", text=NEAREST.replace("do.move(1, 0)", "do.move(0, 1)"))["rules"] == ["Go to the nearest pack"]
+    play.save(NEAREST.replace("s.packs", "s.pakcs"))
+    until(lambda: play.game.done or play.game.step)
+    assert "does not work yet" in play.host.run("run")["error"], "a mistake is still one"
+
+
+def test_a_script_is_tried_on_the_level_it_will_play(play):  # noqa: F811
+    play.save(NEAREST)
+    game = play.open(ends=6, result="won", levels=True)
+    packs(game, lambda level, over: level > 1)
+    assert play.say("run", level=2, wait=True)["level"] == 2
+    play.say("reset", level=1)
+    assert [one["level"] for one in play.say("run", levels=[2, 3], wait=True)["attempts"]] == [2, 3]
+
+
+def test_a_mistake_never_resets_a_fight_that_somebody_plays(play):  # noqa: F811
+    game = play.open(ends=6000)
+    packs(game, lambda level, over: False)
+    play.save(NEAREST)
+    assert "does not work yet" in play.host.run("run")["error"], "a person plays"
+    play.live(WALK)
+    play.save(NEAREST)
+    fight = play.fight
+    assert "does not work yet" in play.host.run("run")["error"], "a script plays"
+    assert play.fight is fight and [name for name, *_ in game.given].count("reset") == 1
+
+
+def test_files_as_windows_powershell_saves_them(play):  # noqa: F811
+    """Set-Content -Encoding utf8 puts a mark before the text."""
+    config = play.folder / "taketurn.json"
+    config.write_text(config.read_text(encoding="utf-8"), encoding="utf-8-sig")
+    play.script.write_text(WALK, encoding="utf-8-sig")
+    play.open(ends=6, result="won")
+    assert play.say("run", wait=True)["result"] == "won"
+    assert main(["try"]) == 0
+
+
+def test_half_a_line_does_not_end_the_history(tmp_path):
+    shelf = Shelf(tmp_path)
+    shelf.did({"action": "dash"})
+    with (shelf.root / "did.jsonl").open("a", encoding="utf-8") as file:
+        file.write('{"at": 1, "act')
+    shelf.did({"action": "move"})
+    shelf.did({"action": "strike"})
+    assert [one["action"] for one in shelf.history()] == ["dash", "strike"]
+
+
+def test_a_stopped_run_keeps_the_hash_of_its_last_step(play, monkeypatch):  # noqa: F811
+    """The game plays on after a stop. A step that comes between the tape and its hash must not count."""
+    game = play.open(levels=False)
+    play.live(WALK)
+    usual, late = game._do, [3]
+
+    def do(name, args):
+        answer = usual(name, args)
+        if name == "get_tape" and late[0]:
+            late[0] -= 1
+            game._advance(1)
+        return {**answer, "hash": game._hash()} if name == "tape_result" else answer  # as recordTape says it, also in the middle
+
+    monkeypatch.setattr(game, "_do", do)
+    play.say("stop")
+    n = play.engine.shelf.numbers()[-1]
+    kept, tape = play.engine.shelf.read(n), play.engine.shelf.tape(n)
+    assert late == [0] and tape["steps"] and kept["hash"]
+    assert play.say("replay", n=n, fast=True)["hash"] == kept["hash"]

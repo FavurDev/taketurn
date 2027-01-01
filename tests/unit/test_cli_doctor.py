@@ -49,6 +49,20 @@ def test_cli_doctor_json_emits_single_json_object_and_exits_zero_when_probes_pas
     assert isinstance(payload["capabilities"], dict)
 
 
+def test_cli_doctor_needs_no_flag(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """The guide says ``taketurn doctor``, and it answers the same as with --json."""
+    from taketurn import cli
+    from taketurn.window import detect
+
+    monkeypatch.setattr(detect, "run_doctor", lambda **_kwargs: {"backend": "win32", "ok": True})
+
+    assert cli.main(["doctor"]) == 0
+    assert json.loads(capsys.readouterr().out) == {"backend": "win32", "ok": True}
+
+
 def test_cli_doctor_json_exits_two_and_names_failing_critical_probe(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],

@@ -1,6 +1,6 @@
 # TakeTurn user guide
 
-**Python 3.13+** · [API reference](api.md) · [Platform support](platform.md) · [Troubleshooting](troubleshooting.md) · [1.0.0 release notes](release-notes/v1.0.0.md)
+**Python 3.13+** · [API reference](api.md) · [Platform support](platform.md) · [Troubleshooting](troubleshooting.md) · [1.0.1 release notes](release-notes/v1.0.1.md)
 
 **For a new project**, [get a full game kickoff prompt](https://taketurn.favur.dev/make).
 
