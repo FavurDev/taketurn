@@ -2,7 +2,7 @@
 
 Checks the release pipeline, which publishes taketurn and then taketurn-host,
 gate -> verify-tag -> publish-window-files -> publish-testpypi -> publish-testpypi-host
--> smoke-testpypi -> publish-pypi -> wait-pypi -> publish-pypi-host
+-> smoke-testpypi -> publish-pypi and publish-pypi-host, which wait for one approval
 as YAML ``needs`` edges, triggers, permissions, environments, and step guards
 in .github/workflows/release.yml. The gate is .github/workflows/gate.yml, the full run: it tests on
 Windows, Linux and macOS, and its window.yml builds and leaves the files that go out.
@@ -29,7 +29,6 @@ _CANONICAL = [
     "publish-testpypi-host",
     "smoke-testpypi",
     "publish-pypi",
-    "wait-pypi",
     "publish-pypi-host",
 ]
 # Each job that uploads, with the artifact it uploads. One upload a job.
@@ -93,9 +92,35 @@ def test_release_needs_chain_ordering() -> None:
             assert dep in position, f"{name} needs unknown job {dep!r}"
             assert position[dep] < position[name], f"{name} must run after {dep}"
     assert _normalize_needs(jobs["gate"].get("needs")) == []
-    # One straight line, so taketurn-host never goes out before the library it depends on
-    for before, name in zip(order, order[1:], strict=False):
+    # One straight line up to PyPI
+    for before, name in zip(order[:-1], order[1:-1], strict=False):
         assert _normalize_needs(jobs[name].get("needs")) == [before], f"{name} must need {before}"
+
+
+def test_release_both_pypi_uploads_wait_for_one_approval() -> None:
+    # Arrange: one approval of an environment lets every job go that waits for it at that moment
+    jobs = _load_release_jobs()
+    both = [jobs["publish-pypi"], jobs["publish-pypi-host"]]
+    # Act & Assert
+    for job in both:
+        assert _normalize_needs(job.get("needs")) == ["smoke-testpypi"]
+        assert job.get("environment") == "pypi"
+
+
+def test_release_the_host_never_goes_out_before_its_library() -> None:
+    # Arrange
+    steps = _load_release_jobs()["publish-pypi-host"]["steps"]
+    names = [str(s.get("name", "")) for s in steps]
+    # Act
+    wait = names.index("Wait until PyPI serves this taketurn")
+    upload = names.index("Publish taketurn-host to PyPI")
+    run = steps[wait]["run"]
+    # Assert
+    assert wait < upload
+    assert not any("if" in s or "continue-on-error" in s for s in steps), "no step may be skipped"
+    assert '"taketurn==${VERSION}"' in run and "--index-url https://pypi.org/simple/" in run
+    assert "cmp " in run and "taketurn-dist/*.whl" in run, "PyPI must serve the file of this run"
+    assert run.rstrip().endswith("exit 1"), "no library on PyPI, no host"
 
 
 def test_release_chain_tag_trigger_present() -> None:
@@ -148,7 +173,9 @@ def test_release_each_upload_is_one_job_with_one_package() -> None:
         uploads = [s for s in steps if s.get("uses") == "pypa/gh-action-pypi-publish@release/v1"]
         downloads = [s["with"] for s in steps if "download-artifact" in s.get("uses", "")]
         assert len(uploads) == 1, f"{name} must upload once"
-        assert downloads == [{"name": artifact, "path": artifact}]
+        # The host's job on PyPI also takes the library, to compare it with what PyPI serves
+        library = ["taketurn-dist"] if name == "publish-pypi-host" else []
+        assert downloads == [{"name": one, "path": one} for one in [artifact, *library]]
         step_with = uploads[0]["with"]
         assert step_with["packages-dir"] == f"{artifact}/"
         assert step_with["skip-existing"] is False, "a changed file under a used name must fail"
@@ -294,12 +321,10 @@ def test_release_smoke_installs_the_host_by_name() -> None:
     jobs = _load_release_jobs()
     # Act
     smoke = "\n".join(str(s.get("run", "")) for s in jobs["smoke-testpypi"]["steps"])
-    wait = "\n".join(str(s.get("run", "")) for s in jobs["wait-pypi"]["steps"])
     # Assert
     assert '"taketurn-host==${VERSION}"' in smoke
     assert "--index-url https://test.pypi.org/simple/" in smoke
     assert "for tool in taketurn-host taketurn" in smoke
-    assert '"taketurn==${VERSION}"' in wait and "--index-url https://pypi.org/simple/" in wait
     assert "windows" in jobs["smoke-testpypi"]["runs-on"], "it checks the wheel with the window"
 
 
