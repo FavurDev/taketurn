@@ -136,16 +136,19 @@ class Player:
         return link.ask(*asked) if link else (503, {"error": "starting"})
 
     def test(self, text: str, name: str, level: int | None, resumed: bool, its: str = "") -> tuple[str, int | None]:
-        """Try the script on the game as it stands. its: where it is in the project. Answers the game's name, and the level to
+        """Try the script on the level it will play. its: where it is in the project. Answers the game's name, and the level to
         ask it for."""
         about = self.link.game.about
+        if resumed and "level" not in about.get("tools", {}).get("reset", {}).get("args", {}):
+            level = None  # nobody asked for one. The first half of the soak only wrote down what its tapes say
+        self.engine._level(self.link.game, level, {})
+        if level is not None:  # a new window starts on the first one
+            self.link.reset({"level": level})
+            self.link.wait_for_game()
         try:
             check(text, name, self.link.call("get_state"), about["actions"], None, self.waits.rule, self.project.folder / (its or name))
         except ScriptError as error:
             raise HostError(f"{name} does not work yet. {error}", "fix it, then taketurn-host soak") from None
-        if resumed and "level" not in about.get("tools", {}).get("reset", {}).get("args", {}):
-            level = None  # nobody asked for one. The first half of the soak only wrote down what its tapes say
-        self.engine._level(self.link.game, level, {})
         return about["name"], level
 
     def play(self, script: str, seed: int, level: int | None, its: str = "") -> dict:
@@ -329,7 +332,7 @@ class Soak:
             if not (folder / named).is_file():
                 raise HostError(f"There is no {named} yet.", "write one, then taketurn-host soak")
             try:  # before a window opens
-                check((folder / named).read_text(encoding="utf-8", errors="replace"), named, None, {}, None, host.waits.rule, folder / named)
+                check((folder / named).read_text(encoding="utf-8-sig", errors="replace"), named, None, {}, None, host.waits.rule, folder / named)
             except ScriptError as error:
                 raise HostError(f"{named} does not work yet. {error}", "fix it, then taketurn-host soak") from None
             self.place, self.script, self.fights = None, folder / named, []
@@ -381,7 +384,7 @@ class Soak:
         first = self.windows[0]
         try:
             first.open()
-            text = self.script.read_text(encoding="utf-8", errors="replace")
+            text = self.script.read_text(encoding="utf-8-sig", errors="replace")
             game, self.level = first.player.test(text, self.script.name, self.head["level"], bool(self.place), self.head["script"])
         except BaseException:
             first.close()

@@ -58,6 +58,8 @@ ONCE_A_FRAME = (' If your game answers once a frame, add "rate": 60 to taketurn.
 LOADED = "The game's page was loaded again."
 STOOD = "The game's time stood still. A menu may be open, or the game may have stopped."
 FIX = "fix it, then taketurn-host run. How rules work: taketurn-host help rules"
+NOT_SAVED = "This script does not work yet, so I did not save it. "
+WRITE_AGAIN = "fix it, and write it again. How rules work: taketurn-host help rules"
 NO_TAPE = ("This game cannot repeat a run: it has no get_tape and play_tape.",
            "https://taketurn.favur.dev/docs/attempts.md")
 
@@ -233,7 +235,12 @@ class Engine:
         state = link.call("get_state")
         if plan.stall and not place_of(state.get("player")):
             raise HostError("I cannot see if the player is stuck: the state has no player.x.", "taketurn-host run --limit 120")
-        script = [self._works(text, name, state, game.about["actions"]) for name, text in texts.items()][0]
+        def works(state: dict) -> Script:
+            return [self._works(text, name, state, game.about["actions"]) for name, text in texts.items()][0]
+
+        first = plan.rounds[0] if plan.rounds else plan
+        asked = args.get("level") is not None or bool(args.get("levels"))
+        script = self._on_its_fight(works, state, game, first.seed, first.level, asked)
         self._to_front(game, acts)
         self.stop()
         # A save is checked on a thread of its own. Python lets it hold the others up for 5 ms at a time, which is
@@ -262,7 +269,7 @@ class Engine:
             if may_miss:
                 return ""
             raise HostError(f"There is no {named} yet.", "write one, then taketurn-host run")
-        text = file.read_text(encoding="utf-8", errors="replace")
+        text = file.read_text(encoding="utf-8-sig", errors="replace")
         try:
             text = with_values(text, values, named)
         except ScriptError as error:
@@ -275,6 +282,21 @@ class Engine:
             return check(text, named, state, actions, None, self.waits.rule, self._whole(named))
         except ScriptError as error:
             raise HostError(f"{named} does not work yet. {_said(error)}", FIX) from None
+
+    def _on_its_fight(self, works: Callable[[dict], Script], state: dict, game: Game, seed: int, level: int | None, asked: bool) -> Script:
+        """Try a script on the game as it stands. When that fight is over, or on another level than the one to come, a good rule may
+        find nothing there, such as an empty list. Then start the fight to come, and try once more. A fight that somebody plays is
+        never reset for this. asked: somebody chose the level now."""
+        try:
+            return works(state)
+        except HostError:
+            at = state.get("level")
+            elsewhere = level is not None and (asked if at is None else at != level)
+            if self.plan and not self.plan.done.is_set() or not (elsewhere or state.get("over") or state.get("crash")):
+                raise
+        self.link.reset(self._reset_args(game, seed, level))
+        self.link.wait_for_game()
+        return works(self.link.call("get_state"))
 
     def _whole(self, named: str) -> Path:
         """The whole path of a script, as it sees it in `__file__`."""
@@ -300,14 +322,19 @@ class Engine:
             self.link.project.config().get("script") or "taketurn/script.py")
         try:
             check(args["text"], file.name, None, {}, None, self.waits.rule, file)  # this needs no game
-            game = self.link.wait_for_game()
-            script = check(args["text"], file.name, self.link.call("get_state"), game.about["actions"], None,
-                           self.waits.rule, file)
         except ScriptError as error:
-            raise HostError(f"This script does not work yet, so I did not save it. {_said(error)}",
-                            "fix it, and write it again. How rules work: taketurn-host help rules") from None
+            raise HostError(NOT_SAVED + _said(error), WRITE_AGAIN) from None
+        game, last = self.link.wait_for_game(), self._last()
+
+        def works(state: dict) -> Script:
+            try:
+                return check(args["text"], file.name, state, game.about["actions"], None, self.waits.rule, file)
+            except ScriptError as error:
+                raise HostError(NOT_SAVED + _said(error), WRITE_AGAIN) from None
+
+        script = self._on_its_fight(works, self.link.call("get_state"), game, _first(last.get("seed"), 1), self._level(game, None, last), False)
         file.parent.mkdir(parents=True, exist_ok=True)
-        old = file.read_text(encoding="utf-8", errors="replace") if file.is_file() else ""
+        old = file.read_text(encoding="utf-8-sig", errors="replace") if file.is_file() else ""
         new = file.with_name(f".{file.name}.new")  # whole or not at all
         new.write_text(args["text"], encoding="utf-8", newline="\n")
         new.replace(file)
@@ -1247,7 +1274,7 @@ class Engine:
             if plan.done.is_set():
                 return
             try:
-                text, at = plan.file.read_text(encoding="utf-8", errors="replace"), plan.file.stat().st_mtime
+                text, at = plan.file.read_text(encoding="utf-8-sig", errors="replace"), plan.file.stat().st_mtime
             except OSError:
                 continue  # being replaced
             try:

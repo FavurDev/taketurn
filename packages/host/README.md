@@ -19,7 +19,7 @@ The guide is at [taketurn.favur.dev/docs](https://taketurn.favur.dev/docs/), and
 
 ## Install
 
-It needs Python 3.13, and brings the `taketurn` library with its `ttic` and `mcp` extras:
+It needs Python 3.13, 3.14 or 3.15, and brings the `taketurn` library with its `ttic` and `mcp` extras:
 
 ```bash
 pip install taketurn-host

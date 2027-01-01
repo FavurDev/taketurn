@@ -4,6 +4,18 @@ TakeTurn follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [S
 
 ## [Unreleased]
 
+### Fixed
+
+- `pip install taketurn-host` works on Python 3.14 and 3.15 too. Before, `pip` said that there is no such package.
+- `taketurn-host run` no longer refuses a good script after a fight that is over, or for another level than the one that is open. When a rule finds nothing there, such as an empty list, the host starts the fight to come and tries the script on that. `soak --level` tries a script on that level, and saving a script through the connector does the same.
+- After an update, a command says when the host that still runs is the older version, and how to end it. Update from 1.0.0 with `taketurn-host shutdown` first.
+- Scripts and `taketurn.json` saved by Windows PowerShell, with a byte order mark before the text, are read.
+- `taketurn-host history` skips a line that was only half written when the host ended.
+
+### Security
+
+- `taketurn-host` uses aiohttp 3.14.5. The one it had, 3.13.2, has known advisories. The host listens on your own computer alone.
+
 ## [1.0.0] - 2027-01-01
 
 The first stable release. See the [1.0.0 release notes](docs/release-notes/v1.0.0.md) and [installation instructions](README.md#installation).

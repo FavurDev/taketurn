@@ -12,7 +12,7 @@ from taketurn_host import cli, host, system
 from taketurn_host.cli import main
 from taketurn_host.connector import answer_of
 from taketurn_host.host import LATELY, same_server
-from taketurn_host.project import own_host
+from taketurn_host.project import HostError, own_host
 from tests.stub_game import StubGame
 from tests.stub_match import KIT
 from tests.test_commands import say, site  # noqa: F401
@@ -348,3 +348,19 @@ def test_a_mistake_names_the_script_as_before(play):  # noqa: F811
     play.save(IMPORT + "x = 1\nx.y\n")
     answer = play.host.run("run")
     assert answer["error"] == "taketurn/script.py does not work yet. Line 3: 'int' object has no attribute 'y'."
+
+
+def test_a_host_from_before_an_update_is_not_used(home, folder, monkeypatch):
+    monkeypatch.chdir(folder)
+    try:
+        cli.start_host()
+        cli.start_host()
+        monkeypatch.setattr(cli, "__version__", "9.0.0")
+        with pytest.raises(HostError) as told:
+            cli.start_host()
+        assert "still version" in told.value.answer["error"] and "9.0.0" in told.value.answer["error"]
+        assert told.value.answer["try"].startswith("taketurn-host shutdown")
+        monkeypatch.setattr(cli, "__version__", "0.9.0")
+        cli.start_host()  # a connector that began before the update goes on with the new host
+    finally:
+        assert program(folder, "shutdown", "--all")[0] == 0

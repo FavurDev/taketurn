@@ -22,13 +22,14 @@ The workflow has nine jobs, each waiting for the one before it:
 
 Every job after `gate` carries the condition `if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')`. A manual dispatch therefore runs only `gate`.
 
-The gate is four parts:
+The gate is five parts:
 
 | Part | Runners | What it does |
 |---|---|---|
 | `checks` | Windows, Linux | `ci.yml`: all that a pull request has to pass, with the host's tests |
 | `library-mac` | macOS on Intel | The library's own tests |
 | `host-mac` | macOS on Intel | The tests of the host and of the endpoint files: `suites.yml` |
+| `host-newest-python` | Linux | The same, on the newest Python that the host takes. All the others run on 3.13 |
 | `window` | all | `window.yml`, in the table below |
 
 `window.yml` makes the files that go out:

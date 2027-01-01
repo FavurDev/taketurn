@@ -84,7 +84,7 @@ def about() -> str:
     """The introduction. No game is open yet, so it names both ways, and first the one that this project's game used last."""
     folder = project_folder(Path.cwd())
     try:
-        says = json.loads((folder / "taketurn.json").read_text(encoding="utf-8")).get("mode")
+        says = json.loads((folder / "taketurn.json").read_text(encoding="utf-8-sig")).get("mode")
     except (AttributeError, OSError, ValueError):
         says = None
     live = (says or Shelf(folder).mode()) == "live"

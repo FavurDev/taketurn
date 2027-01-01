@@ -4,6 +4,7 @@ name: Gate
 #   checks              all that a pull request has to pass: ci.yml
 #   library-mac         the library's own tests on a Mac
 #   host-mac            the tests of the host and of the endpoint files on a Mac: suites.yml
+#   host-newest-python  the same on Linux, on the newest Python that the host takes. All the others run on the oldest
 #   window              TakeTurn's own window for each system, both packages with it, and a game played in them: window.yml
 #
 # release.yml runs this first and then publishes the very files that passed, so nothing goes out that has not passed all of it.
@@ -63,6 +64,12 @@ jobs:
     uses: ./.github/workflows/suites.yml
     with:
       runner: macos-15-intel
+
+  host-newest-python:
+    uses: ./.github/workflows/suites.yml
+    with:
+      runner: ubuntu-26.04
+      python: "3.15"
 
   window:
     uses: ./.github/workflows/window.yml

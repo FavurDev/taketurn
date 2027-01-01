@@ -74,14 +74,14 @@ def soaks(start, windows, folder, monkeypatch):
     windows.clear()
     host = start(FAST)
     made = Soaking(host, folder)
-    made.ends, made.says = 20, True
+    made.ends, made.says, made.levels = 20, True, False
 
     def start_game(link, url, *more, program=None):
         number = len(made.opened) + 1
         windows[str(number)] = "Stub"  # every window has the same title
         agent = next(flag for flag in more if "TakeTurnSoak" in flag)
         who = {"pid": 4000 + number * made.says} if program else {"agent": agent}
-        made.opened.append(Chrome(4000 + number, Fight(host.host.port, ends=made.ends, **who)))
+        made.opened.append(Chrome(4000 + number, Fight(host.host.port, ends=made.ends, levels=made.levels, **who)))
         made.url = url
         return made.opened[-1]
 
@@ -245,6 +245,15 @@ def test_a_slow_fight_is_played_again_once(soaks, monkeypatch):
     assert done["again"] == 3 and done["slow"] == [3] and done["left"] == 1
     assert sorted(one["seed"] for one in soaks.lines()) == soaks.names("tapes") == [1, 2, 4]
     assert "too slow" in soak.words(done | {"running": False})
+
+
+def test_the_script_is_tried_on_the_level_of_the_soak(soaks, monkeypatch):
+    soaks.levels, usual = True, Fight._state
+    monkeypatch.setattr(Fight, "_state", lambda game: {**usual(game), "packs": [{"x": 3}] if game.level > 1 else []})
+    (soaks.folder / "taketurn" / "script.py").write_text(WALK.replace("return", "min(one.x for one in s.packs); return"), encoding="utf-8")
+    assert "does not work yet" in soaks.host.run("soak", seeds=2, sessions=1)["error"]
+    soaks.say(seeds=2, sessions=1, level=2)
+    assert soaks.end()["runs"] == 2
 
 
 def test_what_is_refused(soaks):

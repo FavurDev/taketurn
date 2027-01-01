@@ -106,7 +106,7 @@ class Project:
         if not file.is_file():
             return {}
         try:
-            found = json.loads(file.read_text(encoding="utf-8"))
+            found = json.loads(file.read_text(encoding="utf-8-sig"))
         except ValueError as error:
             raise HostError(f"taketurn.json has a mistake: {error}", "fix it, then run this again") from None
         if not isinstance(found, dict):

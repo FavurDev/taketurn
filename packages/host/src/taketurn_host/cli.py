@@ -112,12 +112,23 @@ def send(command: str, args: dict, timeout: float | None = LONGEST) -> dict | No
     return answer
 
 
+def older(one: str, other: str) -> bool:
+    """1.0.0 is older than 1.0.1. A version that is no three numbers is not compared."""
+    try:
+        return tuple(map(int, one.split("."))) < tuple(map(int, other.split(".")))
+    except ValueError:
+        return False
+
+
 def start_host(own: bool = False) -> None:
     """Start the host unless it runs. own: one for this project alone, beside the others."""
     folder, home = project_folder(Path.cwd()), place()
     if own:
         home = own_host(folder, system.data_folder())
-    if ask("version", {}, 5, home):
+    if there := ask("version", {}, 5, home):
+        if older(there["data"], __version__):  # an update leaves the program that runs as it was
+            raise HostError(f"The host that runs is still version {there['data']}, and this is {__version__}.",
+                            "taketurn-host shutdown, then the same command. It closes the game that is open")
         return
     home.mkdir(parents=True, exist_ok=True)
     old = read_host_json(home)  # left by a host that did not stop well. Asking it again would only take time.
