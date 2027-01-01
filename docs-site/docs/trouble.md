@@ -79,7 +79,8 @@ Start with `taketurn-host check`. It moves your player, tries each action once, 
 | `Only 2 of these 20 fights were different.` from a soak | The seed hardly changes your game, so the script played the same fight again and again | Let the seed change what comes, when, and how much |
 | Every run ends the same way | They used the same seed, the number that decides every random choice, so each run was the same fight | Use `taketurn-host run --keep-trying --times 50`, without `--hold-seed` |
 | `This game has no levels to choose.` | `reset`, the tool that restarts your game, has no `level` option | [Add `level` to `reset`](game.md#start-on-any-level), or write `levels: true` if you use `recordTape`. Then pass `--level` |
-| `There is no recording of attempt 99.` | That attempt was never played, or your game has no tape | Run `taketurn-host attempts` to see the list. [Add a tape](attempts.md#add-a-seed-and-a-tape-to-your-game) if your game has none |
+| `Attempt 2 has no recording.` | Your game has no tape, so its runs cannot be played again | [Add a tape](attempts.md#add-a-seed-and-a-tape-to-your-game), and play once more. To film a run without one: `taketurn-host run --live`, then `taketurn-host record 10` |
+| `There is no recording of attempt 99.` | That attempt was never played | Run `taketurn-host attempts` to see the list |
 | A test still passes after you changed the game | The open page has the old code | Run `taketurn-host open`, then the test again. `taketurn-host test watch` loads the new code by itself |
 | `I do not know how this game is built.` | `bundle` puts your game in the file, so it needs to build it | Add `"build": {"command": "npm run build", "out": "dist"}` to `taketurn.json` |
 | `Attempt 1 is seed 1 and attempt 3 is seed 2.` | You asked for a clip of two different fights | Choose two attempts on one seed, or add `--any-seed` |

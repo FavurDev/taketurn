@@ -14,6 +14,7 @@ TakeTurn follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [S
 - Scripts and `taketurn.json` saved by Windows PowerShell, with a byte order mark before the text, are read.
 - A run that is stopped while the game goes on, as with `run --limit`, keeps the end that belongs to its recording. Before, `replay` and `export` could say that the game had changed.
 - `taketurn-host history` skips a line that was only half written when the host ended.
+- `export` and `bundle` say that a run has no recording because the game has no tape, and how to add one.
 - In a terminal, the answers of a live match name commands that you can type, such as `taketurn-host resolve`, and not the connector's tools.
 - `taketurn doctor` works without `--json`, as the guide says, and prints the same report.
 

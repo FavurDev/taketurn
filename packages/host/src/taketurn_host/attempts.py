@@ -141,6 +141,9 @@ class Shelf:
         return _json(self.root / "describe.json")
 
 
+NO_RECORDING = "to record each run, your game needs a tape: https://taketurn.favur.dev/docs/attempts.md"
+
+
 def _json(file: Path) -> dict | None:
     try:
         return json.loads(file.read_text(encoding="utf-8"))

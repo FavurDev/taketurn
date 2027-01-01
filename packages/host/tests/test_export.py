@@ -11,7 +11,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from taketurn_host import cli, export, sign, story, system
+from taketurn_host import bundle, cli, export, sign, story, system
 from taketurn_host.cli import words
 from taketurn_host.connector import connector
 from taketurn_host.export import ENDING, PRESETS, SIZES, Page, Side, progress, views, words_at
@@ -148,6 +148,14 @@ def test_two_seeds_are_two_different_fights(made):
 def test_what_export_refuses(made):
     host, clips = made
     assert host.run("export", n=14, beside=99)["error"] == "There is no recording of attempt 99."
+    tape = next((host.folder / ".taketurn").rglob("1.tape.json"))
+    kept = tape.read_bytes()
+    tape.unlink()
+    no = host.run("export", n=1)
+    assert no["error"] == "Attempt 1 has no recording." and "needs a tape" in no["try"]
+    with pytest.raises(HostError, match="Attempt 1 has no recording"):
+        bundle.pack(host.folder, {}, 1)
+    tape.write_bytes(kept)
     assert host.run("export", n=14, beside=14)["error"] == "Attempt 14 cannot stand beside itself."
     long = host.run("export", n=14, beside=1, sign=True, typed=SIGNED + " --any-seed" * 6)
     assert long["error"] == "That command is too long for the card." and not clips
