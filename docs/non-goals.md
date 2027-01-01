@@ -3,10 +3,10 @@
 What TakeTurn explicitly does not do. These boundaries are frozen for v1;
 requests outside them are rejected rather than partially implemented.
 
-- No macOS support. There is no macOS adapter and none is planned. On a host
+- No macOS adapter for desktop windows, and none is planned. On a host
   without a native adapter, session attach refuses loudly with `TT-090`.
-  `taketurn-host` plays web games on a Mac in a window of its own, which
-  needs no adapter.
+  Web games do work on a Mac: `taketurn-host` plays them in a window of its
+  own, which needs no adapter, and every release is tested there.
 - No scripting DSL. Interactions are recorded with the typed
   `InteractionBuilder` (`wait`, `run`, recorder namespaces) and executed with
   `tt.execute()`; there is no text or YAML scenario language.

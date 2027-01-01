@@ -14,6 +14,7 @@
 
 <p align="center">
   <a href="#quickstart"><strong>Quickstart</strong></a> ·
+  <a href="https://favurdev.github.io/taketurn/">Docs</a> ·
   <a href="https://github.com/FavurDev/taketurn/blob/main/docs/api.md">API</a> ·
   <a href="https://github.com/FavurDev/taketurn/tree/main/src/taketurn">Source</a> ·
   <a href="#platform-support">Platforms</a> ·
@@ -30,11 +31,30 @@
 setup and integrate taketurn https://taketurn.favur.dev/llms.txt
 ```
 
-This also installs [`taketurn-host`](https://github.com/FavurDev/taketurn/tree/main/packages/host), the tool that plays your game by rules your agent writes.
+Your agent installs [`taketurn-host`](https://github.com/FavurDev/taketurn/tree/main/packages/host), adds one small file to your game, and starts to play. There are ready-made files for the browser, Godot 4, Rust, Python, C#, C++, Java and Go. [Every engine](https://github.com/FavurDev/taketurn/blob/main/packages/endpoint/ENGINES.md)
+
+![A boss fight. The hero's health drops to 60, the rule "When I am hurt, get the health pack" lights up, the keys light, and the hero runs for a health pack.](https://github.com/FavurDev/taketurn/raw/main/docs/assets/readme/read-rule-press.webp)
+
+**In a game that never stops, it plays by rules.** Your agent writes a short script once. The host reads your game's live values, takes the first rule that applies and presses the keys, with no agent running.
+
+```python
+from taketurn_host import rule, do, nearest, toward
+
+@rule("When health is low, get a health pack", first=True)
+def heal(s):
+    if s.player.health < 40 and s.packs:
+        return do.move(toward(s.player, nearest(s.player, s.packs)))
+```
+
+**In a game with turns, it can play live.** Your agent stays in the match and decides each move itself.
+
+Every attempt is saved with its values, its keys and how it ended, so your agent can read why it lost, change one rule and try again.
+
+[Guides](https://taketurn.favur.dev/docs/) · [Write a script](https://taketurn.favur.dev/docs/scripts) · [Play live](https://taketurn.favur.dev/docs/live) · [Host commands](https://github.com/FavurDev/taketurn/tree/main/packages/host#commands)
 
 ## What is TakeTurn?
 
-TakeTurn exposes native input, application tools and screenshots through a [typed Python API](https://github.com/FavurDev/taketurn/blob/main/docs/api.md). This [2048 example](https://github.com/FavurDev/taketurn/blob/main/demos/2048game/taketurn-demo/tests/generated/test_regress_double_merge.py) starts with an attached game window, a row of `[2, 2, 4, 0]` and a `get_state` tool.
+Under the host is a Python library, and you can use it by itself to test a desktop game or app. TakeTurn exposes native input, application tools and screenshots through a [typed Python API](https://github.com/FavurDev/taketurn/blob/main/docs/api.md). This [2048 example](https://github.com/FavurDev/taketurn/blob/main/demos/2048game/taketurn-demo/tests/generated/test_regress_double_merge.py) starts with an attached game window, a row of `[2, 2, 4, 0]` and a `get_state` tool.
 
 ```python
 from taketurn import TakeTurn, resolve_pointer
@@ -86,14 +106,20 @@ Calls are synchronous. A background asyncio loop runs each sequence. The [result
 
 ## Installation
 
-Use a virtual environment with **Python 3.13+**. The base package requires only `loguru`. From the root of a TakeTurn checkout, install the package and check the CLI version.
+**To let an agent play your game**, install the host with [uv](https://docs.astral.sh/uv/). It runs on Python 3.13 to 3.15 and brings the library with it.
 
 ```sh
-python -m pip install .
+uv tool install --python 3.13 taketurn-host
+```
+
+**To write tests in Python**, install the library in a virtual environment with **Python 3.13+**. The base package requires only `loguru`.
+
+```sh
+python -m pip install taketurn
 taketurn --version
 ```
 
-From PyPI, use `python -m pip install taketurn` for the base package. For extras from a checkout, replace `taketurn` with `.` in the commands below, as in `python -m pip install ".[ttic]"`.
+From a checkout, use `.` in place of `taketurn`, here and in the commands below, as in `python -m pip install ".[ttic]"`.
 
 | PyPI extra | When to add it |
 |---|---|
@@ -122,14 +148,20 @@ The final `TT-081` is intentional. The script tries to replay into a session it 
 
 ### Platform support
 
-[Desktop support](https://github.com/FavurDev/taketurn/blob/main/docs/platform.md) covers Windows 10/11 with Win32 and GDI. Linux X11 is verified on Xvfb only. Selkies Wayland is experimental. There is no macOS adapter. [Backend limitations](https://github.com/FavurDev/taketurn/blob/main/docs/known-limitations.md)
+| System | `taketurn-host` | The library by itself |
+|---|---|---|
+| Windows 10/11 | Web and desktop games | Win32 input and GDI capture |
+| Linux | Web and desktop games, on x64 with X11, or Wayland with XWayland | X11, verified on Xvfb only. Selkies Wayland is experimental |
+| macOS 13 or later | Web games, in TakeTurn's own window, on Apple silicon and Intel | Live values over MCP or TTIC. No adapter for keys and pictures of desktop windows |
+
+Before each release, both packages are installed on Windows, Linux, an Apple silicon Mac and an Intel Mac, and a web game is played there with real keys. Linux runs on a screen in memory.
+
+[What the host needs](https://github.com/FavurDev/taketurn/tree/main/packages/host#what-it-needs) · [Library support in full](https://github.com/FavurDev/taketurn/blob/main/docs/platform.md) · [Backend limitations](https://github.com/FavurDev/taketurn/blob/main/docs/known-limitations.md)
 
 <details>
 <summary>Capture a live test window by title and process ID</summary>
 
-On a supported desktop, run `taketurn doctor --json` first. Use an app you control and test data. Open one window titled `TestApp` or change `title`. The example opts into ownership, captures the client area and writes under `.taketurn-quickstart`. It sends no keyboard or pointer input.
-
-Open any window whose title contains `TestApp`, then run this. It takes a screenshot and saves the run:
+On a supported desktop, run `taketurn doctor --json` first. Use an app you control and test data. Open one window titled exactly `TestApp`, or change `title`. The example opts into ownership, captures the client area and writes under `.taketurn-quickstart`. It sends no keyboard or pointer input.
 
 ```python
 # taketurn quick-start

@@ -10,7 +10,8 @@ has the full table.
   not supported, only those on the desktop's Xwayland. A person who types in the
   browser at the same moment is not kept out.
   [More about its limits](platform.md#limits-of-the-selkies-backend).
-- **macOS**: no adapter.
+- **macOS**: no adapter for desktop windows. `taketurn-host` plays web games there
+  in a window of its own.
 - **Hardware-accelerated capture**: not available. Windows capture reads the
   client area through GDI.
 - **Elevated windows**: Windows blocks input from a normal process to a window
