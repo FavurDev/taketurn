@@ -1,6 +1,6 @@
 # Platform support
 
-Honest support matrix for TakeTurn `1.0.0`. A verdict is `Verified` only with
+Honest support matrix for TakeTurn `1.0.1`. A verdict is `Verified` only with
 evidence collected on that platform; anything else stays `Experimental`,
 `ENVIRONMENT_LIMITED`, or `Limited`.
 

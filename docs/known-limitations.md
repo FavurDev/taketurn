@@ -1,6 +1,6 @@
 # Known limitations
 
-What TakeTurn `1.0.0` does not do yet, and where. [Platform support](platform.md)
+What TakeTurn `1.0.1` does not do yet, and where. [Platform support](platform.md)
 has the full table.
 
 - **Linux X11**: verified on Xvfb. Other X11 desktops are not verified yet.

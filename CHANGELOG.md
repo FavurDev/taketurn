@@ -4,6 +4,8 @@ TakeTurn follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [S
 
 ## [Unreleased]
 
+## [1.0.1] - 2027-01-01
+
 ### Fixed
 
 - `pip install taketurn-host` works on Python 3.14 and 3.15 too. Before, `pip` said that there is no such package.
@@ -145,6 +147,7 @@ If you used a 0.x build, check your imports against the [public API](docs/api.md
 
 - None.
 
-[Unreleased]: https://github.com/FavurDev/taketurn/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/FavurDev/taketurn/compare/v1.0.1...HEAD
+[1.0.1]: https://github.com/FavurDev/taketurn/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/FavurDev/taketurn/compare/v0.0.1...v1.0.0
 [0.0.1]: https://github.com/FavurDev/taketurn/releases/tag/v0.0.1

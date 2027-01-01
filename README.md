@@ -217,7 +217,7 @@ The first two commands exercise failure cleanup and a record → reload → repl
 
 ### Rollout, Rollback & Yank Recovery
 
-Version `1.0.0` follows [Semantic Versioning](https://github.com/FavurDev/taketurn/blob/main/docs/versioning.md). See the [CHANGELOG](https://github.com/FavurDev/taketurn/blob/main/CHANGELOG.md) and [release procedure](https://github.com/FavurDev/taketurn/blob/main/docs/releasing.md). After a [PEP 592](https://peps.python.org/pep-0592/) yank, replace the placeholder in `python -m pip install taketurn==<prior_version>` with a known working version if available.
+Version `1.0.1` follows [Semantic Versioning](https://github.com/FavurDev/taketurn/blob/main/docs/versioning.md). See the [CHANGELOG](https://github.com/FavurDev/taketurn/blob/main/CHANGELOG.md) and [release procedure](https://github.com/FavurDev/taketurn/blob/main/docs/releasing.md). After a [PEP 592](https://peps.python.org/pep-0592/) yank, replace the placeholder in `python -m pip install taketurn==<prior_version>` with a known working version if available.
 
 ## License
 

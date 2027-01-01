@@ -79,7 +79,7 @@ taketurn-host --version
 
 <div class="out" markdown>
 ```text
-taketurn-host 1.0.0
+taketurn-host 1.0.1
 ```
 </div>
 
