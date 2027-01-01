@@ -1,4 +1,4 @@
-"""`package preview`: a picture of the host's own window as a package dresses it. https://taketurn.favur.dev/docs/commands.
+"""`package preview`: a picture of the host's own window as a package dresses it. https://taketurn.favur.dev/docs/commands.md
 
 An agent that designs a package has to see what it made. So the window's own files are drawn once in a Chrome with no window, and they
 get the messages that the host would send. Nothing in the package is run, and no host or game is needed.

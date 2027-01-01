@@ -1,4 +1,4 @@
-"""What each command does with a connected game: https://taketurn.favur.dev/docs/commands.md."""
+"""What each command does with a connected game: https://taketurn.favur.dev/docs/commands.md"""
 
 import difflib
 import json

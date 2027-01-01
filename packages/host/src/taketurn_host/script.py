@@ -1,7 +1,6 @@
-"""The script language: https://taketurn.favur.dev/docs/scripts.md, or `taketurn-host help rules`. A script is plain Python
-that imports these names.
+"""The script language: `taketurn-host help rules`, or https://taketurn.favur.dev/docs/scripts.md
 
-Standard library only, so a script loads in a moment.
+A script is plain Python that imports these names. Standard library only, so it loads in a moment.
 """
 
 import ast

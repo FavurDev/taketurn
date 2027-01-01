@@ -1,4 +1,4 @@
-"""`export`: one finished clip from saved attempts, alone or two side by side. https://taketurn.favur.dev/docs/howto.md.
+"""`export`: one finished clip from saved attempts, alone or two side by side. https://taketurn.favur.dev/docs/howto.md
 
 The host films them itself and does not use the library's own MP4 export (`tt.runs.export_mp4`). Each run
 plays again from its tape in a Chrome with no window, and that page's clock moves one step for each frame. So two runs

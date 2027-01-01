@@ -1,4 +1,4 @@
-"""`record`: a saved run, or the one that plays now, as an MP4. https://taketurn.favur.dev/docs/commands.md.
+"""`record`: a saved run, or the one that plays now, as an MP4. https://taketurn.favur.dev/docs/commands.md
 
 Each window is filmed on its own by ffmpeg, on the PC's clock, so the films line up. Then they are laid into one
 picture. A saved run is played again at the size of each shape, so nothing is cropped and nothing is stretched.

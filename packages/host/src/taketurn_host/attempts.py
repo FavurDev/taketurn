@@ -1,4 +1,4 @@
-"""What is kept of each attempt, in .taketurn/ in the project: https://taketurn.favur.dev/docs/attempts.md."""
+"""What is kept of each attempt, in .taketurn/ in the project: https://taketurn.favur.dev/docs/attempts.md"""
 
 import json
 import logging

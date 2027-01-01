@@ -411,3 +411,12 @@ def test_a_stopped_run_keeps_the_hash_of_its_last_step(play, monkeypatch):  # no
     kept, tape = play.engine.shelf.read(n), play.engine.shelf.tape(n)
     assert late == [0] and tape["steps"] and kept["hash"]
     assert play.say("replay", n=n, fast=True)["hash"] == kept["hash"]
+
+
+def test_no_address_of_ours_has_a_mark_of_the_sentence_stuck_to_it():
+    """Programs that collect links from a package keep a full stop after an address, and then ask the site for a page that is not there."""
+    here = Path(__file__).parents[1]
+    texts = [here / "README.md", here.parents[1] / "README.md", *(here / "src").rglob("*.py")]
+    stuck = [(file.name, found) for file in texts
+             for found in re.findall(r"https://taketurn\.favur\.dev[\w/.#-]*?[\w/]\)?[.,;:](?=\W|$)", file.read_text("utf-8"), re.M)]
+    assert len(texts) > 20 and not stuck, "end the line with the address, or write <address>"

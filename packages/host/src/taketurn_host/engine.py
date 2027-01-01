@@ -1,4 +1,4 @@
-"""Plays a script against the game, 120 times a second. What a rule may do: https://taketurn.favur.dev/docs/scripts.md.
+"""Plays a script against the game, 120 times a second. What a rule may do: https://taketurn.favur.dev/docs/scripts.md
 
 Three threads. The script's own thread reads, runs the rules and acts. The watchdog stops a rule that is stuck.
 The watcher loads a saved script beside the one that plays, and the script's thread swaps them between two ticks.

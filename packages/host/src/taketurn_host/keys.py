@@ -1,4 +1,4 @@
-"""Actions as real key presses: https://taketurn.favur.dev/docs/acts.md."""
+"""Actions as real key presses: https://taketurn.favur.dev/docs/acts.md"""
 
 import math
 import threading

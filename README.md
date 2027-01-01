@@ -23,7 +23,7 @@
 
 ## Integrate TakeTurn
 
-**For a new project**, [get a full game kickoff prompt](https://taketurn.favur.dev/make).
+**For a new project**, [get a full game kickoff prompt](<https://taketurn.favur.dev/make>).
 
 **For an existing project**, open your coding agent in the project folder and paste this prompt.
 

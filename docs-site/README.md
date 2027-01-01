@@ -1,6 +1,6 @@
 # The docs site
 
-This is https://favurdev.github.io/taketurn/, built with MkDocs.
+This is <https://favurdev.github.io/taketurn/>, built with MkDocs.
 
 - `docs/` here has the pages about playing a game with an agent.
 - The pages about the Python library come from the repo's own `docs/` folder. The list is `LIBRARY` in `hooks.py`.

@@ -1,5 +1,5 @@
-"""`taketurn-host help rules`: how rules work, for an agent that has no internet. The page for people says the same:
-https://taketurn.favur.dev/docs/scripts.md. A test compares the two."""
+"""`taketurn-host help rules`: how rules work, for an agent that has no internet. A test compares it with the page for people:
+https://taketurn.favur.dev/docs/scripts.md"""
 
 SEEDS = "A seed repeats the luck, not the run. Play each one twice."
 MORE = "A rule's sentence has 45 characters at most. All about rules: taketurn-host help rules"

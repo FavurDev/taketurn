@@ -1,4 +1,4 @@
-"""One attempt in one file, and playing that file anywhere: https://taketurn.favur.dev/docs/howto.md.
+"""One attempt in one file, and playing that file anywhere: https://taketurn.favur.dev/docs/howto.md
 
 A .ttrun file is a ZIP. Its first entry, ttrun.json, lists every other entry with its hash. `play` checks them all, unpacks
 the file into the host's own folder as a small project, and serves the game inside it from this computer to this computer.

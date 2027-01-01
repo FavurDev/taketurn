@@ -1,4 +1,4 @@
-"""A good run, saved as a test: https://taketurn.favur.dev/docs/attempts.md.
+"""A good run, saved as a test: https://taketurn.favur.dev/docs/attempts.md
 
 The library writes the test file and says if it passed. When one fails, we look for the step where it went wrong.
 """

@@ -1,4 +1,4 @@
-"""`soak`: one script, many seeds, many game windows at once. https://taketurn.favur.dev/docs/howto.md.
+"""`soak`: one script, many seeds, many game windows at once. https://taketurn.favur.dev/docs/howto.md
 
 Every window has its own page, its own link and its own loop, and plays at real speed, as `run` does. Each is played by a
 process of its own: in one process, Python lets only one of eight loops run at a time, and they held 86 reads a second,
@@ -123,7 +123,7 @@ class Player:
             if program and link.last_ask < began:
                 raise HostError(
                     "A window of the soak did not say whose it is. A program must add its process id to /connect, as pid.",
-                    f"see https://taketurn.favur.dev/docs/commands.md, or look at {link.project.data / 'game.log'}") from None
+                    f"look at {link.project.data / 'game.log'}, or see https://taketurn.favur.dev/docs/commands.md") from None
             raise
 
     def started(self) -> int | None:

@@ -1,4 +1,4 @@
-"""`test watch`: every saved test again after each change to the game. https://taketurn.favur.dev/docs/howto.md.
+"""`test watch`: every saved test again after each change to the game. https://taketurn.favur.dev/docs/howto.md
 
 It lives in the host, so a terminal and an agent get the same rounds. A round takes its turn with the other commands, so
 two never overlap. It only looks: it never changes a file of the game, and never fixes one.
