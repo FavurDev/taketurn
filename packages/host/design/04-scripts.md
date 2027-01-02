@@ -2,7 +2,7 @@
 
 A script is the thing the agent writes and the host shows. It is short, a stranger can read it, and it is real Python.
 
-This page is for people who work on the host. To write a script, start with [Write a script](<https://taketurn.favur.dev/docs/scripts.md>).
+This page is for people who work on the host. To write a script, start with [Write a script](https://taketurn.favur.dev/docs/scripts.md).
 
 A script is plain Python, and `taketurn-host` runs it. The rules, `@rule`, the helpers, the 120-a-second loop and the live change on this page are all the host's. There is no scripting language: a rule is plain Python, by the library's own design and by ours. The library gives the host the connection it reads the game through, the real key presses, and a saved record of every run, with replay, tests and clips made from it.
 

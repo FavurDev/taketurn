@@ -15,7 +15,7 @@ def heal(s):
         return do.move(toward(s.player, nearest(s.player, s.packs)))
 ```
 
-The guide is at [taketurn.favur.dev/docs](<https://taketurn.favur.dev/docs/>), and [Write a script](https://taketurn.favur.dev/docs/scripts) is the page on rules. How the host runs them is in [design/04-scripts.md](https://github.com/FavurDev/taketurn/blob/main/packages/host/design/04-scripts.md).
+The guide is at [taketurn.favur.dev/docs](https://taketurn.favur.dev/docs/), and [Write a script](https://taketurn.favur.dev/docs/scripts) is the page on rules. How the host runs them is in [design/04-scripts.md](https://github.com/FavurDev/taketurn/blob/main/packages/host/design/04-scripts.md).
 
 ## Install
 

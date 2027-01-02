@@ -2,9 +2,9 @@
 
 **Python 3.13+** · [API reference](api.md) · [Platform support](platform.md) · [Troubleshooting](troubleshooting.md) · [1.0.1 release notes](release-notes/v1.0.1.md)
 
-**For a new project**, [get a full game kickoff prompt](<https://taketurn.favur.dev/make>).
+**For a new project**, [get a full game kickoff prompt](https://taketurn.favur.dev/make).
 
-**For an existing project**, [copy the setup prompt](../README.md#integrate-taketurn) or read the [agent instructions](<https://taketurn.favur.dev/llms.txt>).
+**For an existing project**, [copy the setup prompt](../README.md#integrate-taketurn) or read the [agent instructions](https://taketurn.favur.dev/llms.txt).
 
 ## Try replay without a display
 

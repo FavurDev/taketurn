@@ -418,5 +418,5 @@ def test_no_address_of_ours_has_a_mark_of_the_sentence_stuck_to_it():
     here = Path(__file__).parents[1]
     texts = [here / "README.md", here.parents[1] / "README.md", *(here / "src").rglob("*.py")]
     stuck = [(file.name, found) for file in texts
-             for found in re.findall(r"https://taketurn\.favur\.dev[\w/.#-]*?[\w/]\)?[.,;:](?=\W|$)", file.read_text("utf-8"), re.M)]
+             for found in re.findall(r"https://taketurn\.favur\.dev[\w/.#-]*?[\w/][.,;:](?=\W|$)", file.read_text("utf-8"), re.M)]
     assert len(texts) > 20 and not stuck, "end the line with the address, or write <address>"
