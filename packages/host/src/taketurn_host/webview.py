@@ -11,6 +11,7 @@ import logging
 import os
 import subprocess
 import time
+from contextlib import suppress
 from dataclasses import replace
 from pathlib import Path
 
@@ -233,7 +234,8 @@ class Window(Surface):
             self.program.wait(CLOSES)
         except subprocess.TimeoutExpired:
             self.program.kill()
-            self.program.wait(5)
+            with suppress(subprocess.TimeoutExpired):  # a busy PC ends it later
+                self.program.wait(5)
 
     def listed(self) -> list:
         from taketurn.window.models import Size, WindowInfo

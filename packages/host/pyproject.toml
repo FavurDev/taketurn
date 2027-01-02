@@ -96,6 +96,7 @@ endpoints = [
   "taketurn-field.js",
   "taketurn-helpers.d.ts",
   "taketurn-helpers.js",
+  "taketurn-platform.d.ts",
   "taketurn-platform.js",
   "unity/TakeTurnUnity.cs",
   "unreal/TakeTurnSubsystem.cpp",

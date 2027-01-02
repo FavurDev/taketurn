@@ -275,6 +275,8 @@ player.x went from 200.00 to 321.33. It works.
 That is Hop, our small test game for Godot. From here everything is the same as for a browser game: [write a script](scripts.md), then [save a win as a test](attempts.md).
 
 - **After you change your game,** run `taketurn-host open` again. It starts your newest build.
+- **To choose what the panel shows,** give a value a note with `show`, and `label` if its name says little: `"player.health": { "about": "0 to 100", "show": true, "label": "Health" }`. Without one, the panel picks the values that your rules read most.
+- **To replay a run,** your game needs a seed, fixed steps and a tape of its own. The files for web games can write that tape for you, and the ones for engines cannot yet.
 - **When your game hits an error,** the attempt shows its message, with the file and the line.
 - **When your players play,** the file stays asleep. It wakes only for a game started with `?taketurn=1`, which `taketurn-host open` adds, and it talks to your own computer only.
 

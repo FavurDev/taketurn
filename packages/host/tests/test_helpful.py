@@ -91,7 +91,8 @@ def test_the_last_lines_of_a_log(tmp_path):
 def test_open_waits_for_a_game_that_somebody_starts(host, open_page, say):  # noqa: F811
     Timer(0.6, open_page).start()
     assert say("open") == (0, "Connected to Stub. I can see: player, packs.\n"
-                              "I know no address for this game, so I wait for one that joins by itself. Start your game now.\n")
+                              "I know no address for this game, so I wait for one that joins by itself. "
+                              "If your game runs already, that takes a few seconds. If not, start it now.\n")
 
 
 def words_of_shutdown(found: dict) -> str:
@@ -221,7 +222,7 @@ def test_do_with_the_state_after_it(page, say):  # noqa: F811
 
 
 def test_history(page, folder, say):  # noqa: F811
-    assert say("history")[1].startswith("Nobody did anything yet.")
+    assert say("history")[1].startswith("Nobody did an action by hand yet.")
     say("do", "move", "x=1", "z=0")
     say("do", "dash")
     say("do", "strike")
@@ -436,3 +437,8 @@ def test_check_of_a_game_whose_only_action_ends_it(page, say, monkeypatch):  # n
     monkeypatch.setattr("tests.stub_page.ACTIONS", {"trip": {}})
     code, words = say("check")
     assert code == 1 and words.startswith("After trip, the game closed. ")
+
+
+def test_help_keys(say):  # noqa: F811
+    code, said = say("help", "keys")
+    assert code == 0 and '"axes": { "x": ["a", "d"]' in said and said.endswith("when your game takes two for it.\n")

@@ -178,7 +178,7 @@ class Job:
     def saved(self, n: int, shapes: list[str]) -> dict:
         """Play run n again, once for each shape, with the game's window at that shape's size."""
         engine, link = self.host.engine, self.host.link
-        handle, files, answer = link.wait_for_game().page.handle, [], {}
+        handle, files, answer, cut_at = link.wait_for_game().page.handle, [], {}, []
         page = link.surface.view if link.surface else ""
         was = system.place(handle)
         try:
@@ -190,7 +190,7 @@ class Job:
                     nonlocal answer
                     playing = engine.replay({"n": n})
                     began, ours = time.time(), threading.Event()
-                    cut = threading.Timer(self.seconds or LONGEST, lambda: (ours.set(), engine.stop()))
+                    cut = threading.Timer(self.seconds or LONGEST, lambda: (ours.set(), cut_at.append(1), engine.stop()))
                     cut.start()
                     try:
                         answer = playing()
@@ -208,7 +208,7 @@ class Job:
             system.put_back(handle, was)
             system.plain_edges(handle, False)
         same = answer["was"] == answer["hash"] if answer.get("was") else None
-        return {"n": n, "live": False, "files": files, "sameEnding": same}
+        return {"n": n, "live": False, "files": files, "sameEnding": same, **({"cut": LONGEST} if cut_at and not self.seconds else {})}
 
     def live(self, fight, shape: str | None) -> dict:
         """The run that plays now, as it is: its window keeps its size, and nothing here stops it."""

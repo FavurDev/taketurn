@@ -24,7 +24,7 @@ from taketurn_host import __version__, story, system
 from taketurn_host.attempts import Log, Shelf, States, rules_of, spread
 from taketurn_host.crash import told
 from taketurn_host.keys import Keys
-from taketurn_host.link import LATE, Game, Link
+from taketurn_host.link import GONE, LATE, Game, Link
 from taketurn_host.live import (
     Feed, cards, control_of, key_of, marked, most_read, note_losses, own_key, plain, runs_down, shown, value_at, widen)
 from taketurn_host.project import HostError
@@ -47,6 +47,12 @@ STILL = 0.25  # seconds. A game's clock that has not moved for this long stands 
 MATCHED = 0.1  # seconds between two looks for news and for the panel
 SHOWN = 1 / 30  # the window hears the numbers this often. What a rule does, it hears at once
 TAPE_MS = 50_000  # a fast replay answers when it is done
+BLIND = 200  # ms. The script saw nothing for this long, because the PC or the game stood still. That is worth a word
+AFTER = 3  # seconds. What ends a run this soon after such a moment may not be the script's doing
+SAMPLE = 0.2  # seconds between two looks at which values still move
+MOVED = 10  # of those looks. A value that changed in so many of them, and then no more, may say why a run was lost
+FROZEN = 10  # seconds that it stood still
+MISSES = 3  # times in a row that a run of a list could not begin, because the game gave no answer
 PAINT = 0.3  # seconds. The game draws its last step before we take the picture
 ACTS = ("driver", "keys", "both")
 BEHIND = "Your game is not in front, so I sent no keys."
@@ -58,6 +64,8 @@ ONCE_A_FRAME = (' If your game answers once a frame, add "rate": 60 to taketurn.
 LOADED = "The game's page was loaded again."
 STOOD = "The game's time stood still. A menu may be open, or the game may have stopped."
 FIX = "fix it, then taketurn-host run. How rules work: taketurn-host help rules"
+NEW_VALUE = ("fix it. If you have just added that to your game, open the game again: taketurn-host open. "
+             "How rules work: taketurn-host help rules")
 NOT_SAVED = "This script does not work yet, so I did not save it. "
 WRITE_AGAIN = "fix it, and write it again. How rules work: taketurn-host help rules"
 NO_TAPE = ("This game cannot repeat a run: it has no get_tape and play_tape.",
@@ -143,6 +151,10 @@ class Fight:
     way: Place | None = None  # the last way he moved
     asks: dict = field(default_factory=dict)  # for each action: how often a rule asked for it, how often the game said no, and its words
     past: Past = field(default_factory=Past)  # the states of the last second, for a script that looks back
+    blind: list = field(default_factory=list)  # each time the script saw nothing for a while: since when on the game's clock, and the ms
+    thought: bool = False  # a rule took that long itself
+    moved: dict = field(default_factory=dict)  # of each plain number: its value, since when it has that, and in how many looks it was a new one
+    sampled: float = -1.0
     time_up: str | None = None  # limit or stall, when that ended it
     control: str = "script"
     held_since: float | None = None
@@ -182,6 +194,7 @@ class Engine:
         self.want_acts: str | None = None
         self.acts: str | None = None
         self.again_at: float | None = None
+        self.misses = 0  # runs of a list, one after the other, that could not begin
         self.played = -math.inf  # when the last attempt ended
         self.in_rule: tuple[Rule, float, threading.Thread, int] | None = None
         self.doomed: set = set()  # threads with a ScriptStopped on its way
@@ -281,7 +294,9 @@ class Engine:
         try:
             return check(text, named, state, actions, None, self.waits.rule, self._whole(named))
         except ScriptError as error:
-            raise HostError(f"{named} does not work yet. {_said(error)}", FIX) from None
+            # A value that the game got only now: the page that is open was loaded before that
+            fix = NEW_VALUE if state is not None and ' has no "' in str(error) else FIX
+            raise HostError(f"{named} does not work yet. {_said(error)}", fix) from None
 
     def _on_its_fight(self, works: Callable[[dict], Script], state: dict, game: Game, seed: int, level: int | None, asked: bool) -> Script:
         """Try a script on the game as it stands. When that fight is over, or on another level than the one to come, a good rule may
@@ -680,9 +695,12 @@ class Engine:
                     with self.lock:
                         if self.number == number:
                             self._begin()
+                            self.misses = 0
             except ScriptStopped:
                 return  # the watchdog starts another thread
             except Exception as error:
+                if self._skips(number, error):
+                    continue
                 log.exception("the loop")
                 self._let_go()
                 with self.lock:
@@ -697,6 +715,28 @@ class Engine:
             if due < now:  # late: skip, never catch up
                 due = now
             time.sleep(due - now)
+
+    def _skips(self, number: int, error: Exception) -> bool:
+        """True when a list goes on after this: the game gave one late answer, or its page loads again. That costs one run, and not all
+        the others. A game that stays away ends the list."""
+        if not isinstance(error, HostError) or error.answer["code"] not in (LATE, GONE):
+            return False
+        self._let_go()
+        with self.lock:
+            plan = self.plan
+            if self.number != number or not plan.rounds or self.misses >= MISSES:
+                return False
+            self.misses += 1
+            log.warning("a run of the list: %s", error)
+            if self.fight:
+                self.fight.notes.append(error.answer["error"])
+                self._end("stopped")
+            if len(plan.ended) >= len(plan.rounds):
+                self.again_at = None
+                plan.done.set()
+            else:
+                self.again_at = time.monotonic() + self.waits.again
+        return True
 
     def _tick(self, number: int) -> None:
         fight, link, began = self.fight, self.link, time.perf_counter()
@@ -735,6 +775,10 @@ class Engine:
 
     def _timed_read(self, fight: Fight, ms: float) -> None:
         fight.reads.append(ms)
+        if (stood := max(ms, fight.ticks[-1] if fight.ticks else 0)) > max(BLIND, 2 * fight.late) and not (
+                fight.thought or fight.halted):  # a rule that took so long is said already
+            fight.blind.append((round(fight.t, 2), round(stood)))
+        fight.thought = False
         if self.measuring is not None:
             self.measuring.append(ms)
         now = time.monotonic()
@@ -772,6 +816,9 @@ class Engine:
             fight.changed_at = now
         fight.state, fight.read_at = state, now
         widen(fight.span, fight.game.about, state)
+        if fight.t - fight.sampled >= SAMPLE:
+            fight.sampled = fight.t
+            _see_moves(fight.moved, state, fight.t)
         if not fight.started and not self._write_start(fight):
             return True  # not over, but there is nobody to play with in this moment
         if state.get("crash"):
@@ -981,6 +1028,8 @@ class Engine:
             else:
                 raise ScriptStopped
             ms = (time.monotonic() - began) * 1000
+            if ms > BLIND and self.fight:
+                self.fight.thought = True
             if ms > SLOW_RULE and not one.slow:
                 one.slow = True
                 self._write("slow rule", rule=one.text, ms=round(ms, 1))
@@ -1142,7 +1191,7 @@ class Engine:
         act = fight.act_ms[-1:] and spread(fight.act_ms[-200:])["middle"]
         read = spread([ms for _, ms in fight.recent])["middle"]
         self.feed.put(
-            "tick", t=round(fight.t, 3), readMs=read, actMs=act or None, slowReads=fight.slow_reads,
+            "tick", t=round(fight.t, 3), readMs=read, readsASecond=_a_second(fight.recent), actMs=act or None, slowReads=fight.slow_reads,
             fired=[one.fired for one in self.script.rules],
             off=[i for i, one in enumerate(self.script.rules) if one.off],
             reads=[{key: plain(value) for key, value in one.reads.items()} for one in self.script.rules],
@@ -1180,6 +1229,7 @@ class Engine:
             return False
         if game.page is not fight.game.page:
             fight.notes.append(LOADED)
+            fight.page_lost = True
             self._finish("stopped", tape=False)
             return False
         self._let_go()
@@ -1341,7 +1391,7 @@ class Engine:
             self._end(result, tape, crash)
             tried = len(plan.ended)
             more = tried < plan.times if plan.times else result != "won"
-            if plan.keep and more and (late or result != "stopped" or plan.rounds and fight.halted):
+            if plan.keep and more and (late or result != "stopped" or plan.rounds and (fight.halted or fight.page_lost)):
                 plan.seed += not plan.hold_seed
                 self.again_at = time.monotonic() + (self.waits.ending if result == "won" and not plan.rounds else self.waits.again)
             else:
@@ -1526,6 +1576,18 @@ class Engine:
         long, since, where = fight.stay.longest
         if long >= self.waits.stuck and long > 2 * longest and not self.plan.stall:  # else no rule acted, and that is why
             notes.append(f"The player stayed near {where} for {long:.0f} s of play, from {since:.0f} s on. To end such an attempt: --stall 20.")
+        if fight.blind:
+            at, ms = max(fight.blind, key=lambda one: one[1])
+            times = f"{len(fight.blind)} times, and the longest was" if len(fight.blind) > 1 else "for"
+            notes.append(f"The script saw nothing {times} {ms} ms, at {at:g} s: the PC or the game stood still.")
+            last, ms = fight.blind[-1]
+            if result == "died" and fight.t - last <= AFTER:
+                record["blind"] = {"t": last, "ms": ms}
+                notes.append(f"The run was lost {max(0, fight.t - last):.1f} s after such a moment, so it may not be the script's fault. "
+                             "Play this seed once more.")
+        if result == "died" and (still := frozen(fight.moved, fight.t)):
+            notes.append("These stood still before the end: " + ", ".join(
+                f"{path} stayed at {value:g} for the last {long:.0f} s" for path, value, long in still) + ".")
         for name, one in fight.asks.items():
             if one["refused"] == one["times"] > 2:
                 notes.append(f"The game said no to {name} each of the {one['times']} times: {one['words']}")
@@ -1541,6 +1603,12 @@ class Engine:
         if result == "running" and self.writing:
             record["script"] = "Writing..."
         return record
+
+
+def _a_second(recent: deque) -> int | None:
+    """How often the script saw the game in a second, over the last 10 s."""
+    long = recent[-1][0] - recent[0][0] if recent else 0
+    return round((len(recent) - 1) / long) if long > 0.5 else None
 
 
 def _reads(ms: list[float], late: float) -> dict:
@@ -1584,6 +1652,24 @@ def last_values(state: dict) -> dict:
         if name not in SAID:
             flat |= {f"{name}.{key}": one for key, one in value.items()} if isinstance(value, dict) else {name: value}
     return dict([(key, one) for key, one in flat.items() if isinstance(one, str | int | float)][:40])
+
+
+def _see_moves(moved: dict, state: dict, t: float) -> None:
+    """Keep since when each plain number has the value it has now."""
+    for path, value in last_values(state).items():
+        if isinstance(value, bool) or not isinstance(value, int | float):
+            continue
+        was = moved.get(path)
+        if not was or was[0] != value:
+            moved[path] = value, t, (was[2] + 1 if was else 0)
+
+
+def frozen(moved: dict, t: float) -> list[tuple[str, float, float]]:
+    """The numbers that moved for a good while and then stood still up to the end, such as a fuel that nobody fills any more. Where he
+    stands is no such number: how long he stayed on one spot is said already."""
+    found = [(path, value, t - since) for path, (value, since, times) in moved.items()
+             if times >= MOVED and t - since >= FROZEN and path not in ("player.x", "player.y", "player.z")]
+    return sorted(found, key=lambda one: -one[2])[:3]
 
 
 def _said(error: ScriptError) -> str:

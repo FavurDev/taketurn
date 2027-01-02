@@ -45,7 +45,7 @@ connectTakeTurn({
 | `tools` | `reset`, which starts the game again and goes straight into play |
 | `ready` | Optional. Return `true` once your game has loaded |
 | `letGo` | Optional. Lets go of the keys that your actions hold. It is called before each reset, and when the host has left, so the hero does not run on alone |
-| `staysAwake` | Optional. `true` for a game that pauses when its window loses the focus. While the host plays, the game does not hear of that |
+| `staysAwake` | Optional. `true` for a game that pauses when its window loses the focus. While the host plays, the game does not hear of that. Call `connectTakeTurn` before your game adds its own `blur` listener: one that was there first still hears it |
 | `round` | Optional. `2` rounds every number in the state to two places |
 
 ## Choose what to share
@@ -56,7 +56,7 @@ Your game chooses which values to share. Start with what a good player looks at,
 - Where each danger is, and how it moves.
 - What there is to collect.
 - `over`, which is true when the game has ended, won or lost, and `won`.
-- `killedBy`, if your game knows it. Then every attempt says what ended it.
+- `killedBy`, if your game knows it. Then every attempt says what ended it. Use the name of a thing, such as `a roller` or `the lava`: it stands in the sentence "lost at 12.4 s, by a roller".
 
 Three names belong to TakeTurn: `held`, `control` and `crash`. Give your own values other names. `taketurn-host check` tells you if one clashes.
 

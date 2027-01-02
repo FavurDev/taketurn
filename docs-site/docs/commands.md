@@ -260,7 +260,7 @@ These states are from attempt 2. The game in them does not react to what your ru
 taketurn-host help rules
 ```
 
-Prints how rules work, with every helper. It needs no internet and no game.
+Prints how rules work, with every helper. `taketurn-host help keys` says how to write your game's keys. Both need no internet and no game.
 
 ```bash
 taketurn-host soak --seeds 40 --sessions 8
@@ -280,10 +280,10 @@ No one spot stands out.
 | `taketurn/other.py` | Plays another script |
 | `--seeds 40` | How many different fights to play |
 | `--from-seed 101` | Starts at seed 101. Without it: 1 |
-| `--sessions 4` | How many windows play at the same time, from 1 to 16. Without it: 8 |
+| `--sessions 4` | How many windows play at the same time, from 1 to 16. Without it: 8. On a PC that is too slow for them, `soak` goes down to fewer by itself |
 | `--level 2` | Picks the level, in a game whose `reset` takes a level |
 | `--hours 0.5` | Starts no new fight after half an hour |
-| `--report last` | Prints the report of your newest soak again. An id, such as `2026-12-24-02`, picks an older one |
+| `--report last` | Prints the report of your newest soak, also while it plays. An id, such as `2026-12-24-02`, picks an older one |
 | `--resume last` | Plays the seeds that are left |
 
 `taketurn-host stop` ends a soak after the fights in play. It opens your game's address, or your game's program when `url` names one. Every fight is saved in `.taketurn/soaks/`. If a new seed hardly changes your game, the report says how many of the fights were different. To see the spot where most fights ended, [tell `soak` where your player is](howto.md#play-many-fights).
@@ -366,7 +366,7 @@ World stopped.
 taketurn-host attempts --last 5
 ```
 
-Lists the last five attempts, a line for each: the seed, how it ended, the time and the last rule. Without `--last`, it lists them all. `--last 1`, or a list with only one attempt in it, shows that attempt whole, as JSON, with the values it ended with, such as the score, and `--json` shows them all that way. `losses` says each time health or a life was lost, and is empty when nothing was: when, how much, where the player was just before, and the rule that had just begun. Hits less than half a second apart are one entry: `hits` counts them and `lost` adds them up, also when a potion healed the player in between. `picture` is the last frame of that attempt, in your game's folder. `sameRulesAs` names the attempt before it when your rules are the very same ones, so an edit that was not saved shows at once. Two hits at the very same moment count as one, and `lost` is still right. `scriptFile`, `hostVersion` and `gameVersion` say what played. `taketurn-host attempts 2` shows attempt 2 whole.
+Lists the last five attempts, a line for each: the seed, how it ended, the time and the last rule. Without `--last`, it lists them all. `--last 1`, or a list with only one attempt in it, shows that attempt whole, as JSON, with the values it ended with, such as the score, and `--json` shows them all that way. `losses` says each time health or a life was lost, and is empty when nothing was: when, how much, where the player was just before, and the rule that had just begun, which need not be the cause. Hits less than half a second apart are one entry: `hits` counts them and `lost` adds them up, also when a potion healed the player in between. `picture` is the last frame of that attempt, in your game's folder. `sameRulesAs` names the attempt before it when your rules are the very same ones, so an edit that was not saved shows at once. Two hits at the very same moment count as one, and `lost` is still right. `scriptFile`, `hostVersion` and `gameVersion` say what played. `taketurn-host attempts 2` shows attempt 2 whole.
 
 ```bash
 taketurn-host attempts 1 --timeline
@@ -445,7 +445,7 @@ PASSED test_dodge, c28a569e
 taketurn-host record 10 --attempt 2 --shape wide --show rules
 ```
 
-Films 10 seconds of attempt 2 with the rules beside the game. Without `--attempt`, it films the run that plays now, or else the last one.
+Films 10 seconds of attempt 2 with the rules beside the game. Without `--attempt`, it films the run that plays now, or else the last one. Without the seconds, it films all of the attempt. A video is never longer than 600 seconds, and it shows the game's whole window: it cuts nothing off at the sides.
 
 <div class="out" markdown>
 ```text
@@ -598,7 +598,7 @@ Says what the open game needs on this computer, and what is missing. It installs
 taketurn-host add-endpoint .
 ```
 
-Copies the endpoint file for your engine into your game: `taketurn-endpoint.js` for a page, and [a file of its own](engines.md) for a desktop game. It looks at your project to choose, or you name one with `--for`. `--for helpers` adds a second file to a page: [keys that let go by themselves](game.md#keys-that-let-go-by-themselves) and [a tape](attempts.md#add-a-seed-and-a-tape-to-your-game). A page's project with a `tsconfig.json` also gets the types for TypeScript, in a `.d.ts` file beside it.
+Copies the endpoint file for your engine into your game: `taketurn-endpoint.js` for a page, and [a file of its own](engines.md) for a desktop game. It looks at your project to choose, or you name one with `--for`. `--for platform` is for a game that runs on a game platform's server and has no page of its own. `--for helpers` adds a second file to a page: [keys that let go by themselves](game.md#keys-that-let-go-by-themselves) and [a tape](attempts.md#add-a-seed-and-a-tape-to-your-game). A page's project with a `tsconfig.json` also gets the types for TypeScript, in a `.d.ts` file beside it.
 
 <div class="out" markdown>
 ```text

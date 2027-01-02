@@ -202,8 +202,10 @@ connectTakeTurn({
 });
 ```
 
-Then call `tape.tick()` in your loop where you called `step()`, and let your own keys call `tape.act()` too. Three things to know:
+Then call `tape.tick()` in your loop where you called `step()`, and let your own keys call `tape.act()` too. Five things to know:
 
+- **`recordTape` starts the first run at once,** so it calls your `start` right there. Write it below the variables that `start` uses, or the page stops with an error such as `Cannot access 'world' before initialization`.
+- **After the end, `tape.act` does nothing** until the next `reset`. So a key that starts a new run calls `tape.reset()`, and not `tape.act`.
 - **`state` holds only values of the game.** The mark at the end of a run is made from it, so a clock of the computer in there makes every replay look different. It is read once for every step.
 - **An input is numbers and text,** and it lands on the next step. If your game refuses an action, say so in `run`, before `tape.act`.
 - **Levels:** write `levels: true` beside `start: (seed, level) => ...`, and `reset` takes a level too.

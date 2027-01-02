@@ -7,8 +7,10 @@ Standard library only, so a script loads in a moment.
 import ast
 import ctypes
 import math
+import os
 import random
 import re
+import sys
 import threading
 import time
 from collections import deque
@@ -81,6 +83,8 @@ class Rule:
     slow: bool = False
     later: list = field(default_factory=list)  # what it asked for with after() or late: when, the action, its words, what it read
     asking: bool = False  # for `miss`: it asked the last time too, so this is the same occasion
+    moving: bool = False  # for a move with `late`: it asked for one the last time too
+    held: dict | None = None  # and the one that goes on now
     missed: bool = False
     chance_at: float = 0
 
@@ -123,6 +127,7 @@ def load(source: str, name: str, file: Path | str = "") -> Script:
     """Run a script's text and collect its rules, the first=True ones on top. name: for messages. file: its whole path, so that it
     finds the files beside it, wherever the host was started."""
     _now.rules = found = []
+    forget(Path(file).parent if file else None)
     try:
         tree = ast.parse(source, name)
         code: CodeType = compile(tree, name, "exec")
@@ -139,6 +144,18 @@ def load(source: str, name: str, file: Path | str = "") -> Script:
         one.code = written.get(getattr(getattr(one.run, "__code__", None), "co_firstlineno", None), "")
     return Script(source, name, [one for one, first in found if first] + [one for one, first in found if not first],
                   frozenset(inside), bool(LOOKS_BACK.search(source)), str(file))
+
+
+def forget(folder: Path | None) -> None:
+    """Python reads a file it imports once. Drop the ones in the script's folder, so that a change in a file that two scripts share
+    counts at the next run, and not only once the host starts again."""
+    if not folder or not folder.is_absolute():
+        return
+    inside = os.path.normcase(str(folder)) + os.sep
+    for name, module in list(sys.modules.items()):
+        file = os.path.normcase(getattr(module, "__file__", None) or "")
+        if file.startswith(inside) and "site-packages" not in file and name.partition(".")[0] not in ("taketurn", "taketurn_host", "__main__"):
+            del sys.modules[name]
 
 
 def with_values(source: str, values: dict, name: str) -> str:
@@ -309,6 +326,13 @@ def _in_time(one: Rule, wants: list, reads: dict, now: float) -> tuple[list, dic
     if wants and one.miss and (one.every or not one.asking or now >= one.chance_at):
         one.missed, one.chance_at = random.random() < one.miss, now + MISS_AGAIN
     one.asking = bool(wants)
+    # A move goes on until the rule asks for another one or for none, each that much later. Else he would let go in every look that
+    # has nothing due. A rule with `every` rests in between, and turn() sees to that
+    steers = one.late and not one.every
+    moves = not (one.missed and one.miss) and any(name == "move" and not wait for name, _, wait in wants)
+    if steers and one.moving and not moves:
+        one.later.append((now + one.late, None, {}, 0, reads))  # from then on he lets go
+    one.moving = moves
     does = []
     for name, args, wait in [] if one.missed and one.miss else wants:
         if not wait + one.late:
@@ -317,7 +341,14 @@ def _in_time(one: Rule, wants: list, reads: dict, now: float) -> tuple[list, dic
             one.later.append((now + wait + one.late, name, args, wait, reads))
     due = [each for each in one.later if each[0] <= now]
     one.later = [each for each in one.later if each[0] > now]
-    return does + [(name, args, 0) for _, name, args, _, _ in due], due[-1][4] if due and not does else reads
+    for _, name, args, wait, _ in due:
+        if steers and not wait and name in ("move", None):
+            one.held = args if name else None
+        else:
+            does.append((name, args, 0))
+    if steers and one.held is not None:
+        does.append(("move", one.held, 0))
+    return does, due[-1][4] if due else reads
 
 
 # Actions

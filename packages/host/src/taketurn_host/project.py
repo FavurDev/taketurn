@@ -12,6 +12,7 @@ ENDPOINTS = {
     "web": (["taketurn-endpoint.js"], "src?"),
     "helpers": (["taketurn-helpers.js"], "src?"),  # beside the web one, for a game that wants keys or a tape from us
     "field": (["taketurn-field.js"], "src?"),  # in place of the web one, for a game in a sandbox with no network
+    "platform": (["taketurn-platform.js"], "src?"),  # the same, for a game with no page of its own, such as one on a game platform's server
     "godot": (["godot/taketurn_endpoint.gd"], "taketurn"),
     "unity": (["csharp/TakeTurnEndpoint.cs", "unity/TakeTurnUnity.cs"], "Assets/TakeTurn"),
     "unreal": (["cpp/taketurn.hpp", "unreal/TakeTurnSubsystem.h", "unreal/TakeTurnSubsystem.cpp"], "Source/*"),
@@ -27,11 +28,12 @@ ENDPOINTS = {
     "gdevelop": (["gdevelop/taketurn.js"], ""),
     "construct": (["construct/taketurn.js", "taketurn-endpoint.js"], ""),
 }
-# What TypeScript reads beside each: without it, it guesses from the small file that every option is needed. The types of the other two use the first
+# What TypeScript reads beside each: without it, it guesses from the small file that every option is needed. The types of the others use the first
 TYPES = {
     "taketurn-endpoint.js": ["taketurn-endpoint.d.ts"],
     "taketurn-helpers.js": ["taketurn-helpers.d.ts", "taketurn-endpoint.d.ts"],
     "taketurn-field.js": ["taketurn-field.d.ts", "taketurn-endpoint.d.ts"],
+    "taketurn-platform.js": ["taketurn-platform.d.ts", "taketurn-endpoint.d.ts"],
 }
 # The first line that fits decides. A Rust or Python game with a page beside it is most often played in that page.
 MARKS = [

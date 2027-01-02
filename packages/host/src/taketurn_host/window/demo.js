@@ -17,7 +17,7 @@ const status = (more = {}) => ({ type: "status", plugged: true, name: "Colossus"
   keys: true, playing: true, control: "script", ...more });
 const attempt = (more = {}) => ({ type: "attempt", n: 12, state: "running", best: { n: 11, seconds: 35.5, won: false }, before: BEFORE, ...more });
 const script = (rules = RULES, more = {}) => ({ type: "script", rules, state: "playing", ...more });
-const tick = (more = {}) => ({ type: "tick", t: 41.8, readMs: 0.3, actMs: 1.1, slowReads: false, fired: [14, 31, 6, 409], off: [], reads: READS,
+const tick = (more = {}) => ({ type: "tick", t: 41.8, readMs: 0.3, readsASecond: 120, actMs: 1.1, slowReads: false, fired: [14, 31, 6, 409], off: [], reads: READS,
   values: { "player.health": 35, "boss.hitsIn": 0.62, packs: 2, "boss.health": 240 }, shown: { "boss.hitsIn": 0.62, "player.health": 35 }, ...more });
 const fires = [{ type: "line", kind: "rule", t: 41.8, rule: RULES[0].text, value: { name: "player.health", was: 41, now: 35 } },
   { type: "line", kind: "lit", t: 41.8, rules: [0] }, { type: "line", kind: "action", t: 41.8, rule: RULES[0].text, action: "move", actMs: 1.1 }];
