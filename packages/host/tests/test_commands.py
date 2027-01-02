@@ -288,7 +288,8 @@ def test_open_with_nothing_there(host, say):
     began = time.monotonic()
     code, words = say("open")
     assert code == 1 and words.splitlines()[:2] == [
-        "I know no address for this game, so I wait for one that joins by itself. Start your game now.",
+        "I know no address for this game, so I wait for one that joins by itself. "
+        "If your game runs already, that takes a few seconds. If not, start it now.",
         "I do not know the game's address, and no game joined by itself in 1 s."]
     assert time.monotonic() - began < 15
     assert say("open", "file:///c:/x")[0] == 1
@@ -357,7 +358,14 @@ def test_open_of_a_page_that_never_asks_though_it_has_the_endpoint(host, folder,
         (folder / where / "taketurn-endpoint.js").write_text("")
     code, said = say("open", site)
     assert code == 1 and said.startswith("The game opened but did not connect, and it has src/dev/taketurn-endpoint.js. "
-                                         "The page may show an error, or still be loading.\nTry: look at the game's window")
+                                         "The page may show an error, or still be loading.\nTry: if it loads slowly, put \"wait\": 60 in taketurn.json")
+
+
+def test_open_of_a_page_that_has_an_error_says_which(host, folder, say, no_window, site, monkeypatch):
+    monkeypatch.setattr("taketurn_host.host.page_error", lambda url: "Cannot access 'world' before initialization (main.js:12)")
+    code, said = say("open", site)
+    assert code == 1 and "The page has an error: Cannot access 'world' before initialization (main.js:12)" in said
+    assert "Try: fix that error, then taketurn-host open" in said
 
 
 def test_open_of_an_origin_that_is_not_allowed(host, open_page, say, no_window, site):

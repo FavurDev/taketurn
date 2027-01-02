@@ -561,8 +561,8 @@ def wait_for_page(link: Link, url: str, began: float) -> Game:
                                 f"{link.project.data / 'game.log'}")
             if has := endpoint_in(link.project.folder):
                 raise HostError(f"The game opened but did not connect, and it has {has}. The page may show an error, "
-                                "or still be loading.", "look at the game's window, or run taketurn-host shutdown "
-                                'and open it again. For a game that loads slowly, "wait": 60 in taketurn.json')
+                                "or still be loading.", 'if it loads slowly, put "wait": 60 in taketurn.json, and then taketurn-host open. '
+                                "If not, look at the game's window")
             raise HostError("The game opened but did not connect. It may still be loading, or it may not "
                             "have taketurn-endpoint.js yet.",
                             f"taketurn-host add-endpoint {link.project.folder}, or for a game that loads slowly, "

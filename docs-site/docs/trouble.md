@@ -60,10 +60,12 @@ Start with `taketurn-host check`. It moves your player, tries each action once, 
 | `The player stayed near x 12, z 3 for 41 s of play, from 8 s on.` in an attempt's notes | Your rules acted, and the player got nowhere: a wall, or two rules that undo each other | `taketurn-host attempts --timeline` shows which rules those were. `--stall 20` ends such an attempt by itself |
 | `Your game is minimized, so it stopped.` | Chrome pauses a page while its window is minimized | Restore the window. It can sit behind other windows |
 | `taketurn.json has no key for: strike.` | You chose real keys, and this action has none | Add it to `keys`, or use `taketurn-host acts driver` |
+| `The script saw nothing for 420 ms, at 31 s: the PC or the game stood still.` in an attempt's notes | Another program kept the PC busy, or your game did a lot of work in one step | A run that was lost just after that says little about the script. Play that seed once more |
+| `These stood still before the end: heat stayed at 80 for the last 47 s.` in an attempt's notes | That number moved for most of the run, and then no more | Often that is why the run was lost: a rule for it stopped asking, or the game said no. `taketurn-host attempts 1 --timeline` shows the moment |
 | `slowReads` in every attempt | Your game answers once a frame, and the host expects it sooner | Add `"rate": 60` to `taketurn.json`, with your game's own number |
 | `Click the game before you play with real keys: another window is in front.` | Something else came to the front while your game opened | Click the game's window once |
 | `After trip, the game crashed` or `the game closed` | `check` did that action, and your game ended | Read the lines under it: they are the last ones your game printed. If you started the game yourself, start it again |
-| Your game pauses when you click another window | It listens for the focus | Give `connectTakeTurn` `staysAwake: true` |
+| Your game pauses when you click another window | It listens for the focus | Give `connectTakeTurn` `staysAwake: true`, and call it before your game adds its own `blur` listener. Phaser adds one as it starts, and lets go of every key there: call `connectTakeTurn` before `new Phaser.Game` |
 | The hero runs on after the host has stopped | Nobody lets go of the key | Give `connectTakeTurn` a `letGo`: [keys that let go by themselves](game.md#keys-that-let-go-by-themselves) |
 | Keys do nothing | Another window is in front | Click the game's window, or set `acts` to `driver` in `taketurn.json`, which uses the game's own controls and needs no focus |
 | `This sentence has 57 characters. The limit is 45.` | The sentence in `@rule` is too long | Shorten it and save |
@@ -76,6 +78,7 @@ Start with `taketurn-host check`. It moves your player, tries each action once, 
 |---|---|---|
 | `A window of the soak did not say whose it is.` | Your game is a program, and its request has no process id | Add `pid` to its `/connect` request: [your own program](commands.md#open-and-check) |
 | `The game's page loaded again in the middle of a fight.` from a soak | You saved a file of the game, and your dev server loaded the page again | Tell it not to. With Vite: `server: { hmr: false }` in `vite.config`. A save shows after `taketurn-host open` |
+| `8 thrown out, because the PC was too slow for a fair fight.` from a soak | The script saw nothing for over 100 ms, so a loss would not be its fault | Nothing: those seeds are played again. The report says how many windows this PC can play. To play one after the other: `taketurn-host run a.py b.py --seeds 1-10` |
 | `Only 2 of these 20 fights were different.` from a soak | The seed hardly changes your game, so the script played the same fight again and again | Let the seed change what comes, when, and how much |
 | Every run ends the same way | They used the same seed, the number that decides every random choice, so each run was the same fight | Use `taketurn-host run --keep-trying --times 50`, without `--hold-seed` |
 | `This game has no levels to choose.` | `reset`, the tool that restarts your game, has no `level` option | [Add `level` to `reset`](game.md#start-on-any-level), or write `levels: true` if you use `recordTape`. Then pass `--level` |

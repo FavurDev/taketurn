@@ -99,6 +99,29 @@ window.film = {
 }"""
 
 
+ERRORS = """
+window.__wrong = [];
+addEventListener("error", (e) => __wrong.push(e.message ? `${e.message}${e.filename ? ` (${e.filename}:${e.lineno})` : ""}`
+  : `${e.target.src || e.target.href} did not load`), true);
+addEventListener("unhandledrejection", (e) => __wrong.push(String(e.reason?.message ?? e.reason)));
+"""
+
+
+def page_error(url: str, seconds: float = 5) -> str | None:
+    """The first error of a web page while it loads, from a Chrome with no window. None when it has none, or no Chrome tells."""
+    try:
+        page = Page("about:blank", (1280, 720), before=ERRORS)
+    except (HostError, OSError):
+        return None
+    try:
+        page.ask("Page.navigate", url=url)
+        return page.js("__wrong[0]") if page.wait("window.__wrong?.length > 0", seconds) else None
+    except (HostError, OSError, ValueError, WebSocketException, TimeoutError):
+        return None
+    finally:
+        page.close()
+
+
 class Page:
     """One page in a Chrome of its own, with no window."""
 
@@ -132,6 +155,8 @@ class Page:
                 with urllib.request.urlopen(f"http://127.0.0.1:{port}/json", timeout=5) as answer:
                     return next(one["webSocketDebuggerUrl"] for one in json.load(answer) if one["type"] == "page")
             except (OSError, ValueError, StopIteration):
+                if self.chrome.poll() is not None:
+                    break
                 time.sleep(0.05)
         raise HostError("Chrome did not start.", self.again)
 

@@ -48,6 +48,8 @@ def table(records: list[dict], same: dict | None = None) -> dict:
             "values": {name: (min if which == "lowest" else max)(
                 [one["ranges"][path][which] for one in tries if path in (one.get("ranges") or {})], default=None)
                 for name, path, which in _marked(runs)},
+            "middles": {name: _middle([one["ranges"][path][which] for one in tries if path in (one.get("ranges") or {})])
+                        for name, path, which in _marked(runs) if which == "highest"},  # of a score, one good run says little
             "attempts": [one["n"] for one in its]})
     return {"attempts": runs, "scripts": scripts, "leftOut": sum(one["result"] != "running" for one in records) - len(runs)}
 
@@ -82,7 +84,9 @@ def told(data: dict) -> str:
     wide = [max(len(row[i]) for row in rows) for i in range(len(rows[0]))]
     lines = ["  ".join(cell.ljust(width) for cell, width in zip(row, wide, strict=True)).rstrip() for row in rows]
     left = data.get("leftOut")
-    return "\n".join([*lines, "", *(_sum(one) for one in scripts),
+    blind = [f"Attempt {one['n']} was lost just after the script saw nothing for {one['blind']['ms']} ms. That may not be its fault."
+             for one in runs if one.get("blind")]
+    return "\n".join([*lines, "", *(_sum(one) for one in scripts), *blind,
                       *[f"{left} left out: a person played, or it began from a recording."] * bool(left)])
 
 
@@ -101,7 +105,9 @@ def _sum(one: dict) -> str:
     for words, key in (("Wins took", "wonAt"), ("The others ended at", "lostAt")):
         if one[key] is not None:
             said += f" {words} {one[key]:g} s."
-    said += "".join(f" {name.capitalize()}: {value:g}." for name, value in one["values"].items() if value is not None)
+    middles = one.get("middles") or {}
+    said += "".join(f" {name.capitalize()}: {value:g}{f', middle {middles[name]:g}' if middles.get(name, value) != value else ''}."
+                    for name, value in one["values"].items() if value is not None)
     if "rules" in one:  # there are runs under other rules too, and those do not compare
         said += f" Under {f'rules {one["rules"]}' if one['rules'] else 'rules with no name'}."
     return said + "".join(f" {one[key]} {key}, not counted." for key in ("stopped", "crashed") if one[key])

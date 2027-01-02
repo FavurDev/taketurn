@@ -59,6 +59,25 @@ HELPERS = {
 }
 
 
+KEYS = """Which key does what, in taketurn.json. With real keys (taketurn-host acts keys) the host presses these. With the
+game's own controls (acts driver) it presses none, and the window and the videos still show them as they light up.
+
+  "keys": {
+    "move": { "axes": { "x": ["a", "d"], "z": ["w", "s"] } },
+    "jump": { "button": "space", "hold": 0.2 }
+  }
+
+axes      two keys for each direction: the one that goes down in value, then the one that goes up
+button    one key, pressed and let go
+hold      seconds it stays down. With true, the action's own "seconds" decides
+A key is one letter, one digit, or one of these names: left right up down space enter escape esc shift tab backspace
+delete ctrl control alt. One action has one key, also when your game takes two for it."""
+
+
+def keys() -> str:
+    return KEYS
+
+
 def rules() -> str:
     helpers = "\n".join(f"{name:52} {what}" for name, what in HELPERS.items())
     return RULES.format(helpers=helpers, seeds=SEEDS)

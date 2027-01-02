@@ -11,6 +11,8 @@ import taketurn_host
 from taketurn_host import helptext
 from taketurn_host.attempts import Shelf
 from taketurn_host.cli import main, parser
+from taketurn_host.link import LATE
+from taketurn_host.project import HostError
 from taketurn_host.table import numbers, table, told
 from tests.test_connector import use
 from tests.test_engine import IMPORT, WALK, play  # noqa: F401
@@ -29,6 +31,40 @@ def two(play):  # noqa: F811
 
 
 # A list of runs
+
+
+def test_a_page_that_loads_again_costs_a_list_one_run(two):
+    first = two.open(ends=100_000)
+    two.say("run", scripts=["a.py", "b.py"], seeds=[1, 2], live=True)
+    until(lambda: two.fight and two.fight.started)
+    first.ends = 30
+    first.close()
+    two.open(ends=30)
+    until(lambda: two.engine.plan.done.is_set(), 20)
+    assert [one["result"] for one in two.engine.shelf.list()] == ["stopped", "died", "died", "died"] and not two.engine.plan.error
+
+
+def test_an_answer_that_comes_late_costs_a_list_one_start(two, monkeypatch):
+    two.open(ends=6)
+    begin, late = two.engine._begin, [1, 1]
+
+    def slow():
+        if two.engine.plan.ended and late:
+            raise HostError(f"The game stopped answering{late.pop() and ''}.", "", LATE)
+        begin()
+
+    monkeypatch.setattr(two.engine, "_begin", slow)
+    data = two.say("run", scripts=["a.py", "b.py"], seeds=[1], wait=True)
+    assert len(data["attempts"]) == 2 and not late
+
+
+def test_a_game_that_stays_away_ends_the_list(two):
+    game = two.open(ends=100_000)
+    two.say("run", scripts=["a.py", "b.py"], seeds=[1, 2], live=True)
+    until(lambda: two.fight and two.fight.started)
+    game.close()
+    until(lambda: two.engine.plan.done.is_set(), 20)
+    assert len(two.engine.plan.ended) == 1 and "No game plugged in" in str(two.engine.plan.error)
 
 
 def test_two_scripts_play_in_turns_on_each_seed(two, capsys):
@@ -143,6 +179,11 @@ def test_a_table_of_old_attempts(capsys):
     assert "1 left out" in said and told(table([])) == "No run has ended yet."
 
 
+def test_a_loss_just_after_a_pause_of_the_pc_is_named_in_the_table():
+    one = {"n": 3, "versions": [1], "seed": 1, "level": 1, "seconds": 9.0, "result": "died", "killedBy": None, "blind": {"t": 8.4, "ms": 420}}
+    assert "Attempt 3 was lost just after the script saw nothing for 420 ms." in told(table([one]))
+
+
 def test_the_lowest_and_the_highest_of_a_script_are_what_they_say():
     def one(n, low, high):
         return {"n": n, "versions": [1], "seed": n, "level": 1, "seconds": 9.0, "result": "won", "killedBy": None,
@@ -150,7 +191,7 @@ def test_the_lowest_and_the_highest_of_a_script_are_what_they_say():
 
     data = table([one(1, 3, 1090), one(2, 2, 4390), one(3, 3, 2110)])
     assert data["scripts"][0]["values"] == {"lowest trust": 2, "highest score": 4390}
-    assert "Lowest trust: 2. Highest score: 4390." in told(data)
+    assert "Lowest trust: 2. Highest score: 4390, middle 2110." in told(data)
 
 
 def test_a_text_that_comes_back_keeps_its_version(tmp_path):

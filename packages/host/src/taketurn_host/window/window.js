@@ -16,7 +16,7 @@ const film = given.film ?? "";
 const HOLD = film ? 400 : 180, CAUSE = 600, CROSSED = 6000;
 
 const now = { attempt: null, status: { plugged: false, sees: [] }, about: {}, game: null, rules: [], fired: [], off: [], why: {},
-  reads: [], values: {}, shown: {}, t: 0, actMs: null, readMs: null, slow: false, wrote: null, wrong: null, lines: [], last: null };
+  reads: [], values: {}, shown: {}, t: 0, actMs: null, readMs: null, rate: null, slow: false, wrote: null, wrong: null, lines: [], last: null };
 let cards = [];
 
 if (film) {
@@ -245,7 +245,7 @@ function drawSpeed(at) {
   act.title = "From reading the game to the game's answer. The next frame comes up to 17 ms later.";
   const read = $("read");
   read.className = now.slow ? "late" : "";
-  read.textContent = now.slow ? "slow reads" : now.readMs ? `read in ${now.readMs < 0.1 ? now.readMs.toFixed(2) : now.readMs.toFixed(1)} ms, 120 a second` : "";
+  read.textContent = now.slow ? "this PC is slow now" : now.readMs ? `read in ${now.readMs < 0.1 ? now.readMs.toFixed(2) : now.readMs.toFixed(1)} ms${now.rate ? `, ${now.rate} a second` : ""}` : "";
 }
 
 function drawValues() {
@@ -417,7 +417,7 @@ const LINES = {
   "bad save": (line) => { now.wrong = line; },
   error: (line) => note(`${line.rule}: ${line.error}`, true),
   off: (line) => { now.why[line.rule] = line.error; note(`off: ${line.rule}`, true); },
-  "slow reads": () => note("slow reads", true),
+  "slow reads": () => note("this PC is slow now", true),
   note: (line) => note(line.text),
   log: (line) => note(line.text),
   plugged: (line) => note(line.on ? "plugged in again" : "the game stopped answering", !line.on),
@@ -455,6 +455,7 @@ const takes = {
     for (const key of ["t", "fired", "off", "reads", "values", "shown"]) now[key] = message[key] ?? {};
     now.readMs = message.readMs ?? now.readMs;
     now.slow = message.slowReads;
+    now.rate = message.readsASecond ?? now.rate;
     if (now.actMs === null) now.actMs = message.actMs;
   },
   line(message) { LINES[message.kind]?.(message); },

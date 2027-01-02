@@ -44,7 +44,7 @@ Real keys need one more thing in `taketurn.json`: which key does what.
 - `hold` keeps that key down longer, for a high jump or a raised shield. `"jump": { "button": "space", "hold": 0.2 }` holds it for 0.2 seconds. With `"hold": true`, your action's own `seconds` decides.
 - A key is one letter, one digit, or one of these names: `left right up down space enter escape esc shift tab backspace delete ctrl control alt`.
 
-Your players' keys stay as they are. This list tells the host which ones to press. When you turn real keys on, it names every action that has no key yet.
+Your players' keys stay as they are. This list tells the host which ones to press. It is worth writing with `driver` too: the window and the videos light these keys up as the script plays, and without the list they show none. `taketurn-host help keys` prints this part offline. When you turn real keys on, it names every action that has no key yet.
 
 ## Change it while the game plays
 

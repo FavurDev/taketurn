@@ -67,6 +67,7 @@ taketurn-host run
 - A rule returns one action, several actions with commas between them, or nothing.
 - The sentence is what you read on screen. It has a limit of 45 characters, and a longer one does not load.
 - `first=True` moves a rule to the top. `every=3` lets it act at most once in 3 seconds.
+- On screen, a rule stays lit for at least 0.2 seconds, and 0.4 in a video, or nobody could read it. So one that acts for a single look seems to last a little longer than it did.
 - `move` stops when no rule asks for it. The move of a rule with `every` holds until its next turn.
 - For two keys, one after the other: `return do.jump(), after(0.2, do.slide())`
 - `late=0.3` lets a rule act 0.3 seconds after it sees something, and `miss=0.2` lets it miss one time in five, as a person does.
@@ -233,7 +234,7 @@ Mark the numbers you care about, such as health, and each attempt keeps its lowe
 about: { "player.health": { about: "0 to 100. The player dies at 0", low: 30, show: true } },
 ```
 
-Then a win also tells you how close it was. `low` marks a number that is dangerous when it is small. Each time it drops, the attempt writes that down under `losses`, as it does for `health`, `hp` and `lives` without a mark. If your player can swap to another hero, write `losses: false` on that number, and give each hero's own health a `low`. And `taketurn-host attempts --json` holds every number under `ranges`:
+Then a win also tells you how close it was. `low` marks a number that is dangerous when it is small. Each time it drops, the attempt writes that down under `losses`, as it does for `health`, `hp` and `lives` without a mark. So leave `low` out of a boss's health, where a drop is good news: `show: true` alone is enough for that, and for a score. `show: true` also puts the value on the panel, and in the line that `run` prints. If your player can swap to another hero, write `losses: false` on that number, and give each hero's own health a `low`. And `taketurn-host attempts --json` holds every number under `ranges`:
 
 <div class="out" markdown>
 ```text

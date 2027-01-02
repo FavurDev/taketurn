@@ -212,7 +212,9 @@ server: { hmr: false },
 
 Then a save shows when you open the game again, with `taketurn-host open`.
 
-A fight that was thrown out is played again, so forty means forty fair fights. If many are thrown out, use fewer windows.
+A fight that was thrown out is played again, so forty means forty fair fights. When the PC is too slow for all the windows at once, `soak` closes half of them, and half again, down to one. The report says so, and how many to ask for next time. On the last window every fight counts, as it does with `run`, and the report says how many of those had a slow moment.
+
+To see how far a soak is, from any terminal: `taketurn-host soak --report last`. It plays on when the terminal that started it is gone. To end it: `taketurn-host stop`.
 
 To do it in your game, ask your agent:
 

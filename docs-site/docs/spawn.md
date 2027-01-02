@@ -39,6 +39,14 @@ The first `open` names a site that wants to connect. If you want that, type the 
 
 When the game is there, click on it once. Then your agent can type into it.
 
+## What works there
+
+Scripts, live play and `record` work as in any game. Three things do not:
+
+- **No replays, no `export` and no saved tests.** The game runs on Spawn's server, so there is no tape to play again. To keep a run, film it: `taketurn-host run --live`, then `taketurn-host record 30`.
+- **No `soak`.** It needs a window of its own for each fight.
+- **Fewer looks a second.** Each look and each action is a trip through the page's text field, so a rule that asks for two actions at once takes two trips. Ask for one where you can.
+
 ## As you
 
 ```bash

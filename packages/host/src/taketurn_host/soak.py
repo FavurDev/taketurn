@@ -37,7 +37,8 @@ WIDE, HIGH, ACROSS = 480, 270, 4  # each window's page, and how many stand side 
 WITHIN = 1.5  # meters. Fights lost this near to one spot make a heap
 HEAP = 5  # fights. A smaller heap says nothing
 LONGEST = 600  # seconds. A fight that has not ended by then never will
-PAUSE = 100  # ms. The script saw nothing for this long, because the PC stood still. A step of the foot can land in that time
+PAUSE = 100  # ms. The script saw nothing for this long, because the PC stood still. A step of the foot can land in that time. Such a fight
+# is thrown out while other windows play too: fewer of them may be all it takes. The last window counts it, as `run` does
 GIVE_UP = 3  # failures in a row, and a window stays closed
 HOLDS = 0.95  # of the reads we ask for. Below this a window did not keep up
 MARK = re.compile(r"TakeTurnSoak/(\S+)")
@@ -61,6 +62,8 @@ class Fighter(Engine):
         self.shelf = Shelf(link.project.data)  # a place to work in. What we keep goes to the soak's own folder
         self.runs = []
         self.its = ""  # the script in the project. We play a copy of it, and the files beside it are there
+        self.alone = False  # no other window plays
+        self.stood = 0.0  # ms. The longest that the script saw nothing, in this fight
 
     def _whole(self, named: str) -> Path:
         return super()._whole(self.its or named)
@@ -85,7 +88,8 @@ class Fighter(Engine):
 
     def _ended(self, fight: Fight, state: dict) -> bool:
         stood = max(fight.ticks[-1] if fight.ticks else 0, fight.reads[-1])  # the ms since the last read, or in this one
-        if fight.slow_reads or stood > PAUSE:  # not a fair fight, so there is no reason to play it to its end
+        self.stood = max(self.stood, stood)
+        if not self.alone and (fight.slow_reads or stood > PAUSE):  # not a fair fight, so there is no reason to play it to its end
             self._finish("slow", tape=False)
             return True
         return super()._ended(fight, state)
@@ -93,7 +97,8 @@ class Fighter(Engine):
     def _record(self, result: str, fight: Fight) -> dict:
         ticks = list(fight.ticks)
         return super()._record(result, fight) | {
-            "state": fight.state, "readsASecond": round(1000 * len(ticks) / sum(ticks), 1) if ticks else None}
+            "state": fight.state, "stood": round(self.stood), "slow": fight.slow_reads or self.stood > PAUSE,
+            "readsASecond": round(1000 * len(ticks) / sum(ticks), 1) if ticks else None}
 
 
 class Player:
@@ -151,10 +156,11 @@ class Player:
             raise HostError(f"{name} does not work yet. {error}", "fix it, then taketurn-host soak") from None
         return about["name"], level
 
-    def play(self, script: str, seed: int, level: int | None, its: str = "") -> dict:
-        """One fight, live. its: where the script is in the project. Answers its record, and where its files are."""
+    def play(self, script: str, seed: int, level: int | None, its: str = "", alone: bool = False) -> dict:
+        """One fight, live. its: where the script is in the project. alone: no other window plays, so this fight counts however slow the
+        PC is. Answers its record, and where its files are."""
         engine = self.engine
-        engine.its = its
+        engine.its, engine.alone, engine.stood = its, alone, 0.0
         for old in engine.shelf.attempts.glob("*"):
             old.unlink()
         engine.run({"script": script, "seed": seed, "level": level, "acts": "driver"})
@@ -322,7 +328,8 @@ class Soak:
         if args.get("resume"):
             self.place = find(folder, args["resume"])
             self.head, self.fights = read(self.place)
-            self.head |= {"sessions": args.get("sessions") or self.head["sessions"], "slow": [], "problems": []}
+            self.head |= {"sessions": args.get("sessions") or self.head.pop("fewest", None) or self.head["sessions"], "problems": []}
+            self.head.pop("fewest", None)
             self.script = self.place / "script.py"
             runs = self.place / "runs.jsonl"
             if runs.is_file() and not runs.read_bytes().endswith(b"\n"):  # a host that died left half a line. Its seed is played again
@@ -341,7 +348,7 @@ class Soak:
                 "acts": "driver", "address": None, "level": args.get("level"),
                 "seeds": {"from": args.get("from_seed") or 1, "count": args.get("seeds") or 0},
                 "sessions": args.get("sessions") or 8, "started": round(time.time() * 1000), "ended": None, "hours": 0, "rate": config.get("rate"),
-                "again": 0, "slow": [], "problems": []}
+                "again": 0, "late": 0, "stood": 0, "problems": []}
         if self.head["seeds"]["count"] < 1:
             raise HostError("How many seeds should I play?", "taketurn-host soak --seeds 40 --sessions 4")
         if not 1 <= self.head["sessions"] <= MOST:
@@ -370,7 +377,8 @@ class Soak:
         for one in self.fights:  # a soak that goes on
             if one.get("like") == one["seed"] and (old := self._tape(one["seed"])):
                 self.kinds.like(one["seed"], old["inputs"], steps_a_second(old))
-        self.slow_once: set[int] = set()
+        self.most = self.live = 0  # windows: how many may play, and how many do. Fewer once the PC is too slow for them
+        self.in_a_row = 0  # fights thrown out, with none that counted in between
         self.playing: dict[int, int] = {}  # window: seed
         self.stopping = False
         self.done = threading.Event()
@@ -393,6 +401,7 @@ class Soak:
         if not self.place:
             self._make_folder(text, game)
         self.began = time.time()
+        self.most = self.live = len(self.windows)
         self._save()
         threads = [threading.Thread(target=self._live, args=(one,), name=f"soak {one.number}", daemon=True)
                    for one in self.windows]
@@ -426,7 +435,7 @@ class Soak:
                     window.open()
                 if self.done.is_set():  # close came while the window opened, and did not see its player
                     break
-                self._keep(window, seed, window.player.play(str(self.script), seed, self.level, self.head["script"]))
+                self._keep(window, seed, window.player.play(str(self.script), seed, self.level, self.head["script"], self.live == 1))
                 failed = 0
             except Exception as error:
                 words = error.answer["error"] if isinstance(error, HostError) else f"Something broke in the host: {type(error).__name__}."
@@ -439,6 +448,7 @@ class Soak:
                     self.playing.pop(window.number, None)
                     if failed == GIVE_UP:
                         self.head["problems"].append(f"Window {window.number} stopped. {words}")
+                        self.live -= 1
                         break
                 window.close()
         with self.lock:
@@ -448,21 +458,25 @@ class Soak:
     def _deal(self, window: Window) -> int | None:
         with self.lock:
             late = self.hours and time.time() - self.began > self.hours * 3600
-            if self.stopping or late or not self.queue:
+            if self.stopping or late or not self.queue or self.live > self.most:
+                self.live -= 1
                 return None
             self.playing[window.number] = self.queue.popleft()
             return self.playing[window.number]
 
     def _keep(self, window: Window, seed: int, record: dict) -> None:
-        """Write a fight down, or give its seed back when the PC was too slow for it."""
+        """Write a fight down, or give its seed back when the PC was too slow for it. When all that the windows play is thrown out, half
+        of them close. The last one plays on alone, and there each fight counts, so a soak always gets to its end."""
         if record["result"] == "slow":
             with self.lock:
                 self.head["again"] += 1
-                if seed in self.slow_once:
-                    self.head["slow"].append(seed)
-                else:
-                    self.slow_once.add(seed)
-                    self.queue.append(seed)
+                self.head["late"] = self.head.get("late", 0) + (record["stood"] <= PAUSE)
+                self.head["stood"] = max(self.head.get("stood", 0), record["stood"])
+                self.queue.append(seed)
+                self.in_a_row += 1
+                if self.in_a_row >= self.most > 1:
+                    self.most, self.in_a_row = self.most // 2, 0
+                    self.head["fewest"] = self.most
                 self._save()
             return
         state, place = record["state"], self.watched.get("place")
@@ -474,6 +488,8 @@ class Soak:
             line["end"] = [value_at(state, path) for path in place]
         line |= {"endedAt": round(time.time() * 1000), "session": window.number, "hash": record["hash"],
                  "readsASecond": record["readsASecond"], "lateReads": record["readMs"]["late"]}
+        if record["slow"]:
+            line["slow"] = True
         if record.get("crash"):
             line["crash"] = record["crash"]
         tape, kept = {}, Path(f"{record['files']}.tape.json")
@@ -488,6 +504,7 @@ class Soak:
             with (self.place / "runs.jsonl").open("a", encoding="utf-8", newline="\n") as file:
                 file.write(json.dumps(line) + "\n")
             self.fights.append(line)
+            self.in_a_row = 0
             if tape:
                 self.head |= {"game": tape.get("game") or self.head["game"], "build": tape.get("build"), "level": tape.get("level")}
             self._save()
@@ -571,6 +588,7 @@ def summary(head: dict, fights: list[dict]) -> dict:
     ended = Counter(one["result"] for one in fights)
     found = head | {
         "runs": len(fights), **{result: ended[result] for result in PLAYED}, "left": head["seeds"]["count"] - len(fights),
+        "slow": [one["seed"] for one in fights if one.get("slow")],
         "byCause": dict(Counter(str(one["killedBy"]) for one in lost).most_common())}
     if fights and all("like" in one for one in fights):
         found["different"] = len({one["like"] for one in fights})
@@ -664,13 +682,19 @@ def words(data: dict) -> str:
         lines.append(f"Only {data['different']} of these {runs:,} fights {'was' if data['different'] == 1 else 'were'} different. In the others the "
                      "script did the same things at the same moments. Let a seed change what comes, when, and how much.")
     if data["again"]:
-        lines.append(f"{data['again']} thrown out, because the PC was too slow for a fair fight.")
-    if data["again"] and not data.get("rate"):
+        why = f" It stood still for {data['stood']} ms, and {PAUSE} is the most." if data.get("stood", 0) > PAUSE else ""
+        lines.append(f"{data['again']} thrown out, because the PC was too slow for a fair fight.{why}")
+    if fewest := data.get("fewest"):
+        lines.append(f"So I went down from {data['sessions']} windows to {fewest}. Next time: --sessions {fewest}")
+    if many := len(data.get("slow") or ()):
+        lines.append(f"{many} of the fights had such a moment too. {'They count' if many > 1 else 'It counts'}, as with taketurn-host run, because "
+                     "only one window was left.")
+    if data.get("late", data["again"]) and not data.get("rate"):
         lines.append('If your game answers once a frame, add "rate": 60 to taketurn.json, with its own number.')
     wanted = min(120, data.get("rate") or 120)  # a game that answers once a frame gives no more than that
     if (rate := data["readsASecond"]) and rate["middle"] < HOLDS * wanted:
         many = data["sessions"]
-        fewer = f" Try fewer: --sessions {many // 2}" if many > 1 else ""
+        fewer = f" Try fewer: --sessions {many // 2}" if many > 1 and not data.get("fewest") else ""
         lines.append(f"This PC held {rate['middle']:.0f} reads a second on {many} window{'s' * (many != 1)}, not {wanted:g}.{fewer}")
     lines += [*data["problems"], *[STILL] * any(AGAIN in one for one in data["problems"])]
     if data["left"] and not data["running"]:
@@ -681,4 +705,7 @@ def words(data: dict) -> str:
 
 
 def progress(data: dict) -> str:
-    return f"SOAK: {data['runs']:,} of {data['seeds']['count']:,}. {data['died']:,} lost."
+    """How far a soak is. The fights in play and the ones thrown out tell a soak that goes on from one that hangs."""
+    playing = f" {len(data['playing'])} in play." if data.get("playing") else ""
+    return (f"SOAK: {data['runs']:,} of {data['seeds']['count']:,}. {data['died']:,} lost.{playing}"
+            + (f" {data['again']:,} thrown out: the PC was too slow." if data["again"] else ""))

@@ -22,7 +22,7 @@ from taketurn_host import __version__, agents, system
 from taketurn_host.agents import WHO
 from taketurn_host.browsers import NAMES
 from taketurn_host.project import ENDPOINTS, HostError, add_endpoint, own_host, project_folder
-from taketurn_host.helptext import MORE, SEEDS, rules
+from taketurn_host.helptext import MORE, SEEDS, keys, rules
 from taketurn_host.story import changes, ended
 from taketurn_host.table import numbers, told as table
 
@@ -45,6 +45,7 @@ ELSEWHERE = {"picture": "state --picture", "screenshot": "state --picture", "sta
              "timeline": "attempts --timeline", "quit": "shutdown", "close": "shutdown"}
 JSON = ('With --json, each command prints one line: {"ok": true, "data": ...}. When it fails: {"ok": false, "error": what happened, '
         '"try": what to do, "code": the library\'s number for it, or null}, and the exit code is 1.')
+STOPS = 60  # seconds. Chrome may take 8 s to write its profile, and a busy PC much longer
 LONGEST = 120  # seconds. open waits for a dev server, then for the page
 
 
@@ -230,7 +231,7 @@ def words(command: str, answer: dict) -> str:
                                                       f"taketurn-host open {'--as agent ' * ('account' in data)}--sound")
         if "account" in data:
             second += f"Playing as {data['account']}, the agent's own account.\n"
-        return f"{second}Connected to {data['name']}. I can see: {', '.join(data['sees']) or 'nothing yet'}.{brought}"\
+        return f"{second}Connected to {data['name']}. I can see: {', '.join(data['sees']) or 'nothing yet, as the game shares no values before it starts'}.{brought}"\
             f"{chr(10) + 'Click the game before you play with real keys: another window is in front.' if data.get('behind') else ''}"
     if command == "check":
         was, now = (f"{one:.2f}" if type(one) in (int, float) else json.dumps(one, ensure_ascii=False) for one in (data["from"], data["to"]))
@@ -323,6 +324,8 @@ def words(command: str, answer: dict) -> str:
         lines = ["Saved:", *(f"  {file}" for file in data["files"])]
         if data["sameEnding"] is False:
             lines.append("The game changed since that attempt, so it did not end as it did then.")
+        if data.get("cut"):
+            lines.append(f"The video stops at {data['cut']} s, and the run goes on after that: a video is never longer.")
         return "\n".join(lines)
     if command == "export":
         return "\n".join(["Saved:", *(f"  {file}" for file in data["files"])])
@@ -385,7 +388,8 @@ def did(data: dict) -> str:
         lines.append(f"{one['n']:>4}  {time.strftime('%H:%M:%S', time.localtime(one['at']))}  "
                      + " ".join(filter(None, [one["action"], args])) + (f": {textwrap.shorten(said, 200, placeholder='...')}" if said else ""))
     if not lines:
-        return "Nobody did anything yet. Do one action: taketurn-host do <action>"
+        return ("Nobody did an action by hand yet. To do one: taketurn-host do <action>\n"
+                "What a script did: taketurn-host attempts 1 --timeline, with the attempt's number")
     if len(lines) < data["of"]:
         lines.append(f"The last {len(lines)} of {data['of']}. More: taketurn-host history --last {data['of']}")
     return "\n".join(lines)
@@ -450,6 +454,7 @@ def line(attempt: dict) -> str:
     where = f", level {level}" * (level not in (None, 1)) + f", seed {seed}" * (seed is not None) + " as last time" * attempt.get("seedAsLast", False)
     said = f"Attempt {attempt['n']}{where}: {ended(attempt['result'])} at {attempt['seconds']} s{by}."
     low = "".join(f" Lowest {path}: {one['lowest']:g}." for path, one in (attempt.get("ranges") or {}).items() if one.get("watch"))
+    low += "".join(f" Highest {path}: {one['highest']:g}." for path, one in list((attempt.get("ranges") or {}).items())[:3] if not one.get("watch"))
     return f"{said}{low} {changes(attempt.get('changed') or {})}".rstrip()
 
 
@@ -461,7 +466,7 @@ def one_run(attempt: dict) -> str:
         line(attempt), *[f"The game crashed: {crash.get('message')}{where}"] * bool(crash),
         *[f"Rules that acted: {'; '.join(attempt.get('acted', ()))}."] * bool(attempt.get("acted")),
         *[f"Rules that failed: {'; '.join(wrong)}."] * bool(wrong), *attempt.get("notes", []),
-        "All of it: taketurn-host attempts --last 1"])
+        f"What led to it: taketurn-host attempts {attempt['n']} --timeline. " * (attempt["result"] == "died") + "All of it: taketurn-host attempts --last 1"])
 
 
 def standing(one: dict) -> str:
@@ -473,7 +478,8 @@ def standing(one: dict) -> str:
 def next_step(attempt: dict, script: str | None) -> str:
     """One fight says little. What to type for more, with the script that was typed."""
     more = "--seeds 1-5" if attempt["seed"] is not None else "--keep-trying --times 5"
-    return f"One fight can be luck. Play five and count: taketurn-host run {f'{script} ' if script else ''}{more}"
+    level = f"--level {attempt['level']} " if attempt.get("level") not in (None, 1) else ""
+    return f"One fight can be luck. Play five and count: taketurn-host run {f'{script} ' if script else ''}{level}{more}"
 
 
 def no_key(data: dict) -> str:
@@ -643,7 +649,7 @@ def parser() -> argparse.ArgumentParser:
     try_.add_argument("--attempt", type=int, metavar="N", help="give the rules the states of attempt N")
     try_.add_argument("--from", type=float, metavar="S", help="from this second on")
     try_.add_argument("--to", type=float, metavar="S", help="until this one")
-    add("help", "How rules work, offline: help rules").add_argument("topic", nargs="?", choices=["rules"])
+    add("help", "How rules and keys work, offline: help rules, help keys").add_argument("topic", nargs="?", choices=["rules", "keys"])
     soak = add("soak", "Play one script on many seeds, in many windows at once, and count where it loses")
     soak.add_argument("script", nargs="?", help="without it: taketurn/script.py")
     soak.add_argument("--seeds", type=int, metavar="N", help="how many")
@@ -676,7 +682,7 @@ def parser() -> argparse.ArgumentParser:
     replay.add_argument("--speed", type=float, help="0.1 to 1. 0.25 is four times slower")
     replay.add_argument("--fast", action="store_true", help="with no picture")
     record = add("record", "Make a video of an attempt, wide and tall")
-    record.add_argument("seconds", type=float, nargs="?", help="how long. Without it: all of the attempt")
+    record.add_argument("seconds", type=float, nargs="?", help="how long, up to 600. Without it: all of the attempt, or its first 600 seconds")
     record.add_argument("--attempt", dest="n", type=int, metavar="N",
                         help="a saved one. Without it: the one that plays now, or else the last one")
     record.add_argument("--shape", choices=["wide", "tall"], help="only this one")
@@ -789,7 +795,7 @@ def main(argv: list[str] | None = None) -> int:
         elif command == "agent":
             answer = {"ok": True, "data": agent_account(**given)}
         elif command == "help":
-            answer = {"ok": True, "data": rules() if given["topic"] else parser().format_help()}
+            answer = {"ok": True, "data": {"rules": rules, "keys": keys}[given["topic"]]() if given["topic"] else parser().format_help()}
         elif command == "try":
             answer = {"ok": True, "data": try_rules(**given)}
         elif command == "history":
@@ -1161,7 +1167,7 @@ def previewed(data: dict) -> str:
 
 def _wait(command: str, given: dict) -> dict | None:
     """Ask on another thread. On Windows, Ctrl+C cannot end a wait for a socket."""
-    if command == "run" and not any(given.get(name) for name in ("level", "levels", "live", "from")):
+    if command == "run" and given.get("level") is None and not any(given.get(name) for name in ("levels", "live", "from")):
         said = ask("attempts", {"last": 1}, 10) or {}  # before it plays, or five runs on the wrong level are done by the time you see it
         if last := said.get("ok") and said["data"]:
             level = last[0].get("level")
@@ -1180,7 +1186,7 @@ def _wait(command: str, given: dict) -> dict | None:
     while asking.is_alive():
         asking.join(0.1)
         if asking.is_alive() and time.monotonic() > waits_at:
-            print("I know no address for this game, so I wait for one that joins by itself. Start your game now.", file=sys.stderr, flush=True)
+            print("I know no address for this game, so I wait for one that joins by itself. If your game runs already, that takes a few seconds. If not, start it now.", file=sys.stderr, flush=True)
             waits_at = math.inf
         if time.monotonic() > far:  # apart from the answer, which may be JSON
             if text := ((ask("progress", {}, timeout=5) or {}).get("data") or {}).get("said"):
@@ -1218,11 +1224,13 @@ def _shutdown(game: bool = False, every: bool = False) -> dict:
 
 def _stop(home: Path, game: bool) -> dict | None:
     """Ask the host to stop, and wait until it has: the last thing it does is take host.json away. None when no host is there."""
+    pid = read_host_json(home).get("pid")
     answer = ask("shutdown", {"game": game}, 40, home)
     if answer:
-        until = time.monotonic() + 40  # Chrome may take 8 s to write its profile, and a busy PC longer
+        until = time.monotonic() + STOPS
         while (home / "host.json").exists():
             if time.monotonic() > until:
-                raise HostError("The host did not stop in 40 seconds.", "taketurn-host shutdown")
+                raise HostError(f"The host did not stop in {STOPS} seconds. It is process {pid}, and it may still wait for a window to close.",
+                                f"look if a window of the game is still open, and close it. Or end process {pid}")
             time.sleep(0.05)
     return answer

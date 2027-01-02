@@ -224,7 +224,7 @@ def test_a_window_that_never_comes_back_is_given_up(soaks, monkeypatch):
 
 
 @pytest.mark.exact
-def test_a_slow_fight_is_played_again_once(soaks, monkeypatch):
+def test_a_slow_fight_is_played_again_and_counts_on_the_last_window(soaks, monkeypatch):
     slow, tried = {2: 1, 3: 9}, []  # seed 2 is slow once, seed 3 every time
     timed = soak.Fighter._timed_read
 
@@ -241,10 +241,34 @@ def test_a_slow_fight_is_played_again_once(soaks, monkeypatch):
     monkeypatch.setattr(soak.Fighter, "_timed_read", slower)
     soaks.say(seeds=4, sessions=2)
     done = soaks.end()
-    assert sorted(tried) == [1, 2, 2, 3, 3, 4]
-    assert done["again"] == 3 and done["slow"] == [3] and done["left"] == 1
-    assert sorted(one["seed"] for one in soaks.lines()) == soaks.names("tapes") == [1, 2, 4]
-    assert "too slow" in soak.words(done | {"running": False})
+    assert sorted(one["seed"] for one in soaks.lines()) == soaks.names("tapes") == [1, 2, 3, 4], "a soak gets to its end"
+    assert 3 in done["slow"] and done["left"] == 0 and done["again"] == len(tried) - 4 >= 1
+    assert "as with taketurn-host run" in soak.words(done | {"running": False})
+
+
+def test_a_soak_on_a_slow_pc_goes_down_to_one_window(soaks, monkeypatch):
+    """Every read is slow, on any number of windows. It said "0 fights" before, however long it ran."""
+    monkeypatch.setattr(soak, "PAUSE", -1)
+    soaks.say(seeds=6, sessions=4)
+    done = soaks.end()
+    assert (done["runs"], done["left"], done["fewest"]) == (6, 0, 1) and done["slow"] and done["again"] >= 3
+    said = soak.words(done | {"running": False, "stood": 168})
+    monkeypatch.setattr(soak, "PAUSE", 100)
+    said = soak.words(done | {"running": False, "stood": 168, "late": 0})
+    assert "It stood still for 168 ms, and 100 is the most." in said and '"rate"' not in said
+    assert "So I went down from 4 windows to 1. Next time: --sessions 1" in said
+
+
+def test_a_report_in_the_middle_has_what_ended_so_far(soaks):
+    soaks.ends = 60
+    soaks.say(seeds=8, sessions=2)
+    until(lambda: len(soaks.host.host.soak.fights) >= 2)
+    now = soaks.say(report="last")
+    assert now["runs"] >= 2 and now["running"] and f"SOAK: {now['runs']} of 8. " in soak.progress(now) and "in play." in soak.progress(now)
+    busy = soaks.host.run("soak", seeds=3)
+    assert "soak --report last" in busy["try"] and "taketurn-host stop" in busy["try"]
+    soaks.host.run("stop")
+    soaks.end()
 
 
 def test_the_script_is_tried_on_the_level_of_the_soak(soaks, monkeypatch):

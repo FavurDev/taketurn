@@ -1,5 +1,6 @@
 """The parts that differ from one system to the next."""
 
+import logging
 import os
 import shutil
 import signal
@@ -12,6 +13,9 @@ from functools import partial
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
+log = logging.getLogger("taketurn_host")
+
+ENDED = 10  # seconds. A program that we ended by force is gone by then, also on a busy PC
 WINDOWS = sys.platform == "win32"
 MAC = sys.platform == "darwin"
 OWN = MAC  # the library knows no window here. So web games are played in TakeTurn's own one, which shows itself and takes the keys
@@ -349,10 +353,11 @@ def ask_to_close(pid: int) -> None:
         os.kill(pid, signal.SIGTERM)
 
 
-def stop(program: subprocess.Popen) -> None:
-    """Ask a program we started to close. If it does not, end it and all it started."""
+def stop(program: subprocess.Popen) -> bool:
+    """Ask a program we started to close. If it does not, end it and all it started. False when it is still there after that: a busy PC can
+    take long to end one. Nobody gets an error for it, because whoever stops a program has more to close."""
     if program.poll() is not None:
-        return
+        return True
     if WINDOWS:
         # Without /T: Chrome's own helpers cannot be asked, and one refusal would keep Chrome open.
         asked = subprocess.run(["taskkill", "/PID", str(program.pid)], capture_output=True).returncode == 0
@@ -362,14 +367,19 @@ def stop(program: subprocess.Popen) -> None:
     if asked:
         try:
             program.wait(8)  # Chrome takes up to 5 s to write its profile
-            return
+            return True
         except subprocess.TimeoutExpired:
             pass
     if WINDOWS:
         subprocess.run(["taskkill", "/PID", str(program.pid), "/T", "/F"], capture_output=True)
     else:
         os.killpg(program.pid, signal.SIGKILL)
-    program.wait(5)
+    try:
+        program.wait(ENDED)
+    except subprocess.TimeoutExpired:
+        log.warning("program %s did not end in %s s, and I go on without it", program.pid, ENDED)
+        return False
+    return True
 
 
 # The windows a recorder films. Windows only, as `record` is

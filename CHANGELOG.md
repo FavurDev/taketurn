@@ -4,6 +4,30 @@ TakeTurn follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [S
 
 ## [Unreleased]
 
+### Added
+
+- After a lost run, the attempt's notes say more about why. They name numbers that moved for most of the run and then stood still, such as a fuel that nobody filled any more. They also say when the script saw nothing for a moment because the PC or the game stood still, and that a loss just after that may not be the script's fault. `attempts --table` says the same.
+- `run` prints the values that your game marks with `show`, such as a score, and for a lost run the command that shows what led to it. `attempts --table` and lists of runs add the middle of each score.
+- `taketurn-host open` shows the page's own error when a web game does not connect, such as `Cannot access 'world' before initialization (main.js:12)`.
+- `taketurn-host help keys` says how to write your game's keys in `taketurn.json`, offline.
+- `add-endpoint --for platform`, for a game that runs on a game platform's server.
+
+### Changed
+
+- `soak` gets to its end on a slow PC. When it throws out all that its windows play, it closes half of them, down to one, and says how many to ask for next time. On the last window every fight counts, as with `run`. Before, it could throw out fight after fight and end with none. The report says how long the PC stood still.
+- A list of runs goes on when the game gives one late answer, or when its page loads again. That costs one run. Before, it ended the whole list. A game that stays away still ends it.
+- A rule with `late` that walks goes on between two looks. Before, the player could stutter.
+
+### Fixed
+
+- `taketurn-host shutdown` and `open` no longer fail when a window takes long to close on a busy PC. When a host does not stop, the message names its process.
+- A file that your scripts import is read again for each run. Before, a change in it counted only once the host had started again.
+- `run --level 0` counts as a chosen level.
+- `soak --report last` and "A soak is running" say how many fights play now and how many were thrown out, and how to follow or end a soak whose terminal is gone.
+- When a script asks for a value that the open game does not have, the message says to open the game again, as you may have just added it.
+- `record` says so when a video stops at its longest, 600 seconds, before the run does.
+- The panel shows how often the script really saw the game in a second. Before, it always said 120.
+
 ## [1.0.1] - 2027-01-01
 
 ### Fixed

@@ -27,7 +27,7 @@ from taketurn_host.chrome import NO_CHROME, PLAIN
 from taketurn_host.cli import ask, read_host_json, runs
 from taketurn_host.commands import COMMANDS, PLAY, sees
 from taketurn_host.engine import Engine
-from taketurn_host.export import export, progress
+from taketurn_host.export import export, page_error, progress
 from taketurn_host.match import Match
 from taketurn_host.link import (
     LOCAL, Link, game_program, origin_of, start_game, switches, wait_for_page, with_taketurn)
@@ -38,6 +38,7 @@ from taketurn_host.watch import Watcher
 
 log = logging.getLogger("taketurn_host")
 PORTS = range(47800, 47810)  # the endpoint looks for us on these
+SOAKING = "taketurn-host soak --report last, to see how far it is. To end it: taketurn-host stop"
 LATELY = 600  # seconds. A game that was used so shortly ago is not closed for another project's: its agent may be thinking
 PAGES = Path(__file__).parent / "window"
 KINDS = {".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".svg": "image/svg+xml",
@@ -124,6 +125,14 @@ class Host:
         self._write_host_json()
 
     async def stop(self) -> None:
+        """Close all of it. host.json goes last, and always: while it is there, every command still asks this host."""
+        try:
+            await self._close()
+        finally:
+            if read_host_json(self.place).get("token") == self.token:
+                (self.place / "host.json").unlink()
+
+    async def _close(self) -> None:
         self.looking.cancel()
         await asyncio.to_thread(self.watcher.off)  # whoever waits for its next round can go
         for page in list(self.feed.pages):
@@ -139,8 +148,6 @@ class Host:
         await asyncio.gather(*(asyncio.to_thread(end) for end in ends))
         self.commands.shutdown()
         self.asks.shutdown()
-        if read_host_json(self.place).get("token") == self.token:
-            (self.place / "host.json").unlink()
 
     def _write_host_json(self) -> None:
         file = self.place / "host.json"
@@ -378,7 +385,7 @@ class Host:
         soaking = self.soak and not self.soak.done.is_set()
         ours = not self.link or self.link.project.folder == folder  # another project hears from _use whose it is
         if soaking and ours and command in {*PAINTS_OVER, "watch", "round", "export"}:  # it would slow every fight down
-            raise HostError(f"A soak is running: {soak.progress(self.soak.report())}", "taketurn-host stop, or wait for its end")
+            raise HostError(f"A soak is running: {soak.progress(self.soak.report())}", SOAKING)
         if self.engine and command in PAINTS_OVER:
             self.engine.wait_for_picture()
         if command == "open":
@@ -535,7 +542,7 @@ class Host:
                 return {key: value for key, value in now.report().items() if key != "fights"} | {"folder": str(now.place)}
             return {key: value for key, value in soak.report(folder, id_).items() if key != "fights"}
         if now:
-            raise HostError(f"A soak is running: {soak.progress(now.report())}", "taketurn-host stop, or wait for its end")
+            raise HostError(f"A soak is running: {soak.progress(now.report())}", SOAKING)
         by_field(self.link.project.config(), "A soak")
         new = soak.Soak(self, folder, args)
         self.engine.stop()
@@ -668,11 +675,11 @@ class Host:
 
     def _shut(self) -> None:
         """Close the game's window, and wait until its browser has saved what it has to."""
-        if self.surface:
-            self.surface.stop()
-            if self.account:
-                self.account.closed(well=self.surface.poll() == 0)
-        self.surface = self.account = None
+        surface, account, self.surface, self.account = self.surface, self.account, None, None
+        if surface:
+            surface.stop()
+            if account:
+                account.closed(well=surface.poll() == 0)
 
     def _who(self, folder: Path, asked: str | None) -> str:
         """Whose account plays: what the command says, or else the project, or else the player's."""
@@ -735,6 +742,9 @@ class Host:
         try:
             game = wait_for_page(link, url, began)
         except HostError as error:
+            if not program and not link.field and "did not connect" in error.answer["error"] and (wrong := page_error(url)):
+                error.answer |= {"error": f"{error.answer['error']} The page has an error: {wrong}", "pageError": wrong,
+                                 "try": "fix that error, then taketurn-host open"}
             if seen := self._picture():  # a page that never connects may show why
                 error.answer |= {"error": f"{error.answer['error']} What its window shows: {seen}", "picture": seen}
             if new and not (link.field and link.field.spoke):
